@@ -1,17 +1,18 @@
 import { POST_LABEL_FIELDS, LANDING_EXIT_FIELDS, BACK_POPUP_FIELDS, POST_OPTIONAL_FIELDS, BACK_POPUP_OPTIONAL_FIELDS, LANDING_EXIT_OPTIONAL_FIELDS } from '../shared/purchase-copy.js';
 import { CHECKOUT_BOOST_COLORS, CHECKOUT_BOOST_NUMBERS, CHECKOUT_FIELDS, isBoostColor, CHECKOUT_OPTIONAL_FIELDS } from '../shared/checkout-copy.js';
-import { saveQuizDraft, publishQuiz, preserveQuizCurrency, storedQuiz } from './lib/quiz_records';
-import { draftLanguage, forStore, isClassic, publishedLanguage, purchaseContent, replaceOtherSales, resolveAddress, storedPurchase, takeDownSales } from './lib/landing_records';
+import { saveQuizDraft, publishQuiz, storeQuiz } from './lib/quiz_records';
+import { forOffer, forStore, inStoreLanguage, landingType, offerRows, purchaseContent, resolveAddress, sourceStore, storedPurchase, takeDownSales } from './lib/landing_records';
 import { withPurchase } from '../shared/purchase-content.js';
 import { moveContent } from '../shared/locales/index.js';
 import { PROMOTION_COPY, ACTIVITY_COPY, ACTIVITY_DEFAULTS, LANDING_LABEL_FIELDS, noticeRegion } from '../shared/landing-copy.js';
 import { postPurchaseContent, videoSource } from '../shared/post-purchase.js';
 import { v } from 'convex/values';
-import { mutation, query, type Id } from './lib/functions';
+import { mutation, query } from './lib/functions';
+import { resolveSale } from './lib/sale';
 import { requireAdmin } from './lib/permissions';
 import { buildLandingView, buildPostPurchaseView } from './lib/landing_view';
-import { checkNewCurrency, cleanSubdomain, cleanText, cleanUrl, fail } from './lib/validation';
-import { landingContent, purchaseFields, storeLanguage } from './schema';
+import { cleanText, cleanUrl, fail } from './lib/validation';
+import { landingContent } from './schema';
 import { saveOfferProductTexts } from './lib/product_texts';
 import { CLASSIC_STORY } from '../shared/classic-design.js';
 
@@ -178,7 +179,7 @@ function cleanParts(content: typeof landingContent.type) {
       ctaText: cleanText(content.hero.ctaText, 'Texto del botón', 60),
     },
     benefits: { ...section(content.benefits), ...copy(content.benefits, 'Your complete kit'), ...storyImage('benefits'), videoUrl: kitVideo, title: cleanText(content.benefits.title, 'Título de beneficios', 120), items: features(content.benefits.items, 'Beneficios') },
-    painPoints: { closingText: cleanText(content.painPoints?.closingText ?? 'If this sounds familiar, here’s how we can help.', 'Cierre de problemas', 240), ...section(content.painPoints), ...copy(content.painPoints, 'Who this is for'), title: cleanText(content.painPoints?.title ?? '', 'Título de problemas', 120), items: features(content.painPoints?.items ?? [], 'Problemas') },
+    painPoints: { closingText: cleanText(content.painPoints?.closingText ?? '', 'Cierre de problemas', 240), ...section(content.painPoints), ...copy(content.painPoints, 'Who this is for'), title: cleanText(content.painPoints?.title ?? '', 'Título de problemas', 120), items: features(content.painPoints?.items ?? [], 'Problemas') },
     socialProof: {
       ...section(content.socialProof), ...copy(content.socialProof),
       eyebrow: cleanText(content.socialProof?.eyebrow ?? 'Reader testimonials', 'Antetítulo de testimonios', 120),
@@ -259,55 +260,54 @@ export const getForStore = query({
   },
 });
 
-// Draft preview for the panel; the public site only ever reads `published`.
+// Draft preview for the panel, in the language of the store that opens it; the public site only
+// ever reads what is published.
 export const preview = query({
   args: { storeId: v.id('stores'), type: landingKind },
   handler: async (ctx, { storeId, type = 'classic' }) => {
     await requireAdmin(ctx);
-    const store = await ctx.db.get(storeId);
+    const found = await ctx.db.get(storeId);
+    const store = found && await resolveSale(ctx, found);
     const landing = await forStore(ctx, storeId, type);
     if (!store || !landing) return null;
-    if (type === 'quiz') return { quiz: storedQuiz(landing.quizDraft, store), view: await buildLandingView(ctx, store, landing, await purchaseContent(ctx, store, true)) };
-    // The draft is shown in its own language, the one the store will have once it is published.
-    const drafted = { ...store, language: draftLanguage(store) };
+    if (type === 'quiz') return { quiz: await storeQuiz(ctx, landing.quizDraft, store), view: await buildLandingView(ctx, store, landing, await purchaseContent(ctx, store, true)) };
     // Checkout, popups and post-purchase are the ones saved from Checkout.
-    const draft = withPurchase(landing.draft, store.purchaseDraft);
-    const view = await buildLandingView(ctx, drafted, landing, draft);
-    return view && { ...view, postPurchaseOffer: await buildPostPurchaseView(ctx, drafted, draft) };
+    const offer = await ctx.db.get(store.offerId);
+    const draft = await inStoreLanguage(ctx, store, withPurchase(landing.draft, offer?.purchaseDraft));
+    const view = await buildLandingView(ctx, store, landing, draft);
+    return view && { ...view, postPurchaseOffer: await buildPostPurchaseView(ctx, store, draft) };
   },
 });
 
+// The landing belongs to the offer and is written in its language: it is saved from a store
+// that sells in it, and every store of the offer shows it, translated where needed.
 export const saveDraft = mutation({
-  // productLanguage: language the draft and its product texts are written in; the store's by default.
-  // withPurchase: the draft also carries the checkout's texts (generated, imported or translated with it).
-  args: { storeId: v.id('stores'), subdomain: v.optional(v.string()), type: landingKind, template: v.optional(v.string()), draft: v.optional(landingContent), productLanguage: v.optional(storeLanguage), quiz: v.optional(v.any()), withPurchase: v.optional(v.boolean()) },
+  // withPurchase: the draft also carries the checkout's texts (generated or imported with it).
+  args: { storeId: v.id('stores'), subdomain: v.optional(v.string()), type: landingKind, template: v.optional(v.string()), draft: v.optional(landingContent), quiz: v.optional(v.any()), withPurchase: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
     if (args.type === 'quiz') return saveQuizDraft(ctx, args.storeId, args.subdomain, args.quiz);
     if (!args.draft) fail('Falta el contenido clásico.');
     const template = args.template ?? 'classic';
-    const store = await ctx.db.get(args.storeId);
-    if (!store) fail('La tienda ya no existe.');
+    const { store, offer } = await sourceStore(ctx, args.storeId);
     if (!TEMPLATES.includes(template)) fail('Plantilla: elegí una plantilla disponible.');
-    const subdomain = await resolveAddress(ctx, args.storeId, args.subdomain);
-    // A draft translated or imported in another language keeps that language until it is published.
-    const language = args.productLanguage ?? draftLanguage(store);
+    await resolveAddress(ctx, args.storeId, args.subdomain);
+    const language = offer.sourceLanguage;
     const draft = cleanContent(args.draft, language);
-    // Stripe's form follows the store: a draft keeps a language for it only when it is another one
-    // («Idioma del navegador» stays as chosen).
-    if (language && draft.checkout.paymentLocale === language) delete draft.checkout.paymentLocale;
-    // Product names and descriptions belong to the catalog, not to this landing.
-    if (args.draft.offerProducts) await saveOfferProductTexts(ctx, store, language ?? 'en', args.draft.offerProducts);
-    const existing = await forStore(ctx, args.storeId);
+    // Stripe's form follows each store's language: the content only keeps «Idioma del navegador».
+    if (draft.checkout.paymentLocale !== 'auto') delete draft.checkout.paymentLocale;
+    // Product names and descriptions belong to the products, not to this landing.
+    if (args.draft.offerProducts) await saveOfferProductTexts(ctx, store.offerId, args.draft.offerProducts);
+    const existing = await forOffer(ctx, store);
     // Checkout, popups and post-purchase are saved from Checkout (savePurchaseDraft): a landing
     // form opened before those were edited cannot write its older copy over them.
-    const purchase = args.withPurchase ? undefined : store.purchaseDraft ?? existing?.draft;
-    await ctx.db.patch(args.storeId, { purchaseDraft: withPurchase(draft, purchase), draftLanguage: language === store.language ? undefined : language });
+    const purchase = args.withPurchase ? undefined : offer.purchaseDraft ?? existing?.draft;
+    await ctx.db.patch(offer._id, { purchaseDraft: withPurchase(draft, purchase) });
     if (existing) {
-      await ctx.db.patch(existing._id, { subdomain, template, draft });
+      await ctx.db.patch(existing._id, { template, draft });
       return existing._id;
     }
-    return await ctx.db.insert('landings', { storeId: args.storeId, subdomain, template, draft });
+    return await ctx.db.insert('landings', { offerId: offer._id, template, draft });
   },
 });
 
@@ -315,83 +315,27 @@ export const saveDraft = mutation({
 // and the checkout's color. Nothing of the landing is read from `content`. Guarantee, brand and
 // legal links are saved from here only while no landing is published; with one, they are its.
 export const savePurchaseDraft = mutation({
-  args: { storeId: v.id('stores'), content: landingContent, productLanguage: v.optional(storeLanguage) },
+  args: { storeId: v.id('stores'), content: landingContent },
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
-    const store = await ctx.db.get(args.storeId);
-    if (!store) fail('La tienda ya no existe.');
-    const classic = await forStore(ctx, args.storeId);
-    const base = store.purchaseDraft ?? classic?.draft ?? await storedPurchase(ctx, store, true);
+    const { store, offer } = await sourceStore(ctx, args.storeId);
+    const classic = await forOffer(ctx, store);
+    const base = offer.purchaseDraft ?? classic?.draft ?? await storedPurchase(ctx, store, true);
     const shared = !classic?.published;
-    const language = args.productLanguage ?? draftLanguage(store);
+    const language = offer.sourceLanguage;
     // Cleaned over what is already saved: a landing section that needs fixing does not stop this save.
     const cleaned = cleanContent(withPurchase(base, args.content, { shared }), language);
-    if (language && cleaned.checkout.paymentLocale === language) delete cleaned.checkout.paymentLocale;
-    if (args.content.offerProducts) await saveOfferProductTexts(ctx, store, language ?? 'en', args.content.offerProducts);
+    if (cleaned.checkout.paymentLocale !== 'auto') delete cleaned.checkout.paymentLocale;
+    if (args.content.offerProducts) await saveOfferProductTexts(ctx, store.offerId, args.content.offerProducts);
     const purchaseDraft = withPurchase(base, cleaned, { shared });
-    await ctx.db.patch(args.storeId, { purchaseDraft, draftLanguage: language === store.language ? undefined : language });
+    await ctx.db.patch(offer._id, { purchaseDraft });
     // The landing draft shows the same guarantee and links the day it is edited.
     if (shared && classic) await ctx.db.patch(classic._id, { draft: { ...classic.draft, guarantee: purchaseDraft.guarantee, footer: purchaseDraft.footer } });
     return args.storeId;
   },
 });
 
-// Starting a landing from another store: the other stores with a published classic landing,
-// and a copy of everything that store sells with it. `cloneFrom` saves that landing as this
-// store's draft and copies the sale: currency, product, price, bonuses, extras, post-purchase,
-// downsell and checkout settings. The store's name, address, status and Meta pixels stay.
-export const cloneSources = query({
-  args: { storeId: v.id('stores') },
-  handler: async (ctx, { storeId }) => {
-    await requireAdmin(ctx);
-    const sources: { storeId: Id<'stores'>; name: string; subdomain: string; publishedAt: number; title: string }[] = [];
-    for (const landing of await ctx.db.query('landings').collect()) {
-      if (landing.storeId === storeId || !isClassic(landing) || !landing.published) continue;
-      const store = await ctx.db.get(landing.storeId);
-      if (!store) continue;
-      sources.push({ storeId: store._id, name: store.name, subdomain: store.subdomain ?? landing.subdomain, publishedAt: landing.publishedAt ?? landing._creationTime, title: landing.published.hero.title });
-    }
-    return sources.sort((a, b) => b.publishedAt - a.publishedAt);
-  },
-});
-
-export const cloneFrom = mutation({
-  args: { storeId: v.id('stores'), sourceStoreId: v.id('stores') },
-  handler: async (ctx, { storeId, sourceStoreId }) => {
-    await requireAdmin(ctx);
-    if (storeId === sourceStoreId) fail('Elegí otra tienda.');
-    const target = await ctx.db.get(storeId);
-    if (!target) fail('Tienda no disponible.');
-    const source = await ctx.db.get(sourceStoreId);
-    const landing = await forStore(ctx, sourceStoreId);
-    if (!source || !landing?.published) fail('Esa tienda no tiene una landing publicada.');
-    const { offer, postPurchase, downsell, checkout, currency, language } = source;
-    if (currency.toUpperCase() !== target.currency.toUpperCase()) await checkNewCurrency(ctx, currency);
-    const productIds = [offer.mainProductId, ...offer.bonuses.map(item => item.productId), ...offer.upsells.map(item => item.productId), ...(postPurchase.productId ? [postPurchase.productId] : [])];
-    for (const id of productIds) if (!(await ctx.db.get(id))) fail('Uno de los productos de esa tienda ya no existe. Corregí su oferta antes de copiarla.');
-    // Same rule as saving the store: an active store sells a product that has something to deliver.
-    const main = await ctx.db.get(offer.mainProductId);
-    if (target.status === 'active' && !main?.deliverables.length) fail('El producto principal de esa tienda no tiene entregables y esta tienda está activa. Agregale un entregable o pasá esta tienda a borrador.');
-    // Like saveDraft: the address is the one set in Configuración.
-    const subdomain = await resolveAddress(ctx, storeId);
-    // Checkout and delivery read the store's published purchase content. Older stores
-    // may only have the classic publication. Use the same sources as those public routes.
-    const purchase = source.purchasePublished ?? landing.published;
-    // Product texts travel with the products of the copied offer.
-    const { offerProducts: _legacyCopy, ...draft } = landing.published;
-    for (const key of Object.keys(purchaseFields) as (keyof typeof purchaseFields)[]) {
-      if (purchase[key] === undefined) delete draft[key];
-      else Object.assign(draft, { [key]: purchase[key] });
-    }
-    // The copied draft is in the language the store now has: no translation is left pending.
-    await ctx.db.patch(storeId, { ...preserveQuizCurrency(target, currency), currency, language, draftLanguage: undefined, offer, postPurchase, downsell, checkout, purchaseDraft: draft });
-    const existing = await forStore(ctx, storeId);
-    if (existing) await ctx.db.patch(existing._id, { subdomain, template: landing.template, draft });
-    else await ctx.db.insert('landings', { storeId, subdomain, template: landing.template, draft });
-    return draft;
-  },
-});
-
+// Publishing the landing publishes it for every store of the offer.
 export const publish = mutation({
   args: { storeId: v.id('stores'), type: landingKind },
   handler: async (ctx, { storeId, type = 'classic' }) => {
@@ -400,22 +344,22 @@ export const publish = mutation({
     const landing = await forStore(ctx, storeId, type);
     if (!landing) fail('Guardá el borrador antes de publicar.');
     if (!landing.draft.hero.title) fail('Para publicar, completá el título principal.');
-    const store = (await ctx.db.get(storeId))!;
-    // The checkout's texts go live from Checkout. The landing takes them along only the first
-    // time, and with a translation waiting: the whole store changes language at once.
-    const purchase = store.draftLanguage ? store.purchaseDraft : store.purchasePublished ?? store.purchaseDraft;
-    // Same address as the custom landing: publishing here replaces it in this same mutation,
-    // and its draft (HTML included) stays to publish again.
-    await replaceOtherSales(ctx, storeId, 'classic');
-    await ctx.db.patch(storeId, { purchasePublished: withPurchase(landing.draft, purchase), ...publishedLanguage(store) });
+    const offer = (await ctx.db.get(landing.offerId))!;
+    // The checkout's texts go live from Checkout. The landing takes them along only the first time.
+    const purchase = offer.purchasePublished ?? offer.purchaseDraft;
+    await ctx.db.patch(offer._id, { purchasePublished: withPurchase(landing.draft, purchase) });
     await ctx.db.patch(landing._id, { published: landing.draft, publishedAt: Date.now() });
     return landing._id;
   },
 });
 
+// The landings a store shows: its offer's classic and quiz, and the custom one of its language.
 export const list = query({
   args: { storeId: v.id('stores') }, handler: async (ctx, { storeId }) => {
-    await requireAdmin(ctx); return ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', storeId)).collect();
+    await requireAdmin(ctx);
+    const store = await ctx.db.get(storeId);
+    if (!store) return [];
+    return (await offerRows(ctx, store.offerId)).filter(row => landingType(row) !== 'custom' || row.language === store.language);
   }
 });
 export const unpublish = mutation({
@@ -427,16 +371,3 @@ export const unpublish = mutation({
     await ctx.db.patch(row._id, { published: undefined, publicationId: undefined, publishedAt: undefined });
   }
 });
-// Run repeatedly in batches; existing IDs, content and order references remain intact.
-export const migrate = mutation({
-  args: { cursor: v.union(v.string(), v.null()) }, handler: async (ctx, { cursor }) => {
-    await requireAdmin(ctx);
-    const page = await ctx.db.query('stores').paginate({ cursor, numItems: 50 });
-    for (const store of page.page) {
-      const classic = await forStore(ctx, store._id);
-      if (classic) await ctx.db.patch(store._id, { subdomain: store.subdomain ?? classic.subdomain, purchaseDraft: store.purchaseDraft ?? classic.draft, ...((store.purchasePublished ?? classic.published) ? { purchasePublished: store.purchasePublished ?? classic.published } : {}) });
-    }
-    return { cursor: page.continueCursor, done: page.isDone };
-  }
-});
-

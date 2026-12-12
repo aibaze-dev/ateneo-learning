@@ -2,9 +2,8 @@ import { cleanContent } from '../landings';
 import { fail } from './validation';
 import { normalizeContent } from '../../src/templates/content.js';
 import { isCopyKey, placeholders } from '../../shared/translate.js';
-import { isStoreLanguage, STORE_LANGUAGE_CHOICES, stripeLanguage } from '../../shared/languages.js';
-import { NOTICE_REGION_BY_LANGUAGE } from '../../shared/landing-copy.js';
-import { isDefaultText, moveContent, tieContent } from '../../shared/locales/index.js';
+import { isStoreLanguage, STORE_LANGUAGE_CHOICES } from '../../shared/languages.js';
+import { isDefaultText, tieContent } from '../../shared/locales/index.js';
 import type { landingContent } from '../schema';
 
 type Content = typeof landingContent.type;
@@ -124,19 +123,13 @@ export function applyLandingJson(base: Content, raw: Fields, icons: string[], la
     if (raw.guaranteeDays) result.guarantee.days = raw.guaranteeDays;
     else delete result.guarantee.days;
   }
-  if (raw.language !== undefined) {
-    if (typeof raw.language !== 'string' || !isStoreLanguage(raw.language)) fail(`Idioma no válido. Usá ${STORE_LANGUAGE_CHOICES}.`);
-    if (result.checkout.paymentLocale !== 'auto') result.checkout.paymentLocale = stripeLanguage(raw.language);
-    result.activity.noticeRegion = NOTICE_REGION_BY_LANGUAGE[raw.language as keyof typeof NOTICE_REGION_BY_LANGUAGE];
-    // What the chat was not asked to write, and what it left as it was, follows the new language.
-    result = moveContent(result, language, raw.language);
-  }
+  if (raw.language !== undefined && (typeof raw.language !== 'string' || !isStoreLanguage(raw.language))) fail(`Idioma no válido. Usá ${STORE_LANGUAGE_CHOICES}.`);
   for (const key of ['introduction', 'transformation', 'about', 'showcase', 'comparison'] as const) {
     const before: Fields = base[key] ?? {};
     if (!before.enabled && !before.title && !before.text && !before.items?.length && result[key]?.title && raw[key]?.title) result[key].enabled = true;
   }
   if (!result.hero.title.trim()) fail('Al JSON le falta hero.title.');
   // The product texts go back to the editor, which saves them to the products.
-  // Checked like any save, and handed to the editor in the language it is now written in.
-  return { ...tieContent(cleanContent(result as Content, raw.language ?? language), raw.language ?? language), offerProducts: result.offerProducts } as Content;
+  // Checked like any save, and handed to the editor in the offer's language.
+  return { ...tieContent(cleanContent(result as Content, language), language), offerProducts: result.offerProducts } as Content;
 }

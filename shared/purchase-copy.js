@@ -1,5 +1,4 @@
-import { POST_PURCHASE_CONTENT } from './post-purchase.js';
-import { CHECKOUT_FIELDS, CHECKOUT_DEFAULTS, CHECKOUT_OPTIONAL_FIELDS } from './checkout-copy.js';
+import { CHECKOUT_FIELDS, CHECKOUT_OPTIONAL_FIELDS } from './checkout-copy.js';
 import { formatLandingText, viewLanguage } from './landing-copy.js';
 import { defaultTexts, isDefaultText, section, tieTexts, translations, withValues } from './locales/index.js';
 // Editable texts of /gracias, the purchase email and the support form: where the panel shows each
@@ -21,7 +20,7 @@ const POST_FIELDS = {
   open: { group: 'access', label: 'Botón de acceso' },
   download: { group: 'access', label: 'Botón de descarga' },
   downloading: { group: 'access', label: 'Descarga en curso' },
-  webBadge: { group: 'access', label: 'Etiqueta de accesos web (artefactos y links)' },
+  webBadge: { group: 'access', label: 'Etiqueta de accesos web (apps y links)' },
   openSite: { group: 'access', label: 'Botón de accesos web' },
   seeLinks: { group: 'access', label: 'Botón para ver todos los accesos' },
   summaryTitle: { group: 'access', label: 'Título del resumen de compra' },
@@ -131,6 +130,8 @@ export const POPUP_OPTION_FIELDS = { landingExit: 'Mostrar popup al salir de la 
 export const POST_OPTION_DEFAULTS = Object.fromEntries(Object.keys(POST_OPTION_FIELDS).map(key => [key, true]));
 export const POPUP_OPTION_DEFAULTS = Object.fromEntries(Object.keys(POPUP_OPTION_FIELDS).map(key => [key, true]));
 export const LANDING_EXIT_FIELDS = Object.fromEntries(Object.entries(CHECKOUT_FIELDS).filter(([, field]) => field.group === 'exit'));
+// The texts of the downsell popup and its page that the offer keeps with the discount.
+export const DOWNSELL_TEXT_KEYS = ['modalTitle', 'modalSubtitle', 'acceptText', 'declineText', 'pageTitle', 'pageSubtitle'];
 export const DOWNSELL_DEFAULTS = Object.fromEntries(Object.entries(BACK_POPUP_FIELDS).filter(([key]) => ['modalTitle', 'modalSubtitle', 'acceptText', 'declineText', 'pageTitle', 'pageSubtitle'].includes(key)).map(([key, field]) => [key, field.value]));
 // Descriptive texts may be left empty; titles, actions and accessible names fall back to their default.
 export const POST_OPTIONAL_FIELDS = ['linksEyebrow', 'linksSubtitle', 'emailedText', 'savedText', 'paymentNote', 'rights'];

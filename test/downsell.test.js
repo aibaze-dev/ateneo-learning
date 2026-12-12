@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, mockStripe, stripeEvent, sendWebhook, content, product, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, mockStripe, stripeEvent, sendWebhook, content, openStore, WEBHOOK_SECRET } from './helpers';
 import { DOWNSELL_DEFAULTS, discountedPrice, downsellCopy, watchBackIntent } from '../src/storefront/downsell.js';
 import { afterDecline, claimReopen, initialFunnel, nextStage } from '../src/storefront/postPurchaseFunnel.js';
 
@@ -15,25 +15,19 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 const texts = { ...DOWNSELL_DEFAULTS, modalTitle: '  Un regalo  ', pageSubtitle: '' };
 
 // Main ebook $27 with one bonus and one extra, 25% downsell; post-purchase $47 with 30%.
-async function campaign(change = {}) {
+async function campaign() {
   const t = backend();
   const admin = await signedIn(t, ADMIN);
-  const ids = {};
-  for (const [key, name] of [['main', 'Ebook principal'], ['bonus', 'Plantillas'], ['upsell', 'Audiolibro'], ['post', 'Curso avanzado']]) {
-    ids[key] = await admin.mutation(api.products.create, product(name, key));
-  }
-  const store = { language: 'en',
-    name: 'Campaña', status: 'active', currency: 'usd',
-    offer: { mainProductId: ids.main, price: 2700, bonuses: [{ productId: ids.bonus }], upsells: [{ productId: ids.upsell, price: 900, displayOrder: 0 }] },
-    postPurchase: { enabled: true, productId: ids.post, price: 4700, downsellPercent: 30 },
-    downsell: { enabled: true, percent: 25, ...texts },
-    tracking: { metaPixelIds: [] },
-    ...change,
-  };
-  const storeId = await admin.mutation(api.stores.create, store);
-  await admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'inversion', template: 'classic', draft: content });
-  await admin.mutation(api.landings.publish, { storeId });
-  return { t, admin, ids, store, storeId };
+  const downsell = { enabled: true, percent: 25, ...texts };
+  const store = await openStore(admin, {
+    name: 'Campaña', subdomain: 'inversion', downsell,
+    bonuses: [{ key: 'bonus', name: 'Plantillas' }],
+    upsells: [{ key: 'upsell', name: 'Audiolibro', price: 900 }],
+    post: { key: 'post', name: 'Curso avanzado', price: 4700, downsellPercent: 30 },
+  });
+  await admin.mutation(api.landings.saveDraft, { storeId: store.storeId, subdomain: 'inversion', template: 'classic', draft: content });
+  await admin.mutation(api.landings.publish, { storeId: store.storeId });
+  return { t, admin, downsell, ...store };
 }
 
 const start = (t, extra = {}) => t.action(api.checkout.start, { subdomain: 'inversion', upsellProductIds: [], attemptId: crypto.randomUUID(), via: 'path', ...extra });
@@ -45,11 +39,11 @@ const rows = (t, table) => t.run(ctx => ctx.db.query(table).collect());
 
 describe('main product downsell', () => {
   it('publishes the discounted price and texts only while the store has it on', async () => {
-    const { t, admin, store, storeId } = await campaign();
+    const { t, admin, downsell, offerId } = await campaign();
     const view = await t.query(api.storefront.getLanding, { subdomain: 'inversion' });
     expect(view.downsell).toMatchObject({ percent: 25, price: 2025, modalTitle: 'Un regalo', pageSubtitle: '' });
     expect(view.offer.main.price).toBe(2700);
-    await admin.mutation(api.stores.update, { id: storeId, ...store, downsell: { ...store.downsell, enabled: false } });
+    await admin.mutation(api.offers.update, { id: offerId, downsell: { ...downsell, enabled: false } });
     expect((await t.query(api.storefront.getLanding, { subdomain: 'inversion' })).downsell).toBeNull();
     await expect(start(t, { downsell: true })).rejects.toThrow();
     expect(await rows(t, 'orders')).toHaveLength(0);
@@ -107,14 +101,13 @@ describe('main product downsell', () => {
   });
 
   it('validates the percentage and keeps the saved downsell when an update omits it', async () => {
-    const { admin, store, storeId } = await campaign();
-    const create = change => admin.mutation(api.stores.create, { ...store, ...change });
-    for (const percent of [0, 91, 12.5]) await expect(create({ downsell: { ...store.downsell, percent } })).rejects.toThrow();
-    await expect(create({ postPurchase: { ...store.postPurchase, downsellPercent: 95 } })).rejects.toThrow();
-    await expect(create({ downsell: { ...store.downsell, enabled: false, percent: 0 } })).resolves.toBeTruthy();
-    const { downsell, ...withoutDownsell } = store;
-    await admin.mutation(api.stores.update, { id: storeId, ...withoutDownsell });
-    expect((await admin.query(api.stores.get, { id: storeId })).downsell).toMatchObject({ enabled: true, percent: 25 });
+    const { admin, downsell, offerId } = await campaign();
+    const update = change => admin.mutation(api.offers.update, { id: offerId, ...change });
+    for (const percent of [0, 91, 12.5]) await expect(update({ downsell: { ...downsell, percent } })).rejects.toThrow();
+    await expect(update({ postPurchase: { enabled: true, downsellPercent: 95 } })).rejects.toThrow();
+    await update({ tracking: { metaPixelIds: [] } });
+    expect((await admin.query(api.offers.get, { id: offerId })).downsell).toMatchObject({ enabled: true, percent: 25 });
+    await expect(update({ downsell: { ...downsell, enabled: false, percent: 0 } })).resolves.toBeTruthy();
   });
 });
 
@@ -136,8 +129,8 @@ describe('post-purchase downsell', () => {
   });
 
   it('has no discounted price when the store did not set one', async () => {
-    const { t, admin, ids, store, storeId } = await campaign();
-    await admin.mutation(api.stores.update, { id: storeId, ...store, postPurchase: { enabled: true, productId: ids.post, price: 4700 } });
+    const { t, admin, offerId } = await campaign();
+    await admin.mutation(api.offers.update, { id: offerId, postPurchase: { enabled: true } });
     mockStripe();
     await start(t);
     await sendWebhook(t, paid('cs_test_1', 2700));
@@ -226,8 +219,8 @@ describe('post-purchase last discount', () => {
   });
 
   it('takes 10% off the regular price when the store set no downsell', async () => {
-    const { t, admin, ids, store, storeId } = await campaign();
-    await admin.mutation(api.stores.update, { id: storeId, ...store, postPurchase: { enabled: true, productId: ids.post, price: 4700 } });
+    const { t, admin, offerId } = await campaign();
+    await admin.mutation(api.offers.update, { id: offerId, postPurchase: { enabled: true } });
     mockStripe();
     await start(t);
     await sendWebhook(t, paid('cs_test_1', 2700));
@@ -237,8 +230,8 @@ describe('post-purchase last discount', () => {
   });
 
   it('never goes above 90% off', async () => {
-    const { t, admin, ids, store, storeId } = await campaign();
-    await admin.mutation(api.stores.update, { id: storeId, ...store, postPurchase: { enabled: true, productId: ids.post, price: 4700, downsellPercent: 85 } });
+    const { t, admin, offerId } = await campaign();
+    await admin.mutation(api.offers.update, { id: offerId, postPurchase: { enabled: true, downsellPercent: 85 } });
     mockStripe();
     await start(t);
     await sendWebhook(t, paid('cs_test_1', 2700));
@@ -289,11 +282,12 @@ describe('post-purchase modal steps', () => {
 
 describe('downsell offer video', () => {
   it('saves an optional VSL and rejects links that are not a known player or video', async () => {
-    const { t, admin, store, storeId } = await campaign();
-    await admin.mutation(api.stores.update, { id: storeId, ...store, downsell: { ...store.downsell, videoUrl: ' https://youtu.be/dQw4w9WgXcQ ' } });
+    const { t, admin, downsell, offerId } = await campaign();
+    const save = videoUrl => admin.mutation(api.offers.update, { id: offerId, downsell: { ...downsell, videoUrl } });
+    await save(' https://youtu.be/dQw4w9WgXcQ ');
     expect((await t.query(api.storefront.getCheckout, { subdomain: 'inversion' })).downsell.videoUrl).toBe('https://youtu.be/dQw4w9WgXcQ');
-    await expect(admin.mutation(api.stores.update, { id: storeId, ...store, downsell: { ...store.downsell, videoUrl: 'https://example.com/page' } })).rejects.toThrow(/Video de la oferta/);
-    await admin.mutation(api.stores.update, { id: storeId, ...store, downsell: { ...store.downsell, videoUrl: '' } });
+    await expect(save('https://example.com/page')).rejects.toThrow(/Video de la oferta/);
+    await save('');
     expect((await t.query(api.storefront.getCheckout, { subdomain: 'inversion' })).downsell.videoUrl).toBeUndefined();
   });
 });

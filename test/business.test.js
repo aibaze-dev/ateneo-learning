@@ -5,7 +5,7 @@ import { CHECKOUT_DEFAULTS, checkoutConfig } from '../shared/checkout-copy.js';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
 import { normalizeContent, mergeGeneratedContent } from '../src/templates/content.js';
-import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, content, product, WEBHOOK_SECRET, claudeReply } from './helpers';
+import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, content, product, openStore, WEBHOOK_SECRET, claudeReply } from './helpers';
 
 const ADMIN = 'owner@example.com';
 beforeEach(() => {
@@ -16,28 +16,31 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 // A published, active campaign: main ebook $27, one bonus, two extras and a post-purchase offer.
-async function campaign() {
+// A store never changes its market: `language` and `currency` open it in another one, and
+// `verified` lists the currencies Stripe confirmed for the account.
+async function campaign({ language = 'en', currency = 'usd', verified = [] } = {}) {
   const t = backend();
   const admin = await signedIn(t, ADMIN);
-  const ids = {};
-  for (const [key, name] of [['main', 'Ebook principal'], ['bonus', 'Plantillas'], ['upsellA', 'Audiolibro'], ['upsellB', 'Checklist'], ['post', 'Curso avanzado'], ['other', 'Producto ajeno']]) {
-    ids[key] = await admin.mutation(api.products.create, product(name, key));
-  }
-  const store = { language: 'en',
-    name: 'Campaña inversión', status: 'active', currency: 'usd',
-    offer: {
-      mainProductId: ids.main, price: 2700,
-      bonuses: [{ productId: ids.bonus }],
-      upsells: [{ productId: ids.upsellA, price: 900, displayOrder: 0 }, { productId: ids.upsellB, price: 500, displayOrder: 1 }],
-    },
-    postPurchase: { enabled: true, productId: ids.post, price: 4700 },
-    tracking: { metaPixelIds: ['1234567890'] },
-  };
-  const storeId = await admin.mutation(api.stores.create, store);
+  if (verified.length) await t.run(ctx => ctx.db.insert('stripeCurrencies', { country: 'US', codes: verified, checkedAt: Date.now() }));
+  const { offerId, storeId, ids, prices } = await openStore(admin, {
+    name: 'Campaña inversión', language, currency, status: 'active', pixels: ['1234567890'],
+    main: { key: 'main', name: 'Ebook principal', price: 2700 },
+    bonuses: [{ key: 'bonus', name: 'Plantillas' }],
+    upsells: [{ key: 'upsellA', name: 'Audiolibro', price: 900 }, { key: 'upsellB', name: 'Checklist', price: 500 }],
+    post: { key: 'post', name: 'Curso avanzado', price: 4700 },
+  });
+  // A product of another offer: this store never sells it.
+  const otherOfferId = await admin.mutation(api.offers.create, { name: 'Otra oferta', sourceLanguage: language });
+  ids.other = await admin.mutation(api.products.create, { offerId: otherOfferId, ...product('Producto ajeno', 'other', 'main', [language]) });
   await admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'inversion', template: 'classic', draft: content });
   await admin.mutation(api.landings.publish, { storeId });
-  return { t, admin, ids, store, storeId };
+  return { t, admin, ids, offerId, storeId, prices };
 }
+
+// The store's price table with one entry changed (stores.setPrices takes the whole table).
+const repriced = (prices, productId, change) => prices.some(entry => entry.productId === productId)
+  ? prices.map(entry => entry.productId === productId ? { ...entry, ...change } : entry)
+  : [...prices, { productId, ...change }];
 
 const attempt = () => crypto.randomUUID();
 const start = (t, upsellProductIds = [], attemptId = attempt()) =>
@@ -48,30 +51,19 @@ const paidSession = (sessionId, amount, extra = {}) => stripeEvent('checkout.ses
 });
 const rows = (t, table) => t.run(ctx => ctx.db.query(table).collect());
 
-describe('store creation with campaign settings only', () => {
-  it('starts the offer with the default product and fails clearly when that product is missing', async () => {
-    const t = backend();
-    const admin = await signedIn(t, ADMIN);
-    // The test backend has no product with the production id, so only the guard can be checked here.
-    await expect(admin.mutation(api.stores.create, { name: 'Nueva', status: 'draft', currency: 'USD', language: 'en', subdomain: 'nueva' }))
-      .rejects.toThrow('producto principal por defecto');
-    expect(await rows(t, 'stores')).toHaveLength(0);
-  });
-});
-
 describe('panel access', () => {
   it('rejects anonymous visitors and accounts outside ADMIN_EMAILS on every panel function', async () => {
-    const { t, admin, ids, store, storeId } = await campaign();
+    const { t, admin, ids, offerId, storeId, prices } = await campaign();
     const stranger = await signedIn(t, 'stranger@example.com');
     const calls = client => [
-      () => client.query(api.products.list, {}),
+      () => client.query(api.products.list, { offerId }),
       () => client.query(api.products.get, { id: ids.main }),
-      () => client.mutation(api.products.create, product('Intruso', 'x')),
+      () => client.mutation(api.products.create, { offerId, ...product('Intruso', 'x', 'bonus') }),
       () => client.mutation(api.products.update, { id: ids.main, ...product('Intruso', 'x') }),
       () => client.query(api.stores.list, {}),
       () => client.query(api.stores.get, { id: storeId }),
-      () => client.mutation(api.stores.create, store),
-      () => client.mutation(api.stores.update, { id: storeId, ...store }),
+      () => client.mutation(api.stores.create, { offerId, language: 'en', currency: 'eur', status: 'active', prices }),
+      () => client.mutation(api.stores.setPrices, { id: storeId, prices }),
       () => client.query(api.landings.getForStore, { storeId }),
       () => client.query(api.landings.preview, { storeId }),
       () => client.mutation(api.landings.saveDraft, { storeId, subdomain: 'otra', template: 'classic', draft: content }),
@@ -99,12 +91,11 @@ describe('panel access', () => {
 });
 
 describe('checkout configuration publication', () => {
-  it('keeps legacy settings, persists all checkout fields and publishes only on request', async () => {
-    const { t, admin, storeId } = await campaign();
-    await admin.mutation(api.stores.updateCheckout, { id: storeId, checkout: { upsellTitle: 'Extras anteriores', notifications: false, upsellReferences: [] } });
+  it('persists all checkout fields and publishes only on request', async () => {
+    const { t, admin, offerId, storeId } = await campaign();
     const publicView = () => t.query(api.storefront.getCheckout, { subdomain: 'inversion' });
     const legacy = await publicView();
-    expect(checkoutConfig(legacy)).toMatchObject({ upsellTitle: 'Extras anteriores', notifications: false, secure: 'Secure checkout' });
+    expect(checkoutConfig(legacy).secure).toBe('Secure checkout');
     const draft = normalizeContent(content);
     draft.checkout = { ...CHECKOUT_DEFAULTS, secure: 'Compra protegida', guaranteeFallback: '', pay: 'Comprar por {importe}', upsellTitle: 'Completá tu kit', showActivity: false, showExit: false, notifications: true, showUrgencyBar: true, showSpots: true, urgencyMinutes: 15, spotsLeft: 12, spotsMin: 4, spotsDecrease: false, urgencyColor: '#1f6feb', spotsText: '', paymentLocale: 'en' };
     // The checkout is saved and published from its own editor, apart from the landing.
@@ -112,7 +103,7 @@ describe('checkout configuration publication', () => {
     await save(draft);
     // Saved as sent, except Stripe's language: it is the store's, so the draft keeps none of its own.
     const { paymentLocale: _store, ...savedCheckout } = draft.checkout;
-    expect((await t.run(ctx => ctx.db.get(storeId))).purchaseDraft.checkout).toEqual(savedCheckout);
+    expect((await admin.query(api.offers.get, { id: offerId })).purchaseDraft.checkout).toEqual(savedCheckout);
     expect((await admin.query(api.landings.preview, { storeId })).content.checkout).toEqual(savedCheckout);
     expect(checkoutConfig(await publicView()).secure).toBe('Secure checkout');
     // Publishing the landing leaves the checkout's saved texts waiting.
@@ -159,7 +150,7 @@ describe('public landing', () => {
   });
 
   it('serves only published content of active stores and never the deliverables', async () => {
-    const { t, admin, store, storeId } = await campaign();
+    const { t, admin, storeId } = await campaign();
     const landing = await t.query(api.storefront.getLanding, { subdomain: 'inversion' });
     expect(landing.offer.main).toMatchObject({ name: 'Ebook principal', price: 2700 });
     expect(landing.offer.bonuses.map(item => item.name)).toEqual(['Plantillas']);
@@ -171,7 +162,7 @@ describe('public landing', () => {
     expect((await t.query(api.storefront.getLanding, { subdomain: 'inversion' })).content.hero.title).toBe('Aprendé a invertir');
     expect((await admin.query(api.landings.preview, { storeId })).content.hero.title).toBe('Borrador nuevo');
 
-    await admin.mutation(api.stores.update, { id: storeId, ...store, status: 'draft' });
+    await admin.mutation(api.stores.setStatus, { id: storeId, status: 'draft' });
     expect(await t.query(api.storefront.getLanding, { subdomain: 'inversion' })).toBeNull();
     expect(await t.query(api.storefront.getLanding, { subdomain: 'no-existe' })).toBeNull();
   });
@@ -207,14 +198,16 @@ describe('public landing', () => {
     ]) await expect(admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'inversion', template: 'classic', draft: { ...draft, ...patch } })).rejects.toThrow();
   });
   it('accepts only currencies from the shared list', async () => {
-    const { admin, store } = await campaign();
+    const { admin, offerId, prices } = await campaign();
+    const store = { offerId, language: 'en', status: 'active', prices };
     for (const currency of ['XYZ', 'JPY', 'US']) await expect(admin.mutation(api.stores.create, { ...store, currency })).rejects.toThrow('Moneda');
     const id = await admin.mutation(api.stores.create, { ...store, currency: ' ars ' });
     expect((await admin.query(api.stores.get, { id })).currency).toBe('ARS');
   });
   it('does not serve a landing that was never published and keeps subdomains unique', async () => {
-    const { t, admin, store } = await campaign();
-    const second = await admin.mutation(api.stores.create, store);
+    const { t, admin } = await campaign();
+    // Another offer: a landing is published for every store of its own offer.
+    const { storeId: second } = await openStore(admin, { name: 'Segunda oferta' });
     await expect(admin.mutation(api.landings.saveDraft, { storeId: second, subdomain: 'inversion', template: 'classic', draft: content })).rejects.toThrow();
     await expect(admin.mutation(api.landings.saveDraft, { storeId: second, subdomain: 'www', template: 'classic', draft: content })).rejects.toThrow();
     await admin.mutation(api.landings.saveDraft, { storeId: second, subdomain: 'segunda', template: 'classic', draft: content });
@@ -263,17 +256,23 @@ describe('checkout', () => {
     const { t, admin, storeId } = await campaign();
     const stripe = mockStripe();
     const args = { subdomain: 'inversion', upsellProductIds: [], attemptId: attempt(), via: 'path', elements: true };
+    const publish = async paymentLocale => {
+      await admin.mutation(api.landings.savePurchaseDraft, { storeId, content: { ...content, checkout: { paymentLocale } } });
+      await admin.mutation(api.stores.publishCheckoutTexts, { id: storeId });
+    };
     await t.action(api.checkout.start, args);
-    await admin.mutation(api.landings.savePurchaseDraft, { storeId, content: { ...content, checkout: { paymentLocale: 'pt' } } });
-    await admin.mutation(api.stores.publishCheckoutTexts, { id: storeId });
+    // Stripe's form follows the store's language: one picked in the content is not kept.
+    await publish('pt');
+    await t.action(api.checkout.start, { ...args, attemptId: attempt() });
+    // Only 'auto', the browser's language, is a choice of the content.
+    await publish('auto');
     await t.action(api.checkout.start, args);
     await t.action(api.checkout.start, { ...args, attemptId: attempt() });
-    expect(stripe.requests.map(request => request.body.locale)).toEqual(['en', 'en', 'pt']);
+    expect(stripe.requests.map(request => request.body.locale)).toEqual(['en', 'en', 'en', 'auto']);
   });
 
   it('sells a Lithuanian store in euros: Stripe in Lithuanian, EUR amounts, order in the store language', async () => {
-    const { t, admin, storeId, store } = await campaign();
-    await admin.mutation(api.stores.update, { id: storeId, ...store, currency: 'eur', language: 'lt' });
+    const { t, admin, storeId } = await campaign({ language: 'lt', currency: 'eur' });
     await admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'inversion', template: 'classic', draft: { ...content, checkout: { paymentLocale: 'lt' } } });
     await admin.mutation(api.landings.publish, { storeId });
     const stripe = mockStripe();
@@ -314,10 +313,10 @@ describe('checkout', () => {
   });
 
   it('keeps the sold prices and links when the store or product changes afterwards', async () => {
-    const { t, admin, ids, store, storeId } = await campaign();
+    const { t, admin, ids, storeId, prices } = await campaign();
     mockStripe();
     await start(t);
-    await admin.mutation(api.stores.update, { id: storeId, ...store, offer: { ...store.offer, price: 9900 } });
+    await admin.mutation(api.stores.setPrices, { id: storeId, prices: repriced(prices, ids.main, { price: 9900 }) });
     await admin.mutation(api.products.update, { id: ids.main, ...product('Renombrado', 'nuevo') });
     const [order] = await rows(t, 'orders');
     expect(order.total).toBe(2700);
@@ -816,9 +815,9 @@ describe('post-purchase offer', () => {
   });
 
   it('holds for review a second paid order of the same offer instead of delivering it again', async () => {
-    const { t, admin, store, storeId } = await campaign();
+    const { t, admin, offerId } = await campaign();
     mockStripe();
-    await admin.mutation(api.stores.update, { id: storeId, ...store, postPurchase: { ...store.postPurchase, downsellPercent: 50 } });
+    await admin.mutation(api.offers.update, { id: offerId, postPurchase: { enabled: true, downsellPercent: 50 } });
     await start(t);
     await sendWebhook(t, paidSession('cs_test_1', 2700));
     await startPost(t, 'cs_test_1');
@@ -833,9 +832,9 @@ describe('post-purchase offer', () => {
   });
 
   it('is not offered when the store has it disabled', async () => {
-    const { t, admin, store, storeId } = await campaign();
+    const { t, admin, offerId } = await campaign();
     mockStripe();
-    await admin.mutation(api.stores.update, { id: storeId, ...store, postPurchase: { enabled: false, price: 0 } });
+    await admin.mutation(api.offers.update, { id: offerId, postPurchase: { enabled: false } });
     await start(t);
     await sendWebhook(t, paidSession('cs_test_1', 2700));
     expect((await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' })).postPurchaseOffer).toBeNull();
@@ -847,79 +846,81 @@ describe('product deliverables', () => {
   it('saves a product without deliverables, adds documents and web links later, and allows removing them all', async () => {
     const t = backend();
     const admin = await signedIn(t, ADMIN);
-    const data = { ...product('Recurso pendiente', 'pending'), deliverables: [] };
-    const id = await admin.mutation(api.products.create, data);
-    expect((await admin.query(api.products.get, { id })).deliverables).toEqual([]);
+    const offerId = await admin.mutation(api.offers.create, { name: 'Recursos', sourceLanguage: 'en' });
+    const data = product('Recurso pendiente', 'pending', 'main', []);
+    const files = deliverables => [{ language: 'en', deliverables }];
+    const id = await admin.mutation(api.products.create, { offerId, ...data });
+    expect((await admin.query(api.products.get, { id })).files).toEqual([]);
     const deliverables = [
       { title: 'Documento', url: 'https://files.example.com/guia.pdf', kind: 'file' },
       { title: 'Acceso al curso', url: 'https://example.com/curso?acceso=abc#inicio', kind: 'link' },
     ];
-    await admin.mutation(api.products.update, { id, ...data, deliverables });
-    expect((await admin.query(api.products.get, { id })).deliverables).toEqual(deliverables);
-    const linkedId = await admin.mutation(api.products.create, { ...data, deliverables: [deliverables[1]] });
-    expect((await admin.query(api.products.get, { id: linkedId })).deliverables).toEqual([deliverables[1]]);
+    await admin.mutation(api.products.update, { id, ...data, files: files(deliverables) });
+    expect((await admin.query(api.products.get, { id })).files).toEqual(files(deliverables));
+    const linkedId = await admin.mutation(api.products.create, { offerId, ...data, role: 'bonus', files: files([deliverables[1]]) });
+    expect((await admin.query(api.products.get, { id: linkedId })).files).toEqual(files([deliverables[1]]));
     await admin.mutation(api.products.update, { id, ...data });
-    expect((await admin.query(api.products.get, { id })).deliverables).toEqual([]);
+    expect((await admin.query(api.products.get, { id })).files).toEqual([]);
     for (const url of ['', 'no-es-un-enlace', 'javascript:alert(1)', 'data:text/html,hello']) {
-      await expect(admin.mutation(api.products.update, { id, ...data, deliverables: [{ title: 'Acceso', url }] })).rejects.toThrow();
+      await expect(admin.mutation(api.products.update, { id, ...data, files: files([{ title: 'Acceso', url }]) })).rejects.toThrow();
     }
-    expect((await admin.query(api.products.get, { id })).deliverables).toEqual([]);
+    expect((await admin.query(api.products.get, { id })).files).toEqual([]);
   });
 });
 
 describe('store validation', () => {
   it('rejects invalid prices, repeated products and activation without deliverables', async () => {
-    const { admin, ids, store } = await campaign();
-    const create = change => admin.mutation(api.stores.create, { ...store, ...change });
-    await expect(create({ offer: { ...store.offer, price: 0 } })).rejects.toThrow();
-    await expect(create({ offer: { ...store.offer, price: 19.99 } })).rejects.toThrow();
-    await expect(create({ offer: { ...store.offer, bonuses: [{ productId: ids.main }] } })).rejects.toThrow();
-    await expect(create({ postPurchase: { enabled: true, price: 100 } })).rejects.toThrow();
-    await expect(create({ currency: 'dolar' })).rejects.toThrow();
-    await expect(create({ tracking: { metaPixelIds: ['<script>'] } })).rejects.toThrow();
-    const empty = await admin.mutation(api.products.create, { ...product('Sin links', 'x'), deliverables: [] });
-    await expect(create({ offer: { ...store.offer, mainProductId: empty } })).rejects.toThrow();
-    await expect(create({ status: 'draft', offer: { ...store.offer, mainProductId: empty } })).resolves.toBeDefined();
-    await expect(admin.mutation(api.products.create, { ...product('Link malo', 'x'), deliverables: [{ title: 'PDF', url: 'javascript:alert(1)' }] })).rejects.toThrow();
+    const { admin, ids, offerId, prices } = await campaign();
+    // Another market of the same offer, so only the change under test can fail.
+    const create = change => admin.mutation(api.stores.create, { offerId, language: 'en', currency: 'eur', status: 'active', prices, ...change });
+    await expect(create({ prices: repriced(prices, ids.main, { price: 0 }) })).rejects.toThrow('importe válido');
+    await expect(create({ prices: repriced(prices, ids.main, { price: 19.99 }) })).rejects.toThrow('importe válido');
+    await expect(create({ prices: [...prices, { productId: ids.main, price: 2700 }] })).rejects.toThrow('una sola vez');
+    await expect(create({ currency: 'dolar' })).rejects.toThrow('Moneda');
+    await expect(admin.mutation(api.offers.update, { id: offerId, tracking: { metaPixelIds: ['<script>'] } })).rejects.toThrow('Meta Pixel');
+    // An offer whose main product has nothing to deliver: no post-purchase offer, no active store.
+    const emptyOffer = await admin.mutation(api.offers.create, { name: 'Sin links', sourceLanguage: 'en' });
+    const empty = await admin.mutation(api.products.create, { offerId: emptyOffer, ...product('Sin links', 'x', 'main', []) });
+    await expect(admin.mutation(api.offers.update, { id: emptyOffer, postPurchase: { enabled: true } })).rejects.toThrow('post-compra');
+    const open = status => admin.mutation(api.stores.create, { offerId: emptyOffer, language: 'en', currency: 'usd', status, prices: [{ productId: empty, price: 2700 }] });
+    await expect(open('active')).rejects.toThrow('no tiene archivo');
+    await expect(open('draft')).resolves.toBeDefined();
+    await expect(admin.mutation(api.products.create, { offerId, ...product('Link malo', 'x', 'bonus'), files: [{ language: 'en', deliverables: [{ title: 'PDF', url: 'javascript:alert(1)' }] }] })).rejects.toThrow('Entregable 1');
   });
 
-  it('serves every Meta Pixel of a store, including the single id of older stores', async () => {
-    const { t, admin, store, storeId } = await campaign();
+  it('serves every Meta Pixel of a store', async () => {
+    const { t, admin, offerId } = await campaign();
+    const save = metaPixelIds => admin.mutation(api.offers.update, { id: offerId, tracking: { metaPixelIds } });
+    const saved = async () => (await admin.query(api.offers.get, { id: offerId })).tracking;
     const pixels = async () => (await t.query(api.storefront.getLanding, { subdomain: 'inversion' })).store.metaPixelIds;
     expect(await pixels()).toEqual(['1234567890']);
 
-    await admin.mutation(api.stores.update, { id: storeId, ...store, tracking: { metaPixelIds: [' 1234567890 ', '', '9876543210', '1234567890'] } });
+    await save([' 1234567890 ', '', '9876543210', '1234567890']);
     expect(await pixels()).toEqual(['1234567890', '9876543210']);
-    // The first pixel stays in the field the previous release reads and requires.
-    expect((await admin.query(api.stores.get, { id: storeId })).tracking).toEqual({ metaPixelId: '1234567890', metaPixelIds: ['1234567890', '9876543210'] });
+    expect(await saved()).toEqual({ metaPixelIds: ['1234567890', '9876543210'] });
     mockStripe();
     await start(t);
     await sendWebhook(t, paidSession('cs_test_1', 2700));
     expect((await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' })).metaPixelIds).toEqual(['1234567890', '9876543210']);
 
-    await expect(admin.mutation(api.stores.update, { id: storeId, ...store, tracking: { metaPixelIds: ['11111', '22222', '33333', '44444', '55555', '66666'] } })).rejects.toThrow(/hasta 5/);
-    await admin.mutation(api.stores.update, { id: storeId, ...store, tracking: { metaPixelIds: [] } });
+    await expect(save(['11111', '22222', '33333', '44444', '55555', '66666'])).rejects.toThrow(/hasta 5/);
+    await save([]);
     expect(await pixels()).toEqual([]);
-    expect((await admin.query(api.stores.get, { id: storeId })).tracking).toEqual({ metaPixelId: '', metaPixelIds: [] });
-
-    // A store saved before the list existed.
-    await t.run(ctx => ctx.db.patch(storeId, { tracking: { metaPixelId: '5555555555' } }));
-    expect(await pixels()).toEqual(['5555555555']);
-    expect((await admin.query(api.stores.get, { id: storeId })).tracking).toEqual({ metaPixelId: '5555555555' });
+    expect(await saved()).toEqual({ metaPixelIds: [] });
   });
 });
 
 
 describe('store workspace', () => {
   it('filters orders by store before applying the latest-100 limit', async () => {
-    const { t, admin, store, storeId } = await campaign();
-    const secondId = await admin.mutation(api.stores.create, { ...store, name: 'Segunda campaña' });
+    const { t, admin, storeId } = await campaign();
+    const { storeId: secondId, offerId: secondOffer } = await openStore(admin, { name: 'Segunda campaña' });
     mockStripe();
     await start(t);
     const [first] = await rows(t, 'orders');
     await t.run(async ctx => {
       const { _id, _creationTime, ...data } = first;
-      for (let i = 0; i < 105; i++) await ctx.db.insert('orders', { ...data, storeId: secondId, attemptId: `second-${i}` });
+      for (let i = 0; i < 105; i++) await ctx.db.insert('orders', { ...data, storeId: secondId, offerId: secondOffer, attemptId: `second-${i}` });
     });
     const firstOrders = await admin.query(api.orders.list, { storeId });
     expect(firstOrders.map(order => order._id)).toEqual([first._id]);
@@ -929,8 +930,8 @@ describe('store workspace', () => {
   });
 
   it('lists the latest paid sales of every store by payment time, without unpaid orders', async () => {
-    const { t, admin, ids, store, storeId } = await campaign();
-    const secondId = await admin.mutation(api.stores.create, { ...store, name: 'Segunda campaña' });
+    const { t, admin, ids, storeId } = await campaign();
+    const { storeId: secondId, offerId: secondOffer } = await openStore(admin, { name: 'Segunda campaña' });
     mockStripe();
     expect(await admin.query(api.orders.recentSales, {})).toEqual([]);
     await start(t, [ids.upsellA]);
@@ -941,14 +942,14 @@ describe('store workspace', () => {
     // The same sale in the other store, paid one second later.
     await t.run(async ctx => {
       const { _id, _creationTime, ...sale } = order;
-      const orderId = await ctx.db.insert('orders', { ...sale, storeId: secondId, attemptId: 'second-store' });
+      const orderId = await ctx.db.insert('orders', { ...sale, storeId: secondId, offerId: secondOffer, attemptId: 'second-store' });
       const { _id: chargeId, _creationTime: chargedAt, ...charge } = transaction;
       await ctx.db.insert('transactions', { ...charge, orderId, stripeCheckoutSessionId: 'cs_test_2', paidAt: transaction.paidAt + 1000 });
     });
     const sales = await admin.query(api.orders.recentSales, {});
     expect(sales.map(sale => [sale.storeName, sale.storeId, sale.paidAt])).toEqual([
-      ['Segunda campaña', secondId, transaction.paidAt + 1000],
-      ['Campaña inversión', storeId, transaction.paidAt],
+      ['Segunda campaña · EN USD', secondId, transaction.paidAt + 1000],
+      ['Campaña inversión · EN USD', storeId, transaction.paidAt],
     ]);
     expect(sales[1]).toMatchObject({ _id: order._id, amount: 3600, currency: 'USD', isPostPurchase: false, buyer: { email: 'buyer@example.com', name: 'Compradora' } });
     expect(sales[1].items.map(item => item.name)).toEqual(expect.arrayContaining(['Ebook principal', 'Audiolibro']));
@@ -956,13 +957,14 @@ describe('store workspace', () => {
   });
 
   it('publishes pain points and testimonials separately from the live store offer', async () => {
-    const { t, admin, store, storeId } = await campaign();
+    const { t, admin, ids, storeId, prices } = await campaign();
     const draft = { ...content, painPoints: { title: ' Tus desafíos ', items: [' No sé por dónde empezar '] }, socialProof: { rating: 4.9, customers: 500, satisfaction: 100, title: 'Lectores', items: [{ name: ' Ana ', quote: ' Me ayudó a ordenar mis ideas. ' }] } };
     await admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'inversion', template: 'classic', draft });
     expect((await t.query(api.storefront.getLanding, { subdomain: 'inversion' })).content.socialProof.items).toEqual([]);
     expect((await admin.query(api.landings.preview, { storeId })).content.painPoints.items).toEqual(['No sé por dónde empezar']);
     await admin.mutation(api.landings.publish, { storeId });
-    await admin.mutation(api.stores.update, { id: storeId, ...store, offer: { ...store.offer, price: 4200, bonuses: [] } });
+    await admin.mutation(api.stores.setPrices, { id: storeId, prices: repriced(prices, ids.main, { price: 4200 }) });
+    await admin.mutation(api.products.remove, { id: ids.bonus });
     const view = await t.query(api.storefront.getLanding, { subdomain: 'inversion' });
     expect(view.content.socialProof.items).toMatchObject([{ name: 'Ana', quote: 'Me ayudó a ordenar mis ideas.' }]);
     expect(view.offer.main.price).toBe(4200);
@@ -1088,9 +1090,9 @@ describe('section-based sales template', () => {
   });
 
   it('publishes reference values without charging them or exposing deliveries', async () => {
-    const { t, admin, storeId, store, ids } = await campaign();
-    const offer = { ...store.offer, compareAtPrice: 8500, bonuses: [{ productId: ids.bonus, referenceValue: 1500 }] };
-    await admin.mutation(api.stores.update, { id: storeId, ...store, offer });
+    const { t, admin, storeId, prices, ids } = await campaign();
+    const save = (compareAtPrice, referenceValue) => admin.mutation(api.stores.setPrices, { id: storeId, prices: repriced(repriced(prices, ids.main, { reference: compareAtPrice }), ids.bonus, { reference: referenceValue }) });
+    await save(8500, 1500);
     const view = await t.query(api.storefront.getLanding, { subdomain: 'inversion' });
     expect(view.offer.main.compareAtPrice).toBe(8500);
     expect(view.offer.bonuses[0].referenceValue).toBe(1500);
@@ -1098,15 +1100,14 @@ describe('section-based sales template', () => {
     mockStripe();
     await start(t);
     expect((await rows(t, 'orders'))[0].total).toBe(2700);
-    for (const invalid of [{ ...offer, compareAtPrice: 2500 }, { ...offer, bonuses: [{ productId: ids.bonus, referenceValue: -1 }] }]) {
-      await expect(admin.mutation(api.stores.update, { id: storeId, ...store, offer: invalid })).rejects.toThrow();
-    }
+    await expect(save(2500, 1500)).rejects.toThrow('mayor al precio de venta');
+    await expect(save(8500, -1)).rejects.toThrow('importe válido');
   });
 });
 
 describe('post-purchase landing content', () => {
   it('previews drafts but delivers only published post-purchase copy after a confirmed payment', async () => {
-    const { t, admin, storeId, store } = await campaign();
+    const { t, admin, storeId, offerId } = await campaign();
     const draft = normalizeContent(content);
     draft.postPurchase = { ...draft.postPurchase, title: 'Continuá con el curso', ctaText: 'Agregar a mi compra' };
     draft.postLabels = { paidTitle: 'Tu compra está lista', open: 'Acceder', pendingText: 'Estamos preparando tus accesos', discount: 'Ahorro {porcentaje}%', close: 'Cerrar oferta' };
@@ -1151,7 +1152,7 @@ describe('post-purchase landing content', () => {
     expect(publicView.content.landingExit).toEqual(draft.landingExit);
     expect(publicView.content.backPopup).toEqual(draft.backPopup);
     expect(publicView.offer.main.price).toBe(2700);
-    await admin.mutation(api.stores.update, { id: storeId, ...store, postPurchase: { enabled: false, price: 0 } });
+    await admin.mutation(api.offers.update, { id: offerId, postPurchase: { enabled: false } });
     expect((await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' })).postPurchaseOffer).toBeNull();
     expect((await admin.query(api.landings.preview, { storeId })).postPurchaseOffer).toBeNull();
   });
@@ -1338,13 +1339,13 @@ describe('landing copy assistant', () => {
   });
 
   it('generates post-purchase downsell copy only for an active configured offer', async () => {
-    const { admin, storeId, store } = await campaign();
+    const { admin, storeId, offerId } = await campaign();
     const requests = mockClaude();
-    await admin.mutation(api.stores.update, { id: storeId, ...store, postPurchase: { ...store.postPurchase, downsellPercent: 20 } });
+    await admin.mutation(api.offers.update, { id: offerId, postPurchase: { enabled: true, downsellPercent: 20 } });
     const withPost = await admin.action(api.landing_wizard.generate, { storeId, answers });
     expect(withPost.postPurchase.downsellTitle).toBe('Tu curso con descuento');
     expect(requests[0].body.messages[0].content).toContain('Downsell post-compra: configurado');
-    await admin.mutation(api.stores.update, { id: storeId, ...store, postPurchase: { enabled: false, price: 0 } });
+    await admin.mutation(api.offers.update, { id: offerId, postPurchase: { enabled: false } });
     const withoutPost = await admin.action(api.landing_wizard.generate, { storeId, answers });
     expect(withoutPost.postPurchase).toBeUndefined();
     expect(withoutPost.postPurchaseBenefits).toBeUndefined();
@@ -1486,43 +1487,40 @@ describe('real store activity on the landing', () => {
 });
 
 describe('checkout presentation settings', () => {
-  it('inherits landing notifications until checkout settings explicitly override them', async () => {
+  it('shows the purchase notices the published landing asks for', async () => {
     const { t, admin, storeId } = await campaign();
     const getView = () => t.query(api.storefront.getLanding, { subdomain: 'inversion' });
     const fresh = await getView();
     expect(fresh.content.activity).toMatchObject({ viewers: true, notifications: true, salesCount: true });
     expect(fresh.content.promotion.enabled).toBe(true);
-    expect(fresh.checkout.notifications).toBe(true);
+    expect(checkoutConfig(fresh).notifications).toBe(true);
     await admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'inversion', template: 'classic', draft: { ...normalizeContent(content), activity: { notifications: false, salesCount: false } } });
     await admin.mutation(api.landings.publish, { storeId });
-    expect((await getView()).checkout.notifications).toBe(false);
+    expect(checkoutConfig(await getView()).notifications).toBe(false);
     await admin.mutation(api.landings.saveDraft, {
       storeId, subdomain: 'inversion', template: 'classic',
       draft: { ...normalizeContent(content), activity: { notifications: true, salesCount: false } },
     });
-    expect((await getView()).checkout.notifications).toBe(false);
+    expect(checkoutConfig(await getView()).notifications).toBe(false);
     await admin.mutation(api.landings.publish, { storeId });
-    expect((await getView()).checkout.notifications).toBe(true);
-    await admin.mutation(api.stores.updateCheckout, {
-      id: storeId, checkout: { notifications: false, upsellTitle: '', upsellReferences: [] },
-    });
-    expect((await getView()).checkout.notifications).toBe(false);
+    expect(checkoutConfig(await getView()).notifications).toBe(true);
   });
 
   it('stores reference prices only for extras of the store and above their price, for admins', async () => {
-    const { t, admin, ids, store, storeId } = await campaign();
-    const settings = { notifications: true, upsellTitle: ' Sumá a tu pedido ', upsellReferences: [{ productId: ids.upsellA, value: 1800 }] };
+    const { t, admin, ids, storeId, prices } = await campaign();
+    // An extra's struck-through price belongs to the store.
+    const references = table => ({ id: storeId, prices: table });
+    const referenced = repriced(prices, ids.upsellA, { reference: 1800 });
     const stranger = await signedIn(t, 'stranger@example.com');
-    await expect(t.mutation(api.stores.updateCheckout, { id: storeId, checkout: settings })).rejects.toThrow();
-    await expect(stranger.mutation(api.stores.updateCheckout, { id: storeId, checkout: settings })).rejects.toThrow('no tiene acceso');
-    const invalid = references => admin.mutation(api.stores.updateCheckout, { id: storeId, checkout: { ...settings, upsellReferences: references } });
-    await expect(invalid([{ productId: ids.upsellA, value: 900 }])).rejects.toThrow('mayor');
-    await expect(invalid([{ productId: ids.other, value: 5000 }])).rejects.toThrow('extra de esta tienda');
-    await expect(invalid([{ productId: ids.upsellA, value: 1800 }, { productId: ids.upsellA, value: 1900 }])).rejects.toThrow('una sola vez');
+    await expect(t.mutation(api.stores.setPrices, references(referenced))).rejects.toThrow();
+    await expect(stranger.mutation(api.stores.setPrices, references(referenced))).rejects.toThrow('no tiene acceso');
+    const invalid = table => admin.mutation(api.stores.setPrices, references(table));
+    await expect(invalid(repriced(prices, ids.upsellA, { reference: 900 }))).rejects.toThrow('mayor');
+    await expect(invalid([...prices, { productId: ids.other, reference: 5000 }])).rejects.toThrow('ya no está en la oferta');
+    await expect(invalid([...referenced, { productId: ids.upsellA, price: 900, reference: 1900 }])).rejects.toThrow('una sola vez');
 
-    await admin.mutation(api.stores.updateCheckout, { id: storeId, checkout: settings });
+    await admin.mutation(api.stores.setPrices, references(referenced));
     const view = await t.query(api.storefront.getLanding, { subdomain: 'inversion' });
-    expect(view.checkout).toEqual({ upsellTitle: 'Sumá a tu pedido', notifications: true, liveVisitors: false });
     expect(view.offer.upsells.map(upsell => [upsell.price, upsell.compareAtPrice])).toEqual([[900, 1800], [500, undefined]]);
     expect(view.activity).toEqual({ sales: 0, recent: [] });
 
@@ -1532,41 +1530,30 @@ describe('checkout presentation settings', () => {
     expect((await rows(t, 'orders'))[0].total).toBe(3600);
     expect(requests).toHaveLength(1);
 
-    // Editing the store keeps the settings, hides a reference the new price reaches and drops removed extras.
-    await admin.mutation(api.stores.update, { id: storeId, ...store, offer: { ...store.offer, upsells: [{ productId: ids.upsellA, price: 1800, displayOrder: 0 }, store.offer.upsells[1]] } });
+    // A price that reaches the reference is refused with it and shows none without it; removing the
+    // extra drops its prices.
+    await expect(invalid(repriced(referenced, ids.upsellA, { price: 1800 }))).rejects.toThrow('mayor');
+    await admin.mutation(api.stores.setPrices, references(repriced(prices, ids.upsellA, { price: 1800 })));
     expect((await t.query(api.storefront.getLanding, { subdomain: 'inversion' })).offer.upsells[0].compareAtPrice).toBeUndefined();
-    await admin.mutation(api.stores.update, { id: storeId, ...store, offer: { ...store.offer, upsells: [store.offer.upsells[1]] } });
-    expect((await rows(t, 'stores'))[0].checkout).toEqual({ notifications: true, liveVisitors: false, upsellTitle: 'Sumá a tu pedido', upsellReferences: [] });
+    await admin.mutation(api.products.remove, { id: ids.upsellA });
+    expect((await rows(t, 'stores'))[0].prices.some(entry => entry.productId === ids.upsellA)).toBe(false);
   });
 });
 
-describe('live checkout visitors', () => {
+describe('storefront presence', () => {
   afterEach(() => vi.useRealTimers());
   const session = n => `session-${String(n).padStart(12, '0')}`;
-  const count = t => t.query(api.storefront.checkoutVisitors, { subdomain: 'inversion' });
-  const beat = (t, n) => t.mutation(api.storefront.heartbeat, { subdomain: 'inversion', sessionId: session(n) });
+  const beat = (t, n, subdomain = 'inversion') => t.mutation(api.storefront.heartbeat, { subdomain, sessionId: session(n), page: 'checkout' });
 
-  it('counts only tabs that reported in recently, once each, and only when the store enabled it', async () => {
-    const { t, admin, storeId } = await campaign();
-    await beat(t, 1);
-    expect(await count(t)).toBe(0);
-    expect(await rows(t, 'checkoutPresence')).toHaveLength(0);
-
-    await admin.mutation(api.stores.updateCheckout, { id: storeId, checkout: { notifications: false, liveVisitors: true, upsellTitle: '', upsellReferences: [] } });
+  it('keeps one row per tab that reports in, and drops the ones that stopped long ago', async () => {
+    const { t } = await campaign();
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(1_800_000_000_000);
     await beat(t, 1); await beat(t, 1); await beat(t, 2);
-    await t.mutation(api.storefront.heartbeat, { subdomain: 'inversion', sessionId: 'short' });
-    await t.mutation(api.storefront.heartbeat, { subdomain: 'no-existe', sessionId: session(9) });
-    expect(await count(t)).toBe(2);
-
-    // A tab that stops reporting drops out; one that keeps reporting stays.
-    vi.setSystemTime(1_800_000_000_000 + 40_000);
-    await beat(t, 2);
-    vi.setSystemTime(1_800_000_000_000 + 60_000);
-    expect(await count(t)).toBe(1);
-    vi.setSystemTime(1_800_000_000_000 + 120_000);
-    expect(await count(t)).toBe(0);
+    // Neither a made-up session id nor a store that does not exist leaves a row.
+    await t.mutation(api.storefront.heartbeat, { subdomain: 'inversion', sessionId: 'short', page: 'checkout' });
+    await beat(t, 9, 'no-existe');
+    expect((await rows(t, 'checkoutPresence')).map(row => row.sessionId)).toEqual([session(1), session(2)]);
 
     // Old rows are removed by later reports.
     vi.setSystemTime(1_800_000_000_000 + 900_000);
@@ -1620,11 +1607,10 @@ describe('classic editorial content', () => {
 
 describe('product presentation shared by the purchase cards', () => {
   it('reuses product copy and reference prices in landing and checkout without changing charges', async () => {
-    const { t, admin, ids, storeId } = await campaign();
-    await admin.mutation(api.stores.updateCheckout, { id: storeId, checkout: { notifications: false, upsellTitle: '', upsellReferences: [{ productId: ids.upsellA, value: 1800 }] } });
-    const data = { ...product('Audiolibro', 'upsellA'), shortDescription: ' Resumen para escuchar ', featured: true, referencePrice: { currency: ' usd ', value: 2400 } };
+    const { t, admin, ids, storeId, prices } = await campaign();
+    const data = { ...product('Audiolibro', 'upsellA', 'upsell'), shortDescription: ' Resumen para escuchar ', featured: true };
     await admin.mutation(api.products.update, { id: ids.upsellA, ...data });
-    await admin.mutation(api.products.update, { id: ids.main, ...product('Ebook principal', 'main'), referencePrice: { currency: 'USD', value: 5400 } });
+    await admin.mutation(api.stores.setPrices, { id: storeId, prices: repriced(repriced(prices, ids.upsellA, { reference: 2400 }), ids.main, { reference: 5400 }) });
     for (const query of [api.storefront.getLanding, api.storefront.getCheckout]) {
       const view = await t.query(query, { subdomain: 'inversion' });
       expect(view.offer.main.compareAtPrice).toBe(5400);
@@ -1634,51 +1620,42 @@ describe('product presentation shared by the purchase cards', () => {
     mockStripe();
     await start(t, [ids.upsellA]);
     expect((await rows(t, 'orders'))[0].total).toBe(3600);
-    // Old clients can edit general data without deleting the new presentation fields.
-    await admin.mutation(api.products.update, { id: ids.upsellA, ...product('Audio actualizado', 'upsellA') });
-    expect((await admin.query(api.products.get, { id: ids.upsellA })).referencePrice).toEqual({ currency: 'USD', value: 2400 });
+    // Editing the general data leaves the presentation fields and the store's reference as they were.
+    await admin.mutation(api.products.update, { id: ids.upsellA, ...product('Audio actualizado', 'upsellA', 'upsell') });
+    expect(await admin.query(api.products.get, { id: ids.upsellA })).toMatchObject({ name: 'Audio actualizado', shortDescription: 'Resumen para escuchar', featured: true });
+    expect((await t.query(api.storefront.getLanding, { subdomain: 'inversion' })).offer.upsells[0]).toMatchObject({ name: 'Audio actualizado', compareAtPrice: 2400 });
   });
 
-  it('does not invent discounts across currencies or restore legacy prices after an explicit clear', async () => {
-    const { t, admin, ids, storeId } = await campaign();
-    await admin.mutation(api.stores.updateCheckout, { id: storeId, checkout: { notifications: false, upsellTitle: '', upsellReferences: [{ productId: ids.upsellA, value: 1800 }] } });
-    const view = () => t.query(api.storefront.getLanding, { subdomain: 'inversion' });
-    expect((await view()).offer.upsells[0].compareAtPrice).toBe(1800);
-    for (const referencePrice of [{ currency: 'EUR', value: 5000 }, { currency: 'USD', value: 900 }, { currency: 'USD', value: 800 }, null]) {
-      await admin.mutation(api.products.update, { id: ids.upsellA, ...product('Audio', 'upsellA'), referencePrice });
-      expect((await view()).offer.upsells[0].compareAtPrice).toBeUndefined();
+  it('does not invent discounts across currencies or restore a reference after an explicit clear', async () => {
+    const { t, admin, ids, offerId, storeId, prices } = await campaign();
+    const view = async subdomain => (await t.query(api.storefront.getLanding, { subdomain })).offer.upsells[0].compareAtPrice;
+    // The same offer in euros has its own reference for the extra.
+    const euros = await admin.mutation(api.stores.create, { offerId, language: 'en', currency: 'eur', status: 'active', subdomain: 'inversion-eur', prices: repriced(prices, ids.upsellA, { reference: 5000 }) });
+    await admin.mutation(api.landings.saveDraft, { storeId: euros, subdomain: 'inversion-eur', template: 'classic', draft: content });
+    await admin.mutation(api.landings.publish, { storeId: euros });
+    expect(await view('inversion-eur')).toBe(5000);
+    expect(await view('inversion')).toBeUndefined();
+    await admin.mutation(api.stores.setPrices, { id: storeId, prices: repriced(prices, ids.upsellA, { reference: 1800 }) });
+    expect(await view('inversion')).toBe(1800);
+    for (const reference of [900, 800]) {
+      await expect(admin.mutation(api.stores.setPrices, { id: storeId, prices: repriced(prices, ids.upsellA, { reference }) })).rejects.toThrow('mayor');
     }
-  });
-
-  it('un producto guarda un precio normal por moneda y cada tienda usa el de la suya', async () => {
-    const { t, admin, ids } = await campaign();
-    const view = () => t.query(api.storefront.getLanding, { subdomain: 'inversion' });
-    const save = referencePrices => admin.mutation(api.products.update, { id: ids.upsellA, ...product('Audio', 'upsellA'), referencePrices });
-    await save([{ currency: 'brl', value: 54900 }, { currency: 'USD', value: 2400 }]);
-    expect(await admin.query(api.products.get, { id: ids.upsellA })).toMatchObject({ referencePrices: [{ currency: 'BRL', value: 54900 }, { currency: 'USD', value: 2400 }], referencePrice: { currency: 'BRL', value: 54900 } });
-    expect((await view()).offer.upsells[0].compareAtPrice).toBe(2400);
-    await save([{ currency: 'BRL', value: 54900 }]);
-    expect((await view()).offer.upsells[0].compareAtPrice).toBeUndefined();
-    await expect(save([{ currency: 'USD', value: 2400 }, { currency: 'usd', value: 3000 }])).rejects.toThrow();
-    await save([]);
-    expect(await admin.query(api.products.get, { id: ids.upsellA })).toMatchObject({ referencePrices: [], referencePrice: null });
-    // An older client that only knows the single price replaces the whole list.
-    await admin.mutation(api.products.update, { id: ids.upsellA, ...product('Audio', 'upsellA'), referencePrice: { currency: 'USD', value: 2400 } });
-    expect((await admin.query(api.products.get, { id: ids.upsellA })).referencePrices).toEqual([{ currency: 'USD', value: 2400 }]);
+    await admin.mutation(api.stores.setPrices, { id: storeId, prices });
+    expect(await view('inversion')).toBeUndefined();
+    expect(await view('inversion-eur')).toBe(5000);
   });
 
   it('validates and protects product presentation fields on the server', async () => {
     const { t, admin, ids } = await campaign();
-    const data = { id: ids.main, ...product('Ebook', 'main'), shortDescription: 'Resumen', featured: true, referencePrice: { currency: 'USD', value: 4800 } };
+    const data = { id: ids.main, ...product('Ebook', 'main'), shortDescription: 'Resumen', featured: true };
     await expect(t.mutation(api.products.update, data)).rejects.toThrow();
     const stranger = await signedIn(t, 'stranger@example.com');
     await expect(stranger.mutation(api.products.update, data)).rejects.toThrow();
-    for (const patch of [{ shortDescription: 'x'.repeat(181) }, { referencePrice: { currency: 'US', value: 4800 } }, { referencePrice: { currency: 'USD', value: -10 } }, { referencePrice: { currency: 'USD', value: 1.5 } }]) {
-      await expect(admin.mutation(api.products.update, { ...data, ...patch })).rejects.toThrow();
-    }
+    await expect(admin.mutation(api.products.update, { ...data, shortDescription: 'x'.repeat(181) })).rejects.toThrow('Descripción corta');
     await admin.mutation(api.products.update, data);
-    await admin.mutation(api.products.update, { ...data, shortDescription: '', featured: false, referencePrice: null });
-    expect(await admin.query(api.products.get, { id: ids.main })).toMatchObject({ shortDescription: '', featured: false, referencePrice: null });
+    expect(await admin.query(api.products.get, { id: ids.main })).toMatchObject({ shortDescription: 'Resumen', featured: true });
+    await admin.mutation(api.products.update, { ...data, shortDescription: '', featured: false });
+    expect(await admin.query(api.products.get, { id: ids.main })).toMatchObject({ shortDescription: '', featured: false });
   });
 });
 
@@ -1749,7 +1726,7 @@ describe('sale alerts on Discord and Pushover', () => {
 
 describe('new storefront languages and merchant currencies', () => {
   it('only an admin can refresh, only supported codes are enabled, and failures preserve the last check', async () => {
-    const { t, admin, store, storeId } = await campaign();
+    const { t, admin, offerId, prices } = await campaign();
     const fetch = vi.fn(async url => {
       if (url === 'https://api.stripe.com/v1/account') return Response.json({ country: 'US', id: 'private' });
       if (url === 'https://api.stripe.com/v1/country_specs/US') return Response.json({ id: 'US', supported_payment_currencies: ['usd','jpy','vnd','xyz'] });
@@ -1762,24 +1739,24 @@ describe('new storefront languages and merchant currencies', () => {
     const saved = await admin.query(api.currencies.status, {});
     expect(saved.codes.sort()).toEqual(['JPY', 'VND']);
     expect(JSON.stringify(saved)).not.toContain('private');
-    await expect(admin.mutation(api.stores.update, { ...store, id: storeId, currency: 'ISK' })).rejects.toThrow('Moneda');
-    await admin.mutation(api.stores.update, { ...store, id: storeId, language: 'ja', currency: 'JPY' });
+    // A new market of the offer opens only in a currency Stripe confirmed.
+    const open = currency => admin.mutation(api.stores.create, { offerId, language: 'en', currency, status: 'active', prices });
+    await expect(open('ISK')).rejects.toThrow('Moneda');
+    expect((await admin.query(api.stores.get, { id: await open('JPY') })).currency).toBe('JPY');
     fetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
     await expect(admin.action(api.currencies.refresh, {})).rejects.toThrow('Stripe');
     expect((await admin.query(api.currencies.status, {})).checkedAt).toBe(saved.checkedAt);
   });
 
-  it('keeps the receipt in USD while displaying and paying the current post-purchase offer in JPY', async () => {
-    const { t, admin, storeId, store } = await campaign();
+  it('displays and charges the post-purchase offer of a JPY store in yen', async () => {
+    const { t, admin, ids, offerId, storeId, prices } = await campaign({ currency: 'JPY', verified: ['JPY'] });
     const stripe = mockStripe();
+    await admin.mutation(api.stores.setPrices, { id: storeId, prices: repriced(prices, ids.post, { price: 2990 }) });
+    await admin.mutation(api.offers.update, { id: offerId, postPurchase: { enabled: true, downsellPercent: 20 } });
     await start(t);
-    await sendWebhook(t, paidSession('cs_test_1', 2700));
-    await t.run(ctx => ctx.db.insert('stripeCurrencies', { country: 'US', codes: ['JPY'], checkedAt: Date.now() }));
-    await admin.mutation(api.stores.update, {
-      ...store, id: storeId, currency: 'JPY', postPurchase: { ...store.postPurchase, price: 2990, downsellPercent: 20 },
-    });
+    await sendWebhook(t, paidSession('cs_test_1', 2700, { currency: 'jpy' }));
     const delivery = await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' });
-    expect(delivery).toMatchObject({ currency: 'USD', total: 2700 });
+    expect(delivery).toMatchObject({ currency: 'JPY', total: 2700 });
     const offer = delivery.postPurchaseOffer;
     expect(offer).toMatchObject({ currency: 'JPY', price: 2990, downsellPrice: 2392, finalPrice: 2093 });
     expect(storefrontMoney(offer.price, offer.currency)).toMatch(/^[¥￥]2,990$/);
@@ -1795,30 +1772,9 @@ describe('new storefront languages and merchant currencies', () => {
     expect((await rows(t, 'orders')).at(-1)).toMatchObject({ status: 'paid', total: 2990, currency: 'JPY' });
   });
 
-  it('does not reuse an active post-purchase session in the previous currency', async () => {
-    const { t, admin, storeId, store } = await campaign();
-    const stripe = mockStripe();
-    await start(t);
-    await sendWebhook(t, paidSession('cs_test_1', 2700));
-    const show = () => t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' });
-    const buy = () => t.action(api.checkout.startPostPurchase, { parentSessionId: 'cs_test_1', attemptId: attempt(), via: 'path' });
-    await buy();
-    await admin.mutation(api.stores.update, { ...store, id: storeId, currency: 'EUR' });
-    expect((await show()).postPurchaseOffer).toBeNull();
-    await expect(buy()).rejects.toThrow();
-    expect(stripe.requests).toHaveLength(2);
-    await sendWebhook(t, stripeEvent('checkout.session.expired', { id: 'cs_test_2' }));
-    expect((await show()).postPurchaseOffer.currency).toBe('EUR');
-    await buy();
-    expect(stripe.requests.at(-1).body['line_items[0][price_data][currency]']).toBe('eur');
-  });
-
   it('checks the encoded maximum for the basket and the independent post-purchase offer', async () => {
-    const { t, admin, storeId, store } = await campaign();
-    await t.run(ctx => ctx.db.insert('stripeCurrencies', { country: 'US', codes: ['ISK'], checkedAt: Date.now() }));
-    const save = (price, postPrice) => admin.mutation(api.stores.update, {
-      ...store, id: storeId, currency: 'ISK', offer: { ...store.offer, price }, postPurchase: { ...store.postPurchase, price: postPrice },
-    });
+    const { admin, ids, storeId, prices } = await campaign({ currency: 'ISK', verified: ['ISK'] });
+    const save = (price, postPrice) => admin.mutation(api.stores.setPrices, { id: storeId, prices: repriced(repriced(prices, ids.main, { price }), ids.post, { price: postPrice }) });
     await expect(save(998600, 1000)).rejects.toThrow('máximo');
     await expect(save(998599, 1000000)).rejects.toThrow('máximo');
     await save(998599, 999999);
@@ -1826,9 +1782,7 @@ describe('new storefront languages and merchant currencies', () => {
 
   const fallback = new Set(['ca','sr','uk','mk','sq','is','hy','ka','kk','hi','bn']);
   it.each(STORE_LANGUAGES.map(({code, currency}) => [code, currency, fallback.has(code) ? 'en' : code, currency === 'ISK' ? 100 : 1]))('%s keeps its own copy through payment, extras, delivery and the follow-up order', async (language, currency, locale, scale) => {
-    const { t, admin, storeId, store, ids } = await campaign();
-    await t.run(ctx => ctx.db.insert('stripeCurrencies', { country: 'US', codes: [currency], checkedAt: Date.now() }));
-    await admin.mutation(api.stores.update, { ...store, id: storeId, language, currency });
+    const { t, ids } = await campaign({ language, currency, verified: [currency] });
     const stripe = mockStripe();
     const args = { subdomain: 'inversion', upsellProductIds: [ids.upsellB], attemptId: attempt(), via: 'path', elements: true };
     await t.action(api.checkout.start, args);

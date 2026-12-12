@@ -1,40 +1,26 @@
-import { internalMutation, internalQuery, query } from './lib/functions';
+import { internalQuery, query } from './lib/functions';
 import { v } from 'convex/values';
-import { internal } from './_generated/api';
 import { requireAdmin } from './lib/permissions';
 import { liveDeliveries } from './lib/deliveries';
-import { buyerFields, emailKey } from './lib/buyer_email';
+import { emailKey } from './lib/buyer_email';
+import { marketName, offerName } from './lib/sale';
+import { buyerOrders } from './lib/buyer_orders';
 
-// Whether the store has a paid order whose buyer email matches (ignoring case and spaces).
-// Only a yes/no leaves: no order, product or buyer data. Called by the HTTP route, which
-// authenticates the caller; an unknown or malformed store id is simply "no".
+// Whether the offer has a paid order whose buyer email matches (ignoring case and spaces), in
+// any of its stores. With `productId`, only an order that includes that product counts: an app
+// sold as an extra or after the purchase asks for itself. Only a yes/no leaves: no order, product
+// or buyer data. Called by the HTTP route, which authenticates the caller; an unknown or
+// malformed id is simply "no".
 export const hasPaidOrder = internalQuery({
-  args: { storeId: v.string(), email: v.string() },
-  handler: async (ctx, { storeId, email }): Promise<boolean> => {
-    const id = ctx.db.normalizeId('stores', storeId);
+  args: { offerId: v.string(), email: v.string(), productId: v.optional(v.string()) },
+  handler: async (ctx, { offerId, email, productId }): Promise<boolean> => {
+    const id = ctx.db.normalizeId('offers', offerId);
     const key = emailKey(email);
     if (!id || !key) return false;
-    const order = await ctx.db.query('orders')
-      .withIndex('by_store_status_email', q => q.eq('storeId', id).eq('status', 'paid').eq('buyerEmailKey', key))
-      .first();
-    return order !== null;
-  },
-});
-
-// One-off: orders saved before `buyerEmailKey` existed. Run until `done`:
-//   npx convex run orders:backfillBuyerEmailKey
-export const backfillBuyerEmailKey = internalMutation({
-  args: { cursor: v.optional(v.string()) },
-  handler: async (ctx, { cursor }): Promise<{ done: boolean; updated: number }> => {
-    const page = await ctx.db.query('orders').paginate({ cursor: cursor ?? null, numItems: 200 });
-    let updated = 0;
-    for (const order of page.page) {
-      if (!order.buyer || order.buyerEmailKey === emailKey(order.buyer.email)) continue;
-      await ctx.db.patch(order._id, buyerFields(order.buyer));
-      updated += 1;
-    }
-    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.orders.backfillBuyerEmailKey, { cursor: page.continueCursor });
-    return { done: page.isDone, updated };
+    const orders = await buyerOrders(ctx, id, key, ['paid']);
+    if (productId === undefined) return orders.length > 0;
+    const product = ctx.db.normalizeId('products', productId);
+    return Boolean(product) && orders.some(order => order.items.some(item => item.productId === product));
   },
 });
 
@@ -54,7 +40,7 @@ export const recentSales = query({
       return {
         _id: order._id,
         storeId: order.storeId,
-        storeName: store?.name ?? '',
+        storeName: store ? await marketName(ctx, store) : '',
         paidAt: transaction.paidAt ?? 0,
         amount: transaction.amount,
         currency: transaction.currency,
@@ -82,7 +68,7 @@ export const list = query({
         _id: order._id,
         storeId: order.storeId,
         createdAt: order._creationTime,
-        storeName: store?.name ?? '',
+        storeName: await offerName(ctx, store),
         isPostPurchase: Boolean(order.parentOrderId),
         downsell: Boolean(order.downsell),
         finalDownsell: Boolean(order.finalDownsell),

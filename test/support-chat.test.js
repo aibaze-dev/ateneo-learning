@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, content, product, mockResend } from './helpers';
+import { backend, signedIn, content, openStore, mockResend } from './helpers';
 import { clientIp } from '../convex/lib/request_ip';
 import { supportChatCopy } from '../shared/purchase-copy.js';
 import { forgetChat, isChatKey, readChat, readEmail, saveChat, saveEmail } from '../src/storefront/support-chat.js';
+
+// The store's classic landing, saved at `subdomain` and published.
+const publishLanding = async (admin, storeId, subdomain) => {
+  await admin.mutation(api.landings.saveDraft, { storeId, subdomain, template: 'classic', draft: content });
+  await admin.mutation(api.landings.publish, { storeId });
+};
 
 vi.mock('../convex/lib/request_ip', () => ({ clientIp: vi.fn(async () => '192.0.2.1') }));
 
@@ -12,10 +18,8 @@ beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', ADMIN); vi.stubEnv('BETTER_AUTH_SE
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 async function store(t, admin, subdomain) {
-  const productId = await admin.mutation(api.products.create, product('Libro', subdomain));
-  const storeId = await admin.mutation(api.stores.create, { language: 'en', name: subdomain, status: 'active', currency: 'USD', offer: { mainProductId: productId, price: 1000, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] } });
-  await admin.mutation(api.landings.saveDraft, { storeId, subdomain, template: 'classic', draft: content });
-  await admin.mutation(api.landings.publish, { storeId });
+  const { storeId } = await openStore(admin, { name: subdomain, main: { key: 'main', name: 'Libro', price: 1000 } });
+  await publishLanding(admin, storeId, subdomain);
   return storeId;
 }
 

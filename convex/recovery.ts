@@ -1,10 +1,14 @@
+import { storeProductDescription } from '../shared/product-copy.js';
 import { v } from 'convex/values';
+import { buyerOrders } from './lib/buyer_orders';
+import { marketName, offerName } from './lib/sale';
 import { internal } from './_generated/api';
 import { internalAction, internalMutation, internalQuery, query } from './lib/functions';
 import type { Doc, Id, MutationCtx, QueryCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { emailKey } from './lib/buyer_email';
-import { purchaseContent } from './lib/landing_records';
+import { inStoreLanguage, purchaseContent } from './lib/landing_records';
+import { storeQuiz } from './lib/quiz_records';
 import { resendSettings, sendEmail } from './lib/resend';
 import { checkoutUrl, recoveryEmail, type Recovery } from './emails';
 import { emailStatus, recoveryCopy } from './schema';
@@ -14,8 +18,8 @@ import { isRecoveryError, RECOVERY_DELAYS_MS } from '../shared/recovery.js';
 
 // "Checkouts fallidos" in the panel: people who typed their email in the checkout and never
 // bought, and the two recovery emails they get on their own. The panel only watches. One person
-// per email (ignoring case and spaces) with an expired or rejected order and no paid, held or
-// refunded one in the same store. Post-purchase offers are left out: whoever saw one had paid.
+// per email (ignoring case and spaces) with an expired or rejected order in the store and no
+// paid, held or refunded one in any store of its offer. Post-purchase offers are left out: whoever saw one had paid.
 const FAILED_STATUSES = ['expired', 'failed'] as const;
 const BOUGHT_STATUSES = ['paid', 'needs_review', 'refunded'] as const;
 const LIST_LIMIT = 300;
@@ -29,10 +33,11 @@ const AUTOMATIC_GAP_MS = 12 * 3_600_000;
 // leave: the email itself brings people back to a checkout they may leave again.
 const AUTOMATIC_PAUSE_MS = 7 * 24 * 3_600_000;
 
+// Someone who bought the offer in any of its stores already has it: a checkout they left in
+// another market is not chased.
 async function hasBought(ctx: QueryCtx, storeId: Id<'stores'>, key: string) {
-  const found = await Promise.all(BOUGHT_STATUSES.map(status => ctx.db.query('orders')
-    .withIndex('by_store_status_email', q => q.eq('storeId', storeId).eq('status', status).eq('buyerEmailKey', key)).first()));
-  return found.some(Boolean);
+  const store = await ctx.db.get(storeId);
+  return store ? (await buyerOrders(ctx, store.offerId, key, [...BOUGHT_STATUSES])).length > 0 : false;
 }
 
 // Failed checkout orders of one email (or every email when `key` is absent), newest first.
@@ -120,7 +125,7 @@ export const errorsByStore = query({
       const found = await Promise.all((['failed', 'skipped'] as const).map(status => ctx.db.query('recoveryEmails')
         .withIndex('by_store_delivery', q => q.eq('storeId', store._id).eq('delivery.status', status).gt('_creationTime', since)).order('desc').take(500)));
       const failed = found.flat().some(row => row.sequence && isRecoveryError(row.delivery.status, row.delivery.error));
-      return failed ? { storeId: store._id, name: store.name } : null;
+      return failed ? { storeId: store._id, name: await marketName(ctx, store) } : null;
     }));
     return { stores: rows.filter(row => row !== null) };
   },
@@ -133,7 +138,9 @@ export async function scheduleRecovery(ctx: MutationCtx, orderId: Id<'orders'>) 
   const key = order?.buyerEmailKey;
   if (!order || !key || order.parentOrderId) return;
   const now = Date.now();
-  const started = (await failedOrders(ctx, order.storeId, key)).some(other => other.recoveryStartedAt !== undefined && now - other.recoveryStartedAt < AUTOMATIC_PAUSE_MS);
+  // One sequence per person and offer: a checkout left in another of its markets within the
+  // pause does not start a second one.
+  const started = (await buyerOrders(ctx, order.offerId, key, [...FAILED_STATUSES])).some(other => other.recoveryStartedAt !== undefined && now - other.recoveryStartedAt < AUTOMATIC_PAUSE_MS);
   if (started || await hasBought(ctx, order.storeId, key)) return;
   await ctx.db.patch(orderId, { recoveryStartedAt: now });
   for (const [index, delay] of RECOVERY_DELAYS_MS.entries()) await ctx.scheduler.runAfter(delay, internal.recovery.sendAutomatic, { orderId, step: index === 0 ? 1 : 2 });
@@ -184,13 +191,13 @@ async function buildContext(ctx: QueryCtx, storeId: Id<'stores'>, key: string, o
   const items = order.items.map((item, index) => ({ name: item.name, role: item.role, ...(products[index]?.coverUrl ? { coverUrl: products[index]!.coverUrl } : {}) }));
   const mainIndex = Math.max(0, order.items.findIndex(item => item.role === 'main'));
   const main = products[mainIndex];
-  const description = plain((language && main?.texts?.[language as keyof NonNullable<typeof main.texts>]?.description) || main?.shortDescription || main?.description, 600);
+  const description = plain(storeProductDescription(main, language), 600);
   return {
     // Bought in the meantime: the email is not sent.
     bought: await hasBought(ctx, storeId, key),
     to: order.buyer?.email ?? '', name: order.buyer?.name ?? '',
-    storeName: store.name, language,
-    checkoutUrl: checkoutUrl(landing?.subdomain || store.subdomain || ''),
+    storeName: await offerName(ctx, store), language,
+    checkoutUrl: checkoutUrl(store.subdomain || ''),
     items,
     presentation: {
       postLabels: content?.postLabels ?? {}, language,
@@ -215,10 +222,14 @@ async function personalProfile(ctx: QueryCtx, order: Doc<'orders'>, landing: Doc
     // The session may have been deleted from the panel; then only the product is known.
     const session = await ctx.db.get(order.quizSessionId);
     const publication = session && await ctx.db.get(session.publicationId);
-    const profile = session && publication ? quizProfile(publication.content, session) : null;
+    const store = await ctx.db.get(order.storeId);
+    const profile = session && publication ? quizProfile(store ? await storeQuiz(ctx, publication.content, store) : publication.content, session) : null;
     if (profile) return profile;
   }
-  if (order.origin === 'classic' && landing) return landingProfile(landing.published) ?? { kind: 'product' };
+  if (order.origin === 'classic' && landing) {
+    const store = await ctx.db.get(order.storeId);
+    return landingProfile(store ? await inStoreLanguage(ctx, store, landing.published) : landing.published) ?? { kind: 'product' };
+  }
   return { kind: 'product' };
 }
 

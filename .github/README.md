@@ -1,15 +1,26 @@
-# GitHub Actions pausado
+# Producción en GitHub Actions
 
-Los despliegues de Ateneo se realizan manualmente. No hay archivos `.yml` ni `.yaml` en `.github/workflows/`: el workflow se conserva en `workflows-disabled/deploy.yml`, donde GitHub Actions no lo ejecuta ni permite lanzarlo con `workflow_dispatch`.
+[Deploy production](workflows/deploy.yml) se ejecuta con cada push a `main`, tanto directo como al fusionar un pull request. Abrir, actualizar o cerrar un PR sin fusionarlo, crear un tag o hacer push a otra rama no dispara el workflow.
 
-Este cambio en el repositorio se aplica en GitHub cuando se sube el commit correspondiente. No publica la aplicación ni cambia por sí solo los ajustes remotos de Actions.
+## Configuración
 
-## Despliegue manual
+1. En **Settings → Environments → production → Deployment branches and tags**, elegí **Selected branches and tags → Add deployment branch or tag rule → Branch**. Escribí `main` y guardá. Dejá esa única regla.
+2. Agregá los valores de la tabla al environment `production`. Generá la clave en el proyecto Convex correcto. El proyecto de desarrollo también puede tener una clave con prefijo `prod:`.
+3. Para publicar con un push directo, las reglas de `main` tienen que permitirle hacer push a tu usuario. La regla del environment solo controla qué ramas pueden desplegar.
 
-- `npm run deploy -- "mensaje del commit"`: guarda los cambios, los sube a `origin/main` y ejecuta el despliegue local con `.env`.
-- `pnpm run deploy:convex`: publica sin crear commit ni hacer push, con las variables de entorno ya cargadas.
-- `pnpm run deploy:verify`: verifica que los archivos publicados coincidan con el build local.
+| Tipo | Nombre | Valor |
+| --- | --- | --- |
+| Secret | `CONVEX_DEPLOY_KEY` | Clave del deployment de producción |
+| Variable | `VITE_CONVEX_SITE_URL` | `https://<deployment>.convex.site` del mismo deployment |
+| Variable | `VITE_SITE_URL` | URL pública HTTPS base de las tiendas |
+| Variable | `VITE_STRIPE_PUBLISHABLE_KEY` | Clave publicable de Stripe Live (`pk_live_…`) |
 
-## Reactivación futura
+Static Hosting obtiene `VITE_CONVEX_URL` durante el build. Las credenciales del backend quedan en Convex. Reservá el `.env` local para desarrollo.
 
-Solo cuando se decida volver a usar Actions: mover `workflows-disabled/deploy.yml` a `workflows/deploy.yml`, revisar secretos y variables de build, descomentar el evento `push` y quitar `if: false` del job `deploy`. El archivo archivado conserva esos bloqueos como medida adicional. No reactivarlo como parte de cambios de interfaz o marca.
+## Verificación
+
+En **Actions → Deploy production**, revisá el job del push. Ejecuta `pnpm test` sin la clave, comprueba que el commit siga en la punta de `main` y ejecuta `pnpm run deploy-no-commit`. El comando compila, publica backend y sitio, y verifica los archivos públicos. Buscá `Deploy OK` en el último paso.
+
+Los despliegues se ejecutan de a uno. Si avanzó `main` antes de la última comprobación, se omite la publicación anterior. Si falla la verificación final, la publicación pudo haberse realizado. Revisá el log antes de reintentar.
+
+El workflow anterior en `workflows-disabled/` sigue archivado.

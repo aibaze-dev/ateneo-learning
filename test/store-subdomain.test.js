@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, product, content } from './helpers';
+import { backend, signedIn, product } from './helpers';
 import { sentSubdomain, typedSubdomain } from '../shared/subdomain.js';
 
 const ADMIN = 'owner@example.com';
@@ -9,10 +9,14 @@ afterEach(() => { vi.unstubAllEnvs(); });
 
 async function fixture() {
   const t = backend(), admin = await signedIn(t, ADMIN);
-  const main = await admin.mutation(api.products.create, product('Guía', 'guide'));
-  const create = (subdomain, name = 'Tienda') => admin.mutation(api.stores.create, {
-    language: 'en', name, status: 'draft', currency: 'usd', offer: { mainProductId: main, price: 2700, bonuses: [], upsells: [] }, ...(subdomain === undefined ? {} : { subdomain }),
-  });
+  // Each store is the first one of its own offer.
+  const create = async (subdomain, name = 'Tienda') => {
+    const offerId = await admin.mutation(api.offers.create, { name, sourceLanguage: 'en' });
+    const main = await admin.mutation(api.products.create, { offerId, ...product('Guía', 'guide') });
+    return admin.mutation(api.stores.create, {
+      offerId, language: 'en', status: 'draft', currency: 'usd', prices: [{ productId: main, price: 2700 }], ...(subdomain === undefined ? {} : { subdomain }),
+    });
+  };
   const stores = () => t.run(ctx => ctx.db.query('stores').collect());
   return { t, admin, create, stores };
 }
@@ -43,13 +47,6 @@ describe('the subdomain of a new store', () => {
     await f.create('guia');
     await expect(f.create('GUIA', 'Otra')).rejects.toThrow('Subdominio: ya lo usa otra tienda.');
     expect(await f.stores()).toHaveLength(1);
-  });
-
-  it('rejects the address of a store that only has it on its landing', async () => {
-    const f = await fixture();
-    const legacy = await f.create();
-    await f.t.run(ctx => ctx.db.insert('landings', { storeId: legacy, subdomain: 'vieja', template: 'classic', draft: content }));
-    await expect(f.create('vieja', 'Otra')).rejects.toThrow('Subdominio: ya lo usa otra tienda.');
   });
 
   it('creates the store without an address when the field is empty', async () => {

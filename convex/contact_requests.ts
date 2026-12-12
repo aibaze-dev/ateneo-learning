@@ -1,4 +1,5 @@
 import { v } from 'convex/values';
+import { marketName, offerName } from './lib/sale';
 import { internal } from './_generated/api';
 import { internalAction, internalMutation, internalQuery, mutation, query } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
@@ -230,7 +231,7 @@ export const openByStore = query({
     const stores = await ctx.db.query('stores').order('desc').collect();
     const rows = await Promise.all(stores.map(async store => ({
       storeId: store._id,
-      name: store.name,
+      name: await marketName(ctx, store),
       open: (await ctx.db.query('contactRequests').withIndex('by_store_status', q => q.eq('storeId', store._id).eq('status', 'open')).take(COUNT_LIMIT + 1)).length,
     })));
     // A count of COUNT_LIMIT + 1 means "more than COUNT_LIMIT"; the panel shows it as such.
@@ -300,15 +301,14 @@ export const replyContext = internalQuery({
     // The email quotes the buyer's latest message before this answer.
     const earlier = await ctx.db.query('contactReplies').withIndex('by_request', q => q.eq('requestId', request._id)).order('desc').take(THREAD_LIMIT);
     const question = earlier.find(row => row.from === 'buyer' && row._creationTime < item._creationTime)?.message ?? request.message;
-    const landing = store ? await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', store._id)).first() : null;
-    const help = supportUrl(landing?.subdomain || store?.subdomain || '');
+    const help = supportUrl(store?.subdomain || '');
     const chat = await chatKey(request._id);
     // The same texts, color and legal links as the support page and the purchase email.
     const content = store ? await purchaseContent(ctx, store) : null;
     return {
       email: item.email,
       to: request.email, reply: item.message, question,
-      storeName: store?.name ?? '', language: store?.language ?? '',
+      storeName: await offerName(ctx, store), language: store?.language ?? '',
       // The button opens this conversation on /soporte, from any device.
       supportUrl: help && chat ? `${help}?chat=${encodeURIComponent(chat)}` : help,
       presentation: {

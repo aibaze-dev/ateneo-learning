@@ -1,49 +1,54 @@
-import type { Doc, Id, MutationCtx } from './functions';
+import type { Id, MutationCtx } from './functions';
+import { offerProducts } from './sale';
 import { cleanText, fail } from './validation';
-import { storeProductDescription, storeProductName } from '../../shared/artifact-registry.js';
 import { STORE_LANGUAGE_CODES } from '../../shared/languages.js';
 import type { offerProductTexts, productTexts } from '../schema';
 
 type Language = typeof STORE_LANGUAGE_CODES[number];
 type Texts = typeof productTexts.type;
 
-// Catalog form: keeps only the written texts of each store language.
-export function cleanProductTexts(texts: Texts) {
-  const result: Record<string, { name?: string; description?: string }> = {};
-  for (const [code, text] of Object.entries(texts)) {
+// Product form: keeps only the written texts of each store language. `saved` are the product's
+// texts before this save: a translation the form sends back unchanged stays tied to its
+// original (`source`), and one the seller rewrote becomes theirs. The long description of a
+// product with a short one (`details`) is not in the form: it stays as it was.
+export function cleanProductTexts(texts: Texts, saved?: Texts) {
+  const result: Record<string, NonNullable<Texts[Language]>> = {};
+  for (const code of new Set([...Object.keys(texts), ...Object.keys(saved ?? {})])) {
     if (!(STORE_LANGUAGE_CODES as readonly string[]).includes(code)) fail('Textos por idioma: idioma no disponible.');
+    const text = texts[code as Language], before = saved?.[code as Language];
     const name = cleanText(text?.name ?? '', 'Nombre por idioma', 120);
     const description = cleanText(text?.description ?? '', 'Descripción por idioma', 2000);
-    if (name || description) result[code] = { ...(name && { name }), ...(description && { description }) };
+    const details = before?.details;
+    const source = {
+      ...(name && before?.name === name && before.source?.name !== undefined ? { name: before.source.name } : {}),
+      ...(description && before?.description === description && before.source?.description !== undefined ? { description: before.source.description } : {}),
+      ...(details && before?.source?.details !== undefined ? { details: before.source.details } : {}),
+    };
+    if (name || description || details) result[code] = { ...(name && { name }), ...(description && { description }), ...(details && { details }), ...(Object.keys(source).length ? { source } : {}) };
   }
   return result as Texts;
 }
 
-// The landing editor shows the main product and the bonuses with the texts of one language.
-// Saving writes them to those products. A text equal to what the product shows without
-// it is not stored, so later catalog changes keep reaching that language.
-export async function saveOfferProductTexts(ctx: MutationCtx, store: Doc<'stores'>, language: Language, items: typeof offerProductTexts.type) {
-  const offer = new Set<string>([store.offer.mainProductId, ...store.offer.bonuses.map(bonus => bonus.productId)]);
+// The landing editor shows the main product and the bonuses and lets the seller rename them and
+// rewrite the main product's purchase text. The editor writes in the offer's language, so these
+// are the product's own fields: the other languages get them translated like any other change.
+export async function saveOfferProductTexts(ctx: MutationCtx, offerId: Id<'offers'>, items: typeof offerProductTexts.type) {
+  const products = (await offerProducts(ctx, offerId)).filter(product => product.role === 'main' || product.role === 'bonus');
   for (const [id, patch] of Object.entries(items) as [Id<'products'>, { name?: string; description?: string }][]) {
     // A product removed from the offer since the editor loaded keeps its texts.
-    if (!offer.has(id)) continue;
-    const product = await ctx.db.get(id);
+    const product = products.find(item => item._id === id);
     if (!product) continue;
-    const { [language]: current, ...others } = product.texts ?? {};
-    const fallback = { ...product, texts: others };
-    const next = { ...current };
+    const change: { name?: string; shortDescription?: string; description?: string } = {};
     if (patch.name !== undefined) {
-      const name = cleanText(patch.name, `Nombre de «${storeProductName(product, language)}»`, 120, true);
-      if (name === storeProductName(fallback, language)) delete next.name;
-      else next.name = name;
+      const name = cleanText(patch.name, `Nombre de «${product.name}»`, 120, true);
+      if (name !== product.name) change.name = name;
     }
-    if (patch.description !== undefined && id === store.offer.mainProductId) {
-      const description = cleanText(patch.description, 'Descripción del producto principal', 2000);
-      if (!description || description === storeProductDescription(fallback, language)) delete next.description;
-      else next.description = description;
+    // The purchase text is the short description of a product that has one, its description otherwise.
+    if (patch.description !== undefined && product.role === 'main') {
+      const field = product.shortDescription ? 'shortDescription' : 'description';
+      const description = cleanText(patch.description, 'Descripción del producto principal', field === 'shortDescription' ? 180 : 2000);
+      if (description && description !== product[field]) change[field] = description;
     }
-    if (JSON.stringify(next) === JSON.stringify(current ?? {})) continue;
-    const texts = { ...others, ...(Object.keys(next).length ? { [language]: next } : {}) };
-    await ctx.db.patch(id, { texts: Object.keys(texts).length ? texts : undefined });
+    if (Object.keys(change).length) await ctx.db.patch(id, change);
   }
 }

@@ -5,6 +5,8 @@ import { components, internal } from './_generated/api';
 import { authComponent, createAuth } from './auth';
 import { httpAction } from './lib/functions';
 import { timingSafeEqual } from './lib/stripe';
+import { FILE_ROUTE, MEDIA_ROUTE, storageUrl } from './lib/email_media';
+import { MEDIA } from '../shared/media.js';
 
 const http = httpRouter();
 authComponent.registerRoutes(http, createAuth, { cors: true });
@@ -97,7 +99,7 @@ http.route({
   }),
 });
 
-// Server-to-server check: does this store have a paid order for this buyer email? Answers only
+// Server-to-server check: does this offer have a paid order for this buyer email, in any store? Answers only
 // { exists: boolean }. It reveals whether an address is a customer, so it needs the shared key
 // (ORDER_LOOKUP_API_KEY) as a bearer token; the email travels in the body, never in the URL.
 http.route({
@@ -108,13 +110,44 @@ http.route({
     if (!key) return json({ error: 'not_configured' }, 503);
     const token = /^Bearer (.+)$/.exec(request.headers.get('authorization') ?? '')?.[1] ?? '';
     if (!timingSafeEqual(token, key)) return json({ error: 'unauthorized' }, 401);
-    let body: { storeId?: unknown; email?: unknown } | null;
+    let body: { offerId?: unknown; email?: unknown; productId?: unknown } | null;
     try { body = await request.json(); } catch { body = null; }
-    const { storeId, email } = body ?? {};
-    if (typeof storeId !== 'string' || typeof email !== 'string' || !storeId || !email || email.length > 320) {
+    const { offerId, email, productId } = body ?? {};
+    if (typeof offerId !== 'string' || typeof email !== 'string' || !offerId || !email || email.length > 320 || (productId !== undefined && typeof productId !== 'string')) {
       return json({ error: 'invalid_request' }, 400);
     }
-    return json({ exists: await ctx.runQuery(internal.orders.hasPaidOrder, { storeId, email }) });
+    return json({ exists: await ctx.runQuery(internal.orders.hasPaidOrder, { offerId, email, ...(productId !== undefined ? { productId } : {}) }) });
+  }),
+});
+
+// Stored images under the site's own domain, for emails (lib/email_media.ts). Only images: any
+// other stored file answers 404, so nothing uploaded can run as a page on this origin.
+http.route({
+  pathPrefix: MEDIA_ROUTE,
+  method: 'GET',
+  handler: httpAction(async (_ctx, request) => {
+    const source = storageUrl(new URL(request.url).pathname.slice(MEDIA_ROUTE.length));
+    if (!source) return new Response(null, { status: 404 });
+    let file: Response;
+    try { file = await fetch(source); } catch { return new Response(null, { status: 502 }); }
+    const type = (file.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+    if (!file.ok || !MEDIA.image.types.includes(type)) return new Response(null, { status: 404 });
+    // A stored file never changes, so mail proxies and browsers can keep it.
+    return new Response(await file.blob(), {
+      headers: { 'Content-Type': type, 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' },
+    });
+  }),
+});
+
+// Download links of the delivery email under the site's own domain. The file itself stays on
+// the Convex host: only this deployment's stored files are reachable, so it is not an open redirect.
+http.route({
+  pathPrefix: FILE_ROUTE,
+  method: 'GET',
+  handler: httpAction(async (_ctx, request) => {
+    const source = storageUrl(new URL(request.url).pathname.slice(FILE_ROUTE.length));
+    if (!source) return new Response(null, { status: 404 });
+    return new Response(null, { status: 302, headers: { Location: source, 'Cache-Control': 'no-store' } });
   }),
 });
 

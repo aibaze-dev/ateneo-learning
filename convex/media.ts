@@ -48,16 +48,16 @@ function collect(value: unknown, label: (section: string) => string, out: Found[
   for (const [child, inner] of Object.entries(value)) collect(inner, label, out, section || (Array.isArray(value) ? '' : child), child);
 }
 
-// Videos already used by each store, so another field can reuse the same stored file without uploading it again.
+// Videos already used by each offer, so another field can reuse the same stored file without uploading it again.
 export const videoLibrary = query({
   args: {},
   handler: async ctx => {
     await requireAdmin(ctx);
-    const stores = await ctx.db.query('stores').order('desc').collect();
-    const library = await Promise.all(stores.map(async store => {
+    const offers = await ctx.db.query('offers').order('desc').collect();
+    const library = await Promise.all(offers.map(async offer => {
       const found: Found[] = [];
-      collect(store.downsell?.videoUrl ? { videoUrl: store.downsell.videoUrl } : null, () => 'VSL del downsell', found);
-      const landings = await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', store._id)).collect();
+      collect(offer.downsell?.videoUrl ? { videoUrl: offer.downsell.videoUrl } : null, () => 'VSL del downsell', found);
+      const landings = await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offer._id)).collect();
       for (const landing of landings) {
         if (landing.template === 'custom') continue;
         const place = landing.template === 'quiz' ? 'Quiz' : 'Landing';
@@ -69,36 +69,36 @@ export const videoLibrary = query({
         collect(publication?.content, () => 'Quiz · Video', found);
       }
       const purchaseLabel = (section: string) => `Página de compra · ${SECTION_LABELS[section] ?? 'Video'}`;
-      collect(store.purchaseDraft, purchaseLabel, found);
-      collect(store.purchasePublished, purchaseLabel, found);
+      collect(offer.purchaseDraft, purchaseLabel, found);
+      collect(offer.purchasePublished, purchaseLabel, found);
       const seen = new Set<string>();
       const videos = found.filter(video => !seen.has(video.url) && seen.add(video.url));
-      return { storeId: store._id, name: store.name, videos };
+      return { offerId: offer._id, name: offer.name, videos };
     }));
-    return library.filter(store => store.videos.length > 0);
+    return library.filter(offer => offer.videos.length > 0);
   },
 });
 
-// Logos each store's quiz already uses (draft and published), so another quiz can reuse the same
+// Logos each offer's quiz already uses (draft and published), so another quiz can reuse the same
 // stored file without uploading it again.
 export const logoLibrary = query({
   args: {},
   handler: async ctx => {
     await requireAdmin(ctx);
-    const stores = await ctx.db.query('stores').order('desc').collect();
-    const library = await Promise.all(stores.map(async store => {
+    const offers = await ctx.db.query('offers').order('desc').collect();
+    const library = await Promise.all(offers.map(async offer => {
       const items: { url: string; label: string }[] = [];
       const add = (quiz: any, label: string) => {
         const url = typeof quiz?.identity?.logoUrl === 'string' ? quiz.identity.logoUrl.trim() : '';
         if (url && !items.some(item => item.url === url)) items.push({ url, label });
       };
-      for (const landing of await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', store._id)).collect()) {
+      for (const landing of await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offer._id)).collect()) {
         const publication = landing.publicationId ? await ctx.db.get(landing.publicationId) : null;
         add(publication?.content, 'Logo del quiz publicado');
         add(landing.quizDraft, 'Logo del borrador del quiz');
       }
-      return { storeId: store._id, name: store.name, items };
+      return { offerId: offer._id, name: offer.name, items };
     }));
-    return library.filter(store => store.items.length > 0);
+    return library.filter(offer => offer.items.length > 0);
   },
 });

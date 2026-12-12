@@ -9,20 +9,22 @@ import { errorText, formatDate } from '@/lib/format.js';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
+import { StoreNotReady, useStoreWorkspace } from './StoreWorkspace.jsx';
 import { CustomFrame } from '@/storefront/CustomLanding.jsx';
 import { cleanCustomHtml, customLandingPrompt, validateCustomHtml } from '../../shared/custom-landing.js';
-import { STORE_LANGUAGES } from '../../shared/languages.js';
 import { replaceLabel } from './landing-replace.js';
 
-const languageName = code => STORE_LANGUAGES.find(item => item.code === code)?.name ?? code;
 
 export default function CustomLandingPage() {
   const { storeId } = useParams();
   const data = useQuery(api.customLandings.get, { storeId });
+  const { store } = useStoreWorkspace();
   const save = useMutation(api.customLandings.save);
   const publish = useMutation(api.customLandings.publish);
   if (data === undefined) return <PageSkeleton label="Cargando landing custom" />;
   if (data === null) return <ErrorAlert>Esta tienda no está disponible.</ErrorAlert>;
+  // The page fills the HTML with the store's prices: it needs a main product with a price first.
+  if (!data.productName && store) return <StoreNotReady store={store} />;
   return <CustomLandingEditor key={storeId} data={data} base={`/panel/tiendas/${storeId}`}
     onSave={html => save({ storeId, html })} onPublish={() => publish({ storeId })} />;
 }
@@ -60,11 +62,8 @@ export function CustomLandingEditor({ data, base, onSave, onPublish }) {
   const dirty = html !== saved;
   const live = Boolean(data.live);
   const pending = Boolean(data.pending);
-  // The HTML keeps the language it was asked in: after the store moves to another one, it has to be asked again.
-  const language = data.language ?? data.store.language;
-  const outdated = Boolean(saved && data.htmlLanguage && data.htmlLanguage !== language);
   const hasDiscount = typeof data.compareAtPrice === 'number' && data.compareAtPrice > data.price;
-  // Same address as the classic landing: publishing here replaces it when it is live.
+  // Same address as the classic landing: in this language, publishing here takes its place.
   const url = data.subdomain ? landingUrls(data.subdomain).path : '';
   const replacesClassic = !live && Boolean(data.classicLive);
 
@@ -111,7 +110,7 @@ export function CustomLandingEditor({ data, base, onSave, onPublish }) {
     finally { setCopying(false); }
   };
   const saveDraft = () => run('save', () => onSave(html), 'Borrador guardado.');
-  const publishDraft = () => run('publish', async () => { if (dirty) await onSave(html); await onPublish(); }, replacesClassic ? 'Landing custom publicada. Reemplazó a la clásica en el link de la tienda.' : 'Landing custom publicada.');
+  const publishDraft = () => run('publish', async () => { if (dirty) await onSave(html); await onPublish(); }, replacesClassic ? 'Landing custom publicada. En este idioma se muestra en lugar de la clásica.' : 'Landing custom publicada.');
   const blocked = Boolean(busy) || !html.trim() || errors.length > 0 || !data.subdomain;
 
   return <div className="space-y-6">
@@ -134,19 +133,18 @@ export function CustomLandingEditor({ data, base, onSave, onPublish }) {
         <h2 id="custom-variables-title" className="font-semibold">Dónde configurar las variables</h2>
         <p>Al guardar estos valores, la landing publicada los muestra en la próxima visita.</p>
         <ul className="list-disc space-y-1 pl-5">
-          <li><code>{'{{price}}'}</code> es el precio de venta. Editá el campo «Precio» del producto principal en <Link className="underline" target="_blank" rel="noopener noreferrer" to={`${base}/productos#principal`}>Productos y oferta</Link>.</li>
-          <li><code>{'{{original_price}}'}</code> es el precio tachado. Desde esa misma sección, abrí «Editar presentación del producto» y cargá el «Precio normal (tachado)» en la moneda de la tienda.</li>
+          <li><code>{'{{price}}'}</code> es el precio de venta. Editá el campo «Precio» del producto principal en <Link className="underline" target="_blank" rel="noopener noreferrer" to={`${base}/precios`}>Precios</Link>.</li>
+          <li><code>{'{{original_price}}'}</code> es el precio tachado. En esa misma pantalla, cargá el «Precio tachado» del producto principal.</li>
           <li><code>{'{{savings}}'}</code> se calcula automáticamente restando el precio de venta al precio normal.</li>
-          <li><code>{'{{currency}}'}</code> muestra el código de la moneda. Podés cambiarla en <Link className="underline" target="_blank" rel="noopener noreferrer" to={`${base}/configuracion`}>Configuración de la tienda</Link>, en el campo «Moneda».</li>
+          <li><code>{'{{currency}}'}</code> muestra el código de la moneda de esta tienda. Es la de su mercado y no se cambia: para vender en otra moneda, abrí otro mercado desde la oferta.</li>
         </ul>
         {!hasDiscount && <p role="note" className="text-muted-foreground">Esta tienda no tiene un precio normal mayor al de venta. La landing oculta el precio tachado y el ahorro.</p>}
       </aside>
     </div>
     <ErrorAlert>{error}</ErrorAlert>
     {status && <p role="status" className="text-sm">{status}</p>}
-    {replacesClassic && <p role="note" className="rounded-lg border bg-card p-4 text-sm">La landing clásica está publicada en el link de la tienda{url ? <> (<span className="break-all">{url}</span>)</> : ''}. Al publicar esta, la reemplaza en ese mismo link y la clásica queda como borrador. Guardar no cambia lo que ven tus compradores.</p>}
+    {replacesClassic && <p role="note" className="rounded-lg border bg-card p-4 text-sm">La landing clásica está publicada en el link de la tienda{url ? <> (<span className="break-all">{url}</span>)</> : ''}. Al publicar esta, las tiendas de este idioma la muestran en su lugar; la clásica sigue publicada para los demás idiomas y vuelve acá si despublicás esta. Guardar no cambia lo que ven tus compradores.</p>}
     {!data.subdomain && <p role="note" className="rounded-lg border bg-card p-4 text-sm">Antes de guardar, definí el subdominio de tu tienda en <Link className="underline" to={`${base}/configuracion`}>Configuración</Link>.</p>}
-    {outdated && <p role="note" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">Este HTML se guardó cuando la tienda estaba en {languageName(data.htmlLanguage)} y ahora está en {languageName(language)}. Traducir la tienda no traduce esta landing: pedile a tu agente la landing en {languageName(language)} y pegá el HTML nuevo.</p>}
 
     <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <section className="space-y-2.5" aria-labelledby="custom-html-label">

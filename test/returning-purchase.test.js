@@ -1,25 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, content, product } from './helpers';
+import { backend, signedIn, content, openStore } from './helpers';
 import { returnPurchaseCopy } from '../shared/purchase-copy.js';
 import { dismissReminder, forgetPurchaseSession, readPurchaseSession, reminderDismissed, savePurchaseSession } from '../src/storefront/returning-purchase.js';
+
+// The store's classic landing, saved at `subdomain` and published.
+const publishLanding = async (admin, storeId, subdomain) => {
+  await admin.mutation(api.landings.saveDraft, { storeId, subdomain, template: 'classic', draft: content });
+  await admin.mutation(api.landings.publish, { storeId });
+};
 
 const ADMIN = 'returning-owner@example.com';
 beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', ADMIN); });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 async function store(t, admin, subdomain, status = 'active') {
-  const productId = await admin.mutation(api.products.create, product('Libro', subdomain));
-  const storeId = await admin.mutation(api.stores.create, { language: 'en', name: subdomain, status, currency: 'USD', offer: { mainProductId: productId, price: 1000, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] } });
-  await admin.mutation(api.landings.saveDraft, { storeId, subdomain, template: 'classic', draft: content });
-  await admin.mutation(api.landings.publish, { storeId });
+  const { storeId } = await openStore(admin, { name: subdomain, status, main: { key: 'main', name: 'Libro', price: 1000 } });
+  await publishLanding(admin, storeId, subdomain);
   return storeId;
 }
 
 // A Stripe session of `storeId` with the given payment status.
 const purchase = (t, storeId, sessionId, status = 'paid') => t.run(async ctx => {
-  const landing = await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', storeId)).first();
-  const orderId = await ctx.db.insert('orders', { storeId, landingId: landing._id, attemptId: sessionId, status, currency: 'USD', total: 1000, items: [] });
+  const { offerId } = await ctx.db.get(storeId);
+  const landing = await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offerId)).first();
+  const orderId = await ctx.db.insert('orders', { storeId, offerId, landingId: landing._id, attemptId: sessionId, status, currency: 'USD', total: 1000, items: [] });
   return ctx.db.insert('transactions', { orderId, status, amount: 1000, currency: 'USD', stripeCheckoutSessionId: sessionId, deliveries: [] });
 });
 

@@ -10,15 +10,14 @@ import { reloadOnStaleBuild } from './lib/stale-build.js';
 
 reloadOnStaleBuild();
 
-// Public landings ship in the first download; the panel, the access page and the artifacts
-// are fetched only when their route is opened.
+// Public landings ship in the first download; the panel and the access page are fetched only
+// when their route is opened.
 const AccessPage = lazy(() => import('./pages/AccessPage.jsx'));
 const Panel = lazy(async () => {
   // Panel actions can read any language outside render (translation, import, previews).
   const [panel] = await Promise.all([import('./panel/Panel.jsx'), loadPanelLanguages()]);
   return panel;
 });
-const ArtifactPage = lazy(() => import('./artifacts/ArtifactPage.jsx'));
 const routeFallback = <main className="mx-auto max-w-2xl px-5 py-10 sm:px-6"><PageSkeleton /></main>;
 
 function PathStorefront() {
@@ -39,7 +38,7 @@ function DocumentLanguage({ subdomain }) {
   const storePath = subdomain ? pathname : pathname.replace(/^\/l\/[^/]+(?=\/|$)/, '');
   const storefront = subdomain || storePath !== pathname;
   const englishStorePage = storefront && !/^\/quiz(?:\/|$)/.test(storePath);
-  const language = englishStorePage || pathname.startsWith('/a/') ? 'en-US' : 'es';
+  const language = englishStorePage ? 'en-US' : 'es';
   useLayoutEffect(() => { document.documentElement.lang = language; }, [language]);
   return null;
 }
@@ -54,7 +53,6 @@ export default function App() {
       : <Suspense fallback={routeFallback}><Routes>
         <Route path="/" element={<AccessPage />} />
         <Route path="/panel/*" element={<Panel />} />
-        <Route path="/a/:slug" element={<ArtifactPage />} />
         <Route path="/l/:subdomain/*" element={<PathStorefront />} />
         <Route path="*" element={<NotFound />} />
       </Routes></Suspense>}

@@ -1,8 +1,10 @@
+import { offerName } from './lib/sale';
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
 import { internalAction, internalMutation, internalQuery, type Id, type MutationCtx } from './lib/functions';
 import { adminEmails } from './lib/admin_emails';
 import { liveDeliveries } from './lib/deliveries';
+import { emailFileUrl, emailImageUrl } from './lib/email_media';
 import { escapeHtml, resendSettings, safeUrl, sendEmail, type EmailMessage } from './lib/resend';
 import { emailStatus } from './schema';
 import type { RecoveryCopy } from './lib/recovery_ai';
@@ -40,14 +42,13 @@ export const context = internalQuery({
     const order = transaction && await ctx.db.get(transaction.orderId);
     if (!transaction || !order) return null;
     const store = await ctx.db.get(order.storeId);
-    const landing = await ctx.db.get(order.landingId);
     // The same texts, color and legal links as the thank-you page.
     const content = store ? await purchaseContent(ctx, store) : null;
     return {
-      supportUrl: supportUrl(landing?.subdomain || store?.subdomain || ''),
+      supportUrl: supportUrl(store?.subdomain || ''),
       status: transaction.status,
       email: transaction.email ?? null,
-      storeName: store?.name ?? '',
+      storeName: await offerName(ctx, store),
       presentation: {
         postLabels: content?.postLabels ?? {}, language: store?.language ?? '',
         accentColor: content?.style?.accentColor ?? '',
@@ -181,11 +182,14 @@ function button(href: string, label: string, c: ReturnType<typeof palette>, vari
   return `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:separate"><tr><td align="center" bgcolor="${look.bg}" style="border-radius:12px;${gradient}mso-padding-alt:${pad}"><a href="${escapeHtml(href)}" target="_blank" style="display:inline-block;padding:${pad};border:1px solid ${look.border};border-radius:12px;font-family:${FONT};font-size:${font}px;line-height:20px;font-weight:800;text-decoration:none;color:${look.fg};mso-padding-alt:0">${label}</a></td></tr></table>`;
 }
 
+// Stored images go out under the site's domain (lib/email_media.ts), like every link in the email.
+const imageSrc = (url: string) => escapeHtml(emailImageUrl(url));
+
 // The cover as a book: the product image, or a designed dark cover with its name.
 function cover(link: Delivery | undefined, name: string, c: ReturnType<typeof palette>, width: number) {
   const height = Math.round(width * 1.386);
   if (link?.coverUrl && safeUrl(link.coverUrl)) {
-    return `<img src="${escapeHtml(link.coverUrl)}" width="${width}" alt="${escapeHtml(name)}" style="display:block;width:${width}px;max-width:${width}px;height:auto;border:0;border-radius:4px 10px 10px 4px;box-shadow:10px 14px 28px rgba(42,18,5,.35)">`;
+    return `<img src="${imageSrc(link.coverUrl)}" width="${width}" alt="${escapeHtml(name)}" style="display:block;width:${width}px;max-width:${width}px;height:auto;border:0;border-radius:4px 10px 10px 4px;box-shadow:10px 14px 28px rgba(42,18,5,.35)">`;
   }
   return `<table role="presentation" width="${width}" cellpadding="0" cellspacing="0" style="width:${width}px;border-collapse:separate"><tr><td width="${width}" height="${height}" valign="bottom" bgcolor="${c.night}" style="height:${height}px;padding:0 16px 18px 20px;border-radius:4px 10px 10px 4px;background-image:linear-gradient(160deg,${c.night},${c.nightEnd});box-shadow:10px 14px 28px rgba(42,18,5,.35);text-align:left">
 <div style="font-size:${width > 100 ? 26 : 18}px;line-height:1;margin-bottom:${width > 100 ? 14 : 8}px">&#128214;</div>
@@ -202,7 +206,7 @@ function deliveryRow(link: Delivery, group: string, labels: Record<string, strin
     ? cover(link, link.productName, c, thumbWidth)
     : `<table role="presentation" cellpadding="0" cellspacing="0"><tr><td width="${thumbWidth}" height="${thumbWidth}" align="center" bgcolor="${main ? '#ffffff' : c.soft}" style="width:${thumbWidth}px;height:${thumbWidth}px;border-radius:14px;font-size:${main ? 28 : 22}px;line-height:1">${glyph}</td></tr></table>`;
   const free = group === 'bonus' && labels.free ? ` <span style="display:inline-block;padding:2px 8px;border-radius:99px;background:${c.kicker};color:${c.action};font-size:10px;line-height:16px;font-weight:800;letter-spacing:1px;text-transform:uppercase;vertical-align:2px">${escapeHtml(labels.free)}</span>` : '';
-  // Pages (artifacts, external links) are named as a site, so nobody waits for a file.
+  // Pages (apps, external links) are named as a site, so nobody waits for a file.
   const web = !file && labels.webBadge ? ` <span style="display:inline-block;padding:2px 8px;border:1px solid ${c.peachLine};border-radius:99px;background:#ffffff;color:${c.action};font-size:10px;line-height:14px;font-weight:800;letter-spacing:1px;text-transform:uppercase;vertical-align:2px">&#127760; ${escapeHtml(labels.webBadge)}</span>` : '';
   const action = button(link.url, file ? `&#8595;&nbsp; ${escapeHtml(labels.download)}` : `${escapeHtml(labels.openSite)} &nbsp;&#8599;`, c, 'solid');
   const inner = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed"><tr>
@@ -268,7 +272,10 @@ export function deliveryEmail(data: Context): Omit<EmailMessage, 'from'> {
   const intro = purchaseText(labels, 'emailIntro', { tienda: store }).replace(/\s+([,!.])/g, '$1');
   const subject = purchaseText(labels, 'emailSubject', { tienda: store }).replace(/\s+$/, '');
   const preheader = purchaseText(labels, 'emailPreheader', { tienda: store });
-  const links = data.deliveries.filter(link => safeUrl(link.url));
+  // Stored files go out under the site's domain (lib/email_media.ts). Links of old orders have no
+  // `kind` and are told apart by their address, so it is set before the address changes.
+  const links = data.deliveries.filter(link => safeUrl(link.url))
+    .map(link => ({ ...link, kind: link.kind ?? (isDownloadable(link) ? 'file' as const : 'link' as const), url: emailFileUrl(link.url) }));
   const ordered = (groupDeliveries(links) as { links: Delivery[] }[]).flatMap(group => group.links);
   const main = ordered[0];
   const mainName = main?.productName ?? data.items[0]?.name ?? '';
@@ -429,7 +436,7 @@ export function recoveryEmail(data: Recovery): Omit<EmailMessage, 'from'> {
   const kicker = (text: string, margin = '0 0 12px') => `<div style="margin:${margin};font-family:${FONT};font-size:12px;line-height:1.3;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:${c.muted}">${escapeHtml(text)}</div>`;
   // Each item with its cover as a small book, or a tinted tile with the role's glyph.
   const thumb = (item: (typeof items)[number]) => item.coverUrl && safeUrl(item.coverUrl)
-    ? `<img src="${escapeHtml(item.coverUrl)}" width="40" alt="" style="display:block;width:40px;max-width:40px;height:auto;border:0;border-radius:2px 5px 5px 2px;box-shadow:3px 4px 10px rgba(42,18,5,.22)">`
+    ? `<img src="${imageSrc(item.coverUrl)}" width="40" alt="" style="display:block;width:40px;max-width:40px;height:auto;border:0;border-radius:2px 5px 5px 2px;box-shadow:3px 4px 10px rgba(42,18,5,.22)">`
     : `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:separate"><tr><td width="40" height="54" align="center" valign="middle" bgcolor="${c.peach}" style="width:40px;height:54px;border:1px solid ${c.peachLine};border-radius:6px;font-size:18px;line-height:1">${THUMB_GLYPH[item.role === 'main' ? 'main' : item.role === 'bonus' ? 'bonus' : 'extras']}</td></tr></table>`;
   // «Gratis» sits under the bonus name, so long names keep the row's width on a phone.
   const rows = items.map((item, index) => `<tr><td width="56" valign="middle" style="width:56px;padding:12px 0;${index ? `border-top:1px solid ${c.line};` : ''}">${thumb(item)}</td>

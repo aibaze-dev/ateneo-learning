@@ -1,8 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, content, product, mockResend } from './helpers';
+import { backend, signedIn, content, openStore, mockResend } from './helpers';
 import { postLabels, POST_LABEL_GROUPS } from '../shared/purchase-copy.js';
 import { clientIp } from '../convex/lib/request_ip';
+
+// The store's classic landing, saved at `subdomain` and published.
+const publishLanding = async (admin, storeId, subdomain) => {
+  await admin.mutation(api.landings.saveDraft, { storeId, subdomain, template: 'classic', draft: content });
+  await admin.mutation(api.landings.publish, { storeId });
+};
 
 // convex-test does not implement getRequestMetadata: only the transport address is replaced.
 vi.mock('../convex/lib/request_ip', () => ({ clientIp: vi.fn(async () => '192.0.2.1') }));
@@ -14,21 +20,19 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers();
 async function store(subdomain = 'soporte-test', status = 'active') {
   const t = backend();
   const admin = await signedIn(t, ADMIN);
-  const productId = await admin.mutation(api.products.create, product('Libro', subdomain));
-  const storeId = await admin.mutation(api.stores.create, { language: 'en', name: 'Ateneo', status, currency: 'USD', offer: { mainProductId: productId, price: 1000, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] } });
-  await admin.mutation(api.landings.saveDraft, { storeId, subdomain, template: 'classic', draft: content });
-  await admin.mutation(api.landings.publish, { storeId });
-  return { t, admin, storeId, subdomain };
+  const { offerId, storeId } = await openStore(admin, { name: 'Ateneo', status, main: { key: 'main', name: 'Libro', price: 1000 } });
+  await publishLanding(admin, storeId, subdomain);
+  return { t, admin, offerId, storeId, subdomain };
 }
 const rows = t => t.run(ctx => ctx.db.query('contactRequests').collect());
 
 describe('public support form', () => {
   it('saves a request with the purchase email and links it to that buyer’s paid order', async () => {
-    const { t, storeId, subdomain } = await store();
+    const { t, offerId, storeId, subdomain } = await store();
     const orderId = await t.run(async ctx => {
-      const landing = await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', storeId)).first();
-      await ctx.db.insert('orders', { storeId, landingId: landing._id, attemptId: 'other', status: 'paid', currency: 'USD', total: 1000, items: [], buyer: { email: 'other@example.com', name: '' } });
-      return ctx.db.insert('orders', { storeId, landingId: landing._id, attemptId: 'mine', status: 'paid', currency: 'USD', total: 1000, items: [], buyer: { email: 'Ana@Example.com', name: 'Ana' } });
+      const landing = await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offerId)).first();
+      await ctx.db.insert('orders', { storeId, offerId, landingId: landing._id, attemptId: 'other', status: 'paid', currency: 'USD', total: 1000, items: [], buyer: { email: 'other@example.com', name: '' } });
+      return ctx.db.insert('orders', { storeId, offerId, landingId: landing._id, attemptId: 'mine', status: 'paid', currency: 'USD', total: 1000, items: [], buyer: { email: 'Ana@Example.com', name: 'Ana' } });
     });
     expect(await t.mutation(api.contact_requests.create, { subdomain, email: ' ana@example.com ', message: '  I can’t open the PDF on my phone.  ' })).toEqual({ ok: true, chat: expect.stringMatching(/^[A-Za-z0-9]+\.[0-9a-f]{64}$/) });
     const [row] = await rows(t);
@@ -91,12 +95,12 @@ describe('public support form', () => {
 
 describe('support inbox in the panel', () => {
   it('lists the store’s messages for admins only, with the linked order and status filters', async () => {
-    const { t, admin, storeId, subdomain } = await store();
+    const { t, admin, offerId, storeId, subdomain } = await store();
     const other = await store('otra-tienda');
     await other.t.mutation(api.contact_requests.create, { subdomain: 'otra-tienda', email: 'x@example.com', message: 'Other store message.' });
     await t.run(async ctx => {
-      const landing = await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', storeId)).first();
-      await ctx.db.insert('orders', { storeId, landingId: landing._id, attemptId: 'a', status: 'paid', currency: 'USD', total: 1000, items: [{ productId: (await ctx.db.query('products').first())._id, name: 'Libro', role: 'main', price: 1000 }], buyer: { email: 'ana@example.com', name: 'Ana' } });
+      const landing = await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offerId)).first();
+      await ctx.db.insert('orders', { storeId, offerId, landingId: landing._id, attemptId: 'a', status: 'paid', currency: 'USD', total: 1000, items: [{ productId: (await ctx.db.query('products').first())._id, name: 'Libro', role: 'main', price: 1000 }], buyer: { email: 'ana@example.com', name: 'Ana' } });
     });
     await t.mutation(api.contact_requests.create, { subdomain, email: 'ana@example.com', message: 'First message here.' });
     await t.mutation(api.contact_requests.create, { subdomain, email: 'new@example.com', message: 'Second message here.' });
@@ -106,10 +110,10 @@ describe('support inbox in the panel', () => {
     expect(open[1].order).toMatchObject({ status: 'paid', total: 1000, buyerName: 'Ana', items: ['Libro'] });
     expect(open[0].order).toBeNull();
     expect(await admin.query(api.contact_requests.counts, { storeId })).toEqual({ open: 2, closed: 0, limit: 100 });
-    expect(await admin.query(api.contact_requests.openByStore, {})).toEqual({ stores: [{ storeId, name: 'Ateneo', open: 2 }], limit: 100 });
+    expect(await admin.query(api.contact_requests.openByStore, {})).toEqual({ stores: [{ storeId, name: 'Ateneo · EN USD', open: 2 }], limit: 100 });
 
     await admin.mutation(api.contact_requests.setStatus, { id: open[1]._id, status: 'closed' });
-    expect((await admin.query(api.contact_requests.openByStore, {})).stores).toEqual([{ storeId, name: 'Ateneo', open: 1 }]);
+    expect((await admin.query(api.contact_requests.openByStore, {})).stores).toEqual([{ storeId, name: 'Ateneo · EN USD', open: 1 }]);
     await admin.mutation(api.contact_requests.setStatus, { id: open[0]._id, status: 'closed' });
     expect((await admin.query(api.contact_requests.openByStore, {})).stores).toEqual([]);
     await admin.mutation(api.contact_requests.setStatus, { id: open[0]._id, status: 'open' });
@@ -202,9 +206,9 @@ describe('replying by email from the panel', () => {
   });
 
   it('accepts a landing saved with the retired reply texts and drops them on the next save', async () => {
-    const { t, admin, storeId, subdomain } = await store();
+    const { t, admin, offerId, storeId, subdomain } = await store();
     const landingId = await t.run(async ctx => {
-      const landing = await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', storeId)).first();
+      const landing = await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offerId)).first();
       await ctx.db.patch(landing._id, { draft: { ...landing.draft, postLabels: { supportReplyTitle: 'No respondas' } } });
       return landing._id;
     });

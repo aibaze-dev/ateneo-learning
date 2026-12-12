@@ -11,22 +11,12 @@ const MAX_CAMPAIGN_KEY = 400;
 const count = v.union(v.null(), v.number());
 const COUNT_FIELDS = ['impressions', 'clicks'] as const;
 
-// The first version kept only the store-wide spend on the store. It still counts as the store
-// row until a save replaces it.
-async function current(ctx: any, storeId: any, campaign: string) {
-  const row = await ctx.db.query('adTotals').withIndex('by_store_campaign', (q: any) => q.eq('storeId', storeId).eq('campaign', campaign)).unique();
-  if (row || campaign !== '') return row;
-  const legacy = (await ctx.db.get(storeId))?.lifetimeAdSpend;
-  return legacy ? { campaign: '', spend: { amount: legacy.amount, currency: legacy.currency }, updatedAt: legacy.updatedAt } : null;
-}
-
 export const list = query({
   args: { storeId: v.id('stores') },
   handler: async (ctx, { storeId }) => {
     await requireAdmin(ctx);
     const rows = await ctx.db.query('adTotals').withIndex('by_store_campaign', q => q.eq('storeId', storeId)).collect();
-    const all = rows.some(row => row.campaign === '') ? rows : [await current(ctx, storeId, ''), ...rows].filter(Boolean);
-    return all.map(({ campaign, spend, impressions, clicks, updatedAt }: any) => ({ campaign, spend, impressions, clicks, updatedAt }));
+    return rows.map(({ campaign, spend, impressions, clicks, updatedAt }) => ({ campaign, spend, impressions, clicks, updatedAt }));
   },
 });
 
@@ -42,14 +32,13 @@ export const save = mutation({
   },
   handler: async (ctx, { storeId, campaign, spend, expectedUpdatedAt, ...counts }) => {
     await requireAdmin(ctx);
-    const store = await ctx.db.get(storeId);
-    if (!store) fail('La tienda ya no existe.');
+    if (!(await ctx.db.get(storeId))) fail('La tienda ya no existe.');
     if (campaign.length > MAX_CAMPAIGN_KEY) fail('La campaña no es válida.');
     const valid = (value: number) => Number.isSafeInteger(value) && value >= 0;
     if (spend && !valid(spend.amount)) fail('Ingresá un gasto válido.');
     for (const field of COUNT_FIELDS) if (counts[field] !== null && !valid(counts[field]!)) fail('Usá números enteros, sin signos ni separadores.');
-    const saved = await current(ctx, storeId, campaign);
-    if ((saved?.updatedAt ?? null) !== expectedUpdatedAt) {
+    const row = await ctx.db.query('adTotals').withIndex('by_store_campaign', q => q.eq('storeId', storeId).eq('campaign', campaign)).unique();
+    if ((row?.updatedAt ?? null) !== expectedUpdatedAt) {
       fail('Los datos guardados cambiaron mientras los editabas. Descartá los cambios para ver los últimos datos y volvé a cargarlos.');
     }
     const values = {
@@ -57,8 +46,6 @@ export const save = mutation({
       ...Object.fromEntries(COUNT_FIELDS.filter(field => counts[field] !== null).map(field => [field, counts[field]])),
     };
     const updatedAt = Math.max(Date.now(), (expectedUpdatedAt ?? 0) + 1);
-    const row = await ctx.db.query('adTotals').withIndex('by_store_campaign', q => q.eq('storeId', storeId).eq('campaign', campaign)).unique();
-    if (campaign === '' && store.lifetimeAdSpend) await ctx.db.patch(storeId, { lifetimeAdSpend: undefined });
     if (!Object.keys(values).length) {
       if (row) await ctx.db.delete(row._id);
       return null;

@@ -1,26 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, internal } from './api';
-import { backend, signedIn, content, product, mockResend, claudeReply, sendWebhook, stripeEvent, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, content, openStore, mockResend, claudeReply, sendWebhook, stripeEvent, WEBHOOK_SECRET } from './helpers';
 import { quizProfile } from '../convex/lib/recovery_profile';
 import { checkRecoveryCopy } from '../convex/lib/recovery_ai';
+
+// The store's classic landing, saved at `subdomain` and published.
+const publishLanding = async (admin, storeId, subdomain) => {
+  await admin.mutation(api.landings.saveDraft, { storeId, subdomain, template: 'classic', draft: content });
+  await admin.mutation(api.landings.publish, { storeId });
+};
 
 const ADMIN = 'failed-owner@example.com';
 beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', ADMIN); });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-async function store(admin, subdomain) {
-  const productId = await admin.mutation(api.products.create, product('Libro principal', subdomain));
-  const storeId = await admin.mutation(api.stores.create, { language: 'en', name: subdomain, status: 'active', currency: 'USD', offer: { mainProductId: productId, price: 1000, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] } });
-  await admin.mutation(api.landings.saveDraft, { storeId, subdomain, template: 'classic', draft: content });
-  await admin.mutation(api.landings.publish, { storeId });
-  return { storeId, productId };
+async function store(admin, subdomain, language = 'en') {
+  const { offerId, storeId, ids } = await openStore(admin, { name: subdomain, language, main: { key: 'main', name: 'Libro principal', price: 1000 } });
+  await publishLanding(admin, storeId, subdomain);
+  return { offerId, storeId, productId: ids.main };
 }
 
 // An order of `storeId` with the given status and buyer, as the checkout and webhook leave it.
-const order = (t, { storeId, productId }, status, buyer, extra = {}) => t.run(async ctx => {
-  const landing = await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', storeId)).first();
+const order = (t, { offerId, storeId, productId }, status, buyer, extra = {}) => t.run(async ctx => {
+  const landing = await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offerId)).first();
   return ctx.db.insert('orders', {
-    storeId, landingId: landing._id, attemptId: crypto.randomUUID(), status, currency: 'USD', total: 1000,
+    storeId, offerId, landingId: landing._id, attemptId: crypto.randomUUID(), status, currency: 'USD', total: 1000,
     items: [{ productId, name: 'Libro principal', role: 'main', price: 1000 }],
     ...(buyer ? { buyer, buyerEmailKey: buyer.email.trim().toLowerCase() } : {}), ...extra,
   });
@@ -47,8 +51,7 @@ describe('failed checkouts', () => {
     vi.stubEnv('RESEND_API_KEY', 're_test_only'); vi.stubEnv('EMAIL_FROM', 'Tienda <ventas@example.com>'); vi.stubEnv('SITE_URL', 'https://shop.example.com');
     const t = backend();
     const admin = await signedIn(t, ADMIN);
-    const mine = await store(admin, 'recupero');
-    await t.run(ctx => ctx.db.patch(mine.storeId, { language: 'pt' }));
+    const mine = await store(admin, 'recupero', 'pt');
     const orderId = await order(t, mine, 'expired', { email: 'ana@example.com', name: 'Ana' });
     vi.useFakeTimers();
     const resend = mockResend();
@@ -107,15 +110,15 @@ describe('failed checkouts', () => {
         calculations: [], results: [{ id: 'general', default: true, title: 'Tu plan está listo' }],
       };
       return t.run(async ctx => {
-        const landing = await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', mine.storeId)).first();
-        const publicationId = await ctx.db.insert('quizPublications', { storeId: mine.storeId, landingId: landing._id, content: quiz });
+        const landing = await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', mine.offerId)).first();
+        const publicationId = await ctx.db.insert('quizPublications', { offerId: mine.offerId, landingId: landing._id, content: quiz });
         const sessionId = await ctx.db.insert('quizSessions', {
           storeId: mine.storeId, landingId: landing._id, publicationId, tokenHash: 'hash', revision: 4, lastCommand: 'c', currentStep: null,
           history: ['goal', 'tip', 'weight', 'contact'], answers: { goal: 'o1', weight: 80, contact: { name: buyer.name, email: buyer.email, consent: true } },
           calculations: {}, resultId: 'general', completedAt: Date.now(), updatedAt: Date.now(),
         });
         return ctx.db.insert('orders', {
-          storeId: mine.storeId, landingId: landing._id, attemptId: crypto.randomUUID(), status: 'expired', recoveryStartedAt: 1, currency: 'USD', total: 1000, origin: 'quiz', quizSessionId: sessionId,
+          storeId: mine.storeId, offerId: mine.offerId, landingId: landing._id, attemptId: crypto.randomUUID(), status: 'expired', recoveryStartedAt: 1, currency: 'USD', total: 1000, origin: 'quiz', quizSessionId: sessionId,
           items: [{ productId: mine.productId, name: 'Libro principal', role: 'main', price: 1000 }], buyer, buyerEmailKey: buyer.email,
         });
       });
@@ -128,8 +131,7 @@ describe('failed checkouts', () => {
     it('writes the email from the quiz answers, without the buyer email, and keeps the fixed layout', async () => {
       const t = backend();
       const admin = await signedIn(t, ADMIN);
-      const mine = await store(admin, 'quizrecupero');
-      await t.run(ctx => ctx.db.patch(mine.storeId, { language: 'es' }));
+      const mine = await store(admin, 'quizrecupero', 'es');
       const orderId = await quizOrder(t, mine, { email: 'ana@example.com', name: 'Ana' });
       vi.useFakeTimers();
       const requests = mockClaude();
@@ -335,7 +337,7 @@ describe('automatic recovery emails', () => {
     vi.stubEnv('RESEND_API_KEY', '');
     await send(t, orderId, 2);
     expect(await admin.query(api.recovery.automation, { storeId: mine.storeId })).toMatchObject({ configured: false, rows: [{ emails: [{}, { status: 'skipped', error: 'not_configured' }] }] });
-    expect(await errors()).toEqual(['automatica']);
+    expect(await errors()).toEqual(['automatica · EN USD']);
 
     vi.stubEnv('RESEND_API_KEY', 're_test_only');
     mockResend([422]);
@@ -343,7 +345,7 @@ describe('automatic recovery emails', () => {
     await send(t, eva.orderId, 1);
     await pass(0);
     expect((await list())[0].emails[0]).toMatchObject({ status: 'failed', error: 'application_error' });
-    expect(await errors()).toEqual(['automatica']);
+    expect(await errors()).toEqual(['automatica · EN USD']);
     // Nothing to do by hand about them: they leave the notifications on their own.
     vi.advanceTimersByTime(8 * 24 * HOUR);
     admin = await signedIn(t, ADMIN); // The session expires in that time.

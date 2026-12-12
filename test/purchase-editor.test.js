@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, product, content } from './helpers';
+import { backend, signedIn, openStore, content } from './helpers';
 import { createQuizTemplate } from '../shared/quiz.js';
 import { normalizeContent } from '../src/templates/content.js';
 import { purchaseFields } from '../convex/schema';
@@ -12,11 +12,11 @@ afterEach(() => { vi.unstubAllEnvs(); });
 
 async function fixture() {
   const t = backend(), admin = await signedIn(t, ADMIN);
-  const main = await admin.mutation(api.products.create, product('Guía', 'guide'));
-  const storeId = await admin.mutation(api.stores.create, { language: 'en', name: 'Tienda', status: 'active', currency: 'usd', offer: { mainProductId: main, price: 2700, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] } });
-  const f = { t, admin, storeId };
+  const { offerId, storeId } = await openStore(admin, { name: 'Tienda', main: { key: 'main', name: 'Guía', price: 2700 } });
+  const f = { t, admin, offerId, storeId };
   return { ...f,
-    store: () => t.run(ctx => ctx.db.get(storeId)),
+    // The checkout texts are the offer's.
+    offer: () => admin.query(api.offers.get, { id: offerId }),
     live: () => t.query(api.storefront.getCheckout, { subdomain: 'guide' }),
     saveLanding: (draft = content, extra = {}) => admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'guide', template: 'classic', draft, ...extra }),
     publishLanding: () => admin.mutation(api.landings.publish, { storeId }),
@@ -45,7 +45,7 @@ describe('the checkout has its own editor, apart from the landing', () => {
     // A landing section that would not pass its own checks does not stop the checkout's save.
     const faq = { title: 'Preguntas', items: Array.from({ length: 21 }, (_, i) => ({ question: `¿${i}?`, answer: 'Sí.' })) };
     await f.saveCheckout(withPay('Pagar {importe}', { faq, hero: { ...content.hero, title: 'Otro título' } }));
-    const { purchaseDraft } = await f.store();
+    const { purchaseDraft } = await f.offer();
     expect(purchaseDraft.checkout.pay).toBe('Pagar {importe}');
     expect(purchaseDraft.hero.title).toBe(content.hero.title);
     expect(purchaseDraft.faq.items).toHaveLength(1);
@@ -66,16 +66,16 @@ describe('the checkout has its own editor, apart from the landing', () => {
   it('keeps its texts when the landing is saved from a form opened before they changed', async () => {
     const f = await fixture();
     await f.saveLanding(withPay('Primero'));
-    expect((await f.store()).purchaseDraft.checkout.pay).toBe('Primero');
+    expect((await f.offer()).purchaseDraft.checkout.pay).toBe('Primero');
     await f.saveCheckout(withPay('Desde checkout'));
     await f.saveLanding(withPay('Formulario viejo', { hero: { ...content.hero, title: 'Título nuevo' } }));
-    const { purchaseDraft } = await f.store();
+    const { purchaseDraft } = await f.offer();
     expect(purchaseDraft.checkout.pay).toBe('Desde checkout');
     expect(purchaseDraft.hero.title).toBe('Título nuevo');
     expect((await f.admin.query(api.landings.preview, { storeId: f.storeId })).content.checkout.pay).toBe('Desde checkout');
-    // Generating, importing or translating writes the whole content, the checkout's texts too.
+    // Generating or importing writes the whole content, the checkout’s texts too.
     await f.saveLanding(withPay('Importado'), { withPurchase: true });
-    expect((await f.store()).purchaseDraft.checkout.pay).toBe('Importado');
+    expect((await f.offer()).purchaseDraft.checkout.pay).toBe('Importado');
   });
 
   it('goes live from Checkout: the landing publishes it only the first time', async () => {
@@ -106,30 +106,17 @@ describe('the checkout has its own editor, apart from the landing', () => {
     expect(live.content.style.accentColor).toBe(content.style.accentColor);
   });
 
-  it('changes language together with a published landing', async () => {
-    const f = await fixture();
-    await f.saveLanding();
-    await f.publishLanding();
-    await f.saveLanding(withPay('Kup teraz za {importe}'), { productLanguage: 'pl', withPurchase: true });
-    expect(await f.store()).toMatchObject({ language: 'en', draftLanguage: 'pl' });
-    await expect(f.publishCheckout()).rejects.toThrow(/traducción/);
-    expect((await f.live()).content.checkout.pay).toBeUndefined();
-    await f.publishLanding();
-    expect(await f.store()).toMatchObject({ language: 'pl' });
-    expect((await f.live()).content.checkout.pay).toBe('Kup teraz za {importe}');
-  });
-
   it('owns the guarantee and the legal links only while no landing is published', async () => {
     const f = await fixture();
     await f.saveLanding();
     const edited = { ...content, guarantee: { title: 'Garantía', text: '30 días.', days: 30 }, footer: { brandName: 'Marca', termsUrl: 'https://example.com/terms', privacyUrl: '' } };
     await f.saveCheckout(edited);
-    expect((await f.store()).purchaseDraft).toMatchObject({ guarantee: { text: '30 días.', days: 30 }, footer: { brandName: 'Marca' } });
+    expect((await f.offer()).purchaseDraft).toMatchObject({ guarantee: { text: '30 días.', days: 30 }, footer: { brandName: 'Marca' } });
     // The landing draft shows the same values the day it is edited.
     expect((await f.admin.query(api.landings.getForStore, { storeId: f.storeId })).draft).toMatchObject({ guarantee: { days: 30 }, footer: { brandName: 'Marca' } });
     await f.publishLanding();
     await f.saveCheckout({ ...content, guarantee: { title: 'Garantía', text: '1 día.', days: 1 }, footer: { brandName: 'Otra', termsUrl: '', privacyUrl: '' } });
-    expect((await f.store()).purchaseDraft).toMatchObject({ guarantee: { days: 30 }, footer: { brandName: 'Marca' } });
+    expect((await f.offer()).purchaseDraft).toMatchObject({ guarantee: { days: 30 }, footer: { brandName: 'Marca' } });
     await f.publishCheckout();
     expect((await f.live()).content).toMatchObject({ guarantee: { days: 30 }, footer: { brandName: 'Marca' } });
     expect((await f.t.query(api.storefront.getLanding, { subdomain: 'guide' })).content.guarantee.days).toBe(30);

@@ -66,7 +66,7 @@ export default function LandingJsonImport({ storeId, content, hasContent, disabl
           {loading
             ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" aria-hidden="true" />Preparando el prompt con los datos de tu tienda…</p>
             : prompt && <Textarea readOnly value={prompt} aria-label="Prompt para el chat de IA" className="h-40 font-mono text-xs leading-5" onFocus={event => event.target.select()} />}
-          <p className="text-xs leading-5 text-muted-foreground">Incluye los textos actuales de la landing, pop-ups, checkout, /oferta, página de gracias y post-compra, con los nombres del producto y los bonos. Elegí en el chat si querés traducirlos o redactarlos de nuevo.</p>
+          <p className="text-xs leading-5 text-muted-foreground">Incluye los textos actuales de la landing, pop-ups, checkout, /oferta, página de gracias y post-compra, con los nombres del producto y los bonos. Pedile al chat que los redacte en el idioma de la oferta: los demás idiomas se traducen solos al publicar.</p>
         </section>
 
         <form className="space-y-3" onSubmit={submit} aria-busy={busy}>

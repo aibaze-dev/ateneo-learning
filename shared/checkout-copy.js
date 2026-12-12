@@ -127,15 +127,13 @@ export function paymentLocale(chosen, storeLanguage) {
   if (!isStoreLanguage(storeLanguage)) return stripeLanguage(chosen);
   return stripeLanguage(isStoreLanguage(chosen) && chosen !== 'en' ? chosen : storeLanguage);
 }
-// Texts follow the store's language until the seller rewrites them (tieTexts). Legacy store
-// settings remain the fallback until a checkout draft is published.
+// Texts follow the store's language until the seller rewrites them (tieTexts).
 export function checkoutConfig(view = {}) {
   const content = view.content ?? {};
   const language = viewLanguage(view);
   const defaults = checkoutDefaults(language);
   const copy = tieTexts('checkout', { ...defaults,
-    upsellTitle: view.checkout?.upsellTitle || defaults.upsellTitle,
-    notifications: view.checkout?.notifications ?? content.activity?.notifications ?? true,
+    notifications: content.activity?.notifications ?? true,
     purchaseText: content.activity?.purchaseText ?? defaults.purchaseText,
     purchaseLocationText: content.activity?.purchaseLocationText ?? defaults.purchaseLocationText,
     guaranteeFallback: tieTexts('guarantee', { title: content.guarantee?.title }, language).title ?? defaults.guaranteeFallback,

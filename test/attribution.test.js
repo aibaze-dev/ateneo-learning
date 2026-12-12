@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, mockStripe, stripeEvent, sendWebhook, content, product, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, mockStripe, stripeEvent, sendWebhook, content, openStore, WEBHOOK_SECRET } from './helpers';
 import { ATTRIBUTION_MAX_LENGTH, MAX_SOURCE_ROWS, attributionMetadata, cleanAttribution, filterByCampaign, groupSources, parseAttribution, sortSources, topSource } from '../shared/attribution.js';
 import { createReport, dateKey } from '../shared/analytics.js';
 import { ATTRIBUTION_TTL_MS, attributionStorageKey, createAttributionStore } from '../src/storefront/attribution.js';
 import { createQuizTemplate, newStep } from '../shared/quiz.js';
 import business from '../src/config/businessData.json';
+
+// The store's classic landing, saved at `subdomain` and published.
+const publishLanding = async (admin, storeId, subdomain) => {
+  await admin.mutation(api.landings.saveDraft, { storeId, subdomain, template: 'classic', draft: content });
+  await admin.mutation(api.landings.publish, { storeId });
+};
 
 // convex-test does not implement the native request metadata syscall.
 vi.mock('../convex/lib/analytics_ip', async original => ({ ...await original(), requestIp: vi.fn(async () => '192.0.2.1') }));
@@ -215,15 +221,8 @@ describe('campaign stored with visits, quiz sessions and orders', () => {
   async function campaign() {
     const t = backend();
     const admin = await signedIn(t, ADMIN);
-    const main = await admin.mutation(api.products.create, product('Ebook', 'main'));
-    const post = await admin.mutation(api.products.create, product('Curso', 'post'));
-    const storeId = await admin.mutation(api.stores.create, { language: 'en',
-      name: 'Campaña', status: 'active', currency: 'USD',
-      offer: { mainProductId: main, price: 2700, bonuses: [], upsells: [] },
-      postPurchase: { enabled: true, productId: post, price: 4700 }, tracking: { metaPixelIds: [] },
-    });
-    await admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'inversion', template: 'classic', draft: content });
-    await admin.mutation(api.landings.publish, { storeId });
+    const { storeId } = await openStore(admin, { name: 'Campaña', main: { key: 'main', name: 'Ebook', price: 2700 }, post: { key: 'post', name: 'Curso', price: 4700 } });
+    await publishLanding(admin, storeId, 'inversion');
     return { t, admin, storeId };
   }
   const rows = (t, table) => t.run(ctx => ctx.db.query(table).collect());

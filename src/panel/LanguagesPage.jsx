@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ErrorAlert, Field } from '@/components/Field.jsx';
 import { CURRENCIES, storeCurrencies } from '../../shared/currencies.js';
 import { NOTICE_REGIONS } from '../../shared/landing-copy.js';
-import { ARTIFACT_LANGUAGE_CODES, STORE_LANGUAGES, stripeLanguage } from '../../shared/languages.js';
+import { STORE_LANGUAGES, stripeLanguage } from '../../shared/languages.js';
 import { ADDRESS_FORMS, addLanguagePrompt, newLanguageErrors } from '../../shared/locales/prompt.js';
 import { languageStatus } from '../../shared/locales/status.js';
 
@@ -61,12 +61,11 @@ export function LanguagesView({ stores, verification, refresh }) {
         <Table>
           <TableHeader><TableRow>
             <TableHead>Idioma</TableHead><TableHead>Código</TableHead><TableHead>Textos fijos</TableHead><TableHead>Avisos de compra</TableHead>
-            <TableHead>Moneda sugerida</TableHead><TableHead>Campos de Stripe</TableHead><TableHead>Apps</TableHead><TableHead>Tiendas</TableHead>
+            <TableHead>Moneda sugerida</TableHead><TableHead>Campos de Stripe</TableHead><TableHead>Tiendas</TableHead>
           </TableRow></TableHeader>
           <TableBody>{rows.map(language => <LanguageRow key={language.code} language={language} currencies={currencies} stores={stores} />)}</TableBody>
         </Table>
       </div>
-      <p className="border-t p-5 text-xs leading-5 text-muted-foreground sm:px-6">Las apps (quiz de IA, constructor de prompts y demás) tienen sus propios idiomas: en una tienda en otro idioma, la app le pregunta al comprador cuál prefiere.</p>
     </section>
 
     <AddLanguage />
@@ -90,10 +89,9 @@ function LanguageRow({ language, stores, currencies }) {
     <TableCell className="min-w-36">{NOTICE_REGIONS[language.noticeRegion]?.label}</TableCell>
     <TableCell className="whitespace-nowrap">{language.currency}{!currencyReady && <span className="block text-xs text-destructive">Sin habilitar</span>}</TableCell>
     <TableCell>{stripeLanguage(language.code) === language.code ? language.name : 'Inglés'}</TableCell>
-    <TableCell>{ARTIFACT_LANGUAGE_CODES.includes(language.code) ? 'Sí' : 'No'}</TableCell>
     <TableCell className="min-w-32">{stores === undefined ? <span className="text-muted-foreground">…</span>
       : using.length === 0 ? <span className="text-muted-foreground">Ninguna</span>
-        : <details><summary className="cursor-pointer">{using.length} {using.length === 1 ? 'tienda' : 'tiendas'}</summary><ul className="mt-2 space-y-1 text-xs leading-5 text-muted-foreground">{using.map(store => <li key={store._id}>{store.name}</li>)}</ul></details>}
+        : <details><summary className="cursor-pointer">{using.length} {using.length === 1 ? 'tienda' : 'tiendas'}</summary><ul className="mt-2 space-y-1 text-xs leading-5 text-muted-foreground">{using.map(store => <li key={store._id}>{store.label ?? store.name}</li>)}</ul></details>}
     </TableCell>
   </TableRow>;
 }

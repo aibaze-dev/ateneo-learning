@@ -75,9 +75,9 @@ export default function CheckoutContentFields({ copy, defaults = CHECKOUT_DEFAUL
         <p className="text-sm leading-6 text-muted-foreground">Los cambios se ven al instante en la vista previa. «Guardar y publicar» los aplica al checkout público.</p></div>
       <OptionFields fields={presentationFlags} hints={FLAG_HINTS} value={copy} onChange={onChange} disabled={disabled} />
       <Field label="Idioma de los campos de Stripe" hint="Stripe controla los textos y errores dentro del medio de pago. Si Stripe no admite el idioma de la tienda, se usa inglés. También podés elegir el idioma del navegador.">{ids => <NativeSelect {...ids} value={copy.paymentLocale === 'auto' ? 'auto' : 'store'} disabled={disabled} onChange={event => onChange({ paymentLocale: event.target.value === 'auto' ? 'auto' : payment })}>
-        <option value="store">{storeLanguage && payment !== language ? 'Inglés (Stripe no ofrece este idioma)' : storeLanguage ? `El de la tienda (${storeLanguage.name.toLowerCase()})` : 'Inglés (la tienda no tiene idioma)'}</option><option value="auto">Idioma del navegador</option></NativeSelect>}</Field>
+        <option value="store">{storeLanguage && payment !== language ? 'Inglés (Stripe no ofrece este idioma)' : `El de la tienda (${storeLanguage?.name.toLowerCase() ?? language})`}</option><option value="auto">Idioma del navegador</option></NativeSelect>}</Field>
       <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
-        <Link className="underline underline-offset-4" to={`/panel/tiendas/${storeId}/productos`}>Editar productos, bonos, extras y precios</Link>
+        <Link className="underline underline-offset-4" to={`/panel/tiendas/${storeId}/precios`}>Editar los precios de esta tienda</Link>
         {onOpenPopups && <button type="button" className="underline underline-offset-4" onClick={onOpenPopups}>Editar el popup al salir</button>}
       </div>
     </section>

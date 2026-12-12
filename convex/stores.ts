@@ -1,119 +1,80 @@
-import { preserveQuizCurrency } from './lib/quiz_records';
-import { forStore, setAddress, resolveAddress, storedPurchase, publishPurchase } from './lib/landing_records';
+import { homeOf, offerRows, setAddress, storedPurchase, publishPurchase } from './lib/landing_records';
 import { v } from 'convex/values';
-import { mutation, query, type MutationCtx } from './lib/functions';
+import { mutation, query, type Doc, type QueryCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
-import { checkNewCurrency, cleanAmount, cleanCurrency, cleanPercent, cleanText, fail } from './lib/validation';
-import { storeCheckout, storeDownsell, storeLanguage, storeOffer, storePostPurchase } from './schema';
-import { storeProductName } from '../shared/artifact-registry.js';
-import { videoSource } from '../shared/post-purchase.js';
-import { MAX_PIXELS } from '../shared/pixels.js';
-import { currencyDigits, stripeAmount } from '../shared/currencies.js';
-import { moveContent } from '../shared/locales/index.js';
+import { checkNewCurrency, cleanAmount, cleanCurrency, fail } from './lib/validation';
+import { maxCharge, offerName } from './lib/sale';
+import { storeLanguage, storePrice } from './schema';
+import { marketName, offerProducts, overStripeLimit, resolveSale, withRole } from './lib/sale';
+import { productDeliverables } from './lib/deliveries';
+import { storeProductName } from '../shared/product-copy.js';
+import { findLanguage } from '../shared/languages.js';
 
-const DOWNSELL_TEXT_KEYS = ['modalTitle', 'modalSubtitle', 'acceptText', 'declineText', 'pageTitle', 'pageSubtitle'] as const;
+type Price = typeof storePrice.type;
 
-// Every new store starts selling this catalog product; the offer and its price are edited afterwards.
-export const DEFAULT_MAIN_PRODUCT_ID = 'jn767wae0v4t9kz552xg7gben98k3vf1';
-
-// Optional VSL of the downsell page: only known players or a stored/direct video file.
-function cleanVideoUrl(value: string | undefined) {
-  const url = (value ?? '').trim();
-  if (!url) return undefined;
-  if (url.length > 2000 || !videoSource(url)) fail('Video de la oferta: usá un link de YouTube, Vimeo o un video subido.');
-  return url;
-}
-
-const fields = {
-  name: v.string(),
-  status: v.union(v.literal('draft'), v.literal('active')),
-  currency: v.string(),
-  language: v.optional(storeLanguage),
-  offer: storeOffer,
-  postPurchase: storePostPurchase,
-  downsell: v.optional(storeDownsell),
-  tracking: v.object({ metaPixelIds: v.array(v.string()) }),
-};
-
-async function clean(ctx: MutationCtx, args: {
-  name: string; status: 'draft' | 'active'; currency: string; language?: typeof storeLanguage.type;
-  offer: typeof storeOffer.type; postPurchase: typeof storePostPurchase.type; downsell?: typeof storeDownsell.type; tracking: { metaPixelIds: string[] };
-}, shownLanguage = args.language) {
-  const { offer, postPurchase } = args;
-  // The form shows the downsell texts nobody rewrote in the store's language (`shownLanguage`, the
-  // one it had when the form opened). They are saved as their English defaults, like the rest of
-  // the content, so they keep following the store's language.
-  const downsell = args.downsell && { ...args.downsell, ...moveContent({ backPopup: Object.fromEntries(DOWNSELL_TEXT_KEYS.map(key => [key, args.downsell![key]])) }, shownLanguage, 'en').backPopup } as typeof storeDownsell.type;
-  const compareAtPrice = offer.compareAtPrice === undefined ? undefined : cleanAmount(offer.compareAtPrice, 'Precio de referencia');
-  if (compareAtPrice !== undefined && compareAtPrice <= offer.price) fail('El precio de referencia debe ser mayor al precio de venta.');
-  const main = await ctx.db.get(offer.mainProductId);
-  if (!main) fail('Producto principal: elegí un producto del catálogo.');
-  if (offer.bonuses.length > 20 || offer.upsells.length > 10) fail('Usá hasta 20 bonos y 10 extras por tienda.');
-
-  // Check each potential payment independently, including the basket with all extras.
-  const currency = cleanCurrency(args.currency);
-  const limit = currency === 'IDR' ? 999_999_999_999 : currency === 'COP' ? 9_999_999_999 : currency === 'INR' ? 999_999_999 : 99_999_999;
-  const basket = offer.upsells.reduce((sum, item) => sum + item.price, offer.price);
-  if (stripeAmount(basket, currency) > limit || (postPurchase.enabled && stripeAmount(postPurchase.price, currency) > limit)) {
+// One entry per product of the offer, each cleaned by its role. An extra or a post-purchase
+// product without a price is not offered in this store; a bonus is free and only has a value.
+function cleanPrices(prices: Price[], products: Doc<'products'>[], currency: string) {
+  const seen = new Set<string>();
+  // The most Stripe charges in this currency, which is not the same amount in every one.
+  const most = maxCharge(currency);
+  const cleaned = prices.flatMap(entry => {
+    const product = products.find(item => item._id === entry.productId);
+    if (!product) fail('Uno de los productos ya no está en la oferta. Recargá la página.');
+    if (seen.has(entry.productId)) fail('Precios: cada producto va una sola vez.');
+    seen.add(entry.productId);
+    const name = storeProductName(product, undefined);
+    // A struck-through amount is never charged, but it is shown as money: it has the same ceiling.
+    if (entry.reference !== undefined && Number.isSafeInteger(entry.reference) && entry.reference > most) fail(`«${name}»: el valor de referencia supera el máximo de cobro en ${currency}.`);
+    if (product.role === 'bonus') {
+      return entry.reference === undefined ? [] : [{ productId: entry.productId, reference: cleanAmount(entry.reference, `Valor de «${name}»`, 0, most) }];
+    }
+    // A price above what Stripe charges is told apart below, with the basket it belongs to.
+    const price = entry.price === undefined ? undefined : cleanAmount(entry.price, `Precio de «${name}»`, 1, Number.MAX_SAFE_INTEGER);
+    const reference = entry.reference === undefined || product.role === 'post_purchase' ? undefined : cleanAmount(entry.reference, `Precio de referencia de «${name}»`, 1, most);
+    if (price !== undefined && reference !== undefined && reference <= price) fail('El precio de referencia debe ser mayor al precio de venta.');
+    return price === undefined && reference === undefined ? [] : [{ productId: entry.productId, ...(price !== undefined ? { price } : {}), ...(reference !== undefined ? { reference } : {}) }];
+  });
+  // Each potential payment on its own: the basket with every extra, and the post-purchase offer.
+  const priceOf = (role: Doc<'products'>['role']) => withRole(products, role).reduce((sum, product) => sum + (cleaned.find(entry => entry.productId === product._id)?.price ?? 0), 0);
+  if (overStripeLimit(priceOf('main') + priceOf('upsell'), currency) || overStripeLimit(priceOf('post_purchase'), currency)) {
     fail('El total con extras o la oferta post-compra supera el máximo de cobro en ' + currency + '.');
   }
-
-  const bonusIds = offer.bonuses.map(bonus => bonus.productId);
-  const upsellIds = offer.upsells.map(upsell => upsell.productId);
-  if (new Set(bonusIds).size !== bonusIds.length) fail('Bonos: hay un producto repetido.');
-  if (new Set(upsellIds).size !== upsellIds.length) fail('Extras: hay un producto repetido.');
-  for (const id of [...bonusIds, ...upsellIds]) {
-    if (!(await ctx.db.get(id))) fail('Uno de los productos elegidos ya no existe.');
-    if (id === offer.mainProductId) fail('El producto principal no puede repetirse como bono o extra.');
-  }
-
-  const postProduct = postPurchase.productId && await ctx.db.get(postPurchase.productId);
-  if (postPurchase.enabled && !postProduct) fail('Oferta post-compra: elegí un producto del catálogo.');
-  if (args.status === 'active' && main.deliverables.length === 0) {
-    fail('Para activar la tienda, el producto principal necesita al menos un entregable.');
-  }
-
-  const pixels = [...new Set(args.tracking.metaPixelIds.map(id => id.trim()).filter(Boolean))];
-  if (pixels.some(id => !/^\d{5,20}$/.test(id))) fail('Meta Pixel: ingresá solo el número de ID de cada pixel.');
-  if (pixels.length > MAX_PIXELS) fail(`Meta Pixel: usá hasta ${MAX_PIXELS} pixeles por tienda.`);
-
-  return {
-    name: cleanText(args.name, 'Nombre', 120, true),
-    status: args.status,
-    currency,
-    ...(args.language ? { language: args.language } : {}),
-    offer: {
-      mainProductId: offer.mainProductId,
-      price: cleanAmount(offer.price, 'Precio principal'),
-      compareAtPrice,
-      bonuses: offer.bonuses.map(bonus => ({ productId: bonus.productId, referenceValue: bonus.referenceValue === undefined ? undefined : cleanAmount(bonus.referenceValue, 'Valor del bono', 0) })),
-      upsells: offer.upsells.map((upsell, index) => ({
-        productId: upsell.productId,
-        price: cleanAmount(upsell.price, `Precio del extra ${index + 1}`),
-        displayOrder: index,
-      })),
-    },
-    postPurchase: {
-      enabled: postPurchase.enabled,
-      productId: postProduct?._id,
-      price: postPurchase.enabled ? cleanAmount(postPurchase.price, 'Precio post-compra') : cleanAmount(postPurchase.price, 'Precio post-compra', 0),
-      ...(postPurchase.downsellPercent ? { downsellPercent: cleanPercent(postPurchase.downsellPercent, 'Descuento del downsell post-compra') } : {}),
-    },
-    ...(downsell ? { downsell: {
-      enabled: downsell.enabled,
-      percent: cleanPercent(downsell.percent, 'Descuento del downsell', downsell.enabled ? 1 : 0),
-      modalTitle: cleanText(downsell.modalTitle, 'Título del modal', 80),
-      modalSubtitle: cleanText(downsell.modalSubtitle, 'Subtítulo del modal', 240),
-      acceptText: cleanText(downsell.acceptText, 'Texto del botón principal', 40),
-      declineText: cleanText(downsell.declineText, 'Texto del botón secundario', 40),
-      pageTitle: cleanText(downsell.pageTitle, 'Título de la oferta', 80),
-      pageSubtitle: cleanText(downsell.pageSubtitle, 'Subtítulo de la oferta', 240),
-      ...(cleanVideoUrl(downsell.videoUrl) ? { videoUrl: cleanVideoUrl(downsell.videoUrl) } : {}),
-    } } : {}),
-    // `metaPixelId` mirrors the first pixel so the release before the list can still be deployed over this data.
-    tracking: { metaPixelId: pixels[0] ?? '', metaPixelIds: pixels },
-  };
+  return cleaned;
 }
+
+// What a store still needs before it can sell, in the order the seller fixes it. Empty: ready.
+export async function storeProblems(ctx: QueryCtx, store: Pick<Doc<'stores'>, 'offerId' | 'language' | 'prices'>) {
+  const products = await offerProducts(ctx, store.offerId);
+  const offer = await ctx.db.get(store.offerId);
+  const main = withRole(products, 'main')[0];
+  if (!main) return ['Agregá el producto principal de la oferta.'];
+  const priced = new Set(store.prices.filter(entry => entry.price).map(entry => entry.productId as string));
+  const problems: string[] = [];
+  if (!priced.has(main._id)) problems.push('Cargá el precio del producto principal en esta tienda.');
+  const language = findLanguage(store.language)?.name ?? store.language;
+  // Everything a buyer of this store can receive, as resolveSale sells it: the main product and
+  // the bonuses always, an extra when it has a price here, and the post-purchase product when it
+  // has one and the offer shows it.
+  for (const product of products) {
+    const sold = product.role === 'main' || product.role === 'bonus' || (priced.has(product._id) && (product.role !== 'post_purchase' || offer?.postPurchase.enabled));
+    if (!sold) continue;
+    if (productDeliverables(product, store.language).length === 0) problems.push(`«${storeProductName(product, store.language)}» no tiene archivo en ${language}.`);
+  }
+  return problems;
+}
+
+// Editing the offer's products never leaves a store that is selling without something to sell,
+// or selling something it cannot deliver: the change is refused with what that store would lack.
+export async function assertStoresSellable(ctx: QueryCtx, offerId: Doc<'offers'>['_id']) {
+  for (const store of await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', offerId)).collect()) {
+    if (store.status !== 'active') continue;
+    const [problem] = await storeProblems(ctx, store);
+    if (problem) fail(`${await marketName(ctx, store)} está activa y quedaría sin poder vender: ${problem} Corregilo o pasala a borrador antes de este cambio.`);
+  }
+}
+
+const mainPrice = (store: Doc<'stores'>, main?: Doc<'products'>) => (main && store.prices.find(entry => entry.productId === main._id)?.price) ?? null;
 
 export const list = query({
   args: {},
@@ -121,67 +82,60 @@ export const list = query({
     await requireAdmin(ctx);
     const stores = await ctx.db.query('stores').order('desc').collect();
     return await Promise.all(stores.map(async store => {
-      const main = await ctx.db.get(store.offer.mainProductId);
-      const classic = await forStore(ctx, store._id), custom = await forStore(ctx, store._id, 'custom'), quiz = await forStore(ctx, store._id, 'quiz');
-      // Same order as the store's address: classic, custom, quiz.
-      const landing = classic?.published ? classic : custom?.customPublicationId ? custom : quiz?.publicationId ? quiz : classic ?? quiz;
-      const live = Boolean(landing?.published || landing?.customPublicationId || landing?.publicationId);
+      const main = withRole(await offerProducts(ctx, store.offerId), 'main')[0];
+      // What the store's address shows, among what its offer published.
+      const shown = homeOf(await offerRows(ctx, store.offerId), store);
       return {
         _id: store._id,
-        name: store.name,
+        offerId: store.offerId,
+        // A store is called like its offer; next to the others of that offer, with its market.
+        name: await offerName(ctx, store),
+        label: await marketName(ctx, store),
         status: store.status,
         currency: store.currency,
-        language: store.language ?? '',
-        price: store.offer.price,
-        mainProductName: storeProductName(main, store.language) ?? '',
-        subdomain: landing?.subdomain ?? '',
+        language: store.language,
+        price: mainPrice(store, main),
+        mainProductName: main ? storeProductName(main, store.language) : '',
+        subdomain: store.subdomain ?? '',
         // A checkout opened on its own counts: the store already has a link that sells.
-        published: live || Boolean(store.directCheckout && landing),
+        published: Boolean(shown),
       };
     }));
   },
 });
 
+// The store with what it still needs before selling (`problems`, empty when it is ready).
 export const get = query({
   args: { id: v.id('stores') },
   handler: async (ctx, { id }) => {
     await requireAdmin(ctx);
     const store = await ctx.db.get(id);
-    // Older stores keep the address only on their landing.
-    return store && { ...store, subdomain: store.subdomain ?? (await forStore(ctx, id))?.subdomain ?? (await forStore(ctx, id, 'quiz'))?.subdomain };
+    return store && { ...store, name: await offerName(ctx, store), problems: await storeProblems(ctx, store) };
   },
 });
 
-// The panel only sends the campaign settings (name, address, status, currency, language): the
-// offer starts with DEFAULT_MAIN_PRODUCT_ID at a placeholder price of 10 units of the currency.
+const status = v.union(v.literal('draft'), v.literal('active'));
+
+// Opening a store: the offer in one market. Language and currency are the market and stay; the
+// prices, the address and the status are edited afterwards.
 export const create = mutation({
-  args: {
-    ...fields,
-    offer: v.optional(storeOffer),
-    postPurchase: v.optional(storePostPurchase),
-    tracking: v.optional(fields.tracking),
-    subdomain: v.optional(v.string()),
-  },
-  handler: async (ctx, { subdomain, offer, postPurchase, tracking, ...args }) => {
+  args: { offerId: v.id('offers'), language: storeLanguage, currency: v.string(), subdomain: v.optional(v.string()), prices: v.optional(v.array(storePrice)), status: v.optional(status) },
+  handler: async (ctx, args) => {
     await requireAdmin(ctx);
-    // A store is born in a language: every text it starts with, Stripe's form and its purchase
-    // notices follow it. Stores saved before this rule have none and read as English.
-    if (!args.language) fail('Idioma: elegí en qué idioma vende la tienda.');
-    await checkNewCurrency(ctx, args.currency);
-    let defaultOffer = offer;
-    if (!defaultOffer) {
-      const mainProductId = ctx.db.normalizeId('products', DEFAULT_MAIN_PRODUCT_ID);
-      if (!mainProductId || !(await ctx.db.get(mainProductId))) fail('No se encontró el producto principal por defecto de las tiendas nuevas.');
-      const price = 10 * 10 ** (currencyDigits(cleanCurrency(args.currency)) ?? 2);
-      defaultOffer = { mainProductId, price, bonuses: [], upsells: [] };
+    const offer = await ctx.db.get(args.offerId);
+    if (!offer) fail('La oferta ya no existe.');
+    const currency = cleanCurrency(args.currency);
+    await checkNewCurrency(ctx, currency);
+    const siblings = await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', args.offerId)).collect();
+    if (siblings.some(store => store.language === args.language && store.currency === currency)) fail('Esta oferta ya tiene una tienda en ese idioma y esa moneda.');
+    const prices = cleanPrices(args.prices ?? [], await offerProducts(ctx, args.offerId), currency);
+    const store = { offerId: args.offerId, language: args.language, currency, status: args.status ?? 'draft' as const, prices };
+    if (store.status === 'active') {
+      const [problem] = await storeProblems(ctx, store);
+      if (problem) fail(problem);
     }
-    const id = await ctx.db.insert('stores', await clean(ctx, {
-      ...args,
-      offer: defaultOffer,
-      postPurchase: postPurchase ?? { enabled: false, price: 0 },
-      tracking: tracking ?? { metaPixelIds: [] },
-    }));
-    if (subdomain?.trim()) await setAddress(ctx, id, subdomain);
+    const id = await ctx.db.insert('stores', store);
+    if (args.subdomain?.trim()) await setAddress(ctx, id, args.subdomain);
     return id;
   },
 });
@@ -196,24 +150,62 @@ export const setSubdomain = mutation({
   },
 });
 
-export const update = mutation({
-  args: { id: v.id('stores'), ...fields },
-  handler: async (ctx, { id, ...args }) => {
+export const setStatus = mutation({
+  args: { id: v.id('stores'), status },
+  handler: async (ctx, { id, status }) => {
     await requireAdmin(ctx);
-    const existing = await ctx.db.get(id);
-    if (!existing) fail('La tienda ya no existe.');
-    if (existing.currency.toUpperCase() !== args.currency.trim().toUpperCase()) await checkNewCurrency(ctx, args.currency);
-    const next = await clean(ctx, args, existing.language);
-    // Checkout settings are edited on their own screen; keep them, minus extras that left the offer.
-    const checkout = existing.checkout && {
-      ...existing.checkout,
-      // Old per-store reference prices have no currency tag. The catalog keeps its own per currency.
-      upsellReferences: next.currency !== existing.currency.toUpperCase() ? [] : existing.checkout.upsellReferences.filter(reference => next.offer.upsells.some(upsell => upsell.productId === reference.productId)),
-    };
-    // A patch: the address and the purchase pages are saved by the landing editor and stay as they are,
-    // and so does the downsell when the caller does not send it.
-    await ctx.db.patch(id, { ...next, ...preserveQuizCurrency(existing, next.currency), ...(checkout ? { checkout } : {}) });
+    const store = await ctx.db.get(id);
+    if (!store) fail('La tienda ya no existe.');
+    if (status === 'active') {
+      const [problem] = await storeProblems(ctx, store);
+      if (problem) fail(problem);
+    }
+    await ctx.db.patch(id, { status });
     return id;
+  },
+});
+
+// The whole price table of the store. An active store keeps something to sell.
+export const setPrices = mutation({
+  args: { id: v.id('stores'), prices: v.array(storePrice) },
+  handler: async (ctx, { id, prices }) => {
+    await requireAdmin(ctx);
+    const store = await ctx.db.get(id);
+    if (!store) fail('La tienda ya no existe.');
+    const cleaned = cleanPrices(prices, await offerProducts(ctx, store.offerId), store.currency);
+    if (store.status === 'active') {
+      const [problem] = await storeProblems(ctx, { ...store, prices: cleaned });
+      if (problem) fail(problem);
+    }
+    await ctx.db.patch(id, { prices: cleaned });
+    return id;
+  },
+});
+
+// A store that sold keeps its orders: only one without any can be deleted. The landing, the
+// quiz and the checkout texts belong to the offer and stay.
+export const remove = mutation({
+  args: { id: v.id('stores') },
+  handler: async (ctx, { id }) => {
+    await requireAdmin(ctx);
+    const store = await ctx.db.get(id);
+    if (!store) return null;
+    // What a store received stays with it: only one that nobody visited, wrote to or bought from goes.
+    const used = await ctx.db.query('orders').withIndex('by_store', q => q.eq('storeId', id)).first()
+      ?? await ctx.db.query('quizSessions').withIndex('by_store', q => q.eq('storeId', id)).first()
+      ?? await ctx.db.query('contactRequests').withIndex('by_store', q => q.eq('storeId', id)).first()
+      ?? await ctx.db.query('pageViews').withIndex('by_store', q => q.eq('storeId', id)).first();
+    if (used) fail('Esta tienda ya tiene visitas, contactos o compras registradas: pasala a borrador en lugar de eliminarla.');
+    // The offer is edited from a store in its own language: the last one stays while other markets sell it.
+    const offer = await ctx.db.get(store.offerId);
+    const others = (await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', store.offerId)).collect()).filter(other => other._id !== id);
+    if (offer && store.language === offer.sourceLanguage && others.length > 0 && !others.some(other => other.language === offer.sourceLanguage)) {
+      fail('Desde esta tienda se edita la oferta: es la única en su idioma original. Eliminá primero los otros mercados, o abrí otro en ese idioma.');
+    }
+    for (const row of await ctx.db.query('adTotals').withIndex('by_store_campaign', q => q.eq('storeId', id)).collect()) await ctx.db.delete(row._id);
+    for (const row of await ctx.db.query('checkoutPresence').withIndex('by_store_seen', q => q.eq('storeId', id)).collect()) await ctx.db.delete(row._id);
+    await ctx.db.delete(id);
+    return null;
   },
 });
 
@@ -226,47 +218,38 @@ export const setDirectCheckout = mutation({
     const store = await ctx.db.get(id);
     if (!store) fail('La tienda ya no existe.');
     if (enabled) {
-      const rows = await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', id)).collect();
+      // The link to the checkout is the store's address plus /checkout.
+      if (!store.subdomain) fail('Definí el subdominio en Configuración antes de guardar.');
+      const rows = await offerRows(ctx, store.offerId);
+      const offer = await ctx.db.get(store.offerId);
       // The custom landing's row never takes the orders of the checkout on its own.
-      if (rows.every(row => row.template === 'custom')) await ctx.db.insert('landings', { storeId: id, subdomain: await resolveAddress(ctx, id), template: 'classic', draft: await storedPurchase(ctx, store, true) });
+      if (rows.every(row => row.template === 'custom')) await ctx.db.insert('landings', { offerId: store.offerId, template: 'classic', draft: await storedPurchase(ctx, store, true) });
       // The first time, the saved checkout texts go live with it.
-      if (!store.purchasePublished) await publishPurchase(ctx, store);
+      if (!offer?.purchasePublished) await publishPurchase(ctx, store);
     }
     await ctx.db.patch(id, { directCheckout: enabled });
     return id;
   },
 });
 
-// Publishes the saved checkout, /oferta and /gracias texts without publishing a landing.
+// Publishes the offer's saved checkout, /oferta and /gracias texts without publishing a landing.
 export const publishCheckoutTexts = mutation({
   args: { id: v.id('stores') },
   handler: async (ctx, { id }) => {
     await requireAdmin(ctx);
     const store = await ctx.db.get(id);
     if (!store) fail('La tienda ya no existe.');
-    // One store, one language: next to a published landing, a translation goes live with it.
-    if (store.draftLanguage && (await forStore(ctx, id))?.published) fail('Hay una traducción sin publicar. Publicala desde la landing para que la landing y el checkout cambien de idioma juntos.');
     await publishPurchase(ctx, store);
     return id;
   },
 });
 
-export const updateCheckout = mutation({
-  args: { id: v.id('stores'), checkout: storeCheckout },
-  handler: async (ctx, { id, checkout }) => {
+// Whether this store can show a price today, for the screens that preview it.
+export const sale = query({
+  args: { id: v.id('stores') },
+  handler: async (ctx, { id }) => {
     await requireAdmin(ctx);
     const store = await ctx.db.get(id);
-    if (!store) fail('La tienda ya no existe.');
-    const seen = new Set<string>();
-    const upsellReferences = checkout.upsellReferences.map(reference => {
-      const upsell = store.offer.upsells.find(item => item.productId === reference.productId);
-      if (!upsell || seen.has(reference.productId)) fail('Precio de referencia: elegí un extra de esta tienda, una sola vez.');
-      seen.add(reference.productId);
-      const value = cleanAmount(reference.value, 'Precio de referencia');
-      if (value <= upsell.price) fail('El precio de referencia de un extra debe ser mayor a su precio de venta.');
-      return { productId: reference.productId, value };
-    });
-    await ctx.db.patch(id, { checkout: { notifications: checkout.notifications, liveVisitors: checkout.liveVisitors ?? false, upsellTitle: cleanText(checkout.upsellTitle, 'Título de los extras', 60), upsellReferences } });
-    return id;
+    return store ? await resolveSale(ctx, store) : null;
   },
 });

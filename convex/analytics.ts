@@ -1,4 +1,4 @@
-import { checkoutRecord, forStore } from './lib/landing_records';
+import { forStore, liveStore } from './lib/landing_records';
 import { ConvexError, v } from 'convex/values';
 import { makeFunctionReference, paginationOptsValidator } from 'convex/server';
 import { action, internalQuery, mutation, query } from './lib/functions';
@@ -13,7 +13,7 @@ export const recordView = mutation({
   args: { subdomain: v.string(), page: v.union(v.literal('landing'), v.literal('checkout')), eventId: v.string(), deviceType, origin:v.optional(saleOrigin), attribution: v.optional(attributionArg) },
   handler: async (ctx, { subdomain, page, eventId, deviceType, origin, attribution }) => {
     if (!/^[a-z0-9-]{1,63}$/.test(subdomain) || !/^[a-zA-Z0-9-]{16,64}$/.test(eventId)) return null;
-    const store=(await checkoutRecord(ctx,subdomain))?.store;
+    const store=await liveStore(ctx,subdomain);
     if(!store)return null;
     if(page==='landing'){const landing=await forStore(ctx,store._id,origin==='quiz'||origin==='custom'?origin:'classic');if(!landing || !(origin==='custom'?landing.customPublicationId:landing.published || landing.publicationId))return null;}
     const exists = await ctx.db.query('pageViews').withIndex('by_store_event', q => q.eq('storeId', store._id).eq('eventId', eventId)).first();
