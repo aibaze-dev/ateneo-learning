@@ -1,4 +1,4 @@
-import { checkoutRecord, forStore, isLiveSales, purchaseContent } from './lib/landing_records';
+import { checkoutRecord, forStore, isLiveSales } from './lib/landing_records';
 import { authorizedSession } from './quizzes';
 import { ConvexError, v } from 'convex/values';
 import { internal } from './_generated/api';
@@ -14,7 +14,9 @@ import { liveSale, type Sale } from './lib/sale';
 import { buyerFields } from './lib/buyer_email';
 import { clientIp } from './lib/request_ip';
 import { fromStripeAmount, stripeAmount } from '../shared/currencies.js';
-import { paymentLocale as stripeLocale } from '../shared/checkout-copy.js';
+import { localCurrency, localOrder } from '../shared/local-prices.js';
+import { currentRates } from './fx';
+import { stripeLanguage } from '../shared/languages.js';
 import { normalizeIp } from './lib/analytics_ip';
 import { attributionMetadata, cleanAttribution } from '../shared/attribution.js';
 import { attribution as attributionArg, deviceType, saleOrigin } from './schema';
@@ -35,9 +37,14 @@ const ip = v.optional(v.string());
 const retry = v.optional(v.boolean());
 // Campaign of the ad link, as the browser remembers it. Cleaned again before it is stored.
 const attribution = v.optional(attributionArg);
+// The currency the page showed its prices in: the visitor's own, by their country. Only asked
+// for: the server charges in it when it can (a currency Stripe charges in, with a rate of the
+// day) and works out every amount itself.
+const currency = v.optional(v.string());
 
-type OpenOrder = { paymentLocale: NonNullable<Doc<'transactions'>['paymentLocale']>; orderId: Id<'orders'>; transactionId: Id<'transactions'>; currency: string; subdomain: string; lineItems: LineItem[]; idempotencyKey: string; expiresAt: number; customerEmail?: string; attribution?: Doc<'orders'>['attribution'] };
-type StartedSession = { clientSecret: string; sessionId: string; expiresAt: number };
+type OpenOrder = { paymentLocale: NonNullable<Doc<'transactions'>['paymentLocale']>; orderId: Id<'orders'>; transactionId: Id<'transactions'>; currency: string; total: number; subdomain: string; lineItems: LineItem[]; idempotencyKey: string; expiresAt: number; customerEmail?: string; attribution?: Doc<'orders'>['attribution'] };
+// `currency` and `total` are what the session charges, for the page to check against what it shows.
+type StartedSession = { clientSecret: string; sessionId: string; expiresAt: number; currency: string; total: number };
 type Snapshot = ReturnType<typeof buildInitialOrder>;
 
 const lineItems = (items: { name: string; price: number }[]) =>
@@ -65,7 +72,7 @@ async function reopen(ctx: MutationCtx, order: Doc<'orders'>, subdomain: string,
   if (transaction.stripeCheckoutSessionId && transaction.stripeSessionExpiresAt === undefined) fail('Esta compra ya fue procesada. Recargá la página para empezar otra.');
   // Earlier transactions sent Spanish to Stripe. Retries must replay the same parameters.
   const session = await idempotencyKey(ctx, transaction, retry);
-  return { paymentLocale: transaction.paymentLocale ?? stripeLocale(undefined, order.storeLanguage), orderId: order._id, transactionId: transaction._id, currency: order.currency, subdomain, lineItems: lineItems(order.items), idempotencyKey: session.key, expiresAt: session.expiresAt, attribution: order.attribution };
+  return { paymentLocale: transaction.paymentLocale ?? stripeLanguage(order.storeLanguage), orderId: order._id, transactionId: transaction._id, currency: order.currency, total: order.total, subdomain, lineItems: lineItems(order.items), idempotencyKey: session.key, expiresAt: session.expiresAt, attribution: order.attribution };
 }
 
 async function loadProducts(ctx: MutationCtx, ids: Id<'products'>[]) {
@@ -80,7 +87,7 @@ async function loadProducts(ctx: MutationCtx, ids: Id<'products'>[]) {
 // Creates the order and its pending transaction once per attempt. A retry of the same
 // attempt returns the order already created, so it can never produce a second one.
 async function openOrder(ctx: MutationCtx, input: {
-  store: Sale; landing: Doc<'landings'>; attemptId: string; deviceType?: Doc<'orders'>['deviceType']; ip?: string; parentOrderId?: Id<'orders'>; downsell?: boolean; finalDownsell?: boolean; origin?: 'classic'|'quiz'|'custom'|'direct'; quizSessionId?: Id<'quizSessions'>; attribution?: Doc<'orders'>['attribution']; retry?: boolean; build: () => Promise<Snapshot>;
+  store: Sale; landing: Doc<'landings'>; attemptId: string; currency?: string; deviceType?: Doc<'orders'>['deviceType']; ip?: string; parentOrderId?: Id<'orders'>; downsell?: boolean; finalDownsell?: boolean; origin?: 'classic'|'quiz'|'custom'|'direct'; quizSessionId?: Id<'quizSessions'>; attribution?: Doc<'orders'>['attribution']; retry?: boolean; build: () => Promise<Snapshot>;
 }): Promise<OpenOrder> {
   checkAttempt(input.attemptId);
   const existing = await ctx.db.query('orders').withIndex('by_attempt', q => q.eq('attemptId', input.attemptId)).first();
@@ -88,13 +95,18 @@ async function openOrder(ctx: MutationCtx, input: {
     if (Boolean(existing.finalDownsell) !== Boolean(input.finalDownsell) || Boolean(existing.downsell) !== Boolean(input.downsell) || existing.storeId !== input.store._id || existing.parentOrderId !== input.parentOrderId || existing.quizSessionId !== input.quizSessionId || (existing.origin ?? 'direct') !== (input.origin ?? 'direct')) {
       fail('Esta compra ya fue procesada. Recargá la página para empezar otra.');
     }
-    if (input.parentOrderId && existing.currency.toUpperCase() !== input.store.currency.toUpperCase()) {
-      fail('La moneda de la oferta cambió. Iniciá un nuevo intento.');
-    }
     return await reopen(ctx, existing, input.store.subdomain ?? '', input.retry);
   }
 
-  const snapshot = await input.build();
+  // Every amount comes from the store, in its currency. A buyer elsewhere is charged them in
+  // their own, at the day's rate: each price rounded down to a whole amount, the total their sum.
+  const listed = await input.build();
+  const local = localCurrency(input.currency, await currentRates(ctx), input.store.currency);
+  const converted = local && localOrder(listed.items, local, input.store.currency);
+  const charged = local && converted
+    ? { currency: local.currency, ...converted, base: { amount: listed.total, currency: input.store.currency.toUpperCase(), rate: local.rate } }
+    : { currency: input.store.currency, items: listed.items, total: listed.total };
+  const snapshot = { ...listed, items: charged.items, total: charged.total };
   const orderId = await ctx.db.insert('orders', {
     storeId: input.store._id,
     offerId: input.store.offerId,
@@ -110,13 +122,12 @@ async function openOrder(ctx: MutationCtx, input: {
     ...(input.downsell || input.finalDownsell ? { downsell: true } : {}),
     ...(input.finalDownsell ? { finalDownsell: true } : {}),
     status: 'pending',
-    currency: input.store.currency,
+    currency: charged.currency,
     total: snapshot.total,
     items: snapshot.items,
+    ...('base' in charged ? { base: charged.base } : {}),
   });
-  const content = await purchaseContent(ctx, input.store);
-  const checkout = content.checkout;
-  const paymentLocale = stripeLocale(checkout && 'paymentLocale' in checkout ? checkout.paymentLocale : undefined, input.store.language);
+  const paymentLocale = stripeLanguage(input.store.language);
   const expiresAt = sessionExpiresAt();
   const transactionId = await ctx.db.insert('transactions', {
     paymentLocale,
@@ -124,10 +135,10 @@ async function openOrder(ctx: MutationCtx, input: {
     orderId,
     status: 'pending',
     amount: snapshot.total,
-    currency: input.store.currency,
+    currency: charged.currency,
     deliveries: snapshot.deliveries,
   });
-  return { paymentLocale, orderId, transactionId, currency: input.store.currency, subdomain: input.store.subdomain ?? '', lineItems: lineItems(snapshot.items), idempotencyKey: `order-${orderId}`, expiresAt, attribution: input.attribution };
+  return { paymentLocale, orderId, transactionId, currency: charged.currency, total: snapshot.total, subdomain: input.store.subdomain ?? '', lineItems: lineItems(snapshot.items), idempotencyKey: `order-${orderId}`, expiresAt, attribution: input.attribution };
 }
 
 function checkAttempt(attemptId: string) {
@@ -135,7 +146,7 @@ function checkAttempt(attemptId: string) {
 }
 
 export const createOrder = internalMutation({
-  args: { subdomain: v.string(), upsellProductIds: v.array(v.id('products')), attemptId, downsell, finalDownsell, origin, quizToken, retry, attribution, deviceType, ip },
+  args: { subdomain: v.string(), upsellProductIds: v.array(v.id('products')), attemptId, downsell, finalDownsell, origin, quizToken, retry, attribution, deviceType, ip, currency },
   handler: async (ctx, args): Promise<OpenOrder> => {
     if (args.finalDownsell && !args.downsell) fail('La última oferta requiere un descuento activo.');
     if (args.downsell && args.upsellProductIds.length > 0) fail('La oferta con descuento no incluye extras.');
@@ -156,7 +167,7 @@ export const createOrder = internalMutation({
     }
     if(session) {landing=(await ctx.db.get(session.landingId))!;await ctx.db.patch(session._id,{checkoutAt:session.checkoutAt ?? Date.now()});}
     return await openOrder(ctx, {
-      store, landing, attemptId: args.attemptId, deviceType: args.deviceType, ip: args.ip, downsell: args.downsell, finalDownsell: args.finalDownsell, origin:args.origin ?? 'direct', quizSessionId:session?._id, retry: args.retry,
+      store, landing, attemptId: args.attemptId, currency: args.currency, deviceType: args.deviceType, ip: args.ip, downsell: args.downsell, finalDownsell: args.finalDownsell, origin:args.origin ?? 'direct', quizSessionId:session?._id, retry: args.retry,
       // A quiz buyer whose browser lost the campaign keeps the one their quiz started with.
       attribution: cleanAttribution(args.attribution) ?? session?.attribution,
       build: async () => {
@@ -197,7 +208,8 @@ export const createPostPurchaseOrder = internalMutation({
       if (transaction?.stripeSessionExpiresAt && transaction.stripeSessionExpiresAt > Date.now() + 2 * 60_000) { open = child; break; }
     }
     const order = open ? await reopen(ctx, open, store.subdomain ?? '', args.retry) : await openOrder(ctx, {
-      store, landing, attemptId: args.attemptId, deviceType: args.deviceType, ip: parent.ip, parentOrderId: parent._id, downsell: stage !== 'offer', finalDownsell: stage === 'final', origin:parent.origin, quizSessionId:parent.quizSessionId, attribution: parent.attribution, retry: args.retry,
+      // The offer is charged in the currency the buyer just paid in.
+      store, landing, attemptId: args.attemptId, currency: parent.currency, deviceType: args.deviceType, ip: parent.ip, parentOrderId: parent._id, downsell: stage !== 'offer', finalDownsell: stage === 'final', origin:parent.origin, quizSessionId:parent.quizSessionId, attribution: parent.attribution, retry: args.retry,
       build: async () => buildPostPurchaseOrder(store, await loadProducts(ctx, store.postPurchase.productId ? [store.postPurchase.productId] : []), stage),
     });
     // The buyer just paid the parent order: their email is reused instead of asked again.
@@ -250,15 +262,15 @@ async function openSession(ctx: { runMutation: (ref: any, args: any) => Promise<
     console.error('Stripe returned a different session for an order that already has one', order.orderId);
     throw new ConvexError('Este pago ya se inició en otra ventana. Recargá la página para continuar.');
   }
-  return { clientSecret: session.clientSecret, sessionId: session.id, expiresAt: session.expiresAt };
+  return { clientSecret: session.clientSecret, sessionId: session.id, expiresAt: session.expiresAt, currency: order.currency, total: order.total };
 }
 
 export const start = action({
-  args: { subdomain: v.string(), upsellProductIds: v.array(v.id('products')), attemptId, via, downsell, finalDownsell, origin, quizToken, retry, attribution, deviceType, elements: v.optional(v.boolean()) },
+  args: { subdomain: v.string(), upsellProductIds: v.array(v.id('products')), attemptId, via, downsell, finalDownsell, origin, quizToken, retry, attribution, deviceType, currency, elements: v.optional(v.boolean()) },
   handler: async (ctx, args): Promise<StartedSession> => {
     stripeSettings();
     const order: OpenOrder = await ctx.runMutation(internal.checkout.createOrder, {
-      subdomain: args.subdomain, upsellProductIds: args.upsellProductIds, attemptId: args.attemptId, downsell: args.downsell, finalDownsell: args.finalDownsell, origin:args.origin, quizToken:args.quizToken, retry: args.retry, attribution: args.attribution, deviceType: args.deviceType,
+      subdomain: args.subdomain, upsellProductIds: args.upsellProductIds, attemptId: args.attemptId, downsell: args.downsell, finalDownsell: args.finalDownsell, origin:args.origin, quizToken:args.quizToken, retry: args.retry, attribution: args.attribution, deviceType: args.deviceType, currency: args.currency,
       // Best effort: not knowing where the buyer is never blocks a sale.
       ip: normalizeIp(await clientIp(ctx).catch(() => null)) ?? undefined,
     });
@@ -316,7 +328,7 @@ async function setStatus(ctx: MutationCtx, transaction: Doc<'transactions'>, sta
 }
 
 type Outcome = 'processed' | 'ignored' | 'rejected' | 'deferred';
-type PaidEvent = { eventId: string; sessionId?: string; paymentIntentId?: string; amountTotal?: number; currency?: string; presentmentAmount?: number; presentmentCurrency?: string; apiVersion?: string; email?: string; name?: string };
+type PaidEvent = { eventId: string; sessionId?: string; paymentIntentId?: string; amountTotal?: number; currency?: string; email?: string; name?: string };
 
 // A post-purchase offer can be bought once. Two tabs can still end up paying two separate
 // orders for it, so the second one is held for review (and refunded) instead of delivered.
@@ -329,10 +341,6 @@ async function offerAlreadyBought(ctx: MutationCtx, order: Doc<'orders'> | null)
 async function applyPayment(ctx: MutationCtx, transaction: Doc<'transactions'>, event: PaidEvent): Promise<Outcome> {
   const stripeIds = { stripeCheckoutSessionId: event.sessionId, stripePaymentIntentId: event.paymentIntentId };
   const charged = { amount: fromStripeAmount(event.amountTotal ?? 0, event.currency), currency: (event.currency ?? '').toUpperCase() };
-  // What the buyer paid in their own currency, when Stripe converted the price for them. The
-  // order is still checked, charged and reported in the store's currency.
-  const local = event.presentmentCurrency?.toUpperCase();
-  const presentment = local && local !== transaction.currency.toUpperCase() && event.presentmentAmount !== undefined ? { amount: event.presentmentAmount, currency: local } : undefined;
   const order = await ctx.db.get(transaction.orderId);
   let status: 'paid' | 'needs_review' | 'refunded';
   let reviewReason: Doc<'transactions'>['reviewReason'];
@@ -363,13 +371,11 @@ async function applyPayment(ctx: MutationCtx, transaction: Doc<'transactions'>, 
     await ctx.db.patch(refund._id, { status: 'processed' });
   }
 
-  // The API version of the endpoint decides where the session carries each amount (lib/stripe.ts sessionAmounts).
-  if (status === 'needs_review') console.error('Stripe charge held for review', reviewReason, event.eventId, event.apiVersion);
+  if (status === 'needs_review') console.error('Stripe charge held for review', reviewReason, event.eventId);
   await setStatus(ctx, transaction, status, {
     ...stripeIds,
     ...(status === 'paid' ? { paidAt: Date.now() } : {}),
     ...(status === 'needs_review' ? { charged, reviewReason } : {}),
-    ...(presentment ? { presentment } : {}),
   });
   // Post-purchase sessions do not ask for a name again: it is taken from the parent order.
   const parent = !event.name && order?.parentOrderId ? await ctx.db.get(order.parentOrderId) : null;
@@ -395,9 +401,6 @@ export const handleStripeEvent = internalMutation({
     paymentIntentId: v.optional(v.string()),
     amountTotal: v.optional(v.number()),
     currency: v.optional(v.string()),
-    presentmentAmount: v.optional(v.number()),
-    presentmentCurrency: v.optional(v.string()),
-    apiVersion: v.optional(v.string()),
     email: v.optional(v.string()),
     name: v.optional(v.string()),
     refunded: v.optional(v.boolean()),

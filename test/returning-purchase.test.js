@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { backend, signedIn, content, openStore } from './helpers';
-import { returnPurchaseCopy } from '../shared/purchase-copy.js';
+import { postLabels, returnPurchaseCopy } from '../shared/purchase-copy.js';
 import { dismissReminder, forgetPurchaseSession, readPurchaseSession, reminderDismissed, savePurchaseSession } from '../src/storefront/returning-purchase.js';
 
 // The store's classic landing, saved at `subdomain` and published.
@@ -55,6 +55,29 @@ describe('reminder on the landing for a returning buyer', () => {
 
     await t.run(ctx => ctx.db.patch(mine, { status: 'draft' }));
     expect(await ask('mi-tienda', 'cs_test_paid')).toBe(false);
+  });
+
+  it('keeps access and the recorded order independent of new drafts and renamed products', async () => {
+    const t = backend();
+    const admin = await signedIn(t, ADMIN);
+    const { offerId, storeId, ids } = await openStore(admin, { language: 'pt', subdomain: 'antigo' });
+    await publishLanding(admin, storeId, 'antigo');
+    await purchase(t, storeId, 'cs_test_old');
+    const old = { productId: ids.main, role: 'main', name: 'Edição antiga', price: 1000 };
+    await t.run(async ctx => {
+      const order = await ctx.db.query('orders').first();
+      await ctx.db.patch(order._id, { items: [old], storeLanguage: 'pt' });
+      const offer = await ctx.db.get(offerId);
+      await ctx.db.patch(offerId, { purchasePublished: { ...offer.purchasePublished, postLabels: { paidTitle: 'Old override' } } });
+      await ctx.db.patch(ids.main, { name: 'Edição nova' });
+    });
+    await admin.mutation(api.landings.savePurchaseDraft, { offerId, content: { ...content, purchaseStyle: { accentColor: '#056733' } } });
+    const delivery = await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_old' });
+    expect(delivery.items[0].name).toBe(old.name);
+    expect(delivery.deliveries[0].productName).toBe(old.name);
+    expect(delivery.presentation.accentColor).not.toBe('#056733');
+    expect(postLabels(delivery.presentation).paidTitle).toBe(postLabels({}, 'pt').paidTitle);
+    expect(await t.query(api.storefront.returningPurchase, { subdomain: 'antigo', sessionId: 'cs_test_old' })).toBe(true);
   });
 
   it('shows its texts in the store language, English by default', () => {

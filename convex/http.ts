@@ -4,10 +4,10 @@ import { registerStaticRoutes } from '@convex-dev/static-hosting';
 import { components, internal } from './_generated/api';
 import { authComponent, createAuth } from './auth';
 import { httpAction } from './lib/functions';
-import { sessionAmounts, timingSafeEqual } from './lib/stripe';
+import { timingSafeEqual } from './lib/stripe';
 import { FILE_ROUTE, MEDIA_ROUTE, storageUrl } from './lib/email_media';
 import { MEDIA } from '../shared/media.js';
-import { CUSTOM_MAX_BYTES, CUSTOM_STORE_VIEW, CUSTOM_TOO_BIG, CUSTOM_UPLOAD_PATH, cleanCustomHtml, customPriceValues, customStorePage, validateCustomHtml } from '../shared/custom-landing.js';
+import { CUSTOM_COLOR_ERROR, CUSTOM_COLOR_PATH, CUSTOM_MAX_BYTES, CUSTOM_STORE_VIEW, CUSTOM_TOO_BIG, CUSTOM_UPLOAD_PATH, cleanCustomColor, cleanCustomHtml, customPriceValues, customStorePage, validateCustomHtml } from '../shared/custom-landing.js';
 
 const http = httpRouter();
 authComponent.registerRoutes(http, createAuth, { cors: true });
@@ -75,6 +75,27 @@ http.route({
   }),
 });
 
+// The color of the purchase pages that goes with that landing, sent apart from its file so the
+// HTML stays byte for byte: { "color": "#rrggbb" }, or "" to take it away. Same token, same
+// store id at the end of the path. It is saved with the draft and published with it.
+http.route({
+  pathPrefix: CUSTOM_COLOR_PATH,
+  method: 'POST',
+  handler: httpAction(async (ctx, request) => {
+    if (!uploadAllowed(request)) return json({ error: 'unauthorized' }, 401);
+    const storeId = customStoreId(request, CUSTOM_COLOR_PATH);
+    if (!storeId) return json({ error: 'store_not_found' }, 404);
+    let body: unknown = null;
+    try { body = await request.json(); } catch { /* not JSON: refused below */ }
+    const color = cleanCustomColor((body as { color?: unknown } | null)?.color);
+    if (color === null) return json({ error: 'invalid_color', errors: [CUSTOM_COLOR_ERROR] }, 422);
+    const saved = await ctx.runMutation(internal.custom_landings.uploadColor, { storeId, color });
+    if (!saved) return json({ error: 'store_not_found' }, 404);
+    if ('draft' in saved) return json({ error: 'no_draft', errors: ['Subí primero la landing: el color se guarda junto a su borrador.'] }, 409);
+    return json({ ok: true, status: 'draft', ...saved });
+  }),
+});
+
 // Verify the original body before processing payments or accepting a dispute.
 http.route({
   path: '/api/stripe/webhook',
@@ -135,9 +156,8 @@ http.route({
       orderId: text(session?.client_reference_id),
       paymentStatus: text(session?.payment_status),
       paymentIntentId: text(session?.payment_intent ?? charge?.payment_intent),
-      // The store's own amount and currency, and the buyer's when Stripe converted the price.
-      ...(session ? sessionAmounts(session) : { currency: text(charge?.currency) }),
-      apiVersion: text(event.api_version),
+      amountTotal: typeof session?.amount_total === 'number' ? session.amount_total : undefined,
+      currency: text(session?.currency ?? charge?.currency),
       email: text(session?.customer_details?.email),
       name: text(session?.customer_details?.name),
       refunded: charge ? charge.refunded === true : undefined,
@@ -200,8 +220,8 @@ http.route({
 
 // The deployment's upload token as a bearer; without one configured, nothing is accepted.
 // The store id is the last part of the custom landing's address.
-function customStoreId(request: Request) {
-  const storeId = new URL(request.url).pathname.slice(CUSTOM_UPLOAD_PATH.length);
+function customStoreId(request: Request, prefix = CUSTOM_UPLOAD_PATH) {
+  const storeId = new URL(request.url).pathname.slice(prefix.length);
   return storeId && !storeId.includes('/') ? storeId : null;
 }
 

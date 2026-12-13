@@ -15,6 +15,7 @@ import { attributionArgs } from './attribution.js';
 import { detectDeviceType } from './deviceType.js';
 import { trackPageView } from '@/lib/pixel.js';
 import { primeVsl } from './vslPlayer.js';
+import { VisitorMoneyProvider, useVisitorPrices } from './visitorPrices.js';
 
 export { QuizBlocks } from './QuizResult.jsx';
 
@@ -104,6 +105,9 @@ export function QuizPreview({ quiz, view, startAt }) {
 
 export default function Quiz({ subdomain, view }) {
   const config = useQuery(api.quizzes.publicConfig, { subdomain });
+  // A visitor elsewhere reads the offer in their own currency, at what the checkout charges
+  // (visitorPrices.js). The panel's preview renders the player on its own, in the store's.
+  const { money } = useVisitorPrices(view);
   useStorePresence(config ? subdomain : null, 'landing');
   // The pixel starts when the quiz opens, while the ad's click id is still in the address.
   useEffect(() => { trackPageView(view?.store.metaPixelIds); }, [view?.store.metaPixelIds]);
@@ -167,7 +171,7 @@ export default function Quiz({ subdomain, view }) {
   useEffect(() => { document.documentElement.lang = copy.locale; }, [copy.locale]);
   if (config === null) return <p className="p-8">{copy.unavailable}</p>;
   if (!data) return <QuizLoader identity={config?.identity} copy={copy} error={error} onRetry={() => setRetry(n => n + 1)} />;
-  return <QuizPlayer quiz={data.quiz} session={data.session} view={view} language={language} onCommand={command} onCheckout={checkout} busy={busy} error={error} />;
+  return <VisitorMoneyProvider value={money}><QuizPlayer quiz={data.quiz} session={data.session} view={view} language={language} onCommand={command} onCheckout={checkout} busy={busy} error={error} /></VisitorMoneyProvider>;
 }
 
 // Shown while the session starts: an animated ring in the quiz's own colors. Until those

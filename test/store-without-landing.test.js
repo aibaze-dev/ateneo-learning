@@ -8,7 +8,7 @@ import { QUIZ_COPY, quizCopy, quizError, quizLanguage } from '../shared/quiz-cop
 import { EMPTY_CONTENT } from '../src/templates/content.js';
 import { STORE_LANGUAGE_CODES } from '../shared/languages.js';
 import { QuizPlayer } from '../src/storefront/Quiz.jsx';
-import { checkoutConfig } from '../shared/checkout-copy.js';
+import { checkoutDefaults, checkoutConfig } from '../shared/checkout-copy.js';
 
 vi.mock('../convex/lib/analytics_ip', async original => ({ ...await original(), requestIp: vi.fn(async () => '192.0.2.1') }));
 const ADMIN = 'owner@example.com';
@@ -17,7 +17,7 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 async function fixture(store = {}) {
   const t = backend(), admin = await signedIn(t, ADMIN);
-  const opened = await openStore(admin, { name: 'Tienda', main: { key: 'guide', name: 'Guía', price: 2700 }, ...store });
+  const opened = await openStore(admin, { translated: true, name: 'Tienda', main: { key: 'guide', name: 'Guía', price: 2700 }, ...store });
   return { t, admin, ...opened };
 }
 const saveQuiz = (f, quiz = createQuizTemplate('Guía')) => f.admin.mutation(api.quizzes.save, { storeId: f.storeId, subdomain: 'guide', quiz });
@@ -56,16 +56,18 @@ describe('a store that sells only through its quiz', () => {
     expect((await f.admin.query(api.stores.list, {}))[0].published).toBe(true);
   });
 
-  it('publishes the saved checkout texts with the quiz while no landing is published', async () => {
+  it('never publishes a checkout draft with the quiz, even on first publication', async () => {
     const f = await fixture();
     await saveQuiz(f);
-    await saveLanding(f, withMark('Primera'));
+    const save = text => f.admin.mutation(api.landings.savePurchaseDraft, { offerId: f.offerId, content: withMark(text) });
+    await save('Primera');
+    await publishQuiz(f);
+    expect((await checkoutView(f)).content.guarantee.text).toBe('');
+    await f.admin.mutation(api.stores.publishCheckoutTexts, { offerId: f.offerId });
+    await save('Segunda');
+    expect((await checkoutView(f)).content.guarantee.text).toBe('Primera');
     await publishQuiz(f);
     expect((await checkoutView(f)).content.guarantee.text).toBe('Primera');
-    await saveLanding(f, withMark('Segunda'));
-    expect((await checkoutView(f)).content.guarantee.text).toBe('Primera');
-    await publishQuiz(f);
-    expect((await checkoutView(f)).content.guarantee.text).toBe('Segunda');
   });
 
   it('leaves the checkout texts to the landing once the landing is published', async () => {
@@ -86,7 +88,7 @@ describe('a store that sells only through its quiz', () => {
     await publishQuiz(f);
     expect((await checkoutView(f)).content.style).toEqual({ accentColor: '#e83e8c', buttonColor: '' });
     // The saved texts keep the landing's own color for the day it is published.
-    expect((await savedOffer(f)).purchasePublished.style.accentColor).toBe('#f56b20');
+    expect((await savedOffer(f)).purchasePublished).toBeUndefined();
     await f.admin.mutation(api.landings.publish, { storeId: f.storeId });
     expect((await checkoutView(f)).content.style.accentColor).toBe('#f56b20');
   });
@@ -95,7 +97,7 @@ describe('a store that sells only through its quiz', () => {
     const f = await fixture();
     await saveQuiz(f);
     await publishQuiz(f);
-    await saveLanding(f, withMark('Nueva'));
+    await f.admin.mutation(api.landings.savePurchaseDraft, { offerId: f.offerId, content: withMark('Nueva') });
     await expect(f.t.mutation(api.stores.publishCheckoutTexts, { id: f.storeId })).rejects.toThrow();
     const other = await signedIn(f.t, 'buyer@example.com');
     await expect(other.mutation(api.stores.publishCheckoutTexts, { id: f.storeId })).rejects.toThrow();
@@ -110,7 +112,7 @@ describe('a store that sells only through its quiz', () => {
     const f = await fixture();
     await saveQuiz(f);
     await publishQuiz(f);
-    const live = { ...(await savedOffer(f)).purchasePublished, guarantee: { ...content.guarantee, text: 'En vivo' } };
+    const live = { ...content, guarantee: { ...content.guarantee, text: 'En vivo' } };
     await f.t.run(ctx => ctx.db.patch(f.offerId, { purchasePublished: live, purchaseDraft: undefined }));
     await publishQuiz(f);
     await f.admin.mutation(api.stores.publishCheckoutTexts, { id: f.storeId });
@@ -131,13 +133,13 @@ describe('a store that sells only through its quiz', () => {
     expect(view.store.language).toBe('pt');
     expect(checkoutConfig(view).paymentLocale).toBe('pt');
     expect(view.content.hero.title).toBe('');
-    expect(view.content.checkout.pay).toBe('PT Pagar {importe} ahora');
-    expect(JSON.stringify(view.content.checkout)).toContain('PT ');
+    expect(checkoutConfig(view).pay).toBe(checkoutDefaults('pt').pay);
+    expect(JSON.stringify(view.content.checkout)).not.toContain('PT ');
     // The store in the offer's language shows them as written.
     const original = await checkoutView(f);
     expect(original.store.language).toBe('es');
     expect(checkoutConfig(original).paymentLocale).toBe('es');
-    expect(original.content.checkout.pay).toBe('Pagar {importe} ahora');
+    expect(checkoutConfig(original).pay).toBe(checkoutDefaults('es').pay);
   });
 });
 
@@ -170,8 +172,11 @@ describe('a store that sells only through its checkout', () => {
 
   it('shows the saved texts and never opens for a draft store', async () => {
     const f = await fixture();
-    await saveLanding(f, withMark('Mi marca'));
+    await saveLanding(f);
+    await f.admin.mutation(api.landings.savePurchaseDraft, { offerId: f.offerId, content: withMark('Mi marca') });
     await f.admin.mutation(api.stores.setDirectCheckout, { id: f.storeId, enabled: true });
+    expect((await checkoutView(f)).content.guarantee.text).toBe('');
+    await f.admin.mutation(api.stores.publishCheckoutTexts, { offerId: f.offerId });
     expect(await checkoutView(f)).toMatchObject({ home: 'checkout', content: { guarantee: { text: 'Mi marca' } } });
     await f.admin.mutation(api.stores.setStatus, { id: f.storeId, status: 'draft' });
     expect((await f.admin.query(api.stores.get, { id: f.storeId })).directCheckout).toBe(true);

@@ -1,6 +1,6 @@
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
-import { action, internalMutation, internalQuery, mutation, query, type Doc, type Id, type MutationCtx } from './lib/functions';
+import { action, internalAction, internalMutation, internalQuery, mutation, query, type Doc, type Id, type MutationCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { generateJson, TRANSLATION_MODEL } from './lib/claude';
 import { cleanText, cleanUrl, fail } from './lib/validation';
@@ -10,7 +10,8 @@ import { videoSource } from '../shared/post-purchase.js';
 import { sourceKey } from '../shared/localize.js';
 import { STORE_LANGUAGES } from '../shared/languages.js';
 import { offerSources, pendingFor, translationOf, type PendingProduct, type ProductField } from './lib/localize';
-import { PRODUCT_TEXT_FIELDS } from '../shared/product-copy.js';
+import { previousCopies, queueProducts } from './lib/product_texts';
+import { pendingProductFields, PRODUCT_TEXT_FIELDS } from '../shared/product-copy.js';
 
 // An offer is written in one language. Every other language its stores sell in has a
 // translation: one text per text of the original, found by its hash. Opening a store in a new
@@ -107,7 +108,7 @@ export const list = query({
     const sources = await offerSources(ctx, offer);
     return {
       // The products whose name or description this language still lacks: their texts are edited in each product.
-      products: (await pendingFor(ctx, offer, target, sources)).products.map(({ productId, name, description, details }) => ({ productId, text: name ?? description ?? details ?? '' })),
+      products: (await pendingFor(ctx, offer, target, sources)).products.map(({ productId, name, description }) => ({ productId, text: name ?? description ?? '' })),
       texts: [...sources.texts].map(([key, source]) => ({ key, source, text: saved.get(key)?.text, manual: Boolean(saved.get(key)?.manual) })),
       media: [...sources.media].map(([key, source]) => ({ key, source: source.url, kind: source.kind, url: media.get(key) })),
     };
@@ -154,13 +155,15 @@ export const setMedia = mutation({
 });
 
 export const pending = internalQuery({
-  args: { offerId: v.id('offers'), language },
-  handler: async (ctx, { offerId, language: target }) => {
+  args: { offerId: v.id('offers'), language, checkoutOnly: v.optional(v.boolean()) },
+  handler: async (ctx, { offerId, language: target, checkoutOnly }) => {
     await requireAdmin(ctx);
     const offer = await loadOffer(ctx, offerId);
     const stores = await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', offerId)).collect();
     if (!stores.some(store => store.language === target)) fail('La oferta no tiene ningún mercado en ese idioma.');
-    return await pendingFor(ctx, offer, target);
+    const sources = await offerSources(ctx, offer, checkoutOnly);
+    const todo = await pendingFor(ctx, offer, target, sources);
+    return { ...todo, postPurchase: todo.texts.filter(text => sources.postPurchase?.has(text)) };
   },
 });
 
@@ -183,23 +186,97 @@ export const savePending = internalMutation({
     const kept = row.texts.filter(entry => current.has(entry.key));
     const taken = new Set(kept.map(entry => entry.key));
     await ctx.db.patch(row._id, { texts: [...kept, ...texts.filter(entry => current.has(entry.key) && !taken.has(entry.key))] });
-    for (const { productId, source, ...translated } of products) {
-      const product = await ctx.db.get(productId);
-      if (!product || product.offerId !== offerId) continue;
-      const own = product.texts?.[target] ?? {};
-      const next = { ...own, source: { ...own.source } };
-      for (const field of PRODUCT_TEXT_FIELDS as ProductField[]) {
-        const text = (translated as Partial<Record<ProductField, string>>)[field], original = (source as Partial<Record<ProductField, string>>)[field];
-        // A text the seller wrote for this language stays. One translated before is replaced by
-        // the translation of the new original.
-        if (!text || original === undefined || (own[field] && own.source?.[field] === undefined)) continue;
-        next[field] = text;
-        next.source[field] = original;
-      }
-      const { source: from, ...saved } = next;
-      await ctx.db.patch(productId, { texts: { ...product.texts, [target]: { ...saved, ...(Object.keys(from).length ? { source: from } : {}) } } });
-    }
+    await applyProducts(ctx, offerId, target, products);
     return null;
+  },
+});
+
+type Answer = PendingProduct & { source: Partial<Record<ProductField, string>> };
+
+// Update the two fields atomically. A partial, obsolete or invalid response leaves the
+// previous version on sale and the current revision pending for a retry.
+async function applyProducts(ctx: MutationCtx, offerId: Id<'offers'>, target: Language, answers: Answer[]) {
+  for (const { productId, source, ...translated } of answers) {
+    const product = await ctx.db.get(productId);
+    if (!product || product.offerId !== offerId) continue;
+    const missing = pendingProductFields(product, target) as [ProductField, string][];
+    if (!missing.length || !missing.every(([field, original]) => {
+      const text = translated[field];
+      return source[field] === original && text?.trim() && text.length <= (field === 'name' ? 120 : 2000) && keepsMarkers(original, text);
+    })) continue;
+    const own = product.texts?.[target];
+    const next = { ...own, source: { ...own?.source } };
+    for (const [field, original] of missing) {
+      next[field] = translated[field]!.trim();
+      next.source[field] = original;
+    }
+    const texts = { ...product.texts, [target]: next };
+    const previousTexts = previousCopies(product, { ...product, texts });
+    const remaining = [];
+    for (const id of product.pendingBonusStores ?? []) {
+      const market = await ctx.db.get(id);
+      if (market && market.language !== target) remaining.push(id);
+    }
+    await ctx.db.patch(productId, { texts, previousTexts, pendingBonusStores: remaining.length ? remaining : undefined });
+  }
+}
+
+// Preflight for markets created before automatic translation. The default is a read-only
+// report. Running with schedule=true is safe to repeat, and never publishes an offer draft.
+export const prepareExisting = internalMutation({
+  args: { offerId: v.id('offers'), schedule: v.optional(v.boolean()) },
+  handler: async (ctx, { offerId, schedule }) => {
+    const offer = await ctx.db.get(offerId);
+    if (!offer) fail('La oferta ya no existe.');
+    const markets = await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', offerId)).collect();
+    const pending = [];
+    for (const { language } of markets) {
+      const work = await pendingFor(ctx, offer, language, { texts: new Map(), media: new Map() });
+      if (work.products.length) pending.push({ language, productIds: work.products.map(item => item.productId) });
+    }
+    if (schedule && pending.length) await queueProducts(ctx, offer);
+    return pending;
+  },
+});
+
+// Scheduled by the authenticated product/market mutations. These internal functions can
+// only refresh the outstanding product fields, never edit offer content or manual reviews.
+const jobArgs = { offerId: v.id('offers'), language };
+export const productWork = internalQuery({
+  args: jobArgs,
+  handler: async (ctx, { offerId, language: target }) => {
+    const offer = await ctx.db.get(offerId);
+    if (!offer || !(await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', offerId))
+      .filter(q => q.eq(q.field('language'), target)).first())) return [];
+    return (await pendingFor(ctx, offer, target, { texts: new Map(), media: new Map() })).products;
+  },
+});
+
+export const applyProductWork = internalMutation({
+  args: { ...jobArgs, products: v.array(v.object({ productId: v.id('products'), ...productFields, source: v.object(productFields) })) },
+  handler: async (ctx, { offerId, language: target, products }) => {
+    await applyProducts(ctx, offerId, target, products);
+  },
+});
+
+export const translateProducts = internalAction({
+  args: jobArgs,
+  handler: async (ctx, args): Promise<void> => {
+    const products: PendingProduct[] = await ctx.runQuery(internal.translations.productWork, args);
+    if (!products.length) return;
+    const titles = new Set(products.flatMap(product => product.name ? [product.name] : []));
+    const fields = PRODUCT_TEXT_FIELDS as ProductField[];
+    const originals = products.flatMap(product => fields.flatMap(field => product[field] ? [product[field]!] : []));
+    const results = await translateTexts(originals, args.language, titles);
+    const answers = new Map(originals.map((value, i) => [value, results[i]]));
+    await ctx.runMutation(internal.translations.applyProductWork, {
+      ...args, products: products.map(({ productId, ...source }) => ({
+        productId, source, ...Object.fromEntries(fields.flatMap(field => {
+          const text = source[field] && answers.get(source[field]!);
+          return typeof text === 'string' && text.trim() ? [[field, text.trim()]] : [];
+        })),
+      })),
+    });
   },
 });
 
@@ -209,10 +286,10 @@ export const savePending = internalMutation({
 // stay as written because the model changed their {markers}; a text the model left out of its
 // answer is not saved at all, so it stays pending for the next run.
 export const translatePending = action({
-  args: { offerId: v.id('offers'), language },
-  handler: async (ctx, { offerId, language: target }): Promise<{ translated: number; kept: number }> => {
+  args: { offerId: v.id('offers'), language, checkoutOnly: v.optional(v.boolean()) },
+  handler: async (ctx, { offerId, language: target, checkoutOnly }): Promise<{ translated: number; kept: number }> => {
     await requireAdmin(ctx);
-    const todo: { texts: string[]; products: PendingProduct[] } = await ctx.runQuery(internal.translations.pending, { offerId, language: target });
+    const todo: { texts: string[]; products: PendingProduct[]; postPurchase: string[] } = await ctx.runQuery(internal.translations.pending, { offerId, language: target, checkoutOnly });
     const fields = PRODUCT_TEXT_FIELDS as ProductField[];
     const names = todo.products.flatMap(product => product.name ? [product.name] : []);
     const sources = [...todo.texts, ...todo.products.flatMap(product => fields.flatMap(field => product[field] ? [product[field]!] : []))];
@@ -221,20 +298,26 @@ export const translatePending = action({
     const results = await translateTexts(sources, target, new Set(names));
     let kept = 0, translated = 0;
     const answers = new Map<string, string>();
+    const invalid = new Set<string>();
+    const postPurchase = new Set(todo.postPurchase);
     sources.forEach((source, index) => {
       const candidate = results[index];
       if (typeof candidate !== 'string' || !candidate.trim()) return;
-      // A translation that drops or changes a marker would render a broken variable: the text
-      // stays as written, and is not asked for again.
       if (keepsMarkers(source, candidate)) { translated += 1; answers.set(source, candidate.trim()); }
-      else { kept += 1; answers.set(source, source); }
+      else {
+        kept += 1;
+        invalid.add(source);
+        // Never count the original as a translation of a post-purchase text, even
+        // during the full translation run that opens a market.
+        if (!checkoutOnly && !postPurchase.has(source)) answers.set(source, source);
+      }
     });
     await ctx.runMutation(internal.translations.savePending, {
       offerId, language: target,
       texts: todo.texts.flatMap(source => answers.has(source) ? [{ key: sourceKey(source), text: answers.get(source)! }] : []),
       products: todo.products.map(({ productId, ...source }) => ({
         productId, source,
-        ...Object.fromEntries(fields.flatMap(field => source[field] && answers.has(source[field]!) ? [[field, answers.get(source[field]!)]] : [])),
+        ...Object.fromEntries(fields.flatMap(field => source[field] && !invalid.has(source[field]!) && answers.has(source[field]!) ? [[field, answers.get(source[field]!)]] : [])),
       })),
     });
     return { translated, kept };

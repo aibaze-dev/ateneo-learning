@@ -37,7 +37,7 @@ function Delivery({ product, languages }) {
 export default function ProductsPage() {
   const { offerId } = useParams();
   const offer = useQuery(api.offers.get, { id: offerId });
-  const products = useQuery(api.products.list, { offerId });
+  const products = useQuery(api.products.list, { offerId, includePending: true });
   const stores = useQuery(api.stores.list, {})?.filter(store => store.offerId === offerId);
   const reorder = useMutation(api.products.reorder);
   const remove = useMutation(api.products.remove);
@@ -80,6 +80,11 @@ export default function ProductsPage() {
             <div className="min-w-0 flex-1 space-y-2">
               <p className="flex flex-wrap items-center gap-2 font-medium break-words">{product.name}{product.type === 'app' && <span className="catalog-chip"><AppWindow className="size-3.5" aria-hidden="true" />App</span>}</p>
               <Delivery product={product} languages={languages} />
+              {product.pendingLanguages?.map(code =>
+                <Link className="block text-sm underline underline-offset-4" key={code} to={`${offerPath(offerId)}/idiomas?idioma=${code}`}>
+                  Traducción pendiente en {findLanguage(code)?.name.toLowerCase()} · Revisar o reintentar
+                </Link>)}
+
             </div>
             <div className="flex shrink-0 items-center gap-1">
               {items.length > 1 && <>

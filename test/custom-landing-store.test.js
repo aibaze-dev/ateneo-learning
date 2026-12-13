@@ -12,7 +12,7 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 async function fixture(main = {}) {
   const t = backend(), admin = await signedIn(t, ADMIN);
-  const { offerId, storeId, ids, prices } = await openStore(admin, { name: 'Tienda', language: 'es', languages: ['es', 'pt'], subdomain: 'guide', main: { key: 'main', name: 'Guía', price: 1700, ...main } });
+  const { offerId, storeId, ids, prices } = await openStore(admin, { translated: true, name: 'Tienda', language: 'es', languages: ['es', 'pt'], subdomain: 'guide', main: { key: 'main', name: 'Guía', price: 1700, ...main } });
   return { t, admin, offerId, storeId, prices, mainProductId: ids.main };
 }
 // A second store of the same offer, in another language.

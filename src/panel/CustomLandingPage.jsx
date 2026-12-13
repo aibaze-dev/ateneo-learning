@@ -11,7 +11,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
 import { StoreNotReady, useStoreWorkspace } from './StoreWorkspace.jsx';
 import { CustomFrame } from '@/storefront/CustomLanding.jsx';
-import { cleanCustomHtml, customAdjustPrompt, customLandingPrompt, customPriceValues, discountParts, validateCustomHtml } from '../../shared/custom-landing.js';
+import { cleanCustomColor, cleanCustomHtml, customAdjustPrompt, customLandingPrompt, customPriceValues, discountParts, validateCustomHtml } from '../../shared/custom-landing.js';
+import { classicAccent, classicTheme } from '../../shared/classic-design.js';
 import { replaceLabel } from './landing-replace.js';
 
 
@@ -21,12 +22,13 @@ export default function CustomLandingPage() {
   const { store } = useStoreWorkspace();
   const save = useMutation(api.customLandings.save);
   const publish = useMutation(api.customLandings.publish);
+  const setColor = useMutation(api.customLandings.setColor);
   if (data === undefined) return <PageSkeleton label="Cargando landing custom" />;
   if (data === null) return <ErrorAlert>Esta tienda no está disponible.</ErrorAlert>;
   // The page fills the HTML with the store's prices: it needs a main product with a price first.
   if (!data.productName && store) return <StoreNotReady store={store} />;
   return <CustomLandingEditor key={storeId} data={data} base={`/panel/tiendas/${storeId}`}
-    onSave={html => save({ storeId, html })} onPublish={() => publish({ storeId })} />;
+    onSave={html => save({ storeId, html })} onColor={color => setColor({ storeId, color })} onPublish={() => publish({ storeId })} />;
 }
 
 // The preview frame keeps the public widths (390 or 1040 px) and is scaled to fit, like LandingFrame.
@@ -58,8 +60,14 @@ export function draftArrival({ html, known, saved }) {
 // How many of the parts hidden for lack of a discount the note lists.
 const HIDDEN_SHOWN = 6;
 
-export function CustomLandingEditor({ data, base, onSave, onPublish }) {
+export function CustomLandingEditor({ data, base, onSave, onColor, onPublish }) {
   const saved = data.html ?? '';
+  // The color of the purchase pages that goes with this landing: the agent sends it with its own
+  // command, or the seller picks it here. null: the field shows what the draft has.
+  const savedColor = cleanCustomColor(data.color) ?? '';
+  const [picked, setPicked] = useState(null);
+  const color = picked ?? savedColor;
+  const sample = classicTheme(color);
   const [html, setHtml] = useState(saved);
   const [shown, setShown] = useState(saved);
   const [mode, setMode] = useState('mobile');
@@ -135,8 +143,10 @@ export function CustomLandingEditor({ data, base, onSave, onPublish }) {
     {copied === kind ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}{copying === kind ? 'Preparando prompt…' : copied === kind ? 'Prompt copiado' : label}
   </Button>;
   const saveDraft = () => run('save', () => onSave(html), 'Borrador guardado.');
+  const saveColor = value => run('color', async () => { await onColor(value); setPicked(null); }, value ? 'Color del checkout guardado. Llega a los compradores cuando publicás la landing.' : 'Esta landing ya no marca el color del checkout.');
   const takeArrived = () => { setHtml(saved); setShown(saved); setError(''); setStatus(''); };
-  const publishDraft = () => run('publish', async () => { if (dirty) await onSave(html); await onPublish(); }, replacesClassic ? 'Landing custom publicada. En este idioma se muestra en lugar de la clásica.' : 'Landing custom publicada.');
+  // A color picked and not saved yet is published too: it is what the seller is looking at.
+  const publishDraft = () => run('publish', async () => { if (dirty) await onSave(html); if (color !== savedColor) { await onColor(color); setPicked(null); } await onPublish(); }, replacesClassic ? 'Landing custom publicada. En este idioma se muestra en lugar de la clásica.' : 'Landing custom publicada.');
   const blocked = Boolean(busy) || !html.trim() || errors.length > 0 || !data.subdomain;
 
   return <div className="space-y-6">
@@ -164,11 +174,28 @@ export function CustomLandingEditor({ data, base, onSave, onPublish }) {
           <li><code>{'{{price}}'}</code> es el precio de venta. Editá el campo «Precio» del producto principal en <Link className="underline" target="_blank" rel="noopener noreferrer" to={`${base}/precios`}>Precios</Link>.</li>
           <li><code>{'{{original_price}}'}</code> es el precio tachado. En esa misma pantalla, cargá el «Precio tachado» del producto principal.</li>
           <li><code>{'{{savings}}'}</code> se calcula automáticamente restando el precio de venta al precio normal.</li>
-          <li><code>{'{{currency}}'}</code> muestra el código de la moneda de esta tienda. Es la de su mercado y no se cambia: para vender en otra moneda, abrí otro mercado desde la oferta.</li>
+          <li><code>{'{{currency}}'}</code> muestra el código de la moneda en que la página escribe sus precios: la de la tienda o, para quien visita desde otro país, la suya.</li>
+          <li><code>{'{{amount:17}}'}</code> es cualquier otro importe que mencione la página (el valor de un bono, lo que costaba algo): el número solo, en la moneda de la tienda. Así se convierte igual que los precios; un importe escrito a mano queda siempre como está.</li>
         </ul>
         {!hasDiscount && !hidden.length && <p role="note" className="text-muted-foreground">Esta tienda no tiene un precio normal mayor al de venta. La landing oculta el precio tachado y el ahorro.</p>}
       </aside>
     </div>
+    <section aria-labelledby="custom-color-title" className="space-y-3 rounded-lg border bg-card p-4 text-sm leading-6">
+      <h2 id="custom-color-title" className="font-semibold">Color del checkout</h2>
+      <p className="max-w-3xl text-muted-foreground">Con esta landing publicada, el checkout, /oferta, /gracias, sus pop-ups y los mails de compra toman este color. Lo manda el agente con un comando aparte que ya viene en el prompt, o lo elegís acá. Se publica junto con la landing.</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <input type="color" aria-label="Color del checkout" className="h-11 w-14 cursor-pointer rounded border" value={classicAccent(color)} disabled={!saved || Boolean(busy)} onChange={event => setPicked(event.target.value)} />
+        <span className="text-muted-foreground">{color ? color : data.originalColor ? `Sin color propio: el checkout usa el del mercado original (${data.originalColor}).` : 'Sin color: el checkout usa el automático (el del quiz o el naranja por defecto).'}</span>
+        {/* Painted with the palette that color gives, as the buttons of the purchase pages are. */}
+        {color && <span aria-hidden="true" className="rounded-lg px-3 py-1.5 text-xs font-bold" style={{ background: `linear-gradient(135deg, ${sample['--classic-cta-start']}, ${sample['--classic-cta-end']})`, color: sample['--classic-cta-text'] }}>Así quedan los botones</span>}
+        {color !== savedColor && <Button type="button" size="sm" disabled={Boolean(busy)} onClick={() => saveColor(color)}>{busy === 'color' ? 'Guardando…' : 'Guardar color'}</Button>}
+        {color !== savedColor && <Button type="button" size="sm" variant="ghost" disabled={Boolean(busy)} onClick={() => setPicked(null)}>Descartar</Button>}
+        {savedColor && color === savedColor && <Button type="button" size="sm" variant="ghost" disabled={Boolean(busy)} onClick={() => saveColor('')}>Quitar color</Button>}
+      </div>
+      {!saved && <p role="note" className="text-muted-foreground">Guardá primero el HTML de la landing: el color se guarda junto a su borrador.</p>}
+      {data.checkoutColor && <p role="note">El checkout tiene un color propio ({data.checkoutColor}) y ese gana sobre el de la landing. Para usar este, tocá «Volver al color automático» en <Link className="underline" to={`${base}/checkout#checkoutColor`}>Checkout</Link> y publicá.</p>}
+      {saved && <p className="text-muted-foreground">Mirá cómo queda en la vista previa de <Link className="underline" to={`${base}/checkout`}>Checkout</Link>.</p>}
+    </section>
     <ErrorAlert>{error}</ErrorAlert>
     {status && <p role="status" className="text-sm">{status}</p>}
     {arrived && dirty && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4 text-sm">
@@ -195,7 +222,7 @@ export function CustomLandingEditor({ data, base, onSave, onPublish }) {
           className="min-h-[60vh] font-mono text-xs leading-5" />
         {errors.length > 0
           ? <ul id="custom-html-help" className="space-y-1 text-sm text-destructive">{errors.map(item => <li key={item}>{item}</li>)}</ul>
-          : <p id="custom-html-help" className="text-xs leading-5 text-muted-foreground">Variables: {'{{price}}'}, {'{{original_price}}'}, {'{{savings}}'} y {'{{currency}}'}. Hasta 400 KB.</p>}
+          : <p id="custom-html-help" className="text-xs leading-5 text-muted-foreground">Variables: {'{{price}}'}, {'{{original_price}}'}, {'{{savings}}'}, {'{{currency}}'} y {'{{amount:17}}'} para otros importes. Hasta 400 KB.</p>}
       </section>
 
       <section className="space-y-3" aria-labelledby="custom-preview-title">

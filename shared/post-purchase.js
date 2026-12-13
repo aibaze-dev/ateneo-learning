@@ -39,13 +39,14 @@ export function finalPostPurchasePercent(postPurchase = {}) {
 // Pages of the post-purchase preview and the modal step each one shows.
 export const POST_PURCHASE_PREVIEW_STAGES = { post: 'offer', 'post-downsell': 'downsell', 'post-final': 'final' };
 
-// Texts that are still a default (of any language, or one retired since) follow the language.
+// Product-specific benefits and media remain offer content. The actions and discount messages
+// are fixed, and the card reads its title and description from the translated product.
 export function postPurchaseContent(content = {}, language = content?.language) {
-  const merged = Object.fromEntries(Object.entries(POST_PURCHASE_CONTENT).map(([key, defaults]) => [key, tieTexts(key, { ...defaults, ...content[key] }, language)]));
-  for (const field of ['finalTitle', 'finalText', 'finalCtaText']) {
-    if (typeof merged.postPurchase[field] !== 'string') merged.postPurchase[field] = defaultTexts('postPurchase', language)[field];
-  }
-  return merged;
+  return {
+    postPurchase: { ...POST_PURCHASE_CONTENT.postPurchase, ...defaultTexts('postPurchase', language) },
+    postPurchaseBenefits: tieTexts('postPurchaseBenefits', { ...POST_PURCHASE_CONTENT.postPurchaseBenefits, ...content.postPurchaseBenefits }, language),
+    postPurchaseVideo: tieTexts('postPurchaseVideo', { ...POST_PURCHASE_CONTENT.postPurchaseVideo, ...content.postPurchaseVideo }, language),
+  };
 }
 
 // Never embed arbitrary HTML/iframes. Accept known video players or direct video files.

@@ -1,5 +1,5 @@
 import type { Doc, QueryCtx } from './functions';
-import { storeProductName } from '../../shared/product-copy.js';
+import { storeProductCover, storeProductName } from '../../shared/product-copy.js';
 
 type Delivery = { productName: string; title: string; url: string; kind?: 'file' | 'link'; coverUrl?: string; role?: Doc<'orders'>['items'][number]['role'] };
 type Deliverable = { title: string; url: string; kind?: 'file' | 'link' };
@@ -23,8 +23,9 @@ export async function liveDeliveries(ctx: QueryCtx, order: Doc<'orders'>, copied
     const product = await ctx.db.get(item.productId);
     const links = product ? productDeliverables(product, order.storeLanguage) : [];
     if (product && links.length > 0) {
+      const coverUrl = storeProductCover(product, order.storeLanguage);
       for (const link of links) {
-        deliveries.push({ ...link, productName: item.name, role: item.role, ...(product.coverUrl ? { coverUrl: product.coverUrl } : {}) });
+        deliveries.push({ ...link, productName: item.name, role: item.role, ...(coverUrl ? { coverUrl } : {}) });
       }
     } else {
       deliveries.push(...copied.filter(link => link.productName === item.name).map(link => ({ ...link, role: item.role })));

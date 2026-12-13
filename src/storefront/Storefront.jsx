@@ -15,6 +15,8 @@ import LandingNotices from './LandingNotices.jsx';
 import { useStorePresence } from './useStorePresence.js';
 import { useViewTracking } from './useViewTracking.js';
 import { useEarlyLanding } from './early-landing.js';
+import { startCountryLookup } from './visitorCountry.js';
+import { VisitorRatesProvider } from './visitorPrices.js';
 import { attributionArgs, captureAttribution } from './attribution.js';
 import { CHECKOUT_PATH, oldCustomRedirect } from './store-paths.js';
 
@@ -67,8 +69,8 @@ function Landing({ view, subdomain }) {
 
 // The store's root shows its one published landing, classic or custom, at the same address
 // whichever it is: on the subdomain and under /l/<subdomain>.
-function HomeLanding({ home, subdomain }) {
-  if (home.kind === 'custom') return <CustomLanding view={home.view} />;
+function HomeLanding({ home, subdomain, loading }) {
+  if (home.kind === 'custom') return <CustomLanding view={home.view} waiting={loading} />;
   return <Landing view={home.view} subdomain={subdomain} />;
 }
 
@@ -90,6 +92,9 @@ function LandingRoutes({ subdomain, via }) {
   const location = useLocation();
   const { search, hash } = location;
   const quizRoute = /\/quiz(?:\/|$)/.test(location.pathname);
+  // A visitor elsewhere pays in their own currency: their country is asked for at once, so the
+  // answer is there when a page shows a price.
+  useEffect(() => { startCountryLookup(); }, []);
   useEffect(() => {
     if (!quizRoute && store) document.documentElement.lang = storeLocale(store.language);
   }, [quizRoute, store?.language, Boolean(store)]);
@@ -98,7 +103,7 @@ function LandingRoutes({ subdomain, via }) {
   const exists = Boolean(landing || view);
   useEffect(() => { if (exists) startClarity(clarityTags(subdomain, attributionArgs(subdomain).attribution)); }, [exists, subdomain]);
   return <Suspense fallback={loading}><Routes>
-    <Route index element={landing === undefined ? loading : landing ? <HomeLanding home={landing} subdomain={subdomain} /> : ready(fallback)} />
+    <Route index element={landing === undefined ? loading : landing ? <HomeLanding home={landing} subdomain={subdomain} loading={loading} /> : ready(fallback)} />
     {/* The quiz starts on its own data; offer blocks appear once the store's view arrives. */}
     <Route path="quiz/*" element={<Suspense fallback={loading}><Quiz subdomain={subdomain} view={view}/></Suspense>} />
     {/* The custom landing's old address: links already shared keep working and land on the root. */}
@@ -116,9 +121,10 @@ export default function Storefront({ subdomain, via }) {
   // campaign parameters, and child effects run before this component's own.
   captureAttribution(subdomain);
   // A store that fails to load has no language to read: the visitor's browser picks one.
-  return <ErrorBoundary copy={storefrontCopy(browserLanguage())}><Suspense fallback={<StorefrontStatus subdomain={subdomain} />}><Routes>
+  // The day's exchange rates are asked once here: every page prices with the same ones.
+  return <ErrorBoundary copy={storefrontCopy(browserLanguage())}><Suspense fallback={<StorefrontStatus subdomain={subdomain} />}><VisitorRatesProvider><Routes>
     <Route path="gracias" element={<ThankYou via={via} subdomain={subdomain} />} />
     <Route path="soporte" element={<SupportPage subdomain={subdomain} />} />
     <Route path="*" element={<LandingRoutes subdomain={subdomain} via={via} />} />
-  </Routes></Suspense></ErrorBoundary>;
+  </Routes></VisitorRatesProvider></Suspense></ErrorBoundary>;
 }

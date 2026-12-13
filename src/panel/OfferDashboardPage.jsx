@@ -9,6 +9,7 @@ import { STORE_LANGUAGES, findLanguage } from '../../shared/languages.js';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState, ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
+import { marketTasks, MarketChecklist, taskSummary } from './MarketChecklist.jsx';
 import { MarketLabel } from './StoreWorkspace.jsx';
 import { MarketFields, marketArgs } from './MarketFields.jsx';
 import { BASE_CURRENCY } from '../../shared/currencies.js';
@@ -16,7 +17,8 @@ import { PRODUCT_ROLES } from './ProductsPage.jsx';
 import OpenMarketDialog from './OpenMarketDialog.jsx';
 
 // Opening a market: the offer in a language it does not sell in yet, which does not change
-// afterwards. Its prices are in the base currency.
+// afterwards. Its prices are in the base currency, and it starts with the ones of the offer's
+// original market (stores.create).
 // Once it is created, a dialog takes over: it translates the offer into a language it does not
 // speak yet and asks for the price and the texts of the main product (OpenMarketDialog).
 function OpenMarket({ offer, markets, products }) {
@@ -52,7 +54,7 @@ function OpenMarket({ offer, markets, products }) {
     <MarketFields market={form} onChange={change => setForm(current => ({ ...current, ...change }))} taken={taken} disabled={busy} />
     <p className="text-sm leading-6 text-muted-foreground sm:col-span-2">{known
       ? `La oferta ya está en ${name}: este mercado usa los mismos textos y archivos. Al abrirlo te pedimos su precio.`
-      : `Al abrirlo se traducen a ${name} la landing, el quiz, el checkout y los productos. Mientras se traduce, cargás el precio y los textos del producto principal.`}</p>
+      : `Al abrirlo se traducen a ${name} la landing, el quiz, el checkout y los productos. ${markets.some(market => market.source) ? 'El checkout es compartido y los precios iniciales se copian del mercado original. Mientras se traduce, revisás el precio y los textos del producto principal.' : 'Mientras se traduce, cargás el precio y los textos del producto principal.'}`}</p>
     <div className="sm:col-span-2"><ErrorAlert>{error}</ErrorAlert></div>
     <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
       <Button type="submit" disabled={busy}>{busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}{busy ? 'Abriendo…' : 'Abrir mercado'}</Button>
@@ -66,10 +68,7 @@ function MarketRow({ market, offerId }) {
   const translate = useAction(api.translations.translatePending);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const language = findLanguage(market.language)?.name.toLowerCase() ?? market.language;
-  // A store sells once it lacks nothing: without an address or something published nobody
-  // reaches it, whatever else it has.
-  const ready = market.problems.length === 0 && market.pendingTexts === 0 && Boolean(market.subdomain) && market.published;
+  const tasks = marketTasks(market, offerId);
   async function translatePending() {
     setBusy(true); setError('');
     try { await translate({ offerId, language: market.language }); } catch (failure) { setError(errorText(failure, 'No se pudo traducir. Volvé a intentar.')); } finally { setBusy(false); }
@@ -81,22 +80,16 @@ function MarketRow({ market, offerId }) {
         <p className="mt-1 text-sm text-muted-foreground">{market.subdomain || 'Sin dirección'}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant={market.status === 'active' ? 'secondary' : 'outline'}>{market.status === 'active' ? 'Activa' : 'Borrador'}</Badge>
+        <Badge variant={tasks.selling ? 'secondary' : 'outline'}>{taskSummary(tasks)}</Badge>
         <Button asChild variant="outline"><Link to={`${storePath(market.storeId)}/precios`}>Precios</Link></Button>
         <Button asChild><Link to={storePath(market.storeId)}>Entrar<ArrowRight aria-hidden="true" /></Link></Button>
       </div>
     </div>
-    {ready ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><CircleCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />{market.status === 'active' ? 'Lista y vendiendo.' : 'No le falta nada, pero está en borrador: activala desde su configuración.'}</p>
-      : <ul className="space-y-1.5 text-sm text-muted-foreground">
-        {market.problems.map((problem, index) => <li key={index} className="flex items-start gap-2"><CircleDashed className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{problem}</li>)}
-        {!market.subdomain && <li className="flex items-start gap-2"><CircleDashed className="mt-0.5 size-4 shrink-0" aria-hidden="true" /><span>Falta su dirección pública. <Link className="underline underline-offset-4" to={`${storePath(market.storeId)}/configuracion`}>Definir el subdominio</Link></span></li>}
-        {!market.published && <li className="flex items-start gap-2"><CircleDashed className="mt-0.5 size-4 shrink-0" aria-hidden="true" /><span>Falta publicar la landing o el quiz de la oferta, o abrir su checkout. <Link className="underline underline-offset-4" to={`${storePath(market.storeId)}/landings`}>Ver landings</Link></span></li>}
-        {market.pendingTexts > 0 && <li className="flex flex-wrap items-center gap-2"><Languages className="size-4 shrink-0" aria-hidden="true" />
-          <span>{market.pendingTexts} {market.pendingTexts === 1 ? 'texto sin traducir' : 'textos sin traducir'} a {language}: se {market.pendingTexts === 1 ? 'muestra' : 'muestran'} en el idioma original.</span>
-          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={translatePending}>{busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}{busy ? 'Traduciendo…' : 'Traducir ahora'}</Button>
-          <Link className="underline underline-offset-4" to={`${offerPath(offerId)}/idiomas?idioma=${market.language}`}>Revisar</Link>
-        </li>}
-      </ul>}
+    <MarketChecklist tasks={tasks} />
+    {market.pendingTexts > 0 && <Button type="button" variant="outline" disabled={busy} onClick={translatePending}>
+      {busy ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Languages aria-hidden="true" />}
+      {busy ? 'Traduciendo…' : 'Traducir ahora'}
+    </Button>}
     {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
   </li>;
 }
@@ -111,7 +104,7 @@ export default function OfferDashboardPage() {
   const main = products.find(product => product.role === 'main');
   const original = markets.find(market => market.source);
   // A market sells when it is active and lacks nothing; the step leads to the first that does not.
-  const sells = market => market.status === 'active' && market.problems.length === 0 && Boolean(market.subdomain) && market.published;
+  const sells = market => marketTasks(market, offerId).selling;
   const pending = markets.find(market => !sells(market));
   const checks = [
     { label: 'Producto principal cargado', done: Boolean(main), to: productsPath(offerId) },

@@ -1,7 +1,8 @@
 import { POST_LABEL_FIELDS, LANDING_EXIT_FIELDS, BACK_POPUP_FIELDS, POST_OPTIONAL_FIELDS, BACK_POPUP_OPTIONAL_FIELDS, LANDING_EXIT_OPTIONAL_FIELDS } from '../shared/purchase-copy.js';
-import { CHECKOUT_BOOST_COLORS, CHECKOUT_BOOST_NUMBERS, CHECKOUT_FIELDS, isBoostColor, CHECKOUT_OPTIONAL_FIELDS } from '../shared/checkout-copy.js';
+import { checkoutOptions, CHECKOUT_BOOST_COLORS, CHECKOUT_BOOST_NUMBERS, CHECKOUT_FIELDS, isBoostColor, CHECKOUT_OPTIONAL_FIELDS } from '../shared/checkout-copy.js';
 import { saveQuizDraft, publishQuiz, storeQuiz } from './lib/quiz_records';
 import { forOffer, forStore, inStoreLanguage, landingType, offerRows, purchaseContent, resolveAddress, sourceStore, storedPurchase, takeDownSales } from './lib/landing_records';
+import { translationOf } from './lib/localize';
 import { withPurchase } from '../shared/purchase-content.js';
 import { moveContent } from '../shared/locales/index.js';
 import { PROMOTION_COPY, ACTIVITY_COPY, ACTIVITY_DEFAULTS, LANDING_LABEL_FIELDS, noticeRegion } from '../shared/landing-copy.js';
@@ -13,7 +14,6 @@ import { requireAdmin } from './lib/permissions';
 import { buildLandingView, buildPostPurchaseView } from './lib/landing_view';
 import { cleanText, cleanUrl, fail } from './lib/validation';
 import { landingContent } from './schema';
-import { saveOfferProductTexts } from './lib/product_texts';
 import { CLASSIC_STORY } from '../shared/classic-design.js';
 
 const TEMPLATES = ['classic'];
@@ -78,6 +78,8 @@ function cleanParts(content: typeof landingContent.type) {
   const satisfaction = number(content.socialProof?.satisfaction, 'Satisfacción', 100);
   const remainingSpots = number(content.promotion?.remainingSpots, 'Cupos', 1000000);
   const post = postPurchaseContent(content);
+  // Validate legacy imports too. The buyer-facing copy is resolved independently.
+  post.postPurchase = { ...post.postPurchase, ...content.postPurchase };
   const videoUrl = cleanUrl(post.postPurchaseVideo.url, 'Video post-compra');
   if (videoUrl && !videoSource(videoUrl)) fail('Video post-compra: subí un archivo MP4, WebM u OGV.');
   if (post.postPurchaseVideo.enabled && !videoUrl) fail('Video post-compra: subí un archivo para activar el VSL.');
@@ -293,16 +295,10 @@ export const saveDraft = mutation({
     if (!TEMPLATES.includes(template)) fail('Plantilla: elegí una plantilla disponible.');
     await resolveAddress(ctx, args.storeId, args.subdomain);
     const language = offer.sourceLanguage;
-    const draft = cleanContent(args.draft, language);
-    // Stripe's form follows each store's language: the content only keeps «Idioma del navegador».
-    if (draft.checkout.paymentLocale !== 'auto') delete draft.checkout.paymentLocale;
-    // Product names and descriptions belong to the products, not to this landing.
-    if (args.draft.offerProducts) await saveOfferProductTexts(ctx, store.offerId, args.draft.offerProducts);
+    // Imported or generated landing content must never replace checkout settings or products.
     const existing = await forOffer(ctx, store);
-    // Checkout, popups and post-purchase are saved from Checkout (savePurchaseDraft): a landing
-    // form opened before those were edited cannot write its older copy over them.
-    const purchase = args.withPurchase ? undefined : offer.purchaseDraft ?? existing?.draft;
-    await ctx.db.patch(offer._id, { purchaseDraft: withPurchase(draft, purchase) });
+    const draft = cleanContent(args.draft, language);
+    delete draft.checkout.paymentLocale;
     if (existing) {
       await ctx.db.patch(existing._id, { template, draft });
       return existing._id;
@@ -315,23 +311,29 @@ export const saveDraft = mutation({
 // and the checkout's color. Nothing of the landing is read from `content`. Guarantee, brand and
 // legal links are saved from here only while no landing is published; with one, they are its.
 export const savePurchaseDraft = mutation({
-  args: { storeId: v.id('stores'), content: landingContent },
+  args: { offerId: v.optional(v.id('offers')), storeId: v.optional(v.id('stores')), content: landingContent },
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
-    const { store, offer } = await sourceStore(ctx, args.storeId);
-    const classic = await forOffer(ctx, store);
-    const base = offer.purchaseDraft ?? classic?.draft ?? await storedPurchase(ctx, store, true);
+    const original = args.storeId && await sourceStore(ctx, args.storeId);
+    const offer = args.offerId ? await ctx.db.get(args.offerId) : original?.offer;
+    if (!offer || (original && offer._id !== original.offer._id)) fail('Oferta no disponible.');
+    const owner = { offerId: offer._id, language: offer.sourceLanguage };
+    const classic = await forOffer(ctx, owner);
+    const base = await storedPurchase(ctx, owner, true);
     const shared = !classic?.published;
     const language = offer.sourceLanguage;
     // Cleaned over what is already saved: a landing section that needs fixing does not stop this save.
-    const cleaned = cleanContent(withPurchase(base, args.content, { shared }), language);
-    if (cleaned.checkout.paymentLocale !== 'auto') delete cleaned.checkout.paymentLocale;
-    if (args.content.offerProducts) await saveOfferProductTexts(ctx, store.offerId, args.content.offerProducts);
-    const purchaseDraft = withPurchase(base, cleaned, { shared });
+    const settings = {
+      ...args.content, checkout: checkoutOptions(args.content.checkout),
+      postLabels: base.postLabels, backPopup: base.backPopup, postPurchase: base.postPurchase,
+      promotion: base.promotion,
+    };
+    const cleaned = cleanContent(withPurchase(base, settings, { shared }), language);
+    // Keep historical values for compatibility, without accepting new overrides.
+    const purchaseDraft = withPurchase(classic?.published ?? base, { ...cleaned, postPurchase: base.postPurchase,
+      checkout: { ...base.checkout, ...cleaned.checkout } }, { shared });
     await ctx.db.patch(offer._id, { purchaseDraft });
-    // The landing draft shows the same guarantee and links the day it is edited.
-    if (shared && classic) await ctx.db.patch(classic._id, { draft: { ...classic.draft, guarantee: purchaseDraft.guarantee, footer: purchaseDraft.footer } });
-    return args.storeId;
+    return args.storeId ?? offer._id;
   },
 });
 
@@ -345,15 +347,43 @@ export const publish = mutation({
     if (!landing) fail('Guardá el borrador antes de publicar.');
     if (!landing.draft.hero.title) fail('Para publicar, completá el título principal.');
     const offer = (await ctx.db.get(landing.offerId))!;
-    // The checkout's texts go live from Checkout. The landing takes them along only the first time.
-    const purchase = offer.purchasePublished ?? offer.purchaseDraft;
-    await ctx.db.patch(offer._id, { purchasePublished: withPurchase(landing.draft, purchase) });
+    // The public landing supplies its brand and guarantee. Never promote checkout drafts.
+    const current = await storedPurchase(ctx, { offerId: offer._id, language: offer.sourceLanguage });
+    await ctx.db.patch(offer._id, { purchasePublished: withPurchase(landing.draft, current) });
     await ctx.db.patch(landing._id, { published: landing.draft, publishedAt: Date.now() });
     return landing._id;
   },
 });
 
 // The landings a store shows: its offer's classic and quiz, and the custom one of its language.
+// Only the preview depends on a market. The editable document stays in the offer language.
+export const checkoutPreview = query({
+  args: { offerId: v.id('offers'), storeId: v.id('stores') },
+  handler: async (ctx, { offerId, storeId }) => {
+    await requireAdmin(ctx);
+    const store = await ctx.db.get(storeId);
+    const offer = await ctx.db.get(offerId);
+    if (!offer || store?.offerId !== offerId) fail('El mercado no pertenece a esta oferta.');
+    const rows = await offerRows(ctx, offerId);
+    const translation = await translationOf(ctx, offer, store.language);
+    const own = rows.find(row => row.template === 'custom' && row.language === store.language);
+    const original = rows.find(row => row.template === 'custom' && row.language === offer.sourceLanguage);
+    const classic = await forOffer(ctx, store);
+    const quiz = await forOffer(ctx, store, 'quiz');
+    const liveQuiz = quiz?.publicationId && await ctx.db.get(quiz.publicationId);
+    return {
+      sale: await resolveSale(ctx, store),
+      landings: [
+        ...(classic ? [{ template: 'classic', published: classic.published }] : []),
+        ...(quiz ? [{ template: 'quiz', quizDraft: liveQuiz?.content ?? quiz.quizDraft }] : []),
+        ...[own, original].filter(Boolean).map(row => ({ template: 'custom',
+          customPublicationId: row?.customPublicationId, customPublicationColor: row?.customPublicationColor })),
+      ],
+      texts: [...(translation?.texts ?? [])], media: [...(translation?.media ?? [])],
+    };
+  },
+});
+
 export const list = query({
   args: { storeId: v.id('stores') }, handler: async (ctx, { storeId }) => {
     await requireAdmin(ctx);

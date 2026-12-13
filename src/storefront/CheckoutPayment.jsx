@@ -1,7 +1,7 @@
 import { CHECKOUT_DEFAULTS, PAYMENT_PREVIEW_LABELS, checkoutConfig, checkoutText } from '../../shared/checkout-copy.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAction, useMutation, useQuery } from 'convex/react';
-import { CheckoutElementsProvider, CurrencySelectorElement, PaymentElement, useCheckoutElements } from '@stripe/react-stripe-js/checkout';
+import { CheckoutElementsProvider, PaymentElement, useCheckoutElements } from '@stripe/react-stripe-js/checkout';
 import { loadStripe } from '@stripe/stripe-js/pure';
 import { Clock, CreditCard, LoaderCircle, UserRound } from 'lucide-react';
 import { api } from '@/lib/api.js';
@@ -13,7 +13,6 @@ import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { sessionDeadline, sessionEnded, sessionTimeLeft } from '../../shared/checkout-session.js';
 import { confirmCheckout } from './confirmCheckout.js';
-import { sessionCurrency } from './buyerCurrency.js';
 import { attributionArgs } from './attribution.js';
 import { detectDeviceType } from './deviceType.js';
 import { StepNumber } from './CheckoutBoosters.jsx';
@@ -106,24 +105,16 @@ function SessionExpired({ copy, onRenew, heading = true }) {
   </div>;
 }
 
-// A buyer in another country can pay in their own currency: Stripe converts the store's price
-// when Adaptive Pricing is on in its dashboard, and the order stays in the store's currency.
-const ADAPTIVE_PRICING = { allowed: true };
+// The order already is in the buyer's currency, at the store's own price: Stripe converts nothing.
+const ADAPTIVE_PRICING = { allowed: false };
 
 // No Link sign-up box and billing address only when the card really needs it.
 const PAYMENT_ELEMENT_OPTIONS = { layout: 'tabs', wallets: { link: 'never' }, fields: { billingDetails: { address: 'if_required' } } };
 
-function PaymentForm({ buyer, total, currency, totalLabel, sessionId, onPrices, onPayingChange, onInitiate, payRef, copy = CHECKOUT_DEFAULTS }) {
+// `total` and `currency` are what the page shows the buyer it charges: the session is only
+// confirmed when it charges exactly that.
+function PaymentForm({ buyer, total, currency, totalLabel, onPayingChange, onInitiate, payRef, copy = CHECKOUT_DEFAULTS }) {
   const state = useCheckoutElements();
-  // The page around the form writes its prices in the currency Stripe shows the buyer, and its
-  // total as Stripe charges it: both are told as soon as the session says them, and again when
-  // the buyer switches currency.
-  const shown = state.type === 'success' ? state.checkout : null;
-  const local = sessionCurrency(shown, currency);
-  const shownTotal = shown?.total?.total?.minorUnitsAmount;
-  useEffect(() => {
-    if (shown) onPrices?.({ sessionId, local, total: shownTotal });
-  }, [Boolean(shown), sessionId, local?.currency, local?.rate, shownTotal, onPrices]); // eslint-disable-line react-hooks/exhaustive-deps
   // Without buyer details (post-purchase) the email comes from the session; asked only if missing.
   const [email, setEmail] = useState('');
   const askEmail = !buyer && state.type === 'success' && !state.checkout.email;
@@ -146,9 +137,6 @@ function PaymentForm({ buyer, total, currency, totalLabel, sessionId, onPrices, 
     <h2 className="flex items-center gap-3 text-2xl font-bold">{stepIcon(copy, CreditCard, buyer ? 2 : 0)}{copy.paymentTitle}</h2>
     <ErrorAlert>{state.type === 'error' ? copy.loadError : error}</ErrorAlert>
     {askEmail && <Field label={copy.emailLabel} hint={copy.emailHint}>{ids => <Input {...ids} type="email" name="email" autoComplete="email" required maxLength={254} placeholder={copy.emailPlaceholder} value={email} disabled={busy} onChange={event => setEmail(event.target.value)} />}</Field>}
-    {/* Stripe's own choice between the buyer's currency and the store's. Always mounted, as
-        Stripe asks; it has nothing to show (and takes no room) while the price is not converted. */}
-    {state.type === 'success' && <div hidden={!state.checkout.currencyOptions?.length}><CurrencySelectorElement /></div>}
     {state.type === 'success' && <PaymentElement options={PAYMENT_ELEMENT_OPTIONS} onReady={() => setReady(true)} onLoadError={() => setLoadError(true)} />}
     {loadError && <ErrorAlert>{copy.methodError}</ErrorAlert>}
     {!ready && state.type !== 'error' && !loadError && <p role="status" className="text-sm text-muted-foreground">{copy.loading}</p>}
@@ -156,7 +144,9 @@ function PaymentForm({ buyer, total, currency, totalLabel, sessionId, onPrices, 
   </form>;
 }
 
-export default function CheckoutPayment({ view, via, selected, total, totalLabel, onPayingChange, payRef, origin, quizToken, initialBuyer, onSession, onPrices }) {
+// `total` and `currency` are what the order is charged, in the buyer's currency. `ready` holds
+// the order until that currency is known: an order opened in one is not charged in another.
+export default function CheckoutPayment({ view, via, selected, total, currency, ready: pricesReady = true, totalLabel, onPayingChange, payRef, origin, quizToken, initialBuyer, onSession }) {
   const copy = checkoutConfig(view);
   const start = useAction(api.checkout.start);
   // A quiz may hand over the name and email the visitor already typed; they stay editable.
@@ -167,9 +157,9 @@ export default function CheckoutPayment({ view, via, selected, total, totalLabel
   const [retry, setRetry] = useState(0);
   const attempts = useRef(new Map());
   const selection = JSON.stringify([...selected].sort());
-  const key = `${origin}:${quizToken||''}:${view.subdomain}:${via}:${selection}:${total}:${view.store.currency}`;
+  const key = `${origin}:${quizToken||''}:${view.subdomain}:${via}:${selection}:${total}:${currency}`;
   useEffect(() => {
-    if (!stripeKey) return;
+    if (!stripeKey || !pricesReady) return;
     let ignore = false;
     setError('');
     const timer = setTimeout(() => {
@@ -179,11 +169,11 @@ export default function CheckoutPayment({ view, via, selected, total, totalLabel
       if (!attempt) { attempt = { id: crypto.randomUUID() }; attempts.current.set(key, attempt); }
       // Reuse the pending request/session for this selection, including retries and Strict Mode.
       // After a failure the retry asks for a fresh Stripe key: Stripe replays cached errors.
-      attempt.promise ||= start({ subdomain: view.subdomain, via, upsellProductIds: JSON.parse(selection), attemptId: attempt.id, elements: true, origin, deviceType: detectDeviceType(), ...attributionArgs(view.subdomain), ...(quizToken?{quizToken}:{}), ...(attempt.failed ? { retry: true } : {}) }).catch(failure => { attempt.promise = null; attempt.failed = true; throw failure; });
+      attempt.promise ||= start({ subdomain: view.subdomain, via, upsellProductIds: JSON.parse(selection), attemptId: attempt.id, elements: true, origin, currency, deviceType: detectDeviceType(), ...attributionArgs(view.subdomain), ...(quizToken?{quizToken}:{}), ...(attempt.failed ? { retry: true } : {}) }).catch(failure => { attempt.promise = null; attempt.failed = true; throw failure; });
       attempt.promise.then(result => { attempt.expiresAt = result.expiresAt; if (!ignore) setSession({ key, clientSecret: result.clientSecret, sessionId: result.sessionId, expiresAt: result.expiresAt }); }, () => { if (!ignore) setError(copy.sessionError); });
     }, 250);
     return () => { ignore = true; clearTimeout(timer); };
-  }, [key, selection, view.subdomain, via, start, retry, origin, quizToken, copy.sessionError]);
+  }, [key, selection, view.subdomain, via, start, retry, origin, quizToken, copy.sessionError, pricesReady]); // eslint-disable-line react-hooks/exhaustive-deps
   const ready = session?.key === key;
   const live = ready ? session : null;
   const clock = useSessionClock(live);
@@ -197,7 +187,7 @@ export default function CheckoutPayment({ view, via, selected, total, totalLabel
   return <div className="space-y-9">
     <PersonalDetails buyer={buyer} setBuyer={setBuyer} disabled={paying} formId="checkout-payment" onBlur={saveDraft} copy={copy} />
     {ready && clock.ended && !paying ? <SessionExpired copy={copy} onRenew={renew} /> : ready ? <CheckoutElementsProvider key={`${session.clientSecret}:${copy.paymentLocale}`} stripe={stripe} options={{ clientSecret: session.clientSecret, elementsOptions: { appearance }, adaptivePricing: ADAPTIVE_PRICING }}>
-      <PaymentForm copy={copy} total={total} currency={view.store.currency} buyer={buyer} totalLabel={totalLabel} sessionId={session.sessionId} onPrices={onPrices} onPayingChange={setProcessing} payRef={payRef} onInitiate={() => trackPixel(view.store.metaPixelIds, 'InitiateCheckout', { value: majorAmount(total, view.store.currency), currency: view.store.currency })} />
+      <PaymentForm copy={copy} total={total} currency={currency} buyer={buyer} totalLabel={totalLabel} onPayingChange={setProcessing} payRef={payRef} onInitiate={() => trackPixel(view.store.metaPixelIds, 'InitiateCheckout', { value: majorAmount(total, currency), currency })} />
     </CheckoutElementsProvider> : <div className="space-y-6">
       <h2 className="flex items-center gap-3 text-2xl font-bold">{stepIcon(copy, CreditCard, 2)}{copy.paymentTitle}</h2>
       <ErrorAlert>{error}</ErrorAlert>
@@ -212,7 +202,7 @@ export default function CheckoutPayment({ view, via, selected, total, totalLabel
 // `askContact` shows the personal details form; without it the session already knows the buyer.
 // With `sessionId`, `expiresAt` and `onRenew`, an expired session is replaced by a button that
 // asks the page for a new one.
-export function SessionPayment({ clientSecret, sessionId, expiresAt, onRenew, total, currency, totalLabel, onPrices, askContact = false, initialBuyer, onInitiate = () => {}, onPayingChange = () => {}, copy = CHECKOUT_DEFAULTS }) {
+export function SessionPayment({ clientSecret, sessionId, expiresAt, onRenew, total, currency, totalLabel, askContact = false, initialBuyer, onInitiate = () => {}, onPayingChange = () => {}, copy = CHECKOUT_DEFAULTS }) {
   const [buyer, setBuyer] = useBuyer(initialBuyer);
   const [paying, setPayingState] = useState(false);
   const clock = useSessionClock(sessionId ? { sessionId, expiresAt } : null);
@@ -224,7 +214,7 @@ export function SessionPayment({ clientSecret, sessionId, expiresAt, onRenew, to
   return <div className="space-y-8 rounded-xl border bg-card p-5 sm:p-6">
     {askContact && <PersonalDetails buyer={buyer} setBuyer={setBuyer} disabled={paying} formId="checkout-payment" onBlur={saveDraft} copy={copy} />}
     {ended ? <SessionExpired copy={copy} onRenew={onRenew} heading={false} /> : <CheckoutElementsProvider key={clientSecret} stripe={stripe} options={{ clientSecret, elementsOptions: { appearance }, adaptivePricing: ADAPTIVE_PRICING }}>
-      <PaymentForm copy={copy} total={total} currency={currency} buyer={askContact ? buyer : null} totalLabel={totalLabel} sessionId={sessionId} onPrices={onPrices} onPayingChange={setPaying} onInitiate={onInitiate} />
+      <PaymentForm copy={copy} total={total} currency={currency} buyer={askContact ? buyer : null} totalLabel={totalLabel} onPayingChange={setPaying} onInitiate={onInitiate} />
     </CheckoutElementsProvider>}
   </div>;
 }
@@ -244,7 +234,6 @@ export function CheckoutPaymentPreview({ copy, totalLabel, state = 'ready', askC
         <p className="flex items-center gap-2 text-sm font-medium"><CreditCard aria-hidden="true" />{paymentLabels[0]}</p>
         <Field label={paymentLabels[1]}>{ids => <Input {...ids} disabled placeholder="1234 1234 1234 1234" />}</Field>
         <div className="grid grid-cols-2 gap-3">{paymentLabels.slice(2, 4).map((label, index) => <Field key={label} label={label}>{ids => <Input {...ids} disabled placeholder={index === 0 ? paymentLabels[4] : 'CVC'} />}</Field>)}</div>
-        <p className="text-xs leading-5 text-muted-foreground">Preview only. Stripe shows the payment methods available to each customer.</p>
       </div>
       <Button className="checkout-pay h-auto min-h-16 w-full whitespace-normal text-lg" type="button" disabled>{state === 'processing' ? copy.processing : checkoutText(copy, 'pay', { importe: totalLabel })}</Button>
     </section>

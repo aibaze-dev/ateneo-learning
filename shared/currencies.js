@@ -4,8 +4,8 @@ import business from '../src/config/businessData.json';
 // own: Stripe converts at the checkout (Adaptive Pricing), and the order stays in this one.
 export const BASE_CURRENCY = business.currency;
 
-// How amounts of each currency are counted and written: the base one, what a buyer paid in
-// their own (formatStripeAmount) and the ones ad spend is typed in.
+// How amounts of the usual currencies are counted and written: the base one, the ones buyers
+// elsewhere are charged in (shared/local-prices.js) and the ones ad spend is typed in.
 // `digits` is how many decimals Stripe counts for the currency: prices are stored as
 // integers in that minor unit (except ISK, encoded by stripeAmount). It is set here, not read from
 // Intl, because they can disagree (Intl gives COP 0 decimals, Stripe charges it with 2).
@@ -64,6 +64,12 @@ export function fromStripeAmount(amount, currency) {
   return currency?.toUpperCase() === 'ISK' ? amount / 100 : amount;
 }
 
+// Stripe refuses charges above a maximum that depends on the currency, counted in its own units.
+const stripeLimit = currency => { const code = String(currency ?? '').toUpperCase(); return code === 'IDR' ? 999_999_999_999 : code === 'COP' ? 9_999_999_999 : code === 'INR' ? 999_999_999 : 99_999_999; };
+export const overStripeLimit = (amount, currency) => stripeAmount(amount, currency) > stripeLimit(currency);
+// The largest amount of this currency (in its minor unit) one charge takes.
+export const maxCharge = currency => Math.floor(stripeLimit(currency) / stripeAmount(1, currency));
+
 const BY_CODE = new Map(CURRENCIES.map(currency => [currency.code, currency]));
 const find = code => BY_CODE.get(String(code ?? '').trim().toUpperCase());
 
@@ -71,11 +77,10 @@ export function isSupportedCurrency(code) {
   return Boolean(find(code));
 }
 
-// Decimals of the minor unit. Codes saved before the list existed fall back to Intl.
+// Decimals of the minor unit. A currency outside the list (one a visitor elsewhere is charged
+// in) has Stripe's own, which Intl does not always share: its amounts go to Stripe as they are.
 export function currencyDigits(code) {
-  const known = find(code);
-  if (known) return known.digits;
-  try { return new Intl.NumberFormat('en', { style: 'currency', currency: code }).resolvedOptions().maximumFractionDigits ?? 2; } catch { return 2; }
+  return find(code)?.digits ?? stripeDecimals(code);
 }
 
 // Formats an amount in minor units. Buyers see the symbol as written in their country
@@ -94,10 +99,6 @@ export function formatCurrency(amount, currency, { code = false } = {}) {
   }
 }
 
-// What a buyer paid in their own currency, as Stripe reports it (`presentment_details`): any
-// currency, in Stripe's minor unit. Its decimals are Stripe's, which Intl does not always share
-// (it gives RSD and LBP none). A currency outside the list is written in `locale`; `code: true`
-// shows its ISO code instead of the symbol, as the panel does.
 // A total as a receipt writes it, with the code of its currency after the amount: «$» alone is
 // the dollar, the Mexican peso and a dozen more. Left as it is where the amount already names it.
 export function withCurrencyCode(text, currency) {
@@ -105,26 +106,34 @@ export function withCurrencyCode(text, currency) {
   return !code || text.toUpperCase().includes(code) ? text : `${text} ${code}`;
 }
 
-// What the buyer reads as the total they paid, on /gracias and in the receipt email: the amount
-// in their own currency when Stripe converted the price (`presentment`), the order's otherwise.
-export function paidTotal({ total, currency, presentment }, locale) {
-  return presentment
-    ? withCurrencyCode(formatStripeAmount(presentment.amount, presentment.currency, { locale }), presentment.currency)
-    : withCurrencyCode(formatCurrency(total, currency), currency);
+// An amount as a buyer reads it. A buyer elsewhere pays whole amounts of their own currency
+// (shared/local-prices.js): those are written without decimals. The store's own keep their cents.
+export function buyerAmount(amount, currency) {
+  const digits = currencyDigits(currency);
+  const whole = String(currency ?? '').trim().toUpperCase() !== BASE_CURRENCY && digits > 0 && amount % 10 ** digits === 0;
+  return whole ? formatWholeAmount(amount / 10 ** digits, currency) : formatCurrency(amount, currency);
+}
+
+// What the buyer reads as the total they paid, on /gracias and in the receipt email.
+export function paidTotal({ total, currency }) {
+  return withCurrencyCode(buyerAmount(total, currency), currency);
 }
 
 const STRIPE_ZERO_DECIMAL = new Set(['BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'VND', 'VUV', 'XAF', 'XOF', 'XPF']);
 const STRIPE_THREE_DECIMAL = new Set(['BHD', 'JOD', 'KWD', 'OMR', 'TND']);
-export function formatStripeAmount(amount, currency, { locale = 'en-US', code: asCode = false } = {}) {
+// How many decimals Stripe counts an amount of a currency with, listed here or not.
+export function stripeDecimals(currency) {
   const code = String(currency ?? '').trim().toUpperCase();
-  const known = find(code);
-  const unit = STRIPE_ZERO_DECIMAL.has(code) ? 0 : STRIPE_THREE_DECIMAL.has(code) ? 3 : 2;
-  const value = amount / 10 ** unit;
-  // Krónur are whole, although Stripe counts them with two decimals.
-  const digits = known?.digits ?? unit;
+  return STRIPE_ZERO_DECIMAL.has(code) ? 0 : STRIPE_THREE_DECIMAL.has(code) ? 3 : 2;
+}
+
+// A whole amount of any currency, without decimals: how a landing writes a price it estimates
+// in the visitor's currency. A currency outside the list is written in `locale`.
+export function formatWholeAmount(units, currency, { locale = 'en-US' } = {}) {
+  const code = String(currency ?? '').trim().toUpperCase();
   try {
-    return new Intl.NumberFormat(known?.locale ?? locale, { style: 'currency', currency: code, currencyDisplay: asCode ? 'code' : 'symbol', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
+    return new Intl.NumberFormat(find(code)?.locale ?? locale, { style: 'currency', currency: code, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(units);
   } catch {
-    return `${value.toFixed(digits)} ${code}`;
+    return `${units} ${code}`;
   }
 }

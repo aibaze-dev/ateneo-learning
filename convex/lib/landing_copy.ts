@@ -8,8 +8,6 @@ import type { landingContent } from '../schema';
 
 // What the landing editor and its assistants start from: the offer's language, its downsell and
 // the names of its products.
-// Product names and descriptions come from the offer's products, in its language; the editor may
-// send unsaved ones in content.offerProducts, which saveDraft writes back to the products.
 export async function readOfferSources(ctx: QueryCtx, { storeId }: { storeId: Id<'stores'> }) {
   const store = await ctx.db.get(storeId);
   if (!store) fail('Tienda no disponible.');
@@ -27,7 +25,7 @@ export async function readOfferSources(ctx: QueryCtx, { storeId }: { storeId: Id
 export function prepareLandingCopy(content: typeof landingContent.type, sources: Awaited<ReturnType<typeof readOfferSources>>) {
   const view = { content, store: { language: sources.language }, downsell: sources.downsell };
   const offerProducts = Object.fromEntries(sources.offerProducts.map(({ productId, ...product }) => [
-    productId, { ...product, ...content.offerProducts?.[productId] },
+    productId, product,
   ]));
   return { ...content, checkout: checkoutConfig(view), postLabels: postLabels(content, sources.language),
     landingExit: landingExitConfig(view), backPopup: backPopupConfig(view), offerProducts };

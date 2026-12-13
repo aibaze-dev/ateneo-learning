@@ -4,10 +4,10 @@
 
 Una oferta se arma una sola vez, en el idioma de su primer mercado: ese es su idioma original. Para venderla en otro idioma no se clona nada ni se cambia la tienda que ya existe: se abre otro mercado desde la oferta. Un mercado es una tienda de esa oferta en un idioma, con su dirección y sus precios. Una oferta tiene un mercado por idioma, y el idioma de una tienda no se cambia después.
 
-La moneda no se elige: todas las tiendas cargan sus precios en USD (la moneda de `src/config/businessData.json`) y quien compra desde otro país paga en la suya en el checkout. Ver «Monedas: Adaptive Pricing».
+La moneda no se elige: todas las tiendas cargan sus precios en USD (la moneda de `src/config/businessData.json`) y a quien visita desde otro país se le muestra y se le cobra en la suya. Ver «Monedas: cobro en la moneda del visitante».
 
-1. **Abrí el mercado.** En el inicio de la oferta, «Abrir un mercado»: elegí el idioma y, si querés, el subdominio. Los idiomas en que la oferta ya vende no se pueden volver a elegir. La tienda nace activa, pero no vende hasta que no le falte nada: empieza sola cuando tiene precio, archivos, dirección y algo publicado.
-2. **Completá la ventana que se abre.** Apenas se crea el mercado aparece una ventana. Si el idioma es nuevo para la oferta, avisa que se está traduciendo (puede tardar uno o dos minutos; no la cierres) y, mientras tanto, pide el precio del producto principal (en USD) y su nombre y su descripción en ese idioma. Los textos que no toques los completa la traducción; los que escribas quedan como los dejaste. Si el idioma ya estaba en la oferta, solo pide el precio.
+1. **Abrí el mercado.** Elegí el idioma y el subdominio desde el inicio de la oferta. El diseño del checkout ya está disponible. La venta necesita dirección, precios, archivos, traducciones obligatorias y una landing, quiz o acceso directo habilitado.
+2. **Completá la ventana que se abre.** Apenas se crea el mercado aparece una ventana. Si el idioma es nuevo para la oferta, avisa que se está traduciendo (puede tardar uno o dos minutos; no la cierres) y, mientras tanto, muestra el precio del producto principal (en USD) que vino del mercado original, para confirmarlo o cambiarlo, y pide su nombre y su descripción en ese idioma. Los textos que no toques los completa la traducción; los que escribas quedan como los dejaste. Si el idioma ya estaba en la oferta, solo muestra el precio.
 3. **Cargá los demás precios** de esa tienda (bonos, extras y post-compra).
 4. **Cargá el archivo de cada ebook en ese idioma**, en Productos.
 5. **Revisá la traducción** en Idiomas y en la vista previa de la tienda.
@@ -18,21 +18,21 @@ La moneda no se elige: todas las tiendas cargan sus precios en USD (la moneda de
 
 Al abrir un mercado en un idioma que la oferta todavía no tiene, se traducen con Claude:
 
-- los textos que escribiste en la landing clásica, el quiz, el checkout, los pop-ups, `/oferta`, `/gracias`, la post-compra y el downsell;
+- los textos editables de la landing clásica, el quiz y los beneficios y el video de post-compra,
 - el nombre y la descripción de cada producto.
 
-No hace falta traducir los textos por defecto que nadie reescribió (botones, etiquetas, avisos de compra, emails, soporte): ya existen en los 42 idiomas y siguen solos el idioma de cada tienda. Los campos de Stripe también siguen el idioma de la tienda, o inglés si Stripe no lo admite.
+Los botones, avisos, instrucciones y errores de `/checkout`, `/oferta`, `/gracias` y los popups de compra siempre salen del catálogo del idioma de cada mercado. Stripe sigue ese idioma o usa inglés cuando no lo admite.
 
-Si la oferta ya vende en ese idioma, abrir otro mercado no traduce nada: usa los mismos textos y los mismos archivos, y solo quedan por cargar los precios.
+En **Oferta → Checkout** elegí un mercado para la vista previa. «Publicar checkout» aplica las opciones a todos los mercados. La opción de abrir el checkout sin landing ni quiz se decide en el inicio de cada mercado.
 
 No se traducen:
 
-- **La landing custom.** Es HTML subido por el agente o pegado: hay una por idioma y se carga desde una tienda de ese idioma. Mientras un idioma no tenga la suya, sus tiendas muestran la landing clásica.
+- **La landing custom.** Es HTML subido por el agente o pegado: hay una por idioma y se carga desde una tienda de ese idioma. Mientras un idioma no tenga la suya, sus tiendas muestran la landing clásica. El color que la custom del mercado original le da al checkout vale también para los demás mercados, tengan o no su custom, hasta que la landing de ese idioma mande el suyo.
 - **Los archivos y las apps.** Cada ebook necesita su archivo en cada idioma; una app usa el mismo link en todos.
 - **Las imágenes y los videos.** Se muestran los originales, salvo que cargues una versión para ese idioma en Idiomas.
 - **Marcas y nombres propios**, y los marcadores entre llaves como `{nombre}`. Si la traducción automática cambia un marcador, ese texto queda como en el original.
 
-Cuando editás el original, al publicar desde el editor de landing, quiz o checkout se traduce primero lo nuevo en cada idioma y después se publica. Solo se traduce lo que cambió. Lo mismo pasa con el nombre y la descripción de un producto: si cambiás el original, su traducción se rehace, y el texto que vos escribiste para un idioma en el formulario del producto no se toca. Si la traducción de un idioma falla, la publicación sigue y ese idioma muestra esos textos en el idioma original hasta que los traduzcas desde Idiomas.
+Cuando agregás o modificás un producto, se traducen los campos pendientes para los mercados que lo ofrecen. Se respetan las correcciones manuales. Hasta completar la nueva ficha, se usa la última traducción válida. Un producto sin traducción inicial espera. El mercado necesita el principal y los bonos para empezar a vender. Si ya vendía y agregás un bono, se mantiene el paquete anterior hasta que esté listo.
 
 La traducción necesita `ANTHROPIC_API_KEY` en Convex. Sin ella el mercado se abre igual y sus textos quedan pendientes.
 
@@ -40,7 +40,7 @@ La traducción necesita `ANTHROPIC_API_KEY` en Convex. Sin ella el mercado se ab
 
 Está en el menú de la oferta (`/panel/ofertas/:offerId/idiomas`). Tiene una pestaña por cada idioma en que la oferta vende además del original. El menú muestra cuántos textos faltan traducir, y el inicio de la oferta lo indica en cada mercado, con «Traducir ahora» y «Revisar».
 
-- **Pendientes.** Cuántos textos faltan en ese idioma y el botón «Traducir lo pendiente». Lo que falta se ve en el idioma original en las tiendas de ese idioma.
+- **Pendientes.** Revisá qué fichas faltan y usá «Traducir lo pendiente» para reintentar. El checkout mantiene la última ficha completa de cada producto mientras se traduce.
 - **Textos.** El original a la izquierda y lo que ve el comprador a la derecha. Se guarda al salir de cada campo. Hay filtros («Sin traducir», «Corregidos a mano») y búsqueda.
 - **Correcciones a mano.** Lo que corregís queda marcado y la traducción automática no lo reemplaza. Tiene que conservar los marcadores entre llaves del original. Si vaciás el campo, el texto vuelve a quedar pendiente. Si después cambiás el texto original, es un texto nuevo: se traduce otra vez y la corrección anterior no se le aplica.
 - **Imágenes, videos y enlaces.** Cargá una versión solo de los que cambian con el idioma: un video hablado, una imagen con texto, los términos legales. Vacío usa el original.
@@ -62,34 +62,41 @@ Cada tienda tiene su tabla en **Precios**, en USD:
 - bonos: valor de referencia opcional. Es informativo y nunca se cobra;
 - post-compra: precio. Sin precio, esa tienda no muestra la oferta post-compra.
 
-Cada mercado tiene sus propios precios, así que el mismo producto puede costar distinto en cada idioma. Los descuentos de downsell son porcentajes de la oferta y valen para todos sus mercados. Los cambios de precio se aplican sin volver a publicar. El precio tachado del bloque de oferta del quiz se escribe en la moneda del mercado original y solo vale en las tiendas de esa moneda; las demás usan el precio tachado del producto principal de su tabla.
+Cada mercado tiene sus propios precios, así que el mismo producto puede costar distinto en cada idioma. Un mercado nuevo arranca con la tabla del mercado original copiada; desde ahí es suya, y un cambio de precio en el original no llega a los mercados ya abiertos. Los descuentos de downsell son porcentajes de la oferta y valen para todos sus mercados. Los cambios de precio se aplican sin volver a publicar. El precio tachado del bloque de oferta del quiz se escribe en la moneda del mercado original y solo vale en las tiendas de esa moneda; las demás usan el precio tachado del producto principal de su tabla.
 
-## Monedas: Adaptive Pricing
+## Monedas: cobro en la moneda del visitante
 
-Ateneo no detecta el país del comprador ni convierte importes: lo hace Stripe con [Adaptive Pricing](https://docs.stripe.com/payments/currencies/localize-prices/adaptive-pricing).
+Ateneo le muestra y le cobra a cada visitante en la moneda de su país, con un precio que calcula él mismo. No se usa Adaptive Pricing de Stripe: la sesión de pago se crea directamente en esa moneda.
 
-- **Qué ve el comprador.** La landing y el quiz muestran el precio en USD: ahí todavía no hay sesión de Stripe que diga su moneda. En el checkout, arriba del formulario de pago, Stripe muestra un selector con su moneda local y USD. Desde que el formulario carga, toda la página pasa a esa moneda: resumen del pedido, extras, precios tachados, ahorro y pop-up de salida. Lo mismo `/oferta` y la oferta de post-compra, que recuerdan la moneda dentro de la misma pestaña (y en `/gracias`, la de la orden pagada). Si el comprador elige USD en el selector, o Stripe no convierte para él (está en EE.UU., o su moneda no está disponible), todo queda en USD.
-- **Exacto y convertido.** El total de la página y el botón de pagar son el importe que cobra Stripe en esa sesión. Los demás importes se convierten con el tipo de cambio de esa misma sesión (total local ÷ total en USD), así que con varios productos la suma de las líneas puede diferir en un centavo del total. Al entrar al checkout se ve USD durante el instante en que Stripe todavía no respondió (`src/storefront/buyerCurrency.js`).
-- **Qué recibe el vendedor.** Siempre el importe en USD de la orden. Stripe garantiza el tipo de cambio 24 horas y le cobra la conversión al comprador (2–4%, incluida en el importe que ve); pagando en USD no la paga.
-- **Qué guarda la orden.** `orders` y `transactions` quedan en USD: analíticas, ROAS y pixel de Meta no cambian. Lo que pagó el comprador en su moneda se guarda en `transactions.presentment` (`amount` en la unidad mínima de Stripe, `currency`). «Cobros y entregas» lo muestra debajo del total («El comprador pagó MXN 350.00») y tanto /gracias como el email de recibo lo usan como total, con el código de la divisa (`$350.00 MXN`) y sin precios por producto, para que coincida con su tarjeta. Si pagó en USD, el total también lleva su código (`$19.00 USD`). Los avisos de Discord y Pushover muestran los dos: `USD 19.00 (pagó MXN 350.00)`.
-- **Cómo se prende.** En Stripe: Settings → Payments → Adaptive Pricing. Sandbox y live tienen cada uno su interruptor. Con el interruptor apagado el checkout funciona igual que antes, en USD. Requiere que USD sea moneda de liquidación de la cuenta.
-- **Medios de pago.** En moneda local Stripe puede ofrecer medios propios del país (Pix, iDEAL, SEPA, Klarna…) si están activos en Settings → Payment methods. Los de confirmación demorada ya están contemplados: la orden se paga cuando llega `async_payment_succeeded`.
-- **Reembolsos.** Se hacen en Stripe sobre el importe en USD; Stripe le devuelve al comprador en la moneda en que pagó, al mismo tipo de cambio.
+- **País.** El navegador le pregunta a `https://api.country.is/` una vez por pestaña, apenas carga la tienda. Va desde el navegador porque ese servicio limita los pedidos por IP. Si no responde en 3 segundos (un bloqueador, sin conexión), ese visitante ve y paga en USD.
+- **Cotización.** `convex/crons.ts` pide todos los días a las 00:00 UTC todas las cotizaciones a [Frankfurter](https://frankfurter.dev) y las guarda en `fxRates`. Para cargarlas a mano (la primera vez después de un deploy, por ejemplo): `npx convex run fx:refresh`. Si Frankfurter falla, quedan las del último día bueno; con más de 7 días se cobra en USD.
+- **Monedas cobrables.** En la misma tarea se le pregunta a Stripe en qué monedas puede cobrar la cuenta (`country_specs`). Solo se usan esas; sin esa lista, o para un país cuya moneda no está, se cobra en USD. Las monedas de tres decimales (dinares) tampoco: redondear a la unidad se come demasiado del precio. Ni las muy débiles, donde un pedido de US$ 500 ya supera el máximo que Stripe cobra por operación (el som uzbeko, por ejemplo).
+- **Precio.** El de la tienda en USD × la cotización del día, **redondeado para abajo y sin decimales**. Sin recargo. Cada producto se convierte por separado y el total es la suma de lo que se ve. Lo que tiene precio nunca queda en cero: cuesta al menos una unidad. Un pedido que supere el máximo de Stripe en esa moneda se cobra en USD. Los descuentos (downsell, post-compra) se aplican al precio en USD y después se convierte. La regla está en `shared/local-prices.js` y la usan igual las páginas y el servidor.
+- **Qué ve el comprador.** El mismo número en el quiz, la landing custom, el checkout, `/oferta`, la post-compra, el recibo y su tarjeta. El visitante de EE.UU., o aquel cuyo país no se pudo saber, ve USD con centavos.
+- **Quién decide.** El navegador solo dice la moneda; los importes los calcula el servidor al abrir la orden. Si la cotización cambia entre que se mostró y que se cobra, el checkout avisa que el precio cambió.
+- **Qué guarda la orden.** `orders` y `transactions` quedan en la moneda en que se pagó. `orders.base` guarda el precio en USD y la cotización usada: las cotizaciones no se conservan, así que es lo único que permite reconstruirlo. Los avisos de Discord y Pushover dicen lo pagado y, entre paréntesis, ese precio en USD.
+- **Lo que se recibe.** Stripe convierte cada cobro a USD al liquidar y descuenta su comisión de conversión. Como no hay recargo y el precio se redondea para abajo, lo que llega es algo menos que el precio en USD; en monedas fuertes (euro, libra, franco) el redondeo puede restar hasta ~4% de un precio de US$ 19.
+- **Analíticas.** La facturación se separa por moneda. El ROAS en USD cuenta solo las ventas en USD; la vista en USD de todo queda pendiente.
+- **Reembolsos.** Se hacen en Stripe, en la moneda en que se pagó.
+- **Landing custom.** Los precios salen de `{{price}}`, `{{original_price}}`, `{{savings}}` y `{{currency}}`; cualquier otro importe se escribe `{{amount:17}}` para que se convierta igual. Un importe tipeado a mano queda como está. La página espera hasta 3 segundos a saber la moneda antes de mostrarse, con la pantalla de carga de la tienda mientras tanto; si no llega, se muestra en USD y no cambia después (cambiarla recargaría la página).
+- **Quiz.** Se convierte la tarjeta de precio. Un importe que el vendedor haya escrito en el texto de un paso queda como está.
+- **Landing clásica.** No convierte sus precios, así que por ahora no se puede crear ni editar desde el panel (`src/panel/features.js`). Una que ya esté publicada sigue en línea, en USD, hasta que se despublique.
+- **Panel.** Precios y vistas previas siguen en USD.
 
-### El webhook y la versión de API
+### En Stripe
 
-El importe que se valida contra la orden es el de la moneda de la tienda. Stripe lo manda en `amount_total` / `currency` y lo del comprador en `presentment_details`. Un endpoint de webhook con una versión de API anterior a `2025-03-31` lo recibe al revés (la moneda local en `currency`, lo de la tienda en `currency_conversion`); `sessionAmounts` (`convex/lib/stripe.ts`) lee las dos formas. Si el importe en la moneda de la tienda no coincide, la orden queda en «revisar» como cualquier cobro distinto a la orden, y el log incluye la versión de API del evento.
+- Apagar Adaptive Pricing (Settings → Payments → Adaptive Pricing), en prueba y en live. El código ya crea cada sesión con la conversión de Stripe desactivada.
+- El webhook compara el importe y la moneda del cobro con los de la orden; si no coinciden, la orden queda en «Revisar cobro».
 
 ### Prueba antes de producción
 
-No hay forma de probar la conversión con las pruebas automáticas: Stripe está simulado. Antes de activar en live, en el sandbox:
+Las pruebas automáticas simulan Stripe, así que un pago real en otra moneda se prueba a mano en el entorno de desarrollo:
 
-1. Mirá la versión de API del endpoint (Developers → Webhooks) y prendé Adaptive Pricing.
-2. Abrí el checkout de una tienda con las claves de prueba. En sandbox, Stripe.js muestra solo su asistente de pruebas abajo a la derecha de cualquier página con el formulario de pago: ahí se elige el país del comprador (por ejemplo, México). Tiene que aparecer el selector MXN / USD, la orden tiene que quedar **pagada** en USD con «El comprador pagó MXN…», y el recibo tiene que llegar con el total en MXN.
-3. Repetí eligiendo USD en el selector, y aceptando la oferta de post-compra.
-4. Si alguna orden cae en «revisar», no actives en live: el log del webhook dice con qué versión de API llegó.
-
-Stripe no documenta con qué decide la moneda («varias características de la sesión»), así que una VPN suele servir para verlo en live pero no está garantizado. El truco del email `algo+location_MX@example.com` solo vale si la sesión se **crea** con ese email, y el checkout de Ateneo lo pide después de crearla: sirve para la oferta de post-compra (que hereda el email de la compra), no para el primer pago.
+1. Desplegar y cargar las cotizaciones (`npx convex run fx:refresh`). El resultado dice cuántas monedas confirmó Stripe.
+2. Verse como otro país: con VPN, o guardando el país a mano en el navegador (`sessionStorage.setItem('visitor_country', 'MX')` y recargar).
+3. Recorrer quiz o landing custom → checkout → pago con tarjeta de prueba, en dos o tres monedas (una sin decimales, como JPY o CLP). El precio tiene que ser el mismo en todas las pantallas, la orden tiene que quedar **pagada** en esa moneda y el recibo llegar en ella.
+4. Repetir con la oferta con descuento y la de post-compra.
+5. Mirar en Stripe cuánto llegó en USD por cada pago, para conocer la comisión de conversión real.
 
 ## Matriz de las seis etapas
 
@@ -146,7 +153,7 @@ La columna Stripe indica el código solicitado en el formulario por defecto seg�
 
 ## Monedas y pagos
 
-Lo que sigue viene de cuando cada tienda elegía su moneda (18 monedas siempre disponibles y 24 que se habilitaban consultando la cuenta de Stripe). Esa elección y la consulta ya no existen; la lista de `shared/currencies.js` se conserva para escribir lo que pagó cada comprador en su moneda y el gasto publicitario. La columna «Moneda sugerida» de la matriz es histórica.
+Lo que sigue viene de cuando cada tienda elegía su moneda (18 monedas siempre disponibles y 24 que se habilitaban consultando la cuenta de Stripe). Esa elección ya no existe; la lista de `shared/currencies.js` se conserva para escribir los importes de las monedas más usadas como se escriben en su país, y el gasto publicitario. La columna «Moneda sugerida» de la matriz es histórica.
 
 Los importes siguen las [reglas por moneda de Stripe](https://docs.stripe.com/currencies). JPY, KRW y VND se cobran en unidades enteras. ISK usa coronas enteras, multiplicadas por 100 solo al comunicarse con Stripe. HUF admite dos decimales para cobros. Se comprueban los máximos del carrito y de la postcompra por separado, además del límite de Ateneo de 99.999.999 unidades internas por precio. Los mínimos y restricciones propios del medio y la liquidación requieren una prueba con la cuenta. No hay conversión de divisas automática.
 

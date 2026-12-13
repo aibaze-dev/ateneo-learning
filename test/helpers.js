@@ -120,14 +120,18 @@ export const product = (name, slug, role = 'main', languages = ['en'], extra = {
 // Every store opens in the base currency. `currency` writes another one on it: amounts are
 // counted, capped and sent to Stripe by the rules of their currency, and the tests of those
 // rules need a store in each.
-export async function openStore(admin, { name = 'Oferta de prueba', language = 'en', languages = [language], currency, status = 'active', subdomain,
+export async function openStore(admin, { name = 'Oferta de prueba', language = 'en', languages = [language], translated = false, currency, status = 'active', subdomain,
   main = { key: 'main', name: 'Ebook principal', price: 2700 }, bonuses = [], upsells = [], post, pixels = [], downsell } = {}) {
   const offerId = await admin.mutation(api.offers.create, { name, sourceLanguage: language });
   const ids = {};
   const prices = [];
   const add = async (item, role) => {
     const { key, name: productName, price, reference, value, downsellPercent, enabled, ...extra } = item;
-    ids[key] = await admin.mutation(api.products.create, { offerId, ...product(productName, key, role, languages, extra) });
+    const data = product(productName, key, role, languages, extra);
+    // Fixtures testing another concern may provide pre-reviewed product copies for every market.
+    if (translated) data.texts = Object.fromEntries(languages.filter(code => code !== language)
+      .map(code => [code, { name: data.name, description: data.description, ...data.texts?.[code] }]));
+    ids[key] = await admin.mutation(api.products.create, { offerId, ...data });
     const entry = { productId: ids[key], ...(price !== undefined ? { price } : {}), ...(reference ?? value) !== undefined ? { reference: reference ?? value } : {} };
     if (Object.keys(entry).length > 1) prices.push(entry);
   };

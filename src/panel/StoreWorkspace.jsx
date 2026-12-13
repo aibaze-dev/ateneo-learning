@@ -16,7 +16,7 @@ export function MarketLabel({ store }) {
   return <span className="inline-flex items-center gap-2"><span aria-hidden="true">{language?.flag ?? '🏳️'}</span><span>{language?.name ?? store.language}</span></span>;
 }
 
-// The store the offer is written in: its landing, quiz and checkout are edited there, and the
+// The store the offer is written in: its landing and quiz are edited there, and the
 // stores in other languages show them translated.
 export const sourceStoreOf = offer => offer?.stores.find(store => store.language === offer.sourceLanguage) ?? null;
 
@@ -24,7 +24,7 @@ export const sourceStoreOf = offer => offer?.stores.find(store => store.language
 // this store a price for it, they send the seller to complete that first.
 export function StoreNotReady({ store }) {
   return <EmptyState title="Esta tienda todavía no tiene qué vender">
-    <p>Cargá el producto principal de la oferta y su precio en esta tienda para armar su landing, su quiz y su checkout.</p>
+    <p>Cargá el producto principal de la oferta y su precio en esta tienda para armar su landing y su quiz.</p>
     <div className="flex flex-wrap justify-center gap-2">
       <Button asChild><Link to={productsPath(store.offerId)}>Productos de la oferta</Link></Button>
       <Button asChild variant="outline"><Link to={`${storePath(store._id)}/precios`}>Precios de esta tienda</Link></Button>
@@ -32,14 +32,13 @@ export function StoreNotReady({ store }) {
   </EmptyState>;
 }
 
-// A store in another language than the offer's does not edit the landing, the quiz or the
-// checkout: it shows them translated. `section` is the editor to open in the original store.
+// A store in another language than the offer's does not edit the landing or the quiz: it shows them translated. `section` is the editor to open in the original store.
 export function EditedInOriginal({ store, offer, section }) {
   const original = sourceStoreOf(offer);
   const language = findLanguage(offer?.sourceLanguage)?.name.toLowerCase() ?? 'el idioma original';
   const own = findLanguage(store.language)?.name.toLowerCase() ?? 'su idioma';
   return <EmptyState title={`Esto se edita en ${language}`}>
-    <p>La landing, el quiz y el checkout se escriben una sola vez, en {language}. Esta tienda los muestra traducidos a {own}: lo que cambies en el original se traduce solo al publicar.</p>
+    <p>La landing y el quiz se escriben una sola vez, en {language}. Esta tienda los muestra traducidos a {own}: lo que cambies en el original se traduce solo al publicar.</p>
     <div className="flex flex-wrap justify-center gap-2">
       {original && <Button asChild><Link to={`${storePath(original._id)}/${section}`}>Editar el original</Link></Button>}
       <Button asChild variant="outline"><Link to={`${offerPath(store.offerId)}/idiomas?idioma=${store.language}`}>Revisar la traducción</Link></Button>
@@ -54,16 +53,16 @@ export function EditedInOriginal({ store, offer, section }) {
 export function useTranslatePending(offerId) {
   const convex = useConvex();
   const translate = useAction(api.translations.translatePending);
-  return async () => {
+  return async (checkoutOnly = false) => {
     if (!offerId) return '';
     const status = await convex.query(api.translations.status, { offerId });
     const failed = [];
     for (const row of status?.languages ?? []) {
       if (!row.pending) continue;
-      try { await translate({ offerId, language: row.language }); } catch { failed.push(row.language); }
+      try { await translate({ offerId, language: row.language, checkoutOnly }); } catch { failed.push(row.language); }
     }
     if (!failed.length) return '';
     const names = failed.map(code => findLanguage(code)?.name.toLowerCase() ?? code).join(', ');
-    return `No se pudo traducir a ${names}: esas tiendas muestran lo nuevo en el idioma original hasta que lo traduzcas en Idiomas.`;
+    return `No se pudo traducir a ${names}: revisá los pendientes en Idiomas.`;
   };
 }

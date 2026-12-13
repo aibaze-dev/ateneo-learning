@@ -20,7 +20,7 @@ const publish = async (admin, storeId, subdomain) => {
 async function campaign(name = 'Campaña', subdomain = 'inversion') {
   const t = backend();
   const admin = await signedIn(t, ADMIN);
-  const store = await openStore(admin, { name, subdomain, languages: ['en', 'es'], post: { key: 'post', name: 'Curso avanzado', price: 4700, enabled: false } });
+  const store = await openStore(admin, { translated: true, name, subdomain, languages: ['en', 'es'], post: { key: 'post', name: 'Curso avanzado', price: 4700, enabled: false } });
   await publish(admin, store.storeId, subdomain);
   return { t, admin, ...store };
 }

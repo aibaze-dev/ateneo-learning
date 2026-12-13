@@ -13,12 +13,13 @@ const row = { _id: 'c', template: 'custom', subdomain: 'guide', draft: {}, custo
 const listing = rows => inRouter(createElement(LandingsView, { storeId: 's', rows, quiz: null, address: 'guide', onPublish: async () => {}, onUnpublish: async () => {} }));
 
 describe('the custom landing in the panel', () => {
-  it('is the third landing type, with its own state, on the store address', () => {
+  it('is a landing type of its own, with its own state, on the store address', () => {
     expect(listing([])).toContain('Landing custom');
     expect(listing([])).toContain('Ninguna publicada todavía');
     expect(listing([row])).toContain('Borrador');
     const live = listing([{ ...row, customPublicationId: 'h1', publishedAt: 1 }]);
-    expect(live).toContain('1 de 3 publicada');
+    // The classic landing cannot be set up for now (src/panel/features.js): two types count.
+    expect(live).toContain('1 de 2 publicada');
     expect(live).toContain('/l/guide"');
     expect(live).not.toContain('/guide/custom');
     expect(live).not.toContain('con cambios');
@@ -86,8 +87,13 @@ describe('the custom landing in the panel', () => {
     expect(classicToCustom).toContain('Publicar en lugar de la clásica');
     expect(classicToCustom).toContain('la clásica sigue publicada para los demás');
     const customToClassic = listing([{ ...classicLive, published: undefined }, customLive]);
-    expect(customToClassic).toContain('En este idioma el link de la tienda muestra la landing custom.');
     expect(customToClassic).not.toContain('Publicar en lugar de');
+    // While it is off, the classic landing's card offers nothing to do: only why.
+    expect(customToClassic).toContain('No disponible por ahora');
+    expect(listing([])).not.toMatch(/href="[^"]*\/landing"/);
+    // One that is already live can still be taken down.
+    expect(listing([classicLive])).toContain('Despublicar');
+    expect(listing([classicLive])).toContain('sigue en línea hasta que la despubliques');
     // In the custom editor, while the classic one is live.
     const data = { landing: row, html: HTML, live: false, classicLive: true, pending: false, language: 'es', subdomain: 'guide', store: { language: 'es', currency: 'USD' }, productName: 'Guía', bonuses: [], price: 1700, compareAtPrice: null };
     const editor = props => inRouter(createElement(CustomLandingEditor, { data: { ...data, ...props }, base: '/panel/tiendas/s', onSave: async () => {}, onPublish: async () => {} }));

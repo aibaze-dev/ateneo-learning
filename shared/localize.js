@@ -3,6 +3,7 @@
 // loaded for that language. Entries are found by the hash of the original, not by its place in
 // the document, so reordering sections or items keeps them, and a text that changed simply has
 // no entry until it is translated again.
+import { isDefaultText } from './locales/index.js';
 import { collectTexts } from './translate.js';
 
 // cyrb53: 53 bits are plenty for the few thousand texts of an offer.
@@ -56,4 +57,27 @@ export function localize(document, { texts, media }, skip) {
     if (own) put(path, own);
   }
   return next;
+}
+
+// A text of the content that nobody rewrote follows the reader's language on its own: it is
+// never translated, never pending, and never replaced. A quiz has none of those.
+export const followsLanguage = language => (path, text) =>
+  ['offerProducts', 'postLabels', 'postPurchase', 'backPopup', 'checkout'].includes(String(path[0])) ||
+  (path[0] === 'promotion' && path[1] === 'timerLabel') || (path.length === 2 && isDefaultText(String(path[0]), String(path[1]), text, language));
+
+// A market can open before its optional post-purchase copy is ready. Never mix
+// languages in that list, even when only one of its translations is missing.
+export function localizeContent(document, translation) {
+  const skip = followsLanguage(translation.source);
+  const pending = part => sourceTexts(part, skip).some(({ text }) => !translation.texts.get(sourceKey(text.trim()))?.trim());
+  const { postPurchaseBenefits, postPurchaseVideo } = document ?? {};
+  let content = document;
+  if (postPurchaseBenefits && pending({ postPurchaseBenefits })) {
+    content = { ...content };
+    delete content.postPurchaseBenefits;
+  }
+  if (postPurchaseVideo && pending({ postPurchaseVideo })) {
+    content = { ...content, postPurchaseVideo: { ...postPurchaseVideo, title: '' } };
+  }
+  return localize(content, translation, skip);
 }

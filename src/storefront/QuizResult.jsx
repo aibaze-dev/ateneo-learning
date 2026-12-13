@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Check, Gift, Info, ShieldCheck, Star, Target, VolumeX } from 'lucide-react';
-import { storefrontMoney } from '@/lib/storefront-money.js';
+import { useVisitorMoney } from './visitorPrices.js';
 import { createConfetti, tint } from './confetti.js';
 import { releaseVsl, takeVsl } from './vslPlayer.js';
 import { displayRef, evaluate, gaugeFor, matches, personalize, quizReferencePrice, resolveRef, statPercent } from '../../shared/quiz.js';
@@ -191,9 +191,11 @@ export const TrustRow = ({ items }) => items.length ? <ul className="quiz-trust"
 // The price card, on the quiz's main color. The price charged is always the store's; the
 // crossed-out price is the card's own (or the product's reference price) and only shows
 // when it is higher. `config` is an offer block or the final page's own price settings.
+// A visitor elsewhere reads the amounts in their own currency, as the checkout charges them.
 export function OfferCard({ block: config = {}, view, t, copy, onCheckout, busy, withButton = true }) {
+  const money = useVisitorMoney(view);
   if (!view?.offer?.main) return null;
-  const currency = view.store?.currency || 'USD', money = value => storefrontMoney(value, currency);
+  const currency = view.store?.currency || 'USD';
   const { main, bonuses = [] } = view.offer;
   const price = main.price, compare = quizReferencePrice(config, currency) ?? main.compareAtPrice;
   const was = compare > price ? compare : null, save = was ? Math.round((was - price) / was * 100) : 0;

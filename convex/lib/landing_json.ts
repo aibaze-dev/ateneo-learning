@@ -1,3 +1,4 @@
+import { PURCHASE_KEYS } from '../../shared/purchase-content.js';
 import { cleanContent } from '../landings';
 import { fail } from './validation';
 import { normalizeContent } from '../../src/templates/content.js';
@@ -11,7 +12,7 @@ type Fields = Record<string, any>;
 const defaults = cleanContent(normalizeContent() as Content);
 const feature = { title: '', description: '', icon: 'check' };
 const listExamples: Fields = {
-  hero: { value: '', label: '' }, benefits: feature, painPoints: feature, steps: feature, postPurchaseBenefits: feature,
+  hero: { value: '', label: '' }, benefits: feature, painPoints: feature, steps: feature,
   highlights: { ...feature, fact: '' }, valueStack: { title: '', description: '' },
   comparison: { title: '', description: '', highlighted: false }, bonuses: '',
   faq: { question: '', answer: '' }, socialProof: { name: '', quote: '', openingMessage: '', closingMessage: '' },
@@ -27,13 +28,11 @@ const isObject = (value: unknown): value is Fields => value !== null && typeof v
 export function landingJsonTemplate(content: Content, language: string) {
   const template: Fields = { formatVersion: 2, language, guaranteeDays: content.guarantee.days ?? 0 };
   for (const [section, source] of Object.entries(content) as [string, Fields][]) {
-    if (section === 'offerProducts') {
-      template[section] = source;
-      continue;
-    }
+    if (section === 'offerProducts' || PURCHASE_KEYS.includes(section)) continue;
     const fields: Fields = {};
     const current = { ...(defaults as Fields)[section], ...source };
     for (const [key, value] of Object.entries(current)) {
+      if (section === 'promotion' && key === 'timerLabel') continue;
       if (typeof value === 'string' && (isCopyKey(key, section) || key === 'exitEmoji') && !(tiedSections.has(section) && isDefaultText(section, key, value, language))) fields[key] = value;
       if (key === 'enabled' && optionalSections.has(section)) fields[key] = value;
       if (Array.isArray(value) && Object.hasOwn(listExamples, section)) {
@@ -96,20 +95,14 @@ function readRows(section: string, input: unknown, previous: any[], icons: strin
 export function applyLandingJson(base: Content, raw: Fields, icons: string[], language = 'en'): Content {
   let result: Fields = structuredClone(base);
   const template = landingJsonTemplate(base, language);
+  if (isObject(raw.offerProducts)) for (const id of Object.keys(raw.offerProducts)) {
+    if (!Object.hasOwn(base.offerProducts ?? {}, id)) fail('Producto o bono desconocido. Copiá el prompt de esta tienda.');
+  }
   for (const [section, fields] of Object.entries(template)) {
     if (!isObject(fields) || !Object.hasOwn(raw, section)) continue;
     const input = raw[section];
     if (!isObject(input)) fail(`${section}: se esperaba un objeto.`);
     const target = result[section] ??= {};
-    if (section === 'offerProducts') {
-      for (const [id, patch] of Object.entries(input)) {
-        if (!Object.hasOwn(fields, id) || !isObject(patch)) fail('Producto o bono desconocido. Copiá el prompt de esta tienda.');
-        for (const key of Object.keys(fields[id])) {
-          if (Object.hasOwn(patch, key)) target[id][key] = readText(patch[key], fields[id][key], `offerProducts.${id}.${key}`);
-        }
-      }
-      continue;
-    }
     for (const [key, original] of Object.entries(fields)) {
       if (!Object.hasOwn(input, key)) continue;
       const value = input[key];

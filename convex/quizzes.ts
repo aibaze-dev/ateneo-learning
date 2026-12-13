@@ -6,7 +6,7 @@ import { action, internalQuery, mutation, query, type QueryCtx, type Id } from '
 import { requireAdmin } from './lib/permissions';
 import { forStore, publicStore, purchaseContent } from './lib/landing_records';
 import { buildLandingView } from './lib/landing_view';
-import { isSelling, offerName, offerProducts, resolveSale } from './lib/sale';
+import { isSelling, offerProducts, resolveSale } from './lib/sale';
 import { fail } from './lib/validation';
 import { createQuizTemplate, initialSession, advanceSession, moveSession } from '../shared/quiz.js';
 import { cleanAttribution } from '../shared/attribution.js';
@@ -26,7 +26,7 @@ export async function authorizedSession(ctx: QueryCtx, token: string) {
  return session;
 }
 async function response(ctx: QueryCtx, session: any) {
- const publication=await ctx.db.get(session.publicationId);
+ const publication=await ctx.db.get(session.publicationId as Id<'quizPublications'>);
  // The store's language: the fixed texts of a quiz that names no language of its own follow it.
  const store=await ctx.db.get(session.storeId as Id<'stores'>);
  if(!store)fail('This quiz is not available.');
@@ -38,7 +38,7 @@ export const get = query({args:{storeId:v.id('stores')},handler:async(ctx,{store
  const landing=await forStore(ctx,storeId,'quiz'); const product=(await offerProducts(ctx,store.offerId)).find(item=>item.role==='main');
  // The preview needs what the store sells: null while it has no main product or no price for it.
  const sale=await resolveSale(ctx,store);
- const draft=landing?.quizDraft ?? createQuizTemplate(product?.name ?? await offerName(ctx,store));
+ const draft=landing?.quizDraft ?? createQuizTemplate(product?.name);
  // `quiz` is the original, for the editor; `preview`, the same quiz as this store shows it.
  return {landing,quiz:draft,preview:await storeQuiz(ctx,draft,store),subdomain:store.subdomain ?? '',view:sale && await buildLandingView(ctx,sale,landing ?? {_id:'',template:'quiz'} as any,await purchaseContent(ctx,store,true))};
 }});

@@ -1,7 +1,7 @@
 import { confirmCheckout } from '../src/storefront/confirmCheckout.js';
 import { storefrontMoney } from '../src/lib/storefront-money.js';
 import { STORE_LANGUAGES } from '../shared/languages.js';
-import { CHECKOUT_DEFAULTS, checkoutConfig } from '../shared/checkout-copy.js';
+import { CHECKOUT_DEFAULTS, checkoutConfig, checkoutOptions } from '../shared/checkout-copy.js';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
 import { normalizeContent, mergeGeneratedContent } from '../src/templates/content.js';
@@ -21,7 +21,7 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 async function campaign({ language = 'en', languages = [language], currency } = {}) {
   const t = backend();
   const admin = await signedIn(t, ADMIN);
-  const { offerId, storeId, ids, prices } = await openStore(admin, {
+  const { offerId, storeId, ids, prices } = await openStore(admin, { translated: true,
     name: 'Campaña inversión', language, languages, currency, status: 'active', pixels: ['1234567890'],
     main: { key: 'main', name: 'Ebook principal', price: 2700 },
     bonuses: [{ key: 'bonus', name: 'Plantillas' }],
@@ -101,7 +101,7 @@ describe('checkout configuration publication', () => {
     const save = value => admin.mutation(api.landings.savePurchaseDraft, { storeId, content: value });
     await save(draft);
     // Saved as sent, except Stripe's language: it is the store's, so the draft keeps none of its own.
-    const { paymentLocale: _store, ...savedCheckout } = draft.checkout;
+    const savedCheckout = checkoutOptions(draft.checkout);
     expect((await admin.query(api.offers.get, { id: offerId })).purchaseDraft.checkout).toEqual(savedCheckout);
     expect((await admin.query(api.landings.preview, { storeId })).content.checkout).toEqual(savedCheckout);
     expect(checkoutConfig(await publicView()).secure).toBe('Secure checkout');
@@ -110,14 +110,14 @@ describe('checkout configuration publication', () => {
     expect(checkoutConfig(await publicView()).secure).toBe('Secure checkout');
     await admin.mutation(api.stores.publishCheckoutTexts, { id: storeId });
     const published = await publicView();
-    expect(checkoutConfig(published)).toEqual(draft.checkout);
+    expect(checkoutConfig(published)).toEqual({ ...CHECKOUT_DEFAULTS, ...savedCheckout });
     expect(published.offer).toEqual(legacy.offer);
     expect(await t.run(ctx => ctx.db.query('orders').collect())).toHaveLength(0);
-    for (const checkout of [{ secure: 'x'.repeat(601) }, { secure: '   ' }, { showActivity: 'false' }, { paymentLocale: 'invalid' }, { urgencyMinutes: 0 }, { urgencyMinutes: 121 }, { spotsLeft: 2.5 }, { showSpots: 'yes' }, { urgencyColor: 'red' }, { urgencyColor: '#12345' }, { spotsMin: -1 }]) {
+    for (const checkout of [{ showActivity: 'false' }, { paymentLocale: 'invalid' }, { urgencyMinutes: 0 }, { urgencyMinutes: 121 }, { spotsLeft: 2.5 }, { showSpots: 'yes' }, { urgencyColor: 'red' }, { urgencyColor: '#12345' }, { spotsMin: -1 }]) {
       await expect(save({ ...draft, checkout })).rejects.toThrow();
     }
     await expect(t.mutation(api.landings.savePurchaseDraft, { storeId, content: draft })).rejects.toThrow();
-    expect(checkoutConfig(await publicView())).toEqual(draft.checkout);
+    expect(checkoutConfig(await publicView())).toEqual({ ...CHECKOUT_DEFAULTS, ...savedCheckout });
   });
 });
 
@@ -263,11 +263,11 @@ describe('checkout', () => {
     // Stripe's form follows the store's language: one picked in the content is not kept.
     await publish('pt');
     await t.action(api.checkout.start, { ...args, attemptId: attempt() });
-    // Only 'auto', the browser's language, is a choice of the content.
+    // Legacy auto cannot override the market.
     await publish('auto');
     await t.action(api.checkout.start, args);
     await t.action(api.checkout.start, { ...args, attemptId: attempt() });
-    expect(stripe.requests.map(request => request.body.locale)).toEqual(['en', 'en', 'en', 'auto']);
+    expect(stripe.requests.map(request => request.body.locale)).toEqual(['en', 'en', 'en', 'en']);
   });
 
   it('sells a Lithuanian store in euros: Stripe in Lithuanian, EUR amounts, order in the store language', async () => {
@@ -384,7 +384,8 @@ describe('payment session expiry', () => {
     // Stripe needs at least 30 minutes from when it receives the request: one more is asked.
     expect(sent - before).toBeGreaterThanOrEqual(31 * 60_000 - 1000);
     expect(sent - before).toBeLessThanOrEqual(31 * 60_000 + 1000);
-    expect(session).toEqual({ clientSecret: 'secret_1', sessionId: 'cs_test_1', expiresAt: sent });
+    // With them, what the session charges: the page checks it against what it shows.
+    expect(session).toEqual({ clientSecret: 'secret_1', sessionId: 'cs_test_1', expiresAt: sent, currency: 'USD', total: 2700 });
     expect((await rows(t, 'transactions'))[0].stripeSessionExpiresAt).toBe(sent);
   });
 
@@ -689,7 +690,8 @@ describe('purchase emails through Resend', () => {
     const [{ headers, body }] = resend.emails;
     expect(headers.Authorization).toBe('Bearer re_test_only');
     expect(headers['Idempotency-Key']).toMatch(/^paid-/);
-    expect(body).toMatchObject({ from: 'Tienda <ventas@example.com>', to: ['buyer@example.com'], subject: 'Your access to Campaña inversión' });
+    expect(body).toMatchObject({ from: 'Tienda <ventas@example.com>', to: ['buyer@example.com'], subject: 'Your access to Ebook principal' });
+    expect(JSON.stringify(body)).not.toContain('Campaña inversión');
     // Same design and texts as the thank-you page.
     for (const text of ['Thank you for your purchase!', 'Your access links', 'Order summary', 'Total paid', 'Download']) expect(body.html).toContain(text);
     for (const url of ['main.pdf', 'bonus.pdf', 'upsellA.pdf']) {
@@ -1120,11 +1122,11 @@ describe('post-purchase landing content', () => {
     await admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'inversion', template: 'classic', draft });
     await admin.mutation(api.landings.savePurchaseDraft, { storeId, content: draft });
     const preview = await admin.query(api.landings.preview, { storeId });
-    expect(preview.postPurchaseOffer.content.postPurchase.title).toBe('Continuá con el curso');
+    expect(preview.postPurchaseOffer.name).toBe('Curso avanzado');
     expect(preview.postPurchaseOffer.price).toBe(4700);
-    expect(preview.postPurchaseOffer.content.postLabels).toEqual(draft.postLabels);
+    expect(preview.postPurchaseOffer.content.postLabels).toEqual({});
     expect(preview.content.landingExit).toEqual(draft.landingExit);
-    expect(preview.content.backPopup).toEqual(draft.backPopup);
+    expect(preview.content.backPopup).toEqual({});
     expect(JSON.stringify(preview.postPurchaseOffer)).not.toContain('files.example.com');
     mockStripe();
     await start(t);
@@ -1139,13 +1141,13 @@ describe('post-purchase landing content', () => {
     expect((await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' })).postPurchaseOffer.content.postPurchase.title).toBe('');
     await admin.mutation(api.stores.publishCheckoutTexts, { id: storeId });
     const afterPublish = await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' });
-    expect(afterPublish.postPurchaseOffer.content.postPurchase).toMatchObject(draft.postPurchase);
+    expect(afterPublish.postPurchaseOffer.content.postPurchase).toEqual(beforePublish.postPurchaseOffer.content.postPurchase);
     expect(afterPublish.postPurchaseOffer.content.postPurchaseVideo).toEqual(draft.postPurchaseVideo);
     expect(afterPublish.postPurchaseOffer.content.postPurchaseBenefits).toMatchObject(draft.postPurchaseBenefits);
     expect(afterPublish.postPurchaseOffer.price).toBe(4700);
-    expect(afterPublish.presentation.postLabels).toEqual(draft.postLabels);
-    for (const key of ['postLabels', 'postOptions', 'popupOptions']) expect(afterPublish.postPurchaseOffer.content[key]).toEqual(draft[key]);
-    expect(afterPublish.postPurchaseOffer.content.checkout).toMatchObject({ paymentTitle: draft.checkout.paymentTitle });
+    expect(afterPublish.presentation.postLabels).toEqual({});
+    for (const key of ['postOptions', 'popupOptions']) expect(afterPublish.postPurchaseOffer.content[key]).toEqual(draft[key]);
+    expect(afterPublish.postPurchaseOffer.content.checkout.paymentTitle).toBeUndefined();
     const publicView = await t.query(api.storefront.getLanding, { subdomain: 'inversion' });
     expect(publicView.content.landingExit).toEqual(draft.landingExit);
     expect(publicView.content.backPopup).toEqual(draft.backPopup);
@@ -1223,16 +1225,13 @@ describe('landing copy assistant', () => {
     const sent = requests[0].body.messages[0].content;
     expect(sent).toContain('Ebook principal');
     expect(sent).toContain('Plantillas');
-    expect(sent).toContain('Producto post-compra (se paga aparte): Curso avanzado');
-    expect(sent).toContain('Descripción de Curso avanzado');
+    expect(sent).not.toContain('Curso avanzado');
     expect(sent).toContain('Garantía: 7 días');
     expect(sent).not.toContain('files.example.com');
     expect(draft.hero.title).toBe('Tu primera inversión');
-    expect(draft.postPurchase.title).toBe('Avanzá con el curso');
-    expect(draft.postPurchase.price).toBeUndefined();
-    expect(draft.postPurchase.downsellTitle).toBeUndefined();
-    expect(draft.postPurchaseVideo).toEqual({ title: 'Conocé el curso' });
-    expect(draft.postPurchaseBenefits.enabled).toBeUndefined();
+    expect(draft.postPurchase).toBeUndefined();
+    expect(draft.postPurchaseBenefits).toBeUndefined();
+    expect(draft.postPurchaseVideo).toBeUndefined();
     expect(draft.benefits.items).toEqual([{ title: 'Presupuesto', description: 'Ordená tus números', icon: 'check' }]);
     expect(draft.steps.items).toHaveLength(6);
     expect(draft.faq.items).toEqual([{ question: '¿Es digital?', answer: 'Sí.' }]);
@@ -1243,7 +1242,7 @@ describe('landing copy assistant', () => {
     expect(draft.socialProof.items.every(item => item.isExample && item.format === 'chat')).toBe(true);
     expect(draft.socialProof.rating).toBeUndefined();
     expect(requests[0].body.output_config.format.schema.properties.socialProof.required).toContain('items');
-    expect(draft.promotion).toEqual({ message: 'Conseguí tu guía', timerLabel: 'Tiempo disponible', spotsText: 'Disponibles: {cantidad}' });
+    expect(draft.promotion).toEqual({ message: 'Conseguí tu guía', spotsText: 'Disponibles: {cantidad}' });
     expect(draft.activity).toEqual({ viewersText: '{cantidad} lectores mirando la guía', salesText: '{cantidad} compras confirmadas', purchaseText: '{nombre} eligió esta guía', purchaseLocationText: 'En {ciudad}' });
     expect(await rows(t, 'landings')).toEqual(before);
     // The result merged over the current draft is accepted by saveDraft.
@@ -1261,7 +1260,7 @@ describe('landing copy assistant', () => {
     await admin.mutation(api.landings.publish, { storeId });
     const live = await t.query(api.storefront.getLanding, { subdomain: 'inversion' });
     expect(live.content.socialProof.items).toEqual(saved.draft.socialProof.items);
-    expect(saved.draft.postPurchaseVideo).toEqual({ ...current.postPurchaseVideo, title: 'Conocé el curso' });
+    expect(saved.draft.postPurchaseVideo).toEqual(current.postPurchaseVideo);
     expect(saved.draft.postPurchaseBenefits.enabled).toBe(false);
     expect(saved.draft.promotion).toMatchObject({ enabled: false, remainingSpots: 7, timerMode: 'date', endsAt: 1_900_000_000_000 });
     expect(saved.draft.activity).toMatchObject({ viewers: false, notifications: false, salesCount: false });
@@ -1315,7 +1314,7 @@ describe('landing copy assistant', () => {
     const hidden = { ...merged, about: { ...merged.about, enabled: false, text: 'Texto del vendedor' } };
     expect(mergeGeneratedContent(hidden, draft).about).toMatchObject({ enabled: false, text: 'Somos Tienda.' });
     const { draftFromModel } = await import('../convex/landing_wizard');
-    const sparse = draftFromModel({ ...copy, about: { eyebrow: '', title: '', text: '', signature: '' }, comparison: { title: 'Caminos', alternatives: [{ title: 'Solo', drawbacks: ['Lento'] }], product: { title: '', advantages: [] } } }, undefined, undefined, false);
+    const sparse = draftFromModel({ ...copy, about: { eyebrow: '', title: '', text: '', signature: '' }, comparison: { title: 'Caminos', alternatives: [{ title: 'Solo', drawbacks: ['Lento'] }], product: { title: '', advantages: [] } } }, undefined, false);
     expect(sparse.about).toBeUndefined();
     expect(sparse.comparison).toBeUndefined();
     expect(sparse.bonuses).toBeUndefined();
@@ -1336,13 +1335,13 @@ describe('landing copy assistant', () => {
     expect(generated.activity.purchaseLocationText.length).toBeLessThanOrEqual(240);
   });
 
-  it('generates post-purchase downsell copy only for an active configured offer', async () => {
+  it('keeps the post-purchase product out of landing generation even with an active discount', async () => {
     const { admin, storeId, offerId } = await campaign();
     const requests = mockClaude();
     await admin.mutation(api.offers.update, { id: offerId, postPurchase: { enabled: true, downsellPercent: 20 } });
     const withPost = await admin.action(api.landing_wizard.generate, { storeId, answers });
-    expect(withPost.postPurchase.downsellTitle).toBe('Tu curso con descuento');
-    expect(requests[0].body.messages[0].content).toContain('Downsell post-compra: configurado');
+    expect(withPost.postPurchase).toBeUndefined();
+    expect(requests[0].body.messages[0].content).not.toContain('Curso avanzado');
     await admin.mutation(api.offers.update, { id: offerId, postPurchase: { enabled: false } });
     const withoutPost = await admin.action(api.landing_wizard.generate, { storeId, answers });
     expect(withoutPost.postPurchase).toBeUndefined();
@@ -1378,7 +1377,9 @@ describe('landing copy assistant', () => {
     expect(prompt).toContain('Instrucciones de redacción');
     const template = JSON.parse(prompt.slice(prompt.lastIndexOf('\n{\n') + 1));
     expect(template.guaranteeDays).toBe(0);
-    expect(Object.keys(template)).toEqual(expect.arrayContaining(['hero', 'faq', 'socialProof', 'promotion', 'activity', 'postPurchase']));
+    expect(Object.keys(template)).toEqual(expect.arrayContaining(['hero', 'faq', 'socialProof', 'promotion', 'activity']));
+    expect(template).not.toHaveProperty('postPurchase');
+    expect(template.promotion).not.toHaveProperty('timerLabel');
     expect(template.benefits.items[0]).toEqual({ title: 'Presupuesto', description: '', icon: 'check' });
     await expect(stranger.query(api.landing_wizard.importPrompt, { storeId })).rejects.toThrow('no tiene acceso');
     await expect(t.query(api.landing_wizard.importPrompt, { storeId })).rejects.toThrow();
@@ -1396,7 +1397,7 @@ describe('landing copy assistant', () => {
     expect(draft.closing.ctaText).toHaveLength(60);
     expect(draft.guarantee).toMatchObject({ title: 'Garantía', days: 14 });
     expect(draft.socialProof.items.every(item => item.isExample)).toBe(true);
-    expect(draft.postPurchaseVideo).toEqual({ title: 'Conocé el curso' });
+    expect(draft.postPurchaseVideo).toBeUndefined();
 
     const noGuarantee = await admin.action(api.landing_wizard.importJson, { storeId, json: JSON.stringify({ ...copy, guaranteeDays: 0 }) });
     expect(noGuarantee.guarantee).toBeUndefined();

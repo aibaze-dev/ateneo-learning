@@ -1,3 +1,4 @@
+import { RESULT_STATES } from '../../shared/purchase-copy.js';
 import { initialFunnel, afterDecline, claimReopen, nextStage, postOfferDeadline } from '@/storefront/postPurchaseFunnel.js';
 import { postLabels, purchaseText, spamNotice, supportChatCopy } from '../../shared/purchase-copy.js';
 import { checkoutConfig } from '../../shared/checkout-copy.js';
@@ -17,7 +18,6 @@ import { classicTheme } from '../../shared/classic-design.js';
 import { normalizeContent } from './content.js';
 import { storefrontMoney as money } from '@/lib/storefront-money.js';
 import { paidTotal } from '../../shared/currencies.js';
-import { storeLocale } from '../../shared/languages.js';
 import { videoSource } from '../../shared/post-purchase.js';
 
 // Thank-you page shell: same palette, masthead and footer as the classic landing.
@@ -169,19 +169,17 @@ function ThanksHero({ eyebrow, title, subtitle, main, preview, labels }) {
 const ROLE_ORDER = { main: 0, bonus: 1, upsell: 2, post_purchase: 3 };
 
 // Ticket-like receipt: every item of the order, bonuses as «Free», and the total paid, with the
-// code of its currency. A buyer who paid in their own currency reads that total, the one on their
-// card, and no price of the items: those are the store's, in its currency.
-export function OrderSummary({ order, labels, language }) {
+// code of its currency. The order is in the currency the buyer paid in.
+export function OrderSummary({ order, labels }) {
   if (!order?.items?.length || !order.currency) return null;
-  const local = Boolean(order.presentment);
   const items = [...order.items].sort((a, b) => (ROLE_ORDER[a.role] ?? 9) - (ROLE_ORDER[b.role] ?? 9));
   return <aside className="thanks-card thanks-receipt" aria-labelledby="thanks-receipt-title">
     <h2 id="thanks-receipt-title"><Receipt aria-hidden="true" />{labels.summaryTitle}</h2>
     <ul>{items.map((item, index) => <li key={index}>
       <span>{item.name}</span>
-      {item.price ? !local && <strong>{money(item.price, order.currency)}</strong> : <strong className="is-free">{labels.free}</strong>}
+      {item.price ? <strong>{money(item.price, order.currency)}</strong> : <strong className="is-free">{labels.free}</strong>}
     </li>)}</ul>
-    <p className="thanks-receipt-total"><span>{labels.summaryTotal}</span><strong>{paidTotal(order, storeLocale(language))}</strong></p>
+    <p className="thanks-receipt-total"><span>{labels.summaryTotal}</span><strong>{paidTotal(order)}</strong></p>
   </aside>;
 }
 
@@ -273,7 +271,7 @@ export function PurchaseResult({ status = 'paid', presentation = {}, storeName, 
     <div className="thanks-body"><div className="sales-container">
       <div className={`thanks-grid${order?.items?.length ? '' : ' is-single'}`}>
         <DeliveryLinks deliveries={deliveries} preview={preview} labels={copy} />
-        <OrderSummary order={order} labels={copy} language={presentation.language} />
+        <OrderSummary order={order} labels={copy} />
       </div>
       <SupportBand labels={copy} preview={preview} chat={supportChat} language={presentation.language} storeName={presentation.brandName || storeName} />
       {brand.purchaseEmail && <SpamNotice language={presentation.language} />}
@@ -321,8 +319,7 @@ export function PostPurchasePreview({ view, stage = 'offer', modal = true, state
   const exampleItems = view.offer ? [{ name: view.offer.main.name, role: 'main', price: view.offer.main.price ?? 0 }, ...(view.offer.bonuses || []).map(product => ({ name: product.name, role: 'bonus', price: 0 })), ...(view.offer.upsells || []).map(product => ({ name: product.name, role: 'upsell', price: product.price ?? 0 }))] : [];
   const exampleOrder = exampleItems.length ? { items: exampleItems, total: exampleItems.reduce((sum, item) => sum + item.price, 0), currency: view.store?.currency } : null;
   const unavailableStage = shown === 'downsell' && !offer?.downsellPrice;
-  const resultStates = ['paid', 'saved', 'empty', 'loading', 'missing', 'pending', 'needs_review', 'failed', 'expired', 'refunded'];
-  const showOffer = !resultStates.includes(state);
+  const showOffer = !RESULT_STATES.includes(state);
   const paymentCopy = checkoutConfig(view);
   const card = offer && !unavailableStage && <PostPurchaseOfferCard offer={{ ...offer, content: offerContent }} currency={view.store.currency} stage={shown} deadline={deadline}
     preview previewState={state} busy={state === 'preparing'} error={state === 'error' ? labels.startError : ''} canPurchase
@@ -330,7 +327,7 @@ export function PostPurchasePreview({ view, stage = 'offer', modal = true, state
     payment={accepted || ['payment', 'processing', 'payment-error', 'payment-loading'].includes(state) ? <CheckoutPaymentPreview askContact={false} copy={paymentCopy} state={state === 'processing' ? state : state === 'payment-error' ? 'error' : state === 'payment-loading' ? 'loading' : 'ready'} totalLabel={money(postPurchaseStage(offer, shown).price, view.store.currency)} /> : null} />;
   return <div className="post-offer-preview">
     <PurchaseResult presentation={{ accentColor: content.style.accentColor, ...content.footer, postLabels: content.postLabels, language }} storeName={view.store?.name}
-      status={resultStates.includes(state) && !['saved', 'empty'].includes(state) ? state : 'paid'} emailed={state !== 'saved'} deliveries={state === 'empty' ? [] : examples} order={state === 'empty' ? null : exampleOrder} preview>
+      status={RESULT_STATES.includes(state) && !['saved', 'empty'].includes(state) ? state : 'paid'} emailed={state !== 'saved'} deliveries={state === 'empty' ? [] : examples} order={state === 'empty' ? null : exampleOrder} preview>
       {unavailableStage && offer && showOffer && <PurchaseSection><p className="purchase-notice">No hay un descuento de post-compra configurado para esta tienda. Configuralo en Downsell para previsualizar esta variante con su precio real.</p></PurchaseSection>}
       {!offer && showOffer && <PurchaseSection><p className="purchase-notice">Activá la oferta post-compra y elegí un producto en «Oferta post-compra» para previsualizar este modal.</p></PurchaseSection>}
       {offer && !modal && showOffer && !dismissed && <PurchaseSection label={labels.offerDescription}><div className="classic-offer-dialog post-offer-preview-dialog is-inline" style={classicTheme(content.style.accentColor)}>{card}</div></PurchaseSection>}

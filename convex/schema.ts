@@ -41,8 +41,7 @@ const perStoreLanguage = <T>(value: T) => Object.fromEntries(STORE_LANGUAGE_CODE
 const translatedFields = { name: v.optional(v.string()), description: v.optional(v.string()), details: v.optional(v.string()) };
 const savedProductText = v.object({ ...translatedFields, source: v.optional(v.object(translatedFields)) });
 export const productTexts = v.object(perStoreLanguage(v.optional(savedProductText)));
-// The editor sends the product texts it shows; saveDraft writes them to the products and
-// never stores them in the landing.
+// Legacy import format. The checkout and landing no longer write product fields.
 export const offerProductTexts = v.record(v.id('products'), productText);
 // What the buyer of an e-book receives, per language: its file in that language.
 export const productFiles = v.array(v.object({ language: storeLanguage, deliverables: v.array(deliverable) }));
@@ -154,6 +153,11 @@ export const itemRole = v.union(
 );
 
 export default defineSchema({
+  // The day's exchange rates from the base currency to every other (Frankfurter, middle rates),
+  // in one row a daily cron replaces: a visitor elsewhere is shown and charged the store's prices
+  // at them, in their own currency. `chargeable` are the currencies Stripe says this account can
+  // charge in; without that list nobody is charged in another currency.
+  fxRates: defineTable({ base: v.string(), date: v.string(), rates: v.record(v.string(), v.number()), fetchedAt: v.number(), chargeable: v.optional(v.array(v.string())) }),
   // Minimal view history. _creationTime is the server timestamp; no UA.
   // `attribution` is the campaign of the ad link, when the visit came from one.
   // `ip` is the visitor's address as Convex saw it, kept to look up city/region later.
@@ -199,6 +203,10 @@ export default defineSchema({
     name: v.string(),
     description: v.string(),
     texts: v.optional(productTexts),
+    // Kept only while a replacement translation is incomplete.
+    previousTexts: v.optional(v.record(v.string(), v.object({ name: v.string(), description: v.string(), coverUrl: v.string() }))),
+    // A new bonus is added to an already live bundle only once its translation is ready.
+    pendingBonusStores: v.optional(v.array(v.id('stores'))),
     // Retired with `details`: nothing reads it and saving the product drops it.
     shortDescription: v.optional(v.string()),
     featured: v.optional(v.boolean()),
@@ -233,6 +241,7 @@ export default defineSchema({
     subdomain: v.optional(v.string()),
     // Keeps /checkout open while neither the landing nor the quiz is published.
     directCheckout: v.optional(v.boolean()),
+    productTranslationJob: v.optional(v.id('_scheduled_functions')),
   }).index('by_subdomain', ['subdomain']).index('by_offer', ['offerId']),
 
   // The landings of an offer, written once in its language: one classic row and one quiz row.
@@ -250,6 +259,10 @@ export default defineSchema({
     // offer's rows never loads it. One document serves both while the draft is what is live.
     customDraftId: v.optional(v.id('customLandingHtml')),
     customPublicationId: v.optional(v.id('customLandingHtml')),
+    // The color of the purchase pages sent with the custom landing (a hex), as saved and as
+    // published with it: the checkout takes it while this landing is what the store shows.
+    customDraftColor: v.optional(v.string()),
+    customPublicationColor: v.optional(v.string()),
   }).index('by_offer', ['offerId']),
 
   // What an offer says in a language other than its own. Each entry replaces one text (or one
@@ -292,7 +305,12 @@ export default defineSchema({
     // How many emails were planned then. Absent: two, from before the third one existed.
     recoverySteps: v.optional(v.number()),
     status: paymentStatus,
+    // The currency the buyer is charged in: the store's or, for a buyer elsewhere, their own
+    // (shared/local-prices.js). `total` and the prices of `items` are in it.
     currency: v.string(),
+    // For an order in the buyer's currency: what it comes to in the store's, and the rate of the
+    // day it was priced at. Rates are not kept, so only this tells it later.
+    base: v.optional(v.object({ amount: v.number(), currency: v.string(), rate: v.number() })),
     total: v.number(),
     items: v.array(v.object({ productId: v.id('products'), name: v.string(), role: itemRole, price: v.number() })),
   }).index('by_attempt', ['attemptId']).index('by_parent', ['parentOrderId']).index('by_store', ['storeId']).index('by_quiz', ['quizSessionId'])
@@ -312,10 +330,6 @@ export default defineSchema({
     paidAt: v.optional(v.number()),
     // What Stripe actually charged when it did not match the order (status needs_review).
     charged: v.optional(v.object({ amount: v.number(), currency: v.string() })),
-    // What the buyer paid in their own currency when Stripe converted the price (Adaptive
-    // Pricing), in Stripe's minor unit of that currency. `amount` and `currency` above stay
-    // what the store charges and receives.
-    presentment: v.optional(v.object({ amount: v.number(), currency: v.string() })),
     // Why the charge is held: wrong amount, a second purchase of the same post-purchase
     // offer, or a payment reported for an order that had already expired or failed.
     reviewReason: v.optional(v.union(v.literal('amount'), v.literal('duplicate'), v.literal('late'))),

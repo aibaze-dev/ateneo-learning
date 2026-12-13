@@ -5,9 +5,9 @@ import { presencePage } from './schema';
 import { mutation, query, type QueryCtx } from './lib/functions';
 import { buildLandingView, buildPostPurchaseView, mainOffer } from './lib/landing_view';
 import { liveDeliveries, productDeliverables } from './lib/deliveries';
-import { liveSale, offerName, resolveSale, type Sale } from './lib/sale';
+import { liveSale, publicStoreName, resolveSale, type Sale } from './lib/sale';
 import { requireAdmin } from './lib/permissions';
-import { storeProductName } from '../shared/product-copy.js';
+import { storeProductCover, storeProductName } from '../shared/product-copy.js';
 
 // Public functions: no session required, so they only return what a visitor may see.
 
@@ -36,8 +36,8 @@ async function customView(ctx: QueryCtx, store: Sale) {
   return {
     subdomain: store.subdomain ?? '',
     html: live.html,
-    store: { id: store._id, name: store.name, currency: store.currency, language: store.language ?? 'en', metaPixelIds: pixelIds(store.tracking) },
-    productName: storeProductName(offer.product, store.language) ?? offer.product.name,
+    store: { id: store._id, name: store.mainProductName, currency: store.currency, language: store.language ?? 'en', metaPixelIds: pixelIds(store.tracking) },
+    productName: store.mainProductName,
     price: offer.price,
     compareAtPrice: offer.compareAtPrice ?? null,
   };
@@ -139,13 +139,11 @@ export const getDelivery = query({
       status: transaction.status,
       emailed: paid && (transaction.email?.status === 'pending' || transaction.email?.status === 'sent'),
       isPostPurchase: Boolean(order.parentOrderId),
-      storeName: await offerName(ctx, store),
+      storeName: await publicStoreName(ctx, sale ?? store, content?.footer?.brandName, order.items),
       subdomain: store?.subdomain ?? '',
       metaPixelIds: pixelIds(offer?.tracking),
       currency: order.currency,
       total: order.total,
-      // What the buyer paid in their own currency, when Stripe converted the price for them.
-      presentment: transaction.presentment ?? null,
       items: order.items.map(item => ({ name: item.name, role: item.role, price: item.price })),
       deliveries,
       postPurchaseOffer,
@@ -179,10 +177,11 @@ export const previewDelivery = query({
       if (!product) continue;
       const name = storeProductName(product, store.language) ?? product.name;
       items.push({ name, role, price });
-      for (const link of productDeliverables(product, store.language)) deliveries.push({ ...link, productName: name, role, ...(product.coverUrl ? { coverUrl: product.coverUrl } : {}) });
+      const coverUrl = storeProductCover(product, store.language);
+      for (const link of productDeliverables(product, store.language)) deliveries.push({ ...link, productName: name, role, ...(coverUrl ? { coverUrl } : {}) });
     }
     return {
-      status: 'paid' as const, emailed: true, isPostPurchase: false, storeName: store.name, subdomain,
+      status: 'paid' as const, emailed: true, isPostPurchase: false, storeName: content.footer?.brandName || store.mainProductName, subdomain,
       metaPixelIds: [], currency: store.currency, total: store.offer.price, items, deliveries, postPurchaseOffer: null,
       presentation: {
         postLabels: content?.postLabels ?? {}, language: store.language ?? '',

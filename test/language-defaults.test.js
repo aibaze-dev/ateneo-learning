@@ -44,17 +44,14 @@ describe('a text nobody rewrote follows the store’s language', () => {
     expect(backPopupConfig(view('pt')).modalTitle).toBe(LOCALES.pt.backPopup.modalTitle);
     // Legacy store settings saved with the English defaults follow it too.
     expect(backPopupConfig({ ...view('es'), downsell: { modalTitle: ENGLISH.backPopup.modalTitle, acceptText: 'Ver mi regalo' } }))
-      .toMatchObject({ modalTitle: LOCALES.es.backPopup.modalTitle, acceptText: 'Ver mi regalo' });
+      .toMatchObject({ modalTitle: LOCALES.es.backPopup.modalTitle, acceptText: LOCALES.es.backPopup.acceptText });
     expect(postPurchaseContent({ postPurchase: { ctaText: ENGLISH.sections.postPurchase.ctaText } }, 'pl').postPurchase)
       .toMatchObject({ ctaText: LOCALES.pl.sections.postPurchase.ctaText, finalTitle: LOCALES.pl.sections.postPurchase.finalTitle });
   });
 
-  it('keeps what the seller wrote, including a text that is the default of another language', () => {
+  it('ignores custom labels, including defaults in a different language', () => {
     const copy = checkoutConfig(view('pl', { checkout: { secure: 'Kup bez obaw', title: 'Completa tu compra', emailHint: '' } }));
-    expect(copy.secure).toBe('Kup bez obaw');
-    // Written or translated that way: only English and the store's own language count as untouched.
-    expect(copy.title).toBe('Completa tu compra');
-    expect(copy.emailHint).toBe('');
+    expect(copy).toMatchObject(defaultTexts('checkout', 'pl'));
     expect(isDefaultText('checkout', 'title', 'Completa tu compra', 'pl')).toBe(false);
     expect(isDefaultText('checkout', 'title', 'Completa tu compra', 'es')).toBe(true);
     expect(isDefaultText('checkout', 'title', ' Complete your purchase ', 'pl')).toBe(true);
@@ -72,8 +69,8 @@ describe('a text nobody rewrote follows the store’s language', () => {
     // Its purchase notices keep coming from the USA and Europe; an English store's, from where English is spoken.
     expect(normalizeContent({}).activity.noticeRegion).toBe('intl');
     expect(normalizeContent({}, 'en')).toEqual({ ...normalizeContent({}), activity: { ...normalizeContent({}).activity, noticeRegion: 'en' } });
-    // Texts a seller typed in Spanish stay, even where they match the Spanish defaults.
-    expect(checkoutConfig(view(undefined, { checkout: { nameLabel: 'Nombre *', secure: 'Pago seguro' } }))).toMatchObject({ nameLabel: 'Nombre *', secure: 'Pago seguro' });
+    // With no market language the checkout falls back to its English catalog.
+    expect(checkoutConfig(view(undefined, { checkout: { nameLabel: 'Nombre *', secure: 'Pago seguro' } }))).toMatchObject({ nameLabel: 'Name *', secure: 'Secure checkout' });
   });
 
   it('ties every section of the landing, its labels and the notices', () => {
@@ -99,7 +96,7 @@ describe('a text nobody rewrote follows the store’s language', () => {
     // Saved while this pop-up used the title of the checkout's.
     expect(landingExitConfig(view('es', { landingExit: { exitTitle: 'Before you go', exitClose: 'Listo' } }))).toMatchObject({ exitTitle: LOCALES.es.landingExit.exitTitle, exitClose: 'Listo' });
     // The guarantee line of the checkout saved with the landing's guarantee title.
-    expect(checkoutConfig(view('pt', { checkout: { guaranteeFallback: ENGLISH.sections.guarantee.title } })).guaranteeFallback).toBe(LOCALES.pt.sections.guarantee.title);
+    expect(checkoutConfig(view('pt', { checkout: { guaranteeFallback: ENGLISH.sections.guarantee.title } })).guaranteeFallback).toBe(LOCALES.pt.checkout.guaranteeFallback);
   });
 });
 
@@ -118,16 +115,14 @@ describe('moving a content between languages', () => {
 });
 
 describe('Stripe’s payment form', () => {
-  it('follows the store’s language unless the seller leaves it to the browser', () => {
+  it('always follows the store’s language, ignoring browser and legacy settings', () => {
     expect(paymentLocale('en', 'pl')).toBe('pl');
     expect(paymentLocale(undefined, 'lt')).toBe('lt');
-    expect(paymentLocale('auto', 'pl')).toBe('auto');
-    // A store saved before languages existed keeps the language chosen for the form.
-    expect(paymentLocale('pt', undefined)).toBe('pt');
+    expect(paymentLocale('auto', 'pl')).toBe('pl');
+    expect(paymentLocale('pt', undefined)).toBe('en');
     expect(paymentLocale(undefined, undefined)).toBe('en');
     expect(paymentLocale('zz', 'yy')).toBe('en');
-    // Saved before a store had one language: a form language picked on purpose stays.
-    expect(paymentLocale('pt', 'en')).toBe('pt');
+    expect(paymentLocale('pt', 'en')).toBe('en');
     expect(paymentLocale('pl', 'pl')).toBe('pl');
     expect(checkoutConfig(view('pl', { checkout: { paymentLocale: 'en' } })).paymentLocale).toBe('pl');
     expect(checkoutDefaults('es').paymentLocale).toBe('es');
@@ -140,7 +135,7 @@ describe('one store, one language', () => {
   async function fixture(language, languages = [language]) {
     const t = backend();
     const admin = await signedIn(t, ADMIN);
-    const { offerId, storeId, ids } = await openStore(admin, { name: 'Tienda', language, languages, main: { key: 'main', name: 'Ebook', price: 2700 } });
+    const { offerId, storeId, ids } = await openStore(admin, { translated: true, name: 'Tienda', language, languages, main: { key: 'main', name: 'Ebook', price: 2700 } });
     const live = (subdomain = 'tienda') => t.query(api.storefront.getCheckout, { subdomain });
     const open = (code, subdomain) => admin.mutation(api.stores.create, { offerId, language: code, status: 'active', subdomain, prices: [{ productId: ids.main, price: 2700 }] });
     return { t, admin, storeId, store: (id = storeId) => t.run(ctx => ctx.db.get(id)), live, open };
@@ -173,7 +168,7 @@ describe('one store, one language', () => {
     await f.admin.mutation(api.landings.publish, { storeId: f.storeId });
     const published = await f.live('sklep');
     expect(published.store.language).toBe('pl');
-    expect(checkoutConfig(published)).toMatchObject({ secure: LOCALES.pl.checkout.secure, pay: 'Comprar por {importe}', paymentLocale: 'pl' });
+    expect(checkoutConfig(published)).toMatchObject({ secure: LOCALES.pl.checkout.secure, pay: LOCALES.pl.checkout.pay, paymentLocale: 'pl' });
     expect(normalizeContent(published.content, 'pl').combo.ctaText).toBe(LOCALES.pl.sections.combo.ctaText);
   });
 
@@ -216,18 +211,17 @@ describe('one store, one language', () => {
     const texts = pay => normalizeContent({ checkout: { pay } }, 'en');
     await f.admin.mutation(api.landings.saveDraft, { storeId: f.storeId, subdomain: 'tienda', template: 'classic', draft: texts('Pay {importe} now') });
     const lithuanian = await f.open('lt', 'parduotuve');
-    // Opening the checkout on its own takes the saved texts live the first time.
     for (const id of [f.storeId, lithuanian]) await f.admin.mutation(api.stores.setDirectCheckout, { id, enabled: true });
     await f.admin.mutation(api.landings.savePurchaseDraft, { storeId: f.storeId, content: texts('Get it for {importe}') });
-    expect(checkoutConfig(await f.live('parduotuve')).pay).toBe('Pay {importe} now');
+    expect(checkoutConfig(await f.live('parduotuve')).pay).toBe(LOCALES.lt.checkout.pay);
     // From any store of the offer: the texts are the offer's.
     await f.admin.mutation(api.stores.publishCheckoutTexts, { id: lithuanian });
     expect(await f.store()).toMatchObject({ language: 'en' });
     expect(await f.store(lithuanian)).toMatchObject({ language: 'lt' });
     const view = await f.live('parduotuve');
     expect(view).toMatchObject({ home: 'checkout', store: { language: 'lt' } });
-    expect(checkoutConfig(view)).toMatchObject({ secure: LOCALES.lt.checkout.secure, pay: 'Get it for {importe}', paymentLocale: 'lt' });
-    expect(checkoutConfig(await f.live())).toMatchObject({ secure: LOCALES.en.checkout.secure, pay: 'Get it for {importe}', paymentLocale: 'en' });
+    expect(checkoutConfig(view)).toMatchObject({ secure: LOCALES.lt.checkout.secure, pay: LOCALES.lt.checkout.pay, paymentLocale: 'lt' });
+    expect(checkoutConfig(await f.live())).toMatchObject({ secure: LOCALES.en.checkout.secure, pay: LOCALES.en.checkout.pay, paymentLocale: 'en' });
   });
 });
 
@@ -282,7 +276,7 @@ describe('a store is born in its language', () => {
   it('lets an admin, and nobody else, open /gracias with a test purchase of the store', async () => {
     const { t, admin, storeId } = await create('pl');
     const sample = await admin.query(api.storefront.previewDelivery, { subdomain: 'tienda' });
-    expect(sample).toMatchObject({ status: 'paid', storeName: 'Tienda', total: 2700, postPurchaseOffer: null, metaPixelIds: [], presentation: { language: 'pl' } });
+    expect(sample).toMatchObject({ status: 'paid', storeName: 'Ebook', total: 2700, postPurchaseOffer: null, metaPixelIds: [], presentation: { language: 'pl' } });
     expect(sample.items).toEqual([{ name: 'Ebook', role: 'main', price: 2700 }]);
     expect(sample.deliveries).toEqual([{ title: 'PDF', url: 'https://files.example.com/main.pdf', productName: 'Ebook', role: 'main' }]);
     expect(postLabels(sample.presentation).paidTitle).toBe(LOCALES.pl.post.paidTitle);

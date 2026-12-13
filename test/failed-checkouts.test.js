@@ -76,7 +76,7 @@ describe('failed checkouts', () => {
     expect(resend.emails).toHaveLength(1);
     const { body } = resend.emails[0];
     expect(body.to).toEqual(['ana@example.com']);
-    expect(body.subject).toContain('Sua compra');
+    expect(body.subject).toBe('Sua compra na Libro principal está esperando por você');
     expect(body.html).toContain('<html lang="pt">');
     expect(body.html).toContain('https://shop.example.com/l/recupero/checkout?utm_source=email&amp;utm_medium=recovery');
     expect(body.html).toContain('Libro principal');
@@ -294,7 +294,7 @@ describe('automatic recovery emails', () => {
     await pass(7 * 24 * HOUR);
     expect(requests).toHaveLength(1);
     expect(requests[0].system).toContain('3 emails');
-    expect(resend.emails.map(email => email.body.subject)).toEqual([copies[0].subject, 'Your order at automatica is still waiting', copies[2].subject]);
+    expect(resend.emails.map(email => email.body.subject)).toEqual([copies[0].subject, 'Your order at Libro principal is still waiting', copies[2].subject]);
     expect(resend.emails[2].body.html).toContain('Por si seguís con la idea');
     const saved = await t.run(ctx => ctx.db.query('recoveryEmails').collect());
     expect(saved.map(row => row.copy)).toEqual([copies[0], 'fixed', copies[2]]);

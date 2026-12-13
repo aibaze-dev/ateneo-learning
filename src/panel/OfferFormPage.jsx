@@ -123,13 +123,16 @@ export default function OfferFormPage({ section = 'settings' }) {
 
     {!offerId && <>
       <Card>
-        <CardHeader><CardTitle>Oferta</CardTitle><CardDescription>Lo que vendés, armado una sola vez: productos, landing, quiz y checkout. Después abrís un mercado por cada idioma en que quieras venderla.</CardDescription></CardHeader>
-        <CardContent><Field label="Nombre" hint="Lo ven tus compradores en los emails y vos en el panel.">{props => <Input {...props} value={form.name} onChange={event => set({ name: event.target.value })} maxLength={120} required disabled={busy} />}</Field></CardContent>
+        <CardHeader><CardTitle>Oferta</CardTitle><CardDescription>Armá la oferta una sola vez y abrí un mercado por cada idioma en el que quieras venderla.</CardDescription></CardHeader>
+        <CardContent><Field label="Nombre interno" hint="Usalo para identificar la oferta en el panel. Tus compradores no lo verán.">{props => <Input {...props} value={form.name} onChange={event => set({ name: event.target.value })} maxLength={120} required disabled={busy} />}</Field></CardContent>
       </Card>
       <Card>
-        <CardHeader><CardTitle>Primer mercado</CardTitle><CardDescription>La tienda donde armás la oferta. Su idioma queda como el original: ahí escribís la landing, el quiz y el checkout, y cada mercado que abras después los recibe traducidos.</CardDescription></CardHeader>
+        <CardHeader>
+          <CardTitle>Configurá tu mercado base</CardTitle>
+          <CardDescription>Este es el primer mercado de tu oferta. Cada vez que abrís otro, se copian los precios iniciales. El checkout se comparte entre todos los mercados. Los textos de los productos, el quiz y el checkout se traducen al nuevo idioma.</CardDescription>
+        </CardHeader>
         <CardContent className="grid gap-5 sm:grid-cols-2">
-          <MarketFields market={form} onChange={set} disabled={busy} />
+          <MarketFields baseMarket market={form} onChange={set} disabled={busy} />
         </CardContent>
       </Card>
     </>}
@@ -137,8 +140,8 @@ export default function OfferFormPage({ section = 'settings' }) {
     {offerId && section === 'settings' && <Card>
       <CardHeader><CardTitle>Oferta</CardTitle><CardDescription>Lo que vendés, armado una sola vez. Cada mercado la vende en su idioma.</CardDescription></CardHeader>
       <CardContent className="grid gap-5">
-        <Field label="Nombre" hint="Lo ven tus compradores en los emails y vos en el panel.">{props => <Input {...props} value={form.name} onChange={event => set({ name: event.target.value })} maxLength={120} required disabled={busy} />}</Field>
-        <p className="text-sm leading-6 text-muted-foreground">Idioma original: <span className="font-medium text-foreground">{original?.flag} {original?.name}</span>. Es el de su primer mercado: en él se escriben la landing, el quiz y el checkout, y no se cambia.</p>
+        <Field label="Nombre interno" hint="Usalo para identificar la oferta en el panel. Tus compradores no lo verán.">{props => <Input {...props} value={form.name} onChange={event => set({ name: event.target.value })} maxLength={120} required disabled={busy} />}</Field>
+        <p className="text-sm leading-6 text-muted-foreground">Idioma original: <span className="font-medium text-foreground">{original?.flag} {original?.name}</span>. Es el de su primer mercado: en él se escriben la landing y el quiz, y no se cambia.</p>
       </CardContent>
     </Card>}
 
@@ -177,7 +180,7 @@ export default function OfferFormPage({ section = 'settings' }) {
           <input type="checkbox" className="size-5 accent-primary" checked={form.postEnabled} onChange={event => set({ postEnabled: event.target.checked })} disabled={busy || (!postProduct && !form.postEnabled)} />
           Ofrecer un producto después de la compra
         </label>
-        <p className="text-sm leading-6 text-muted-foreground">Los textos, beneficios y video VSL se configuran en la pestaña Post-compra del checkout. El descuento que se ofrece si el comprador responde «No, gracias» {form.postDownPercent ? `(hoy ${form.postDownPercent}%) ` : ''}se configura en <Link to={`${offerPath(offerId)}/downsell`} className="underline">Downsell</Link>.</p>
+        <p className="text-sm leading-6 text-muted-foreground">El nombre y la descripción se toman del producto. Los beneficios y el video se configuran en Post-compra del checkout. El descuento que se ofrece si el comprador responde «No, gracias» {form.postDownPercent ? `(hoy ${form.postDownPercent}%) ` : ''}se configura en <Link to={`${offerPath(offerId)}/downsell`} className="underline">Downsell</Link>.</p>
       </CardContent>
     </Card>}
 
@@ -191,7 +194,7 @@ export default function OfferFormPage({ section = 'settings' }) {
           </label>
           {form.downEnabled && <div className="grid gap-5">
             <Field label="Descuento %" hint="Entero entre 1 y 90, sobre el precio del producto principal de cada tienda.">{props => percentInput(props, form.downPercent, downPercent => set({ downPercent }))}</Field>
-            <p className="text-sm leading-6">Los textos del popup y de su página se editan y previsualizan en la pestaña Popups del checkout.</p>
+            <p className="text-sm leading-6">El popup y su página usan el idioma del mercado. Podés verlos en la pestaña Popups del checkout.</p>
             <VideoField label="Video VSL de la oferta (opcional)" hint="Se muestra en la página de la oferta con descuento. Vacío: sin video." value={form.downVideoUrl} onChange={downVideoUrl => set({ downVideoUrl })} disabled={busy} />
           </div>}
         </CardContent>

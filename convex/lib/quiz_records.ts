@@ -1,5 +1,5 @@
 import type { MutationCtx, QueryCtx, Id, Doc } from './functions';
-import { forOffer, inStoreLanguage, publishPurchase, resolveAddress, sourceStore, storedPurchase } from './landing_records';
+import { forOffer, inStoreLanguage, resolveAddress, sourceStore, storedPurchase } from './landing_records';
 import { fail } from './validation';
 import { assertQuiz } from '../../shared/quiz.js';
 
@@ -46,8 +46,5 @@ export async function publishQuiz(ctx:MutationCtx,storeId:Id<'stores'>){
  const content=checkedQuiz(landing.quizDraft,true);
  const publicationId=await ctx.db.insert('quizPublications',{offerId:offer._id,landingId:landing._id,content});
  await ctx.db.patch(landing._id,{publicationId,publishedAt:Date.now()});
- // Without a published landing the quiz is what sells: its publication carries the checkout texts too.
- // With one, those texts keep going live when the landing is published.
- if(!offer.purchasePublished || !(await forOffer(ctx,store))?.published)await publishPurchase(ctx,store);
  return publicationId;
 }

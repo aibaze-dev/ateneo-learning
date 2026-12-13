@@ -1,4 +1,4 @@
-import { offerName } from './lib/sale';
+import { offerName, publicStoreName } from './lib/sale';
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
 import { internalAction, internalMutation, internalQuery, type Id, type MutationCtx } from './lib/functions';
@@ -11,12 +11,12 @@ import type { RecoveryCopy } from './lib/recovery_ai';
 import { purchaseContent } from './lib/landing_records';
 import brand from '../src/config/brandData.json';
 import { classicTheme } from '../shared/classic-design.js';
-import { postLabels, purchaseText, recoveryCopy, RECOVERY_COPY, supportReplyCopy, SUPPORT_REPLY_COPY } from '../shared/purchase-copy.js';
+import { communicationLabels as postLabels, purchaseText, recoveryCopy, RECOVERY_COPY, supportReplyCopy, SUPPORT_REPLY_COPY } from '../shared/purchase-copy.js';
 import { groupDeliveries } from '../src/storefront/delivery-groups.js';
 import { isDownloadable } from '../src/storefront/download.js';
 import { storefrontMoney } from '../src/lib/storefront-money.js';
 import { formatCurrency, paidTotal } from '../shared/currencies.js';
-import { STORE_LANGUAGE_CODES, storeLocale } from '../shared/languages.js';
+import { STORE_LANGUAGE_CODES } from '../shared/languages.js';
 
 // Transactional emails sent after a verified Stripe event:
 // - paid: the buyer receives their delivery links.
@@ -48,7 +48,9 @@ export const context = internalQuery({
       supportUrl: supportUrl(store?.subdomain || ''),
       status: transaction.status,
       email: transaction.email ?? null,
-      storeName: await offerName(ctx, store),
+      storeName: transaction.status === 'needs_review'
+        ? await offerName(ctx, store)
+        : await publicStoreName(ctx, store, content?.footer?.brandName, order.items),
       presentation: {
         postLabels: content?.postLabels ?? {}, language: store?.language ?? '',
         accentColor: content?.style?.accentColor ?? '',
@@ -62,7 +64,6 @@ export const context = internalQuery({
       items: order.items.map(item => ({ name: item.name, role: item.role, price: item.price })),
       deliveries: await liveDeliveries(ctx, order, transaction.deliveries),
       charged: transaction.charged ?? null,
-      presentment: transaction.presentment ?? null,
       reviewReason: transaction.reviewReason ?? 'amount',
       paymentIntentId: transaction.stripePaymentIntentId ?? '',
     };
@@ -91,8 +92,6 @@ type Context = {
   presentation?: Presentation; supportUrl?: string;
   currency: string; total: number; items: { name: string; role?: string; price: number }[]; deliveries: Delivery[];
   charged: { amount: number; currency: string } | null; reviewReason: 'amount' | 'duplicate' | 'late'; paymentIntentId: string;
-  // What the buyer paid in their own currency, when Stripe converted the price for them.
-  presentment?: { amount: number; currency: string } | null;
 };
 
 export const send = internalAction({
@@ -112,7 +111,7 @@ export const send = internalAction({
     if (message.to.length === 0) return await done('skipped', 'no_recipient');
 
     const result = await sendEmail(settings.apiKey, { ...message, from: settings.from, replyTo: settings.replyTo }, `${data.status}-${transactionId}`);
-    if (result.ok) return await done('sent');
+    if (result.ok === true) return await done('sent');
     console.error('Resend email failed', result.error, attempts);
     if (result.retryable && attempts < MAX_ATTEMPTS) {
       return await ctx.runMutation(internal.emails.record, { transactionId, status: 'pending', attempts, error: result.error, retryInMs: RETRY_BASE_MS * 2 ** (attempts - 1) });
@@ -239,10 +238,9 @@ function library(links: Delivery[], labels: Record<string, string>, c: ReturnTyp
 
 const ROLE_ORDER: Record<string, number> = { main: 0, bonus: 1, upsell: 2, post_purchase: 3 };
 
-// A buyer who paid in their own currency reads the total they paid, the one on their card. The
-// prices of the products are the store's, in its currency, so they are left out next to it.
-const totalPaid = (data: Context) => paidTotal(data, storeLocale(data.presentation?.language));
-const itemPrice = (data: Context, item: Context['items'][number]) => data.presentment ? '' : storefrontMoney(item.price, data.currency);
+// The order is in the currency the buyer paid in: the receipt reads like their card statement.
+const totalPaid = (data: Context) => paidTotal(data);
+const itemPrice = (data: Context, item: Context['items'][number]) => storefrontMoney(item.price, data.currency);
 
 function receipt(data: Context, labels: Record<string, string>, c: ReturnType<typeof palette>) {
   const items = [...data.items].sort((a, b) => (ROLE_ORDER[a.role ?? ''] ?? 9) - (ROLE_ORDER[b.role ?? ''] ?? 9));
@@ -354,6 +352,10 @@ export type SupportReply = { to: string; reply: string; question: string; storeN
 
 const paragraphs = (value: string) => escapeHtml(value).replace(/\r?\n/g, '<br>');
 
+export function supportReplySubject(language: string, store: string) {
+  return purchaseText(supportReplyCopy(language), 'subject', { tienda: store }).trim();
+}
+
 export function supportReplyEmail(data: SupportReply): Omit<EmailMessage, 'from'> {
   const presentation = data.presentation ?? {};
   const labels = postLabels(presentation) as Record<string, string>;
@@ -361,7 +363,7 @@ export function supportReplyEmail(data: SupportReply): Omit<EmailMessage, 'from'
   const store = presentation.brandName || data.storeName || '';
   const lang = data.language && Object.hasOwn(SUPPORT_REPLY_COPY, data.language) ? data.language : 'en';
   const copy = supportReplyCopy(lang);
-  const subject = purchaseText(copy, 'subject', { tienda: store }).trim();
+  const subject = supportReplySubject(lang, store);
   const preheader = data.reply.replace(/\s+/g, ' ').slice(0, 140);
   const help = data.supportUrl && safeUrl(data.supportUrl) ? data.supportUrl : '';
   const year = new Date().getFullYear();

@@ -29,6 +29,8 @@ export async function createEmbeddedCheckoutSession(secretKey: string, input: {
     client_reference_id: input.orderId,
     'metadata[orderId]': input.orderId,
     expires_at: String(input.expiresAt),
+    // The order already is in the buyer's currency, at the store's own price: Stripe converts nothing.
+    'adaptive_pricing[enabled]': 'false',
   });
   if (input.elements && input.collectContact !== false) {
     body.set('name_collection[individual][enabled]', 'true');
@@ -66,20 +68,19 @@ export async function createEmbeddedCheckoutSession(secretKey: string, input: {
   return { id: session.id as string, clientSecret: session.client_secret as string, expiresAt };
 }
 
-// What the store charged and what the buyer paid, read from the Checkout Session of a webhook.
-// Stripe keeps the session in the currency it was created in and reports a buyer's own currency
-// (Adaptive Pricing) under `presentment_details`. An endpoint on an API version before
-// 2025-03-31 gets it the other way round: the session carries the buyer's currency, and the
-// store's amounts come under `currency_conversion`.
-export function sessionAmounts(session: any) {
-  const amount = (value: unknown) => (typeof value === 'number' ? value : undefined);
-  const code = (value: unknown) => (typeof value === 'string' ? value : undefined);
-  const converted = session?.currency_conversion;
-  if (code(converted?.source_currency)) {
-    return { amountTotal: amount(converted.amount_total), currency: code(converted.source_currency), presentmentAmount: amount(session.amount_total), presentmentCurrency: code(session.currency) };
-  }
-  const local = session?.presentment_details;
-  return { amountTotal: amount(session?.amount_total), currency: code(session?.currency), presentmentAmount: amount(local?.presentment_amount), presentmentCurrency: code(local?.presentment_currency) };
+// The currencies Stripe charges this account's customers in (its country's presentment
+// currencies), uppercase. Two read-only requests; only the codes are returned, never the account.
+export async function readChargeableCurrencies(secretKey: string): Promise<string[]> {
+  const read = async (path: string) => {
+    const response = await fetch(API + path, { headers: { Authorization: `Bearer ${secretKey}`, 'Stripe-Version': API_VERSION } });
+    if (!response.ok) throw new Error(`Stripe answered ${response.status}`);
+    return response.json();
+  };
+  const { country } = await read('/account');
+  if (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country)) throw new Error('Stripe sent no account country');
+  const spec = await read(`/country_specs/${country}`);
+  if (spec?.id !== country || !Array.isArray(spec.supported_payment_currencies)) throw new Error('Stripe sent no currency list');
+  return [...new Set<string>(spec.supported_payment_currencies.filter((code: unknown): code is string => typeof code === 'string' && /^[a-zA-Z]{3}$/.test(code)).map((code: string) => code.toUpperCase()))];
 }
 
 export function timingSafeEqual(a: string, b: string) {

@@ -31,7 +31,7 @@ El panel interno permite configurar las campañas y sus landings. El frontend p�
 
 Una **oferta** es lo que se vende: un ebook (o una app) principal con sus bonos, sus extras y su producto de post-compra. Se arma una sola vez: productos, descuentos, Meta Pixel, landing, quiz y textos del checkout. No es una tienda general con muchos productos principales independientes.
 
-Una **tienda** es esa oferta en un mercado, que es un idioma, con su dirección pública, su estado y sus precios en USD. El idioma de una tienda no cambia y la moneda no se elige (Stripe le ofrece a cada comprador pagar en la suya); para vender en otro idioma se abre otro mercado de la misma oferta.
+Una **tienda** es esa oferta en un mercado, que es un idioma, con su dirección pública, su estado y sus precios en USD. El idioma de una tienda no cambia y la moneda no se elige (a cada visitante se le muestra y se le cobra en la de su país); para vender en otro idioma se abre otro mercado de la misma oferta.
 
 La separación conceptual clave es:
 

@@ -13,7 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { NativeSelect } from '@/components/ui/native-select';
 import { STORE_LANGUAGES, findLanguage } from '../../shared/languages.js';
-import { storeProductCopy } from '../../shared/product-copy.js';
+import { productTextChanges, storeProductCopy } from '../../shared/product-copy.js';
 import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
 import { CoverArt, SectionHeading } from './CatalogParts.jsx';
 import { ViewContentButton } from './DeliverableViewer.jsx';
@@ -164,6 +164,14 @@ function ProductForm({ offerId, productId }) {
   const [error, setError] = useState('');
   const tabsId = useId();
   const languageSection = useRef(null);
+  const requestedLanguage = search.get('idioma');
+  const loaded = Boolean(form);
+  useEffect(() => {
+    if (!loaded || !requestedLanguage) return;
+    setActive(requestedLanguage);
+    languageSection.current?.scrollIntoView({ block: 'start' });
+  }, [loaded, requestedLanguage]);
+  const initialTexts = useRef({});
 
   useEffect(() => {
     if (!existing || !offer || !stores || form) return;
@@ -171,6 +179,7 @@ function ProductForm({ offerId, productId }) {
     const original = offer.sourceLanguage;
     const sold = offerLanguages(offer, stores);
     const texts = Object.fromEntries(Object.entries(existing.texts ?? {}).filter(([code]) => code !== original).map(([code, text]) => [code, { name: text?.name ?? '', description: text?.description ?? '' }]));
+    initialTexts.current = texts;
     const files = Object.fromEntries((existing.files ?? []).map(entry => [entry.language, entry.deliverables]));
     const written = code => Boolean(texts[code]?.name || texts[code]?.description || files[code]?.length);
     setForm({ ...storeProductCopy(existing, original), coverUrl, role, type, texts, files, appUrl: existing.appUrl ?? '', featured: existing.featured ?? false,
@@ -197,8 +206,8 @@ function ProductForm({ offerId, productId }) {
   const setFiles = (code, items) => set({ files: { ...form.files, [code]: items } });
   const textOf = code => (code === original ? { name: form.name, description: form.description } : form.texts[code] ?? { name: '', description: '' });
   const setText = (code, patch) => set(code === original ? patch : { texts: { ...form.texts, [code]: { ...textOf(code), ...patch } } });
-  // What the buyer reads in a language: its own text, or the original until it is translated.
-  const shown = (code, field) => textOf(code)[field].trim() || form[field].trim();
+  // The panel can show the previous complete copy while the translation is pending.
+  const shown = (code, field) => textOf(code)[field].trim() || existing?.previousTexts?.[code]?.[field] || '';
   const unfinished = code => !app && filesOf(code).some(item => !item.title.trim() || !item.url.trim());
   const issue = code => (code === original && !form.name.trim() ? 'Falta el nombre'
     : unfinished(code) ? 'Entregable incompleto'
@@ -228,10 +237,9 @@ function ProductForm({ offerId, productId }) {
     try {
       const { appUrl, files: _files, texts: _texts, extra: _extra, ...data } = form;
       const args = { ...data,
-        texts: Object.fromEntries(languages.filter(code => code !== original).map(code => [code, textOf(code)])),
         ...(app ? { appUrl } : { files: languages.filter(code => filesOf(code).length > 0).map(language => ({ language, deliverables: filesOf(language) })) }) };
-      if (productId) await update({ id: productId, ...args });
-      else await create({ offerId, ...args });
+      if (productId) await update({ id: productId, ...args, textChanges: productTextChanges(initialTexts.current, form.texts) });
+      else await create({ offerId, ...args, texts: form.texts });
       navigate(backPath);
     } catch (failure) { setError(errorText(failure, `No se pudo guardar el ${noun}. Volvé a intentar.`)); setBusy(false); }
   }
@@ -241,7 +249,7 @@ function ProductForm({ offerId, productId }) {
   // How a text of another language got here, so the seller knows what a change does to it.
   const translationHint = field => {
     const value = text[field].trim();
-    if (!value) return `Vacío: se traduce solo desde ${lowerName(original)} al abrir un mercado o al publicar.`;
+    if (!value) return `Vacío: se traduce solo desde ${lowerName(original)} al guardar o abrir un mercado.`;
     return saved?.source?.[field] !== undefined && saved[field] === value
       ? 'Traducción automática. Si la cambiás, queda como la dejes y no se vuelve a traducir.'
       : 'Escrito a mano: no se vuelve a traducir.';
@@ -328,7 +336,7 @@ function ProductForm({ offerId, productId }) {
               <p className="line-clamp-3 text-xs leading-5 text-muted-foreground">{shown(current, 'description') || 'La descripción aparece acá.'}</p>
             </div>
           </div>
-          {current !== original && (!text.name.trim() || (!text.description.trim() && form.description.trim())) && <p className="text-xs leading-5 text-muted-foreground">Hasta que se traduzca, se muestra el texto en {lowerName(original)}.</p>}
+          {current !== original && (!text.name.trim() || (!text.description.trim() && form.description.trim())) && <p className="text-xs leading-5 text-muted-foreground">Mientras se traduce, se mantiene la última ficha completa de este idioma. Si es la primera, el producto queda pendiente.</p>}
           {!app && filesOf(current).length > 0 && <ViewContentButton product={{ name: shown(current, 'name') || untitled, deliverables: filesOf(current) }} variant="secondary" className="w-full" />}
         </div>
         <div className="catalog-panel gap-3 p-4">

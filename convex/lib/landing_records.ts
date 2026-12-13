@@ -4,11 +4,12 @@ import { liveSale } from './sale';
 import { localized, translationOf } from './localize';
 import { EMPTY_CONTENT } from '../../src/templates/content.js';
 import { createQuizTemplate } from '../../shared/quiz.js';
-import { purchaseAccent, withPurchase } from '../../shared/purchase-content.js';
+import { customLandingColor, purchaseAccent, withPurchase } from '../../shared/purchase-content.js';
 import { findLanguage } from '../../shared/languages.js';
 import { NOTICE_REGION_BY_LANGUAGE } from '../../shared/landing-copy.js';
 export type LandingType = 'classic' | 'quiz' | 'custom';
 type Store = Pick<Doc<'stores'>, '_id' | 'offerId' | 'language'>;
+type PurchaseOwner = Pick<Store, 'offerId' | 'language'>;
 type Content = NonNullable<Doc<'offers'>['purchaseDraft']>;
 // An offer has one classic row, one quiz row and a custom row per language. Any template that
 // is neither quiz nor custom is the classic landing.
@@ -17,7 +18,7 @@ export const isClassic = (row: Pick<Doc<'landings'>, 'template'>) => landingType
 export const offerRows = (ctx: QueryCtx, offerId: Id<'offers'>) => ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offerId)).collect();
 // The landing of a type a store shows: the offer's classic or quiz, or the custom one of its language.
 const pick = (rows: Doc<'landings'>[], type: LandingType, language: string) => rows.find(row => landingType(row) === type && (type !== 'custom' || row.language === language)) ?? null;
-export async function forOffer(ctx: QueryCtx, store: Store, type: LandingType = 'classic') {
+export async function forOffer(ctx: QueryCtx, store: PurchaseOwner, type: LandingType = 'classic') {
   return pick(await offerRows(ctx, store.offerId), type, store.language);
 }
 export async function forStore(ctx: QueryCtx, storeId: Id<'stores'>, type: LandingType = 'classic') {
@@ -30,7 +31,7 @@ export const isLiveSales = (row: Doc<'landings'>) => landingType(row) === 'custo
 export async function takeDownSales(ctx: MutationCtx, row: Doc<'landings'>) {
   if (landingType(row) === 'custom') {
     if (row.customPublicationId && row.customPublicationId !== row.customDraftId) await ctx.db.delete(row.customPublicationId);
-    await ctx.db.patch(row._id, { customPublicationId: undefined, publishedAt: undefined });
+    await ctx.db.patch(row._id, { customPublicationId: undefined, customPublicationColor: undefined, publishedAt: undefined });
   } else await ctx.db.patch(row._id, { published: undefined, publishedAt: undefined });
 }
 export async function publicStore(ctx: QueryCtx, subdomain: string) {
@@ -68,19 +69,18 @@ export async function checkoutRecord(ctx: QueryCtx, subdomain: string) {
 }
 // The purchase texts as saved, in the offer's language, with the color of the landing draft
 // they were copied from.
-export async function storedPurchase(ctx: QueryCtx, store: Store, draft = false) {
+export async function storedPurchase(ctx: QueryCtx, store: PurchaseOwner, draft = false) {
   const offer = await ctx.db.get(store.offerId);
-  const saved = draft ? offer?.purchaseDraft : offer?.purchasePublished;
+  const saved = draft ? offer?.purchaseDraft ?? offer?.purchasePublished : offer?.purchasePublished;
   const classic = saved ? null : await forOffer(ctx, store);
   // No region for the purchase notices: it follows the language of the store that shows them.
   const { noticeRegion: _region, ...activity } = EMPTY_CONTENT.activity;
   const empty = { ...EMPTY_CONTENT, activity, promotion: { ...EMPTY_CONTENT.promotion, enabled: false }, guarantee: { ...EMPTY_CONTENT.guarantee, enabled: false } } as Content;
-  return saved ?? (draft ? classic?.draft : classic?.published) ?? empty;
+  return saved ?? classic?.published ?? empty;
 }
 // Without a published landing the quiz is what sells: checkout, popups, /gracias and emails
 // take its main color instead of the one of a landing nobody sees.
-async function quizAccent(ctx: QueryCtx, store: Store, draft: boolean) {
-  const rows = await offerRows(ctx, store.offerId);
+async function quizAccent(ctx: QueryCtx, rows: Doc<'landings'>[], store: Store, draft: boolean) {
   if (rows.some(row => isClassic(row) && row.published)) return null;
   const quiz = pick(rows, 'quiz', store.language);
   const live = quiz?.publicationId ? (await ctx.db.get(quiz.publicationId))?.content : null;
@@ -98,21 +98,34 @@ export async function inStoreLanguage<T>(ctx: QueryCtx, store: Store, document: 
   const shown = localized(document, await translationOf(ctx, offer, store.language), quiz) as T & { activity?: { noticeRegion?: string } };
   return shown.activity ? { ...shown, activity: { ...shown.activity, noticeRegion: NOTICE_REGION_BY_LANGUAGE[store.language] } } : shown;
 }
+// The colors custom landings give the purchase pages of a store: `own`, sent with the custom
+// landing of its language, and `original`, sent with the one of the offer's original market
+// (null in that market itself). A market opened later has no landing or no color of its own:
+// it is painted like the original one until its own landing sends a color.
+export async function customColors(ctx: QueryCtx, rows: Doc<'landings'>[], store: Store, draft = false) {
+  const classicLive = rows.some(row => isClassic(row) && row.published);
+  const sent = (language: string): string | null => customLandingColor(pick(rows, 'custom', language), { draft, classicLive });
+  const source = (await ctx.db.get(store.offerId))?.sourceLanguage;
+  return { own: sent(store.language), original: source && source !== store.language ? sent(source) : null };
+}
 // What the purchase pages of a store show: the offer's saved texts in the store's language,
-// painted with the checkout's color (its own, the quiz's without a published landing, or the landing's).
+// painted with the checkout's color (its own, the one sent with the custom landing the store shows
+// or with the original market's, the quiz's without a published landing, or the classic landing's).
 export async function purchaseContent(ctx: QueryCtx, store: Store, draft = false) {
   const content = await inStoreLanguage(ctx, store, await storedPurchase(ctx, store, draft));
-  const { accentColor, source } = purchaseAccent({ own: content.purchaseStyle?.accentColor, quizColor: await quizAccent(ctx, store, draft), landingAccent: content.style.accentColor });
+  const rows = await offerRows(ctx, store.offerId);
+  const custom = await customColors(ctx, rows, store, draft);
+  const { accentColor, source } = purchaseAccent({ own: content.purchaseStyle?.accentColor, customColor: custom.own ?? custom.original, quizColor: await quizAccent(ctx, rows, store, draft), landingAccent: content.style.accentColor });
   // The landing's own button color goes with its accent: it does not follow another one.
   return source === 'landing' ? content : { ...content, style: { ...content.style, accentColor, buttonColor: '' } };
 }
 // The checkout, /oferta and /gracias show the texts published here, whichever experience leads to them.
-export async function publishPurchase(ctx: MutationCtx, store: Store) {
+export async function publishPurchase(ctx: MutationCtx, store: PurchaseOwner) {
   const offer = await ctx.db.get(store.offerId);
   if (!offer) return;
   const classic = await forOffer(ctx, store);
   // With nothing saved to publish, the texts already live stay: the defaults never replace them.
-  const saved = offer.purchaseDraft ?? classic?.draft;
+  const saved = offer.purchaseDraft;
   if (!saved && offer.purchasePublished) return;
   const draft = saved ?? await storedPurchase(ctx, store, true);
   // What belongs to the landing stays as the landing published it: its draft does not go live from here.

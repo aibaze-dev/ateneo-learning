@@ -2,10 +2,11 @@ import { makeFunctionReference as ref } from 'convex/server';
 
 // Function references by name, so the build does not depend on generated bindings.
 export const api = {
+  fx: { rates: ref('fx:rates') },
   media: { uploadUrl: ref('media:uploadUrl'), finalize: ref('media:finalize'), videoLibrary: ref('media:videoLibrary'), logoLibrary: ref('media:logoLibrary') },
   quizzes: Object.fromEntries(['get','save','publish','publicConfig','start','recover','saveAnswer','sessions','detail','remove','funnel','resultArrival','checkoutArrival','checkoutContact','imageUploadUrl','imageUrl'].map(name=>[name,ref(`quizzes:${name}`)])),
   quizWizard: {generate:ref('quiz_wizard:generate')},
-  customLandings: { get: ref('custom_landings:get'), save: ref('custom_landings:save'), publish: ref('custom_landings:publish') },
+  customLandings: { get: ref('custom_landings:get'), save: ref('custom_landings:save'), setColor: ref('custom_landings:setColor'), publish: ref('custom_landings:publish') },
   translations: { status: ref('translations:status'), list: ref('translations:list'), saveText: ref('translations:saveText'), setMedia: ref('translations:setMedia'), translatePending: ref('translations:translatePending') },
   quizImages: {generate:ref('quiz_images:generate')},
   analytics: { globalReport: ref('analytics:globalReport'), rollingActivity: ref('analytics:rollingActivity'), liveSessions: ref('analytics:liveSessions'), recordView: ref('analytics:recordView'), report: ref('analytics:report') },
@@ -14,7 +15,7 @@ export const api = {
   offers: { list: ref('offers:list'), get: ref('offers:get'), open: ref('offers:open'), checklist: ref('offers:checklist'), update: ref('offers:update'), remove: ref('offers:remove') },
   products: { list: ref('products:list'), create: ref('products:create'), update: ref('products:update'), setTexts: ref('products:setTexts'), reorder: ref('products:reorder'), remove: ref('products:remove') },
   stores: { list: ref('stores:list'), get: ref('stores:get'), sale: ref('stores:sale'), create: ref('stores:create'), setStatus: ref('stores:setStatus'), setPrices: ref('stores:setPrices'), remove: ref('stores:remove'), setSubdomain: ref('stores:setSubdomain'), setDirectCheckout: ref('stores:setDirectCheckout'), publishCheckoutTexts: ref('stores:publishCheckoutTexts') },
-  landings: {list:ref('landings:list'),unpublish:ref('landings:unpublish'), getForStore: ref('landings:getForStore'), preview: ref('landings:preview'), saveDraft: ref('landings:saveDraft'), savePurchaseDraft: ref('landings:savePurchaseDraft'), publish: ref('landings:publish') },
+  landings: {checkoutPreview:ref('landings:checkoutPreview'),list:ref('landings:list'),unpublish:ref('landings:unpublish'), getForStore: ref('landings:getForStore'), preview: ref('landings:preview'), saveDraft: ref('landings:saveDraft'), savePurchaseDraft: ref('landings:savePurchaseDraft'), publish: ref('landings:publish') },
   landingWizard: { generate: ref('landing_wizard:generate'), importPrompt: ref('landing_wizard:importPrompt'), importJson: ref('landing_wizard:importJson') },
   adTotals: { list: ref('ad_totals:list'), save: ref('ad_totals:save') },
   orders: { list: ref('orders:list'), recentSales: ref('orders:recentSales') },

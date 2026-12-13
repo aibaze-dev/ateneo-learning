@@ -36,8 +36,8 @@ const SEND_ERRORS = {
 // /soporte page and are also emailed (Resend) when it is configured. The link to the admin's
 // own email app stays as an alternative. The buyer's address was typed in a public form, so it
 // is never trusted for anything else.
-function replyLink(email, storeName) {
-  return `mailto:${email}?subject=${encodeURIComponent(`Re: tu consulta en ${storeName}`)}`;
+function replyLink(email, subject) {
+  return `mailto:${email}${subject ? `?subject=${encodeURIComponent(subject)}` : ''}`;
 }
 
 // Messages shown at first in each conversation; older ones open on demand.
@@ -117,7 +117,7 @@ function Composer({ email, open, emails, onSend, onCancel }) {
   </form>;
 }
 
-function Request({ request, storeName, ordersPath, canReply }) {
+function Request({ request, ordersPath, canReply }) {
   const setStatus = useMutation(api.contactRequests.setStatus);
   const sendReply = useMutation(api.contactRequests.reply);
   const retryEmail = useMutation(api.contactRequests.retryEmail);
@@ -184,7 +184,7 @@ function Request({ request, storeName, ordersPath, canReply }) {
         {busy ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : open ? <CheckCircle2 aria-hidden="true" /> : <RotateCcw aria-hidden="true" />}
         {open ? 'Marcar como resuelta' : 'Reabrir'}
       </Button>
-      <Button asChild variant="ghost"><a href={replyLink(request.email, storeName)}><Mail aria-hidden="true" />Abrir en mi correo<ExternalLink aria-hidden="true" /></a></Button>
+      <Button asChild variant="ghost"><a href={replyLink(request.email, request.replySubject)}><Mail aria-hidden="true" />Abrir en mi correo<ExternalLink aria-hidden="true" /></a></Button>
     </div>
   </li>;
 }
@@ -219,6 +219,6 @@ export function SupportInbox({ storeName, requests, counts, canReply, filter, on
 
     {requests === undefined && <PageSkeleton label="Cargando consultas" />}
     {requests?.length === 0 && <EmptyState title={emptyTitle}><p>{emptyText}</p></EmptyState>}
-    {requests?.length > 0 && <ul className="space-y-4">{requests.map(request => <Request key={request._id} request={request} storeName={storeName} ordersPath={ordersPath} canReply={Boolean(canReply)} />)}</ul>}
+    {requests?.length > 0 && <ul className="space-y-4">{requests.map(request => <Request key={request._id} request={request} ordersPath={ordersPath} canReply={Boolean(canReply)} />)}</ul>}
   </div>;
 }

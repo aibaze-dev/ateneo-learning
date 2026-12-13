@@ -26,7 +26,7 @@ describe('post-purchase presentation', () => {
     const old = postPurchaseContent({ postPurchase: { downsellTitle: 'Una oportunidad más', downsellText: 'Sumá este producto con un descuento especial.', downsellCtaText: 'Sí, lo quiero con descuento' } }).postPurchase;
     expect(old).toMatchObject({ downsellTitle: fresh.downsellTitle, downsellText: fresh.downsellText, downsellCtaText: fresh.downsellCtaText, finalTitle: fresh.finalTitle });
     const custom = postPurchaseContent({ postPurchase: { downsellTitle: 'Mi título', finalTitle: 'Mi cierre', finalText: '' } }).postPurchase;
-    expect(custom).toMatchObject({ downsellTitle: 'Mi título', finalTitle: 'Mi cierre', finalText: '' });
+    expect(custom).toEqual(fresh);
   });
 
   it('normalizes video URLs without embedding arbitrary pages', () => {
@@ -65,7 +65,7 @@ describe('editable popups and their preview map', () => {
     expect(popupJourney(view()).every(item => item.enabled)).toBe(true);
     const disabled = popupJourney({ ...view(), downsell: null, postPurchaseOffer: null, content: { popupOptions: { landingExit: false }, checkout: { showExit: false } } });
     expect(disabled).toHaveLength(7);
-    expect(disabled.filter(item => item.enabled).map(item => item.target)).toEqual(['popup-exit-landing', 'popup-exit-checkout']);
+    expect(disabled.filter(item => item.enabled).map(item => item.target)).toEqual(['popup-exit-landing']);
     const noTriggers = popupJourney({ ...view(), content: { popupOptions: { postOnLoad: false, postOnReturn: false, postOnExit: false } } });
     expect(noTriggers.find(item => item.target === 'post').enabled).toBe(true);
     expect(noTriggers.find(item => item.target === 'post-final').enabled).toBe(false);
@@ -85,15 +85,15 @@ describe('editable popups and their preview map', () => {
     expect(nextStage(noFinal, { ...initialFunnel(), declined: ['offer', 'downsell'] })).toBeNull();
     expect(popupJourney({ ...view(), content: { popupOptions: { postFinal: false } } }).find(item => item.target === 'post-final').enabled).toBe(false);
   });
-  it('preserves legacy CTA and downsell text, explicit blanks, and edits during generation', () => {
+  it('separates landing edits from fixed checkout and downsell labels', () => {
     expect(landingExitConfig({ content: { hero: { ctaText: 'Mi CTA' } } }).exitButton).toBe('Mi CTA');
-    expect(backPopupConfig({ downsell: { modalTitle: 'Oferta anterior' } }).modalTitle).toBe('Oferta anterior');
+    expect(backPopupConfig({ downsell: { modalTitle: 'Oferta anterior' } }).modalTitle).toBe(backPopupConfig().modalTitle);
     const content = normalizeContent({ landingExit: { exitTitle: 'Nuevo aviso', exitIntro: 'Llevate {producto}' }, postLabels: { paidTitle: 'Listo', linksSubtitle: '' }, backPopup: { modalTitle: '', modalSubtitle: '' }, popupOptions: { postOnExit: false } });
     const regenerated = mergeGeneratedContent(content, { hero: { title: 'Título nuevo' } });
     for (const key of ['postLabels', 'landingExit', 'backPopup', 'popupOptions']) expect(regenerated[key]).toEqual(content[key]);
-    expect(postLabels(content).linksSubtitle).toBe('');
+    expect(postLabels(content).linksSubtitle).toBe(postLabels().linksSubtitle);
     // Optional descriptions may stay empty; titles and actions never render blank.
-    expect(backPopupConfig({ content }).modalSubtitle).toBe('');
+    expect(backPopupConfig({ content }).modalSubtitle).toBe(backPopupConfig().modalSubtitle);
     expect(backPopupConfig({ content }).modalTitle).toBe('Wait! We have a gift for you 🎁');
     expect(postLabels({ postLabels: { open: '  ', close: '' } })).toMatchObject({ open: 'Open', close: 'Close' });
     expect(exitIntentCopy({ ...view(), content }, 'landing', String)).toMatchObject({ title: 'Nuevo aviso', intro: 'Llevate Guía' });
@@ -181,11 +181,11 @@ describe('thank-you texts in the store’s language', () => {
     for (const code of STORE_LANGUAGE_CODES) expect(spamNotice(code, 'ventas@example.com')).toContain('**ventas@example.com**');
   });
 
-  it('uses the store language as default and keeps what the admin edited', () => {
+  it('always uses the store language for thank-you labels', () => {
     expect(postLabels({}, 'es')).toMatchObject({ celebrationTitle: '¡Felicidades!', paidEyebrow: 'Compra confirmada', supportLink: 'Contactar a soporte' });
     expect(postLabels({ language: 'pt' }).paidTitle).toBe('Obrigado pela sua compra!');
     expect(postLabels({ language: 'lt' })).toMatchObject({ paidTitle: 'Ačiū, kad pirkote!', celebrationText: 'Ką tik įsigijote: {producto}' });
-    expect(postLabels({ language: 'es', postLabels: { paidTitle: 'Listo, ya es tuyo' } })).toMatchObject({ paidTitle: 'Listo, ya es tuyo', celebrationTitle: '¡Felicidades!' });
+    expect(postLabels({ language: 'es', postLabels: { paidTitle: 'Listo, ya es tuyo' } })).toMatchObject({ paidTitle: postLabels({}, 'es').paidTitle, celebrationTitle: '¡Felicidades!' });
     // An emptied required text falls back to the store language, not to English.
     expect(postLabels({ language: 'es', postLabels: { open: '  ' } }).open).toBe('Abrir');
     expect(postLabels({}).celebrationTitle).toBe('Congratulations!');

@@ -1,7 +1,7 @@
-import { storeProductDescription } from '../shared/product-copy.js';
+import { storeProductDescription, storeProductName } from '../shared/product-copy.js';
 import { v } from 'convex/values';
 import { buyerOrders } from './lib/buyer_orders';
-import { isSelling, marketName, offerName } from './lib/sale';
+import { isSelling, marketName } from './lib/sale';
 import { internal } from './_generated/api';
 import { internalAction, internalMutation, internalQuery, query } from './lib/functions';
 import type { Doc, Id, MutationCtx, QueryCtx } from './lib/functions';
@@ -201,7 +201,7 @@ async function buildContext(ctx: QueryCtx, storeId: Id<'stores'>, key: string, o
     // Bought in the meantime: the email is not sent.
     bought: await hasBought(ctx, storeId, key),
     to: order.buyer?.email ?? '', name: order.buyer?.name ?? '',
-    storeName: await offerName(ctx, store), language,
+    storeName: content?.footer?.brandName || storeProductName(main, language) || items[mainIndex]?.name || '', language,
     checkoutUrl: checkoutUrl(store.subdomain || ''),
     items,
     presentation: {
@@ -302,7 +302,7 @@ export const deliver = internalAction({
     }
     const message = recoveryEmail({ ...data, copy });
     const result = await sendEmail(settings.apiKey, { ...message, from: settings.from, replyTo: settings.replyTo }, `recovery-${recoveryId}`);
-    if (result.ok) return await done('sent');
+    if (result.ok === true) return await done('sent');
     console.error('Resend recovery email failed', result.error, attempts);
     if (result.retryable && attempts < MAX_ATTEMPTS) {
       return await ctx.runMutation(internal.recovery.record, { recoveryId, status: 'pending', attempts, error: result.error, retryInMs: RETRY_BASE_MS * 2 ** (attempts - 1) });

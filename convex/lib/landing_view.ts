@@ -1,4 +1,4 @@
-import { storeProductCopy } from '../../shared/product-copy.js';
+import { storeProductCopy, storeProductCover } from '../../shared/product-copy.js';
 import { mainDiscountPrices } from '../../shared/post-purchase.js';
 import type { Doc, QueryCtx } from './functions';
 import { discounted, finalPostPurchasePercent } from './pricing';
@@ -17,7 +17,7 @@ export async function buildPostPurchaseView(ctx: QueryCtx, store: Sale, content?
   if (!product) return null;
   const { name, description } = storeProductCopy(product, store.language);
   return {
-    name, description, coverUrl: product.coverUrl, price: config.price, currency: store.currency,
+    name, description, coverUrl: storeProductCover(product, store.language), price: config.price, currency: store.currency,
     content: { ...postPurchaseContent(content, store.language), language: store.language ?? '', postLabels: content?.postLabels ?? {}, postOptions: content?.postOptions ?? {}, popupOptions: content?.popupOptions ?? {}, checkout: content?.checkout ?? {} },
     ...(config.downsellPercent ? { downsellPercent: config.downsellPercent, downsellPrice: discounted(config.price, config.downsellPercent) } : {}),
     finalPercent: finalPostPurchasePercent(config), finalPrice: discounted(config.price, finalPostPurchasePercent(config)),
@@ -61,7 +61,7 @@ export async function buildLandingView(ctx: QueryCtx, store: Sale, landing: Doc<
     const product = await ctx.db.get(productId);
     if (!product) return null;
     const reference = compareAtPrice(price, regular);
-    return { productId: product._id, ...storeProductCopy(product, store.language), coverUrl: product.coverUrl, featured: product.featured ?? false,
+    return { productId: product._id, ...storeProductCopy(product, store.language), coverUrl: storeProductCover(product, store.language), featured: product.featured ?? false,
       ...(reference !== undefined ? { compareAtPrice: reference } : {}) };
   };
   const main = await card(store.offer.mainProductId, store.offer.price, store.offer.compareAtPrice);
@@ -81,7 +81,7 @@ export async function buildLandingView(ctx: QueryCtx, store: Sale, landing: Doc<
     subdomain: store.subdomain ?? '',
     template: landing.template,
     content: publicContent,
-    store: { id: store._id, name: store.name, currency: store.currency, ...(store.language ? { language: store.language } : {}), metaPixelIds: pixelIds(store.tracking) },
+    store: { id: store._id, name: content.footer?.brandName || store.mainProductName, currency: store.currency, ...(store.language ? { language: store.language } : {}), metaPixelIds: pixelIds(store.tracking) },
     offer: { main: { ...main, price: store.offer.price }, bonuses, upsells },
     downsell: store.downsell?.enabled ? { ...store.downsell, ...mainDiscountPrices(store.offer.price, store.downsell.percent) } : null,
     activity: await buildActivity(ctx, store, {

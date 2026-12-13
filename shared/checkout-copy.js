@@ -1,6 +1,6 @@
-import { formatLandingText, viewLanguage } from './landing-copy.js';
-import { isStoreLanguage, stripeLanguage } from './languages.js';
-import { defaultTexts, isDefaultText, section, tieTexts, withValues } from './locales/index.js';
+import { formatLandingText } from './landing-copy.js';
+import { stripeLanguage } from './languages.js';
+import { defaultTexts, section, withValues } from './locales/index.js';
 
 // One catalog drives defaults, form controls and server validation.
 // Their texts are `checkout` (and `notice`) in each language of shared/locales; `value` is the English one.
@@ -118,31 +118,21 @@ export const PAYMENT_PREVIEW_LABELS = section('paymentPreview');
 // in the language of the store.
 const FLAGS = Object.fromEntries(Object.keys(CHECKOUT_FLAGS).map(key => [key, true]));
 export const checkoutDefaults = language => ({ ...defaultTexts('checkout', language), ...FLAGS, ...BOOST_DEFAULTS, paymentLocale: stripeLanguage(language) });
-// The language of Stripe's payment form: the store's, unless the seller left it to the browser.
-// A draft saves no language of its own for the form (convex/landings.ts), so `chosen` is a
-// language only in content saved before a store had one language: there, one that is neither
-// English (what every checkout started with) nor the store's was picked on purpose, and stays.
-export function paymentLocale(chosen, storeLanguage) {
-  if (chosen === 'auto') return 'auto';
-  if (!isStoreLanguage(storeLanguage)) return stripeLanguage(chosen);
-  return stripeLanguage(isStoreLanguage(chosen) && chosen !== 'en' ? chosen : storeLanguage);
+// Keep the old argument for callers with stored settings. A new session always follows the market.
+export function paymentLocale(_chosen, storeLanguage) {
+  return stripeLanguage(storeLanguage);
 }
-// Texts follow the store's language until the seller rewrites them (tieTexts).
+
+const optionKeys = new Set([...Object.keys(FLAGS), ...Object.keys(BOOST_DEFAULTS)]);
+export const checkoutOptions = settings => Object.fromEntries(
+  Object.entries(settings ?? {}).filter(([key, value]) => optionKeys.has(key) && value !== undefined)
+);
+
 export function checkoutConfig(view = {}) {
-  const content = view.content ?? {};
-  const language = viewLanguage(view);
-  const defaults = checkoutDefaults(language);
-  const copy = tieTexts('checkout', { ...defaults,
-    notifications: content.activity?.notifications ?? true,
-    purchaseText: content.activity?.purchaseText ?? defaults.purchaseText,
-    purchaseLocationText: content.activity?.purchaseLocationText ?? defaults.purchaseLocationText,
-    guaranteeFallback: tieTexts('guarantee', { title: content.guarantee?.title }, language).title ?? defaults.guaranteeFallback,
-    ...content.checkout,
-  }, language);
-  // The editor saves this line with the title of the landing's guarantee, which is its fallback.
-  if (isDefaultText('guarantee', 'title', copy.guaranteeFallback, language)) copy.guaranteeFallback = defaultTexts('guarantee', language).title;
-  copy.paymentLocale = paymentLocale(content.checkout?.paymentLocale, view.store?.language);
-  if (/^\s*surname\s*\*?\s*$/i.test(copy.nameLabel)) copy.nameLabel = defaults.nameLabel;
-  if (/^\s*(your )?surname\s*$/i.test(copy.namePlaceholder)) copy.namePlaceholder = defaults.namePlaceholder;
-  return copy;
+  const language = view.store?.language ?? view.content?.language;
+  return {
+    ...checkoutDefaults(language),
+    notifications: view.content?.activity?.notifications ?? true,
+    ...checkoutOptions(view.content?.checkout),
+  };
 }

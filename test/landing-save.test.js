@@ -41,8 +41,8 @@ const UNUSED = [
   // Retired support-reply texts: still valid in stored documents, dropped on save.
   'postLabels.supportReplySubject', 'postLabels.supportReplyQuote', 'postLabels.supportReplyTitle', 'postLabels.supportReplyNote', 'postLabels.supportReplyButton',
 ];
-// Product names and descriptions are saved to the products, never in the landing.
-const used = lines => lines.filter(line => !UNUSED.includes(line.split(' = ')[0]) && !line.startsWith('offerProducts.')).sort();
+// Ignore obsolete product overrides and the Stripe locale.
+const used = lines => lines.filter(line => !UNUSED.includes(line.split(' = ')[0]) && !line.startsWith('offerProducts.') && !line.startsWith('checkout.paymentLocale ')).sort();
 
 function quiz() {
   const value = createAdvancedQuizTemplate('Guía');
@@ -71,15 +71,17 @@ describe('saving a landing', () => {
     await save(full);
     const first = await stored();
     expect(leaves(first).sort()).toEqual(used(leaves(full)));
-    // The product texts of the editor are the product's own: the offer is written in its language.
-    expect(await t.run(ctx => ctx.db.get(main))).toMatchObject({ name: 'Texto de name', description: 'Texto de description' });
+    // The landing cannot rewrite the product.
+    expect(await t.run(ctx => ctx.db.get(main))).toMatchObject({ name: 'Ebook', description: 'Descripción de Ebook' });
     expect((await t.run(ctx => ctx.db.get(main))).texts).toBeUndefined();
 
     // The editor loads the draft through these two functions and sends the result back.
     const store = await admin.query(api.stores.sale, { id: storeId });
     await save(normalizeContent({ ...first, checkout: checkoutConfig({ content: first, checkout: store.checkout }) }));
-    expect(leaves(await stored()).sort()).toEqual(leaves(first).sort());
-    expect((await t.run(ctx => ctx.db.get(offerId))).purchaseDraft).toEqual(await stored());
+    const reloaded = { ...first, checkout: checkoutConfig({ content: first }) };
+    delete reloaded.checkout.paymentLocale;
+    expect(leaves(await stored()).sort()).toEqual(leaves(reloaded).sort());
+    expect((await t.run(ctx => ctx.db.get(offerId))).purchaseDraft).toBeUndefined();
     // A language picked for Stripe's form is not saved.
     await save({ ...first, checkout: { ...first.checkout, paymentLocale: 'es' } });
     expect(leaves(await stored()).sort()).toEqual(leaves(first).filter(line => !line.startsWith('checkout.paymentLocale ')).sort());
@@ -108,15 +110,15 @@ describe('saving a landing', () => {
     await admin.mutation(api.quizzes.save, { storeId, subdomain: 'inversion', quiz: quiz() });
     await admin.mutation(api.quizzes.publish, { storeId });
     await admin.mutation(api.offers.update, { id: offerId, downsell });
-    expect(Object.keys((await state()).offer).sort()).toEqual(['_creationTime', '_id', 'downsell', 'name', 'postPurchase', 'purchaseDraft', 'purchasePublished', 'sourceLanguage', 'tracking']);
+    expect(Object.keys((await state()).offer).sort()).toEqual(['_creationTime', '_id', 'downsell', 'name', 'postPurchase', 'purchasePublished', 'sourceLanguage', 'tracking']);
     expect(Object.keys((await state()).store).sort()).toEqual(['_creationTime', '_id', 'currency', 'language', 'offerId', 'prices', 'status', 'subdomain']);
 
     // Offer settings: the address, the purchase pages and the downsell stay. The store has no name of its own to change.
     await step(() => admin.mutation(api.offers.update, { id: offerId, name: 'Otro nombre', tracking: { metaPixelIds: ['1234567890', '9876543210'] } }), { offer: ['name', 'tracking'] });
     expect((await admin.query(api.stores.get, { id: storeId })).name).toBe('Otro nombre');
 
-    // Classic landing: its draft and the purchase pages' draft; what is published stays.
-    await step(() => saveClassic('Segunda versión'), { offer: ['purchaseDraft'], classic: ['draft'] });
+    // Saving the landing touches only its own draft.
+    await step(() => saveClassic('Segunda versión'), { classic: ['draft'] });
     await step(() => admin.mutation(api.landings.publish, { storeId }), { offer: ['purchasePublished'], classic: ['published', 'publishedAt'] });
 
     // Quiz: only the quiz landing.

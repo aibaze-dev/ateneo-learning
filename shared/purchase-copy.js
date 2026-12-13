@@ -141,7 +141,9 @@ export const filledTexts = (values = {}, optional = []) => Object.fromEntries(Ob
 // Defaults follow the store's language; `content.language` carries it from the server. A text
 // the seller rewrote wins; one that is still a default follows the language (tieTexts).
 export const postLabelDefaults = language => defaultTexts('postLabels', language);
-export const postLabels = (content = {}, language = content?.language) => ({ ...postLabelDefaults(language), ...tieTexts('postLabels', filledTexts(content?.postLabels, POST_OPTIONAL_FIELDS), language) });
+export const communicationLabels = (content = {}, language = content?.language) => ({ ...postLabelDefaults(language), ...tieTexts('postLabels', filledTexts(content?.postLabels, POST_OPTIONAL_FIELDS), language) });
+// Delivery emails and support keep their own legacy overrides. Purchase pages always use the catalog.
+export const postLabels = (content = {}, language = content?.language) => postLabelDefaults(language);
 export const postOptions = (content = {}) => ({ ...POST_OPTION_DEFAULTS, ...content.postOptions });
 export const popupOptions = (content = {}) => ({ ...POPUP_OPTION_DEFAULTS, ...content.popupOptions });
 export const purchaseText = (copy, key, values = {}) => formatLandingText(copy[key], values);
@@ -157,21 +159,13 @@ export const landingExitConfig = (view = {}) => {
   if (isDefaultText('checkout', 'exitTitle', copy.exitTitle, language)) copy.exitTitle = defaults.exitTitle;
   return copy;
 };
-// Offer-page overrides belong to the landing and follow the product ID if bonuses are reordered.
-export function offerProductText(product, content) {
-  const override = content?.offerProducts?.[product.productId];
-  return {
-    name: override?.name ?? product.name,
-    description: override?.description ?? (product.description || ''),
-  };
+export function offerProductText(product) {
+  return { name: product.name, description: product.description || '' };
 }
 
 export function backPopupConfig(view = {}) {
-  const language = viewLanguage(view);
-  return { ...defaultTexts('backPopup', language),
-    ...tieTexts('backPopup', Object.fromEntries(Object.keys(DOWNSELL_DEFAULTS).filter(key => view.downsell?.[key]?.trim()).map(key => [key, view.downsell[key]])), language),
-    ...tieTexts('backPopup', filledTexts(view.content?.backPopup, BACK_POPUP_OPTIONAL_FIELDS), language),
-  };
+  return defaultTexts('backPopup', view.store?.language ?? view.content?.language);
 }
+export const RESULT_STATES = ['paid', 'saved', 'empty', 'loading', 'missing', 'pending', 'needs_review', 'failed', 'expired', 'refunded'];
 export const PURCHASE_PREVIEW_STATES = { offer: 'Oferta', preparing: 'Preparando pago', error: 'Error al iniciar pago', payment: 'Formulario de pago', processing: 'Procesando pago', 'payment-error': 'Error al confirmar el pago', 'payment-loading': 'Cargando medios de pago', videoError: 'Error del video', paid: 'Compra confirmada con email', saved: 'Compra confirmada sin email', empty: 'Sin links cargados', loading: 'Buscando compra', missing: 'Compra no encontrada', pending: 'Pago pendiente', needs_review: 'Pago en revisión', failed: 'Pago rechazado', expired: 'Pago vencido', refunded: 'Compra reembolsada' };
 export const POPUP_PREVIEW_TARGETS = { 'popup-exit-landing': 'Salida de la landing', 'popup-exit-checkout': 'Salida del checkout', 'popup-back-checkout': 'Ver oferta del checkout', 'popup-offer-final': 'Último descuento en /oferta', 'popup-back-page': 'Página de oferta con descuento' };

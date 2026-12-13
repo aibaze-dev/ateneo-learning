@@ -1,11 +1,12 @@
+import { queueProducts } from './lib/product_texts';
 import { v } from 'convex/values';
 import { mutation, query, type Doc } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { cleanPercent, cleanText, fail } from './lib/validation';
-import { homeOf, offerRows, setAddress } from './lib/landing_records';
+import { homeOf, offerRows, setAddress, storedPurchase } from './lib/landing_records';
 import { offerSources, pendingFor } from './lib/localize';
 import { offerDownsell, offerPostPurchase, storeLanguage } from './schema';
-import { keepSelling, offerProducts, storeProblems, withRole } from './lib/sale';
+import { keepSelling, offerProducts, saleIssues, withRole } from './lib/sale';
 import { storeProductName } from '../shared/product-copy.js';
 import { videoSource } from '../shared/post-purchase.js';
 import { MAX_PIXELS } from '../shared/pixels.js';
@@ -72,10 +73,12 @@ export const list = query({
 });
 
 export const get = query({
-  args: { id: v.id('offers') },
-  handler: async (ctx, { id }) => {
+  args: { id: v.id('offers'), withCheckout: v.optional(v.boolean()) },
+  handler: async (ctx, { id, withCheckout }) => {
     await requireAdmin(ctx);
-    return await ctx.db.get(id);
+    const offer = await ctx.db.get(id);
+    if (!offer || !withCheckout || offer.purchaseDraft || offer.purchasePublished) return offer;
+    return { ...offer, initialCheckout: await storedPurchase(ctx, { offerId: id, language: offer.sourceLanguage }) };
   },
 });
 
@@ -117,22 +120,34 @@ export const checklist = query({
     if (!offer) return null;
     const stores = await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', id)).collect();
     const rows = await offerRows(ctx, id);
-    const main = withRole(await offerProducts(ctx, id), 'main')[0];
-    const pending = new Map<string, number>();
+    const products = await offerProducts(ctx, id);
+    const main = withRole(products, 'main')[0];
     const sources = await offerSources(ctx, offer);
+    // One catalog read for the whole sidebar. Never send files or translation bodies to it.
+    const pending = new Map<string, Awaited<ReturnType<typeof pendingFor>>>();
     for (const code of new Set(stores.map(store => store.language))) {
-      const todo = await pendingFor(ctx, offer, code, sources);
-      pending.set(code, todo.texts.length + todo.products.length);
+      pending.set(code, await pendingFor(ctx, offer, code, sources, { stores, products }));
     }
-    return await Promise.all(stores.map(async store => ({
-      storeId: store._id, language: store.language, currency: store.currency, status: store.status, subdomain: store.subdomain ?? '',
-      source: store.language === offer.sourceLanguage,
-      // Whether it has a price for the main product, and something published at its address.
-      priced: Boolean(main && store.prices.some(entry => entry.productId === main._id && entry.price)),
-      published: Boolean(homeOf(rows, store)),
-      problems: await storeProblems(ctx, store),
-      pendingTexts: pending.get(store.language) ?? 0,
-    })));
+    return stores.map(store => {
+      const todo = pending.get(store.language)!;
+      const priced = new Set(store.prices.filter(entry => entry.price).map(entry => entry.productId));
+      const issues = saleIssues(store, products, offer);
+      const waiting = new Set(todo.products.map(item => item.productId));
+      const item = (product: Doc<'products'>) => ({
+        productId: product._id, role: product.role, name: storeProductName(product, store.language),
+      });
+      return {
+        storeId: store._id, language: store.language, currency: store.currency, status: store.status, subdomain: store.subdomain ?? '',
+        source: store.language === offer.sourceLanguage,
+        priced: Boolean(main && priced.has(main._id)),
+        published: Boolean(homeOf(rows, store)),
+        problems: issues.map(issue => issue.message), issues,
+        pendingTexts: todo.texts.length + todo.products.length,
+        pendingProducts: products.filter(product => waiting.has(product._id)).map(item),
+        unpriced: products.filter(product => !priced.has(product._id) && (product.role === 'upsell'
+          || (product.role === 'post_purchase' && offer.postPurchase.enabled))).map(item),
+      };
+    });
   },
 });
 
@@ -172,6 +187,7 @@ export const update = mutation({
     const stillSelling = await keepSelling(ctx, id);
     await ctx.db.patch(id, patch);
     await stillSelling();
+    if (patch.postPurchase?.enabled) await queueProducts(ctx, { ...offer, postPurchase: patch.postPurchase });
     return id;
   },
 });

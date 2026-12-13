@@ -39,7 +39,7 @@ export function LandingContentSummary({ landing, storeId, purchase }) {
     ['steps', 'Cómo se aplica', count(content?.steps?.items, 'paso', 'pasos')],
     ['faq', 'Preguntas frecuentes', count(content?.faq?.items, 'pregunta', 'preguntas')],
     ['guarantee', 'Garantía', content?.guarantee?.text ? (content.guarantee.enabled === false ? 'Oculta' : 'Configurada') : 'Sin configurar'],
-    ['postPurchase', 'Presentación post-compra', content?.postPurchase?.title || 'Usa el nombre del producto'],
+    ['postPurchase', 'Presentación post-compra', 'Usa el nombre y la descripción del producto'],
     ['postPurchaseBenefits', 'Beneficios post-compra', count(content?.postPurchaseBenefits?.items, 'beneficio', 'beneficios')],
     ['postPurchaseVideo', 'Video VSL post-compra', content?.postPurchaseVideo?.enabled && content.postPurchaseVideo.url ? 'Activado' : 'Desactivado'],
     ['promotion', 'Promoción', content?.promotion?.enabled ? 'Activada' : 'Desactivada'],

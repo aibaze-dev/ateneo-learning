@@ -55,8 +55,8 @@ export default function PostPurchaseOfferCard({ offer, currency, money = amount 
   const { price, percent } = postPurchaseStage(offer, stage);
   const discounted = stage !== 'offer';
   const final = stage === 'final';
-  const title = final ? copy.finalTitle || defaults.finalTitle : discounted ? copy.downsellTitle || copy.title || offer.name : copy.title || offer.name;
-  const subtitle = final ? copy.finalText : discounted ? copy.downsellText : copy.subtitle || copy.description || offer.description;
+  const title = final ? copy.finalTitle || defaults.finalTitle : discounted ? copy.downsellTitle || offer.name : offer.name;
+  const subtitle = final ? copy.finalText : discounted ? copy.downsellText : offer.description;
   const ctaText = final ? copy.finalCtaText || defaults.finalCtaText : discounted ? copy.downsellCtaText || defaults.downsellCtaText : copy.ctaText || defaults.ctaText;
   const hasVideo = video.enabled && Boolean(videoSource(video.url));
   const showBenefits = !payment && benefits.enabled && benefits.items.length > 0;
@@ -76,7 +76,8 @@ export default function PostPurchaseOfferCard({ offer, currency, money = amount 
     <div className="flex gap-4">
       {options.showCover && offer.coverUrl && <img src={offer.coverUrl} alt="" className="h-24 w-18 shrink-0 rounded-lg object-cover" />}
       <div className="min-w-0 space-y-1">
-        <p className="leading-snug font-semibold">{offer.name}</p>
+        {discounted && <p className="leading-snug font-semibold">{offer.name}</p>}
+        {discounted && offer.description && <p className="text-sm text-muted-foreground">{offer.description}</p>}
         <p className="flex flex-wrap items-baseline gap-x-2">
           {discounted && <del className="text-sm text-muted-foreground">{money(offer.price)}</del>}
           <strong className="text-2xl">{money.named?.(price) ?? money(price)}</strong>

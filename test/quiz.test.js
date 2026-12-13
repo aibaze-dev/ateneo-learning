@@ -9,7 +9,7 @@ const answerFor=step=>({single:step.options?.[0]?.id,multiple:[step.options?.[0]
 const tiny=()=>{const q=createQuizTemplate('Guía');q.steps=[newStep('single','choice'),{...newStep('contact','contact'),required:true}];q.calculations=[];q.results=[{id:'general',default:true,title:'Resultado',blocks:[{id:'offer',type:'offer'}]}];return q;};
 beforeEach(()=>{vi.stubEnv('ADMIN_EMAILS','owner@example.com');vi.stubEnv('STRIPE_SECRET_KEY','sk_test_only');vi.stubEnv('STRIPE_WEBHOOK_SECRET',WEBHOOK_SECRET);});
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();});
-async function fixture(options={}){const t=backend(),admin=await signedIn(t,'owner@example.com');const store=await openStore(admin,{name:'Tienda',main:{key:'guide',name:'Guía',price:2700},...options});return {t,admin,...store,main:store.ids.guide};}
+async function fixture(options={}){const t=backend(),admin=await signedIn(t,'owner@example.com');const store=await openStore(admin,{ translated: true,name:'Tienda',main:{key:'guide',name:'Guía',price:2700},...options});return {t,admin,...store,main:store.ids.guide};}
 async function publish(f,q=tiny()){await f.admin.mutation(api.quizzes.save,{storeId:f.storeId,subdomain:'guide',quiz:q});await f.admin.mutation(api.quizzes.publish,{storeId:f.storeId});}
 async function complete(f,key){let data=await f.t.mutation(api.quizzes.start,{subdomain:'guide',token:key});while(data.session.currentStep){const step=data.quiz.steps.find(s=>s.id===data.session.currentStep);data=await f.t.mutation(api.quizzes.saveAnswer,{token:key,...command(data.session,answerFor(step))});}return data;}
 describe('quiz language',()=>{

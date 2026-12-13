@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { backend, signedIn, content, openStore, mockResend } from './helpers';
-import { postLabels, POST_LABEL_GROUPS } from '../shared/purchase-copy.js';
+import { communicationLabels as postLabels, POST_LABEL_GROUPS } from '../shared/purchase-copy.js';
 import { clientIp } from '../convex/lib/request_ip';
 
 // The store's classic landing, saved at `subdomain` and published.
@@ -20,7 +20,7 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers();
 async function store(subdomain = 'soporte-test', status = 'active') {
   const t = backend();
   const admin = await signedIn(t, ADMIN);
-  const { offerId, storeId } = await openStore(admin, { name: 'Ateneo', status, languages: ['en', 'pt'], main: { key: 'main', name: 'Libro', price: 1000 } });
+  const { offerId, storeId } = await openStore(admin, { translated: true, name: 'Ateneo', status, languages: ['en', 'pt'], main: { key: 'main', name: 'Libro', price: 1000 } });
   await publishLanding(admin, storeId, subdomain);
   return { t, admin, offerId, storeId, subdomain };
 }
@@ -74,7 +74,7 @@ describe('public support form', () => {
   it('shows the store presentation only for active stores', async () => {
     const { t, subdomain } = await store();
     const page = await t.query(api.contact_requests.page, { subdomain });
-    expect(page.storeName).toBe('Ateneo');
+    expect(page.storeName).toBe('Libro');
     expect(page.presentation).toHaveProperty('postLabels');
     expect(page.presentation.language).toBe('en');
     await t.run(async ctx => ctx.db.patch((await ctx.db.query('stores').first())._id, { language: 'pt' }));
@@ -157,8 +157,9 @@ describe('replying by email from the panel', () => {
     expect(resend.emails).toHaveLength(1);
     const [{ headers, body }] = resend.emails;
     expect(headers['Idempotency-Key']).toMatch(/^support-reply-/);
-    expect(body).toMatchObject({ from: 'Tienda <ventas@example.com>', to: ['ana@example.com'], subject: 'Re: your message to Ateneo' });
+    expect(body).toMatchObject({ from: 'Tienda <ventas@example.com>', to: ['ana@example.com'], subject: 'Re: your message to Libro' });
     // The admin's own address never reaches the buyer.
+    expect(JSON.stringify(body)).not.toContain('Ateneo');
     expect(body).not.toHaveProperty('reply_to');
     expect(JSON.stringify(body)).not.toContain(ADMIN);
     expect(body.html).toContain('Hi Ana,<br>try &lt;this&gt; link.');
@@ -176,6 +177,7 @@ describe('replying by email from the panel', () => {
     expect(body.text).toContain('> Please help.');
 
     const [row] = await admin.query(api.contact_requests.list, { storeId });
+    expect(row.replySubject).toBe(body.subject);
     expect(row.status).toBe('open');
     expect(row.replies).toEqual([expect.objectContaining({ status: 'sent', error: '' })]);
   });
@@ -189,7 +191,7 @@ describe('replying by email from the panel', () => {
     await admin.mutation(api.contact_requests.reply, { id: request._id, message: 'Hola Ana, ya te reenvié el link.' });
     await settle(t);
     const { body } = resend.emails[0];
-    expect(body.subject).toBe('Re: tu consulta en Ateneo');
+    expect(body.subject).toBe('Re: tu consulta en Libro');
     for (const text of ['<html lang="es">', 'Tu mensaje', 'Por favor, no respondas a este email', 'Para volver a escribirnos, usa el botón de abajo.', 'Responder aquí', 'Todos los derechos reservados.']) expect(body.html).toContain(text);
     expect(body.html).not.toContain('Please don’t reply');
     expect(body.text).toContain('Responder aquí: https://shop.example.com/l/soporte-test/soporte');

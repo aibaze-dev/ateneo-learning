@@ -1,3 +1,5 @@
+import { checkoutOptions } from './checkout-copy.js';
+
 // What a store sells with (checkout, /oferta, /gracias, their popups and the post-purchase
 // offer) is edited and published from Checkout, apart from the landing. Both are saved as the
 // same kind of document; these are the parts of it that belong to the checkout.
@@ -21,14 +23,30 @@ export function withPurchase(base, purchase, { shared = false } = {}) {
 }
 
 // Only the checkout's parts, to tell whether it has saved changes that are not live yet.
-const purchasePart = (content, shared) => content ? JSON.stringify(withPurchase({ promotion: {} }, content, { shared })) : '';
+function purchasePart(content, shared) {
+  if (!content) return '';
+  const { postLabels, postPurchase, backPopup, checkout, ...settings } = withPurchase({}, content, { shared });
+  return JSON.stringify({ ...settings, checkout: checkoutOptions(checkout) });
+}
 export const purchasePending = (draft, published, { shared = false } = {}) => Boolean(draft) && purchasePart(draft, shared) !== purchasePart(published, shared);
 
-const HEX = /^#[0-9a-f]{6}$/i;
-// The color of the purchase pages: the checkout's own, then the quiz's while no landing is
-// published, then the one saved with the landing.
-export function purchaseAccent({ own, quizColor, landingAccent } = {}) {
-  if (HEX.test(own || '')) return { accentColor: own, source: 'own' };
-  if (HEX.test(quizColor || '')) return { accentColor: quizColor, source: 'quiz' };
+// A color as the purchase pages take it: a six-digit hex.
+export const isHexColor = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+// The color of the purchase pages: the checkout's own, then the one sent with the custom landing
+// the store shows, then the quiz's while no landing is published, then the one saved with the
+// classic landing.
+export function purchaseAccent({ own, customColor, quizColor, landingAccent } = {}) {
+  if (isHexColor(own)) return { accentColor: own, source: 'own' };
+  if (isHexColor(customColor)) return { accentColor: customColor, source: 'custom' };
+  if (isHexColor(quizColor)) return { accentColor: quizColor, source: 'quiz' };
   return { accentColor: landingAccent || '', source: 'landing' };
+}
+
+// The color sent with a custom landing (`custom`: its row) counts while that landing is what the
+// store's address shows. The checkout's draft takes the draft's color, also before the first
+// publication unless a classic landing holds the address (`classicLive`).
+export function customLandingColor(custom, { draft = false, classicLive = false } = {}) {
+  if (!custom) return null;
+  if (!draft) return custom.customPublicationId ? custom.customPublicationColor ?? null : null;
+  return custom.customPublicationId || (custom.customDraftId && !classicLive) ? custom.customDraftColor ?? null : null;
 }

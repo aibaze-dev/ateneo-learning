@@ -16,8 +16,8 @@ import { NOTICE_REGION_BY_LANGUAGE } from '../shared/landing-copy.js';
 import { backend, signedIn, product, openStore, content, claudeReply } from './helpers';
 
 const ADMIN = 'owner@example.com';
-beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', ADMIN); vi.stubEnv('ANTHROPIC_API_KEY', 'test-only'); });
-afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); vi.stubEnv('ADMIN_EMAILS', ADMIN); vi.stubEnv('ANTHROPIC_API_KEY', 'test-only'); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 // A fake translator: prefixes every text and keeps its placeholders, like the model is told to.
 // `broken` makes every request fail, or the ones it picks by their number.
@@ -83,8 +83,8 @@ describe('a store in another language', () => {
     const f = await fixture({ downsell: { ...DOWNSELL_DEFAULTS, enabled: true, percent: 20, pageTitle: 'Oferta de la tienda' } });
     await publish(f, { ...content, hero: { ...content.hero, imageUrl: 'https://cdn.example.com/hero.png' }, checkout: { pay: PAY, upsellTitle: 'Sumá estos extras' }, backPopup: { pageDecline: 'Seguir sin el descuento', finalDiscountText: FINAL } });
     const pt = await open(f, 'pt');
-    // Nothing is translated yet: the Portuguese store shows the offer as it was written.
-    expect((await home(f, 'tienda-pt')).content.hero.title).toBe('Aprendé a invertir');
+    // No translated main product yet. The market is not public.
+    expect(await checkout(f, 'tienda-pt')).toBeNull();
     const before = await status(f);
     expect(before).toMatchObject({ language: 'pt', stores: 1 });
     // Every text, plus the product, which has no name or description in Portuguese.
@@ -96,7 +96,7 @@ describe('a store in another language', () => {
     // «Quiero mi copia», which is the button every Spanish landing starts with.
     expect(sent(calls).map(item => item.text).sort()).toEqual([
       'Aprendé a invertir', 'Una guía práctica', 'Qué vas a aprender', 'Presupuesto', 'Ahorro', 'Bonos incluidos',
-      'Preguntas', '¿Es digital?', 'Sí.', 'Garantía', '7 días.', PAY, 'Seguir sin el descuento', FINAL, 'Oferta de la tienda', 'Sumá estos extras',
+      'Preguntas', '¿Es digital?', 'Sí.', 'Garantía', '7 días.',
       'Ebook', 'Descripción de Ebook',
     ].sort());
     expect(calls[0].system).toContain('portugués de Brasil');
@@ -116,10 +116,10 @@ describe('a store in another language', () => {
     expect((await f.admin.query(api.landings.preview, { storeId: pt })).content.hero.title).toBe('PT Aprendé a invertir');
 
     const view = await checkout(f, 'tienda-pt');
-    expect(checkoutConfig(view)).toMatchObject({ pay: `PT ${PAY}`, upsellTitle: 'PT Sumá estos extras', secure: LOCALES.pt.checkout.secure, title: LOCALES.pt.checkout.title, paymentLocale: 'pt' });
+    expect(checkoutConfig(view)).toMatchObject({ pay: LOCALES.pt.checkout.pay, upsellTitle: LOCALES.pt.checkout.upsellTitle, secure: LOCALES.pt.checkout.secure, title: LOCALES.pt.checkout.title, paymentLocale: 'pt' });
     const popup = backPopupConfig(view);
-    expect(popup).toMatchObject({ pageTitle: 'PT Oferta de la tienda', pageDecline: 'PT Seguir sin el descuento', modalTitle: LOCALES.pt.backPopup.modalTitle, acceptText: LOCALES.pt.backPopup.acceptText });
-    expect(purchaseText(popup, 'finalDiscountText', { porcentaje: 20, porcentajeFinal: 30, producto: 'Guía' })).toBe('PT Antes 20%, ahora 30% en Guía.');
+    expect(popup).toEqual(defaultTexts('backPopup', 'pt'));
+    expect(purchaseText(popup, 'finalDiscountText', { porcentaje: 20, porcentajeFinal: 30, producto: 'Guía' })).not.toContain('{porcentaje');
     expect(postLabels(view.content, view.store.language).paidTitle).toBe(LOCALES.pt.post.paidTitle);
     const page = normalizeContent(landing.content, 'pt');
     expect(page.summary.title).toBe(LOCALES.pt.sections.summary.title);
@@ -130,8 +130,8 @@ describe('a store in another language', () => {
     expect(normalizeContent(original.content, 'es').hero).toMatchObject({ title: 'Aprendé a invertir', subtitle: 'Una guía práctica', ctaText: 'Quiero mi copia' });
     expect(original.content.faq.items).toEqual(content.faq.items);
     const spanish = await checkout(f, 'tienda');
-    expect(checkoutConfig(spanish)).toMatchObject({ pay: PAY, upsellTitle: 'Sumá estos extras', secure: LOCALES.es.checkout.secure, paymentLocale: 'es' });
-    expect(backPopupConfig(spanish)).toMatchObject({ pageTitle: 'Oferta de la tienda', pageDecline: 'Seguir sin el descuento', finalDiscountText: FINAL, modalTitle: LOCALES.es.backPopup.modalTitle });
+    expect(checkoutConfig(spanish)).toMatchObject({ ...defaultTexts('checkout', 'es'), paymentLocale: 'es' });
+    expect(backPopupConfig(spanish)).toEqual(defaultTexts('backPopup', 'es'));
     expect(spanish.offer.main.name).toBe('Ebook');
     expect(await list(f, 'es')).toBeNull();
   });
@@ -161,14 +161,7 @@ describe('a store in another language', () => {
 
     const view = await checkout(f, 'tienda-pt');
     const copy = backPopupConfig(view);
-    expect(copy.pageTitle).toBe('PT Oferta de la tienda');
-    expect(copy.pageDecline).toBe('PT Seguir sin el descuento');
-    expect(copy.pageSubtitle).toBe('');
-    // The rest was never rewritten: it is not translated, it is the Portuguese of the store.
-    const portuguese = defaultTexts('backPopup', 'pt');
-    for (const key of Object.keys(BACK_POPUP_FIELDS).filter(key => !['pageSubtitle', 'pageTitle', 'pageDecline'].includes(key))) {
-      expect(copy[key], key).toBe(portuguese[key]);
-    }
+    expect(copy).toEqual(defaultTexts('backPopup', 'pt'));
     expect(JSON.stringify(calls.map(call => call.messages))).not.toContain(BACK_POPUP_FIELDS.modalTitle.value);
     expect(purchaseText(copy, 'promoApplied', { codigo: 'ATENEO_DISC' })).toBe('Código promocional aplicado · ATENEO_DISC');
     expect(offerProductText(view.offer.main, view.content)).toEqual({ name: 'PT Ebook', description: 'PT Descripción de Ebook' });
@@ -195,7 +188,7 @@ describe('a store in another language', () => {
       await f.admin.mutation(api.stores.setPrices, { id, prices: [{ productId: other, price: 2700 }] });
       await f.admin.mutation(api.stores.setStatus, { id, status: 'active' });
     }
-    expect((await checkout(f, 'tienda-pt')).offer.main.name).toBe('Otra guía');
+    expect(await checkout(f, 'tienda-pt')).toBeNull();
     expect((await status(f)).pending).toBe(1);
     calls.length = 0;
     expect(await translate(f)).toEqual({ translated: 2, kept: 0 });
@@ -203,15 +196,15 @@ describe('a store in another language', () => {
     expect((await checkout(f, 'tienda-pt')).offer.main.name).toBe('PT Otra guía');
   });
 
-  it('translates the name and the description the seller gave a product in the landing editor', async () => {
+  it('ignores product overrides submitted by the landing editor', async () => {
     const f = await fixture();
     await publish(f, { ...content, offerProducts: { [f.main]: { name: 'Título exclusivo de la oferta', description: 'Texto de la oferta' } } });
-    expect((await checkout(f, 'tienda')).offer.main).toMatchObject({ name: 'Título exclusivo de la oferta', description: 'Texto de la oferta' });
+    expect((await checkout(f, 'tienda')).offer.main).toMatchObject({ name: 'Ebook', description: 'Descripción de Ebook' });
     await open(f, 'pt');
     const calls = mockClaude();
     await translate(f);
-    expect(sent(calls).filter(item => item.productTitle).map(item => item.text)).toEqual(['Título exclusivo de la oferta']);
-    expect((await checkout(f, 'tienda-pt')).offer.main).toMatchObject({ name: 'PT Título exclusivo de la oferta', description: 'PT Texto de la oferta' });
+    expect(sent(calls).filter(item => item.productTitle).map(item => item.text)).toEqual(['Ebook']);
+    expect((await checkout(f, 'tienda-pt')).offer.main).toMatchObject({ name: 'PT Ebook', description: 'PT Descripción de Ebook' });
   });
 
   it('asks again for a product whose original changed, and never replaces what the seller wrote for a language', async () => {
@@ -335,8 +328,9 @@ describe('a store in another language', () => {
 
   it('keeps a translation the seller wrote, shows it to buyers and asks for the text again once it is removed', async () => {
     const f = await fixture();
-    await publish(f, { ...content, checkout: { pay: PAY } });
+    await publish(f, { ...content, promotion: { ...content.promotion, message: PAY } });
     await open(f, 'pt');
+    await f.admin.mutation(api.products.setTexts, { id: f.main, language: 'pt', name: 'Livro', description: 'Livro digital' });
     const pending = (await status(f)).pending;
     const pay = await row(f, PAY);
     expect(pay).toEqual({ key: sourceKey(PAY), source: PAY, manual: false });
@@ -349,8 +343,8 @@ describe('a store in another language', () => {
     await saveText(f, pay.key, ' Leve por {importe} ');
     expect(await row(f, PAY)).toEqual({ ...pay, text: 'Leve por {importe}', manual: true });
     expect((await status(f)).pending).toBe(pending - 1);
-    expect(checkoutConfig(await checkout(f, 'tienda-pt')).pay).toBe('Leve por {importe}');
-    expect(checkoutConfig(await checkout(f, 'tienda')).pay).toBe(PAY);
+    expect((await home(f, 'tienda-pt')).content.promotion.message).toBe('Leve por {importe}');
+    expect((await home(f, 'tienda')).content.promotion.message).toBe(PAY);
 
     // Translating the rest does not touch it.
     const calls = mockClaude();
@@ -365,16 +359,16 @@ describe('a store in another language', () => {
     expect(await translate(f)).toEqual({ translated: 0, kept: 0 });
     expect(calls).toHaveLength(0);
     expect((await home(f, 'tienda-pt')).content.hero.title).toBe('Aprenda a investir');
-    expect(checkoutConfig(await checkout(f, 'tienda-pt')).pay).toBe('Leve por {importe}');
+    expect((await home(f, 'tienda-pt')).content.promotion.message).toBe('Leve por {importe}');
 
     // Removing it leaves the text pending, shown as written until it is translated again.
     await saveText(f, pay.key, '');
     expect(await row(f, PAY)).toEqual(pay);
     expect((await status(f)).pending).toBe(1);
-    expect(checkoutConfig(await checkout(f, 'tienda-pt')).pay).toBe(PAY);
+    expect((await home(f, 'tienda-pt')).content.promotion.message).toBe(PAY);
     expect(await translate(f)).toEqual({ translated: 1, kept: 0 });
     expect(sent(calls)).toEqual([{ index: 0, text: PAY }]);
-    expect(checkoutConfig(await checkout(f, 'tienda-pt')).pay).toBe(`PT ${PAY}`);
+    expect((await home(f, 'tienda-pt')).content.promotion.message).toBe(`PT ${PAY}`);
     expect((await home(f, 'tienda-pt')).content.hero.title).toBe('Aprenda a investir');
   });
 
@@ -403,6 +397,7 @@ describe('a store in another language', () => {
     const f = await fixture({ downsell: { ...DOWNSELL_DEFAULTS, enabled: true, percent: 20, videoUrl: VIDEO } });
     await publish(f, { ...content, hero: { ...content.hero, imageUrl: IMAGE } });
     await open(f, 'pt');
+    await f.admin.mutation(api.products.setTexts, { id: f.main, language: 'pt', name: 'Livro', description: 'Livro digital' });
     const media = [{ key: sourceKey(IMAGE), source: IMAGE, kind: 'image' }, { key: sourceKey(VIDEO), source: VIDEO, kind: 'video' }];
     expect((await list(f)).media).toEqual(media);
     await expect(setMedia(f, 'no-such-key', 'https://cdn.example.com/hero-pt.png')).rejects.toThrow('Ese medio ya no está en la oferta');
@@ -432,19 +427,19 @@ describe('a store in another language', () => {
     const f = await fixture();
     await publish(f);
     await open(f, 'pt');
-    const before = [await status(f), await list(f), await home(f, 'tienda-pt'), await checkout(f, 'tienda-pt')];
+    const before = [await status(f), await list(f), await f.t.query(api.storefront.getHome, { subdomain: 'tienda-pt' }), await checkout(f, 'tienda-pt')];
     mockClaude({ broken: true });
     await expect(translate(f)).rejects.toThrow('No se pudo traducir. Volvé a intentar en unos minutos; nada cambió.');
     vi.stubEnv('ANTHROPIC_API_KEY', '');
     await expect(translate(f)).rejects.toThrow('La traducción todavía no está habilitada: falta configurar ANTHROPIC_API_KEY en Convex.');
-    expect([await status(f), await list(f), await home(f, 'tienda-pt'), await checkout(f, 'tienda-pt')]).toEqual(before);
+    expect([await status(f), await list(f), await f.t.query(api.storefront.getHome, { subdomain: 'tienda-pt' }), await checkout(f, 'tienda-pt')]).toEqual(before);
     expect(before[0].pending).toBeGreaterThan(0);
     expect((await f.t.run(ctx => ctx.db.get(f.main))).texts).toBeUndefined();
   });
 
   it('keeps the original of a text whose markers the translation changed, and counts it', async () => {
     const f = await fixture();
-    await publish(f, { ...content, checkout: { pay: PAY }, backPopup: { finalDiscountText: FINAL } });
+    await publish(f, { ...content, promotion: { ...content.promotion, message: PAY }, hero: { ...content.hero, subtitle: FINAL } });
     await open(f, 'pt');
     const { pending } = await status(f);
     // One marker dropped, one renamed.
@@ -454,8 +449,8 @@ describe('a store in another language', () => {
     expect(await row(f, PAY)).toMatchObject({ text: PAY, manual: false });
     expect(await row(f, FINAL)).toMatchObject({ text: FINAL, manual: false });
     const view = await checkout(f, 'tienda-pt');
-    expect(checkoutConfig(view).pay).toBe(PAY);
-    expect(backPopupConfig(view).finalDiscountText).toBe(FINAL);
+    expect(view.content.promotion.message).toBe(PAY);
+    expect(view.content.hero.subtitle).toBe(FINAL);
     expect((await home(f, 'tienda-pt')).content.hero.title).toBe('PT Aprendé a invertir');
     // They stay as written and are not asked for again.
     expect((await status(f)).pending).toBe(0);
@@ -532,21 +527,20 @@ describe('the prompt of each language', () => {
 });
 
 describe('the texts of the products in the landing editor', () => {
-  it('saves them to the product itself, which is written in the language of the offer', async () => {
+  it('leaves the product unchanged for legacy name and description fields', async () => {
     const { t, admin, storeId, main } = await fixture();
-    const save = offerProducts => admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'tienda', draft: normalizeContent({ ...content, offerProducts }) });
-    const saved = () => t.run(async ctx => { const { name, description, texts } = await ctx.db.get(main); return { name, description, texts }; });
-    await save({ [main]: { name: 'Guía', description: 'Texto' } });
-    expect(await saved()).toEqual({ name: 'Guía', description: 'Texto', texts: undefined });
-    // An emptied description keeps the product's.
-    await save({ [main]: { name: 'Ebook', description: '' } });
-    expect(await saved()).toEqual({ name: 'Ebook', description: 'Texto', texts: undefined });
-    await expect(save({ [main]: { name: ' ' } })).rejects.toThrow('completá este campo');
+    const before = await t.run(ctx => ctx.db.get(main));
+    for (const name of ['Guía', '', 'Otro nombre']) {
+      const draft = normalizeContent({ ...content, offerProducts: { [main]: { name, description: 'Texto' } } });
+      await admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'tienda', draft });
+      await admin.mutation(api.landings.savePurchaseDraft, { storeId, content: draft });
+      expect(await t.run(ctx => ctx.db.get(main))).toEqual(before);
+    }
   });
 });
 
 describe('the external JSON prompt and import', () => {
-  it('round-trips every text of the prompt through draft and publication, including manual reviews and product copy', async () => {
+  it('round-trips landing texts and manual reviews without changing product or checkout copy', async () => {
     const { t, admin, storeId, main } = await fixture();
     const base = normalizeContent({
       ...content, hero: { ...content.hero, imageUrl: 'https://cdn.example.com/cover.png' },
@@ -562,8 +556,9 @@ describe('the external JSON prompt and import', () => {
     const template = JSON.parse(prompt.slice(prompt.lastIndexOf('\n{\n') + 1));
     // The landing is written in the language of the offer.
     expect(template.language).toBe('es');
-    expect(template.backPopup.pageTitle).toBe(base.backPopup.pageTitle);
-    expect(template.checkout).not.toHaveProperty('paymentLocale');
+    expect(template).not.toHaveProperty('backPopup');
+    expect(template).not.toHaveProperty('offerProducts');
+    expect(template).not.toHaveProperty('checkout');
     expect(template.hero).not.toHaveProperty('imageUrl');
     // The fixed texts of the purchase screens are not in the prompt while nobody rewrote them.
     expect(template).not.toHaveProperty('postLabels');
@@ -586,28 +581,19 @@ describe('the external JSON prompt and import', () => {
     expect(importedContent.socialProof.items[0]).toMatchObject({ verified: true, photoUrl: 'https://cdn.example.com/ana.png' });
     expect(importedContent.style.accentColor).toBe(base.style.accentColor);
     expect(importedContent.hero.imageUrl).toBe(base.hero.imageUrl);
-    expect(importedContent.checkout).toMatchObject({ paymentLocale: 'auto', showTimer: false });
+    expect(importedContent.checkout).toMatchObject({ paymentLocale: 'es', showTimer: false });
     // The region of the purchase notices is the seller's choice: an import leaves it as it was.
     expect(importedContent.activity.noticeRegion).toBe(base.activity.noticeRegion);
-    // An import carries the checkout's texts too, as the editor saves it.
     await admin.mutation(api.landings.saveDraft, { storeId, draft: importedContent, withPurchase: true });
-    // Until it is published the store keeps selling as it was. Only the texts of the products
-    // are already the new ones: they belong to the products, which have no draft.
-    const unpublished = await t.query(api.storefront.getCheckout, { subdomain: 'tienda' });
-    expect({ ...unpublished, offer: published.offer }).toEqual(published);
-    expect(unpublished.offer.main.name).toBe(importedContent.offerProducts[main].name);
+    expect(await t.query(api.storefront.getCheckout, { subdomain: 'tienda' })).toEqual(published);
     expect((await admin.query(api.landings.preview, { storeId })).content.hero.title).toBe(importedContent.hero.title);
     await admin.mutation(api.landings.publish, { storeId });
-    // The checkout's texts go live from Checkout once the store has some published.
-    await admin.mutation(api.stores.publishCheckoutTexts, { id: storeId });
     const live = await t.query(api.storefront.getCheckout, { subdomain: 'tienda' });
-    const { offerProducts, ...landingCopy } = importedContent;
-    // Saved content keeps unedited texts in English; every screen shows them in the store's language.
-    expect(tieContent(live.content, 'es')).toEqual(landingCopy);
+    const localized = tieContent(live.content, 'es');
+    for (const { path, text } of paths) expect(path.reduce((value, key) => value[key], localized), path.join('.')).toBe(rewrite(text));
     expect(live.store.language).toBe('es');
-    // The product texts the chat wrote are the product's own now: the offer is written in Spanish.
-    expect(await t.run(ctx => ctx.db.get(main))).toMatchObject(offerProducts[main]);
-    expect(live.offer.main.name).toBe(offerProducts[main].name);
+    expect(await t.run(ctx => ctx.db.get(main))).toMatchObject({ name: 'Ebook' });
+    expect(live.offer.main).toEqual(published.offer.main);
   });
 
   it('creates a landing from the full template and rejects invalid placeholders and unknown product references', async () => {
@@ -642,7 +628,8 @@ describe('purchase notices follow the language of the store', () => {
   it('shows them from where the language of each store is spoken, whatever region the original was saved with', async () => {
     const f = await fixture();
     await publish(f);
-    for (const language of ['pt', 'en']) await open(f, language);
+    mockClaude();
+    for (const language of ['pt', 'en']) { await open(f, language); await translate(f, language); }
     for (const [subdomain, language, region] of [['tienda', 'es', 'es'], ['tienda-pt', 'pt', 'br'], ['tienda-en', 'en', 'en']]) {
       for (const view of [await home(f, subdomain), await checkout(f, subdomain)]) {
         expect(normalizeContent(view.content, language).activity.noticeRegion, subdomain).toBe(region);

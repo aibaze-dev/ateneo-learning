@@ -77,10 +77,12 @@ describe('editing the products of an offer with an active store', () => {
   });
 
   it('names the active store that would break and ignores the drafts of the offer', async () => {
-    const { admin, offerId, ids } = await setup({ status: 'draft', languages: ['en', 'es'] });
+    const { admin, offerId, ids } = await setup({ translated: true, status: 'draft', languages: ['en', 'es'] });
     const spanish = await admin.mutation(api.stores.create, { offerId, language: 'es', status: 'active', prices: [{ productId: ids.main, price: 2500 }] });
-    // The English store is a draft: only the Spanish one needs the file.
-    await admin.mutation(api.products.create, { offerId, ...product('Recetario', 'bonus', 'bonus', ['es']) });
+    // Keep the active Spanish market ready to sell before testing file removal.
+    await admin.mutation(api.products.create, { offerId, ...product('Recetario', 'bonus', 'bonus', ['es'], {
+      texts: { es: { name: 'Recetario', description: 'Recetas paso a paso' } },
+    }) });
     await expect(admin.mutation(api.products.update, { id: ids.main, ...product('Ebook principal', 'main', 'main', ['en']) }))
       .rejects.toThrow('Oferta de prueba · ES está activa y quedaría sin poder vender: «Ebook principal» no tiene archivo en Español. Corregilo o pasala a borrador antes de este cambio.');
     await admin.mutation(api.stores.setStatus, { id: spanish, status: 'draft' });
@@ -383,7 +385,7 @@ describe('recovery emails and the other stores of the offer', () => {
     t = backend();
     admin = await signedIn(t, ADMIN);
     // Stores A and B sell the same offer in two markets; `other` is a different offer.
-    const first = await openStore(admin, { name: 'Curso', subdomain: 'curso-a', languages: ['en', 'es'], main: { key: 'main', name: 'Libro principal', price: 1000 } });
+    const first = await openStore(admin, { translated: true, name: 'Curso', subdomain: 'curso-a', languages: ['en', 'es'], main: { key: 'main', name: 'Libro principal', price: 1000 } });
     await publishLanding(admin, first.storeId, 'curso-a');
     a = { offerId: first.offerId, storeId: first.storeId, productId: first.ids.main };
     b = { ...a, storeId: await admin.mutation(api.stores.create, { offerId: a.offerId, language: 'es', status: 'active', subdomain: 'curso-b', prices: [{ productId: a.productId, price: 900 }] }) };
