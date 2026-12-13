@@ -4,7 +4,7 @@ Aplicación para vender ebooks y apps con un quiz o una landing propia, un check
 
 Este archivo es la referencia técnica: describe cómo funciona el sistema hoy. Los demás documentos:
 
-- [AGENTS.md](AGENTS.md): guía para agentes de IA (qué archivos conservar, variables, verificaciones).
+- [AGENTS.md](AGENTS.md): guía para agentes de IA (el modelo, las reglas del proyecto, despliegue y verificación).
 - [context.md](context.md): para qué es el producto y las decisiones acordadas.
 - [docs/idiomas-y-monedas.md](docs/idiomas-y-monedas.md): pasos para vender en otro idioma y cómo se cobra en otra moneda.
 - [docs/ofertas-y-mercados.drawio](docs/ofertas-y-mercados.drawio): diagrama del modelo.

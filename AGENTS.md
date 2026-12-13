@@ -1,33 +1,45 @@
-# Guía para trabajar sobre la base general
+# Guía para trabajar en Ateneo
 
-Leé `README.md`, `STYLE_GUIDE.md`, `package.json` y el brief antes de editar. Esta base es una aplicación React/Vite con Convex, Better Auth y Convex Static Hosting; todavía no tiene módulos de negocio. Implementá el producto solicitado sobre este stack. Conservá las personalizaciones existentes al hacer cambios posteriores.
+Ateneo vende ebooks y apps con campañas de anuncios: una entrada (quiz o landing custom), un checkout con Stripe, ofertas de post-compra y la entrega después del pago. Es de uso personal de su dueño: un único usuario interno, una única cuenta de Stripe y compradores sin cuenta. Stack: React/Vite, Convex (backend y hosting estático), Better Auth.
 
-## Marca, presentación y archivos
+## Antes de editar
 
-- `src/App.jsx`: presentación inicial, acceso y composición de la app. Esta base no incluye una landing comercial completa ni `businessData.json` en la carpeta base. El generador crea `src/config/businessData.json` con país, estado/provincia, moneda, locale, zona horaria y centro del mapa cuando se confirma la ubicación en el formulario. Usá esa configuración al implementar importes, fechas y mapas, conservá los valores confirmados durante la generación y documentá cambios posteriores.
-- `src/config/brandData.json` contiene `name`, `shortName` y `logoUrl`, usados en el acceso. El generador incorpora el logo subido como `/company-logo.svg`. Para ampliar la marca, centralizá colores, textos y contacto en esta configuración, conectalos a la interfaz y documentá sus campos. No dupliques esos valores en componentes.
-- `shared/locales/`: un archivo por idioma de tienda con todo texto que lee el comprador. Ningún texto del comprador se escribe en el JSX ni en un solo idioma: va a `en.js` y a cada idioma, y se muestra en el idioma de la tienda. Para sumar un idioma o un texto, seguí «Agregar un idioma de tienda» en `README.md`.
-- `src/theme.css`: tokens, Tailwind y fuente. `src/styles.css`: composición visual. Reutilizá `src/components/ui` según `STYLE_GUIDE.md`.
-- `index.html` y `public/`: metadatos y recursos públicos. Los cambios de marca deben reflejarse también aquí cuando corresponda.
-- `convex/schema.ts`: esquema de negocio inicialmente vacío. Agregá queries y mutations con validación en servidor. Los módulos Convex no admiten guiones en sus nombres.
+- [context.md](context.md): para qué es el producto y las decisiones acordadas. Si un cambio contradice una decisión, preguntá antes.
+- [README.md](README.md): cómo funciona el sistema hoy. Si el README y el código no coinciden, vale el código.
+- [docs/idiomas-y-monedas.md](docs/idiomas-y-monedas.md): cómo se vende en otro idioma y se cobra en otra moneda.
+- [STYLE_GUIDE.md](STYLE_GUIDE.md): marca, formularios, estados y accesibilidad.
+- `convex/schema.ts` es el modelo de datos.
 
-## Datos y acceso
+## El modelo en dos líneas
 
-Persistí datos reales en Convex. No uses localStorage como base de negocio, cuentas inventadas ni datos demo en producción. Ofrecé estados vacíos, de carga y de error.
+Una **oferta** se arma una sola vez: productos (principal, bonos, extras, post-compra), checkout, descuentos y Meta Pixel. Un **mercado** es esa oferta en un idioma, con su dirección, su quiz, su landing custom y sus precios. En el código el mercado es la tabla `stores` y su id es `storeId`: no se renombran. En la interfaz del panel se dice siempre «mercado».
 
-El registro email/contraseña está abierto por defecto y no concede roles. Implementá permisos según el brief; no otorgues administración por el simple hecho de registrarse. Cada función privada debe llamar `requireUser` de `convex/auth.ts` y validar propiedad/permisos en servidor. Esperá `useConvexAuth().isAuthenticated` antes de consultar datos privados. Correo, recuperación, OAuth y MFA requieren implementación y configuración propias.
+## Dónde vive cada cosa
 
-## Entorno e infraestructura
+- `convex/`: queries, mutations y actions; lo reutilizable en `convex/lib/`. Los módulos no admiten guiones en el nombre. No edites `convex/_generated/`.
+- `shared/`: reglas puras que usan igual el servidor y el navegador (precios, idiomas, paleta, validaciones). Una regla que necesitan los dos lados va acá, no duplicada.
+- `src/panel/`: el panel del vendedor, solo en español. `src/storefront/`: lo que ve el comprador.
+- `src/lib/api.js`: todas las referencias a funciones de Convex que usa el cliente. `test/api-refs.test.js` las valida contra `convex/`.
+- `src/config/`: marca (`brandData.json`), moneda base, locale y zona horaria (`businessData.json`).
+- `test/`: Vitest con `convex-test`; los helpers comunes están en `test/helpers.js`.
 
-- `.env.example` documenta nombres; `.env.local` es local e ignorado por Git. Nunca guardes credenciales reales en código, JSON, documentación o archivos versionados.
-- `VITE_CONVEX_URL` y `VITE_CONVEX_SITE_URL` son URLs públicas del cliente. Toda variable `VITE_` puede ser visible en el navegador.
-- `BETTER_AUTH_SECRET` y `SITE_URL` se configuran en Convex; el generador los prepara por proyecto. `CONVEX_DEPLOY_KEY` permanece privada, en el entorno de despliegue/GitHub Secrets.
-- Esta base no incluye Google Maps ni recibe sus variables compartidas automáticamente.
-- Conservá scripts y dependencias existentes, `src/main.jsx`, `vite.config.js`, `components.json`, `jsconfig.json`, `convex.json`, `convex/convex.config.ts`, `convex/auth.config.ts`, `convex/lib/auth_origins.js`, `src/lib/auth-client.js` y `.github/`. No edites `convex/_generated/` a mano.
-- Al ampliar `convex/http.ts`, conservá las rutas de Better Auth y Static Hosting. Las HTTP actions nuevas van bajo `/api/...`.
+## Reglas que no se rompen
 
-## Verificación y mantenimiento
+- **Textos del comprador**: todo texto que lee un comprador vive en `shared/locales/` (un archivo por idioma) y se muestra en el idioma del mercado. Nada escrito en el JSX ni en un solo idioma. Para sumar un texto o un idioma, seguí «Agregar un idioma de tienda» del README.
+- **Colores de las páginas de compra**: checkout, `/oferta`, `/gracias`, sus pop-ups y los mails salen de la paleta que arma `shared/classic-design.js` a partir del color del checkout de la oferta. Ningún color de marca va fijo en CSS; el color por defecto es `checkoutColor` de `brandData.json`. Solo quedan fijos el verde (incluido) y el rojo (avisos).
+- **Precios**: se cargan en la moneda base (`BASE_CURRENCY`) y al visitante se le muestra y se le cobra en la suya. La regla está en `shared/local-prices.js` y en el navegador se usa por `src/storefront/visitorPrices.js`. No calcules precios locales en otro lado. El navegador dice qué quiere comprar; el importe lo decide el servidor.
+- **Acceso**: el registro está cerrado y registrarse nunca otorga administración. El panel depende de la lista `ADMIN_EMAILS`. Toda función privada llama `requireAdmin` (`convex/lib/permissions.ts`) o `requireUser` (`convex/auth.ts`) y valida en el servidor. En React, esperá `useConvexAuth().isAuthenticated` antes de consultar datos privados.
+- **Métricas del panel**: personas únicas, no visitas ni sesiones.
+- **Datos**: se persisten en Convex. Nada de `localStorage` como base de negocio ni datos de demostración. Cada pantalla tiene estado vacío, de carga y de error.
+- **Borrador y publicación** están separados en el checkout, el quiz y la landing custom: una edición no cambia una campaña activa hasta publicarla.
 
-Usá `pnpm test` para verificar autenticación/permisos y las reglas que agregues; `pnpm build` para compilar. Configurá `VITE_CONVEX_URL` para incluir la aplicación completa en el build. Revisá móvil, escritorio y estados vacíos/error. Documentá configuración pendiente y resultados reales en `IMPLEMENTATION.md`/`ASSUMPTIONS.md` cuando trabajes mediante el generador; no afirmes pruebas cloud que no ejecutaste.
+## Entorno y despliegue
 
-En el workspace de AI Generator, editá `project-base/` y ejecutá `pnpm template:sync` desde `generator-api/`: también copia esta guía a `templates/project-base/`. En un repositorio generado independiente, editá directamente sus archivos; no necesita esa sincronización. Los cambios de la base no migran aplicaciones ya creadas.
+- Los nombres de todas las variables están en `.env.example`. Nunca guardes credenciales en código, JSON, documentos o archivos versionados. Toda variable `VITE_` es visible en el navegador; las del backend se configuran en Convex.
+- Cada push a `main` despliega a producción por GitHub Actions (`.github/workflows/deploy.yml`). Desde `develop`, `pnpm run deploy-no-commit` publica en el entorno de desarrollo. No despliegues ni hagas push sin que te lo pidan.
+- Un cambio de esquema tiene que validar contra los datos que ya existen en el entorno donde se despliega.
+- Al ampliar `convex/http.ts`, conservá las rutas de Better Auth y de Static Hosting. Las HTTP actions nuevas van bajo `/api/...`.
+
+## Verificación
+
+`pnpm test` y `pnpm build` tienen que quedar en verde. Lo que se ve, revisalo en el navegador en móvil y escritorio. Si algo no se pudo probar (un pago real, un deploy), decilo: no afirmes pruebas que no corriste. Cuando un cambio modifica cómo funciona el sistema, actualizá el README; cuando cambia una decisión, `context.md`.
