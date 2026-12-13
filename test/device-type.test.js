@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { detectDeviceType } from '../src/storefront/deviceType.js';
+import { detectDeviceType } from '../src/storefront/device-type.js';
 
 it.each([
   ['Windows laptop with a touchscreen', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', maxTouchPoints: 10 }, 'desktop'],

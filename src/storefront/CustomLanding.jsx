@@ -5,8 +5,8 @@ import { CUSTOM_CHECKOUT_MESSAGE, CUSTOM_SANDBOX, customDocument, customPriceVal
 import { useStorePresence } from './useStorePresence.js';
 import { useViewTracking } from './useViewTracking.js';
 import { CHECKOUT_PATH } from './store-paths.js';
-import { useVisitorPrices } from './visitorPrices.js';
-import { COUNTRY_WAIT_MS } from './visitorCountry.js';
+import { useVisitorPrices } from './visitor-prices.js';
+import { COUNTRY_WAIT_MS } from './visitor-country.js';
 import { useStoreDocument } from './useStoreDocument.js';
 
 // The pasted HTML runs in a sandboxed frame: its scripts work, but without Ateneo's origin they

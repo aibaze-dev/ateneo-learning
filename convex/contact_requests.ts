@@ -11,7 +11,7 @@ import { hashIp } from './lib/analytics_ip';
 import { clientIp } from './lib/request_ip';
 import { resendSettings, sendEmail } from './lib/resend';
 import { nextDelivery } from './lib/email_delivery';
-import { supportReplyEmail, supportReplySubject, supportUrl, type SupportReply } from './emails';
+import { supportReplyEmail, supportReplySubject, supportUrl, type SupportReply } from './lib/email_templates';
 import { emailStatus, requestStatus } from './schema';
 import { purchasePresentation } from '../shared/checkout-content.js';
 import { EMAIL_MAX, EMAIL_PATTERN, MESSAGE_MAX, MESSAGE_MIN, REPLY_MAX } from '../shared/limits.js';

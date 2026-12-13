@@ -2,7 +2,7 @@
 // language from what the person told us (lib/recovery_profile.ts). One call writes the texts of
 // every email of the sequence, each with its own angle; recovery.ts saves them and no later email
 // asks again. Only these texts change: the layout, button, product list and legal footer stay the
-// fixed template of emails.ts. Any failure returns null and the fixed email goes out instead.
+// fixed template of lib/email_templates.ts. Any failure returns null and the fixed email goes out instead.
 import { generateJson, TRANSLATION_MODEL } from './claude';
 import type { RecoveryProfile } from './recovery_profile';
 import { STORE_LANGUAGES } from '../../shared/languages.js';
@@ -83,7 +83,7 @@ const FORBIDDEN = [
 ];
 
 const clean = (value: unknown) => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
-// The intro keeps its line breaks: greeting, then one or two paragraphs (emails.ts shows each apart).
+// The intro keeps its line breaks: greeting, then one or two paragraphs (lib/email_templates.ts shows each apart).
 const paragraphs = (value: unknown) => typeof value === 'string' ? value.split(/\n+/).map(clean).filter(Boolean).slice(0, 4).join('\n') : '';
 const valid = (text: string, max: number) => text.length <= max && !FORBIDDEN.some(pattern => pattern.test(text));
 

@@ -30,7 +30,7 @@ const order = (t, { offerId, storeId, productId }, status, buyer) => t.run(ctx =
 }));
 
 describe('editing the products of an offer with an active store', () => {
-  const refused = problem => `Oferta de prueba · EN está activa y quedaría sin poder vender: ${problem} Corregilo o pasala a borrador antes de este cambio.`;
+  const refused = problem => `El mercado Oferta de prueba · EN está activo y quedaría sin poder vender: ${problem} Corregilo o pasalo a borrador antes de este cambio.`;
   const bonuses = [{ key: 'bonus', name: 'Recetario' }];
   const upsells = [{ key: 'extra', name: 'Plan de 30 días', price: 900 }, { key: 'unpriced', name: 'Lista de compras' }];
 
@@ -80,7 +80,7 @@ describe('editing the products of an offer with an active store', () => {
       texts: { es: { name: 'Recetario', description: 'Recetas paso a paso' } },
     }) });
     await expect(admin.mutation(api.products.update, { id: ids.main, ...product('Ebook principal', 'main', 'main', ['en']) }))
-      .rejects.toThrow('Oferta de prueba · ES está activa y quedaría sin poder vender: «Ebook principal» no tiene archivo en Español. Corregilo o pasala a borrador antes de este cambio.');
+      .rejects.toThrow('El mercado Oferta de prueba · ES está activo y quedaría sin poder vender: «Ebook principal» no tiene archivo en Español. Corregilo o pasalo a borrador antes de este cambio.');
     await admin.mutation(api.stores.setStatus, { id: spanish, status: 'draft' });
     await admin.mutation(api.products.update, { id: ids.main, ...product('Ebook principal', 'main', 'main', ['en']) });
   });
@@ -181,7 +181,7 @@ describe('a store is born active', () => {
     await admin.mutation(api.products.update, { id: main, ...product('Ebook', 'main', 'main', ['en']) });
     expect((await live()).offer.main.name).toBe('Ebook');
     // Now it sells: the edit that would break it is refused.
-    await expect(admin.mutation(api.products.update, { id: main, ...product('Ebook', 'main', 'main', []) })).rejects.toThrow('está activa y quedaría sin poder vender');
+    await expect(admin.mutation(api.products.update, { id: main, ...product('Ebook', 'main', 'main', []) })).rejects.toThrow('está activo y quedaría sin poder vender');
     // The seller's switch takes it off the air, and puts it back.
     await admin.mutation(api.stores.setStatus, { id: storeId, status: 'draft' });
     expect(await live()).toBeNull();
@@ -191,7 +191,7 @@ describe('a store is born active', () => {
 });
 
 describe('removing a store', () => {
-  const USED = 'Esta tienda ya tiene visitas, contactos o compras registradas: pasala a borrador en lugar de eliminarla.';
+  const USED = 'Este mercado ya tiene visitas, contactos o compras registradas: pasalo a borrador en lugar de eliminarlo.';
   const SOURCE = 'Este es el mercado original de la oferta: de él toman sus precios y su quiz los demás. Eliminá primero los otros mercados.';
   const remove = (admin, id) => admin.mutation(api.stores.remove, { id });
   // What a store received, each inserted as the public flows leave it.
@@ -283,7 +283,7 @@ describe('removing an offer', () => {
 
   it('refuses while the offer has a store, even a draft one', async () => {
     const { t, admin, offerId, storeId } = await setup({ status: 'draft' });
-    await expect(admin.mutation(api.offers.remove, { id: offerId })).rejects.toThrow('Eliminá primero las tiendas de esta oferta.');
+    await expect(admin.mutation(api.offers.remove, { id: offerId })).rejects.toThrow('Eliminá primero los mercados de esta oferta.');
     expect(await get(t, offerId)).not.toBeNull();
     expect(await get(t, storeId)).not.toBeNull();
     expect(await rows(t, 'products')).toHaveLength(1);

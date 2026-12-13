@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { createElement, Fragment } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import MetaAdsSection, { MarketAdSummary, useMetaAds } from '../src/panel/MetaAdsSection.jsx';
+import MetaAdsSection, { MarketAdSummary, useMetaAds } from '../src/panel/analytics/MetaAdsSection.jsx';
 import { formatMoney } from '../src/lib/format.js';
 
 vi.mock('convex/react', () => ({

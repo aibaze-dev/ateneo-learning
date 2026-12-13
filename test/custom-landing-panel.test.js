@@ -2,9 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { LandingsView } from '../src/panel/LandingsPage.jsx';
-import { CustomLandingEditor, draftArrival } from '../src/panel/CustomLandingPage.jsx';
-import { StoreDashboardView } from '../src/panel/StoreDashboardPage.jsx';
+import { LandingsView } from '../src/panel/market/LandingsPage.jsx';
+import { CustomLandingEditor, draftArrival } from '../src/panel/market/CustomLandingPage.jsx';
+import { StoreDashboardView } from '../src/panel/market/StoreDashboardPage.jsx';
 
 const HTML = '<div class="x"><p>{{price}}</p><a href="/checkout">Comprar</a></div>';
 const inRouter = element => renderToStaticMarkup(createElement(MemoryRouter, null, element));
@@ -34,13 +34,13 @@ describe('the custom landing in the panel', () => {
     expect(page).toContain('Tu landing custom ya está publicada.');
     // One link for the store's landing, whichever is live; no separate /custom link.
     expect(page).not.toContain('/guide/custom');
-    expect(page.match(/Landing de la tienda/g)).toHaveLength(1);
+    expect(page.match(/Landing del mercado/g)).toHaveLength(1);
     expect(page).not.toContain('Abrir landing custom');
-    expect(page).toContain('Tienda disponible');
+    expect(page).toContain('Mercado disponible');
     // What the server says the market lacks keeps it in preparation, whatever it has published.
-    const lacking = inRouter(createElement(StoreDashboardView, { ...view, market: { ...market, issues: [{ kind: 'price', message: 'Cargá el precio del producto principal en esta tienda.' }] } }));
+    const lacking = inRouter(createElement(StoreDashboardView, { ...view, market: { ...market, issues: [{ kind: 'price', message: 'Cargá el precio del producto principal en este mercado.' }] } }));
     expect(lacking).toContain('En preparación');
-    expect(lacking).toContain('Cargá el precio del producto principal en esta tienda.');
+    expect(lacking).toContain('Cargá el precio del producto principal en este mercado.');
     expect(lacking).toContain('/panel/tiendas/s/precios');
   });
 

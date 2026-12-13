@@ -3,7 +3,7 @@ import { readableOn } from '../../shared/purchase-theme.js';
 import { useEffect, useState } from 'react';
 import { BadgeCheck, Clock, EyeOff, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { productDiscount } from './offer-totals.js';
-import { checkoutTimeLeft } from './checkoutSignals.js';
+import { checkoutTimeLeft } from './checkout-signals.js';
 import { sessionOrMemory as storage, storageKeys } from './storage.js';
 
 // Optional conversion pieces of the checkout (CHECKOUT_BOOST_FLAGS). All of them are simulated

@@ -12,7 +12,7 @@ reloadOnStaleBuild();
 
 // Public landings ship in the first download; the panel and the access page are fetched only
 // when their route is opened.
-const AccessPage = lazy(() => import('./pages/AccessPage.jsx'));
+const AccessPage = lazy(() => import('./components/AccessPage.jsx'));
 const Panel = lazy(async () => {
   // Panel actions can read any language outside render (translation, previews).
   const [panel] = await Promise.all([import('./panel/Panel.jsx'), loadPanelLanguages()]);

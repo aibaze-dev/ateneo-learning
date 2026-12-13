@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkoutDeadline, checkoutTimeLeft, randomShoppers } from '../src/storefront/checkoutSignals.js';
+import { checkoutDeadline, checkoutTimeLeft, randomShoppers } from '../src/storefront/checkout-signals.js';
 import { safeStorage } from '../src/storefront/storage.js';
 
 const memoryStorage = () => {

@@ -30,8 +30,3 @@ const LOCALIZED_DEFAULTS = byLanguage(({ notice }) =>
 export const localizedDefault = (text, language) => LOCALIZED_DEFAULTS[language]?.[text] ?? text;
 // The language of the store a view belongs to.
 export const viewLanguage = view => view?.store?.language;
-
-// Replace only known placeholders, once; inserted values are never interpreted.
-export function formatLandingText(template, values) {
-  return template.replace(/\{([^{}]+)\}/g, (match, key) => Object.hasOwn(values, key) ? String(values[key]) : match);
-}

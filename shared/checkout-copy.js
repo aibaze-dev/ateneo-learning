@@ -1,6 +1,5 @@
-import { formatLandingText } from './purchase-notices.js';
 import { stripeLanguage } from './languages.js';
-import { defaultTexts, section } from './locales/index.js';
+import { defaultTexts, section, formatText } from './locales/index.js';
 import { HEX_COLOR } from './limits.js';
 
 export const CHECKOUT_FLAGS = { showActivity: 'Mostrar barra de actividad simulada', showTimer: 'Mostrar contador (en el checkout, el vencimiento real de la sesión de pago)', notifications: 'Mostrar avisos de compra simulados', showTrust: 'Mostrar sellos de confianza', showGuarantee: 'Mostrar garantía configurada', showExit: 'Mostrar popup al salir' };
@@ -33,7 +32,7 @@ const BOOST_DEFAULTS = {
 };
 // The fixed texts of the checkout are the `checkout` section of each language in shared/locales.
 export const CHECKOUT_DEFAULTS = { ...defaultTexts('checkout', 'en'), ...Object.fromEntries(Object.keys(CHECKOUT_FLAGS).map(key => [key, true])), ...BOOST_DEFAULTS, paymentLocale: 'en' };
-export const checkoutText = (copy, key, values = {}) => formatLandingText(copy[key], values);
+export const checkoutText = (copy, key, values = {}) => formatText(copy[key], values);
 // The editor's checkout preview mounts no Stripe form: these stand in for Stripe's own card
 // labels (card, number, expiry, security code, and how the expiry is written) in the payment form language.
 export const PAYMENT_PREVIEW_LABELS = section('paymentPreview');

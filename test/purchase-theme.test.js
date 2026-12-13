@@ -36,7 +36,7 @@ describe('checkout palette', () => {
     expect(stripeAppearance().variables.colorPrimary).toBe(purchaseTheme()['--purchase-action']);
     // The same object for the same color: the provider must not see a new appearance per render.
     expect(stripeAppearance('#2040a0')).toBe(stripeAppearance('#2040a0'));
-    const css = ['../src/theme.css', '../src/styles.css'].map(file => readFileSync(new URL(file, import.meta.url), 'utf8')).join('\n');
+    const css = ['../src/theme.css', '../src/storefront/checkout.css'].map(file => readFileSync(new URL(file, import.meta.url), 'utf8')).join('\n');
     const checkout = css.split('\n').filter(line => line.includes('checkout-pay') || line.includes('checkout-extra-button {') || line.includes('checkout-legal a'));
     expect(checkout.join('\n')).not.toMatch(/blue|#0[67][0-9a-f]{4}\b/i);
     expect(css).not.toContain('--checkout-blue');

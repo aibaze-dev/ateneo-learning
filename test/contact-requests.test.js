@@ -188,7 +188,7 @@ describe('replying by email from the panel', () => {
     expect(body.html).not.toContain('Please don’t reply');
     expect(body.text).toContain('Responder aquí: https://shop.example.com/l/soporte-test/soporte');
 
-    const { supportReplyEmail } = await import('../convex/emails.ts');
+    const { supportReplyEmail } = await import('../convex/lib/email_templates.ts');
     const base = { to: 'a@example.com', reply: 'Olá', question: 'Ajuda', storeName: 'Loja', supportUrl: 'https://shop.example.com/l/loja/soporte' };
     const pt = supportReplyEmail({ ...base, language: 'pt' });
     expect(pt.subject).toBe('Re: sua mensagem para Loja');
@@ -272,7 +272,7 @@ describe('replying by email from the panel', () => {
 });
 
 describe('support link in the purchase email', async () => {
-  const { deliveryEmail, supportUrl } = await import('../convex/emails.ts');
+  const { deliveryEmail, supportUrl } = await import('../convex/lib/email_templates.ts');
   const base = {
     status: 'paid', email: { status: 'pending', attempts: 0 }, storeName: 'Ateneo', buyer: { email: 'a@example.com', name: '' },
     currency: 'USD', total: 2000, charged: null, reviewReason: 'amount', paymentIntentId: '',

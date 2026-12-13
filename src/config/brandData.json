@@ -2,7 +2,6 @@
   "name": "Ateneo",
   "shortName": "Ateneo",
   "logoUrl": "/company-logo.svg",
-  "primaryColor": "#c15f3c",
   "checkoutColor": "#f56b20",
   "purchaseEmail": "ateneo-purchase@ateneolearning.store"
 }

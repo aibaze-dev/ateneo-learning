@@ -10,7 +10,6 @@ import { sent, spanishOffer, saveCheckout, publishCheckout, open, status, list, 
 beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); vi.stubEnv('ADMIN_EMAILS', ADMIN); vi.stubEnv('ANTHROPIC_API_KEY', 'test-only'); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-const mockClaude = mockTranslator;
 const sentTexts = calls => sent(calls).map(item => item.text);
 
 // Every product has a file in each of these languages.
@@ -40,7 +39,7 @@ describe('the description of a product', () => {
     await publish(f);
     await open(f, 'pt');
     expect(await pendingProducts(f)).toEqual([{ productId: f.main, name: 'Ebook', description: DESCRIPTION }]);
-    const calls = mockClaude();
+    const calls = mockTranslator();
     await translate(f);
     expect(sentTexts(calls)).toEqual(expect.arrayContaining(['Ebook', DESCRIPTION]));
     const translated = { name: 'PT Ebook', description: `PT ${DESCRIPTION}`, source: { name: 'Ebook', description: DESCRIPTION } };
@@ -93,7 +92,7 @@ describe('the description of a product', () => {
     await publish(f);
     await open(f, 'pt');
     expect(await pendingProducts(f)).toEqual([{ productId: f.main, name: 'Ebook', description: 'Descripción de Ebook' }]);
-    mockClaude();
+    mockTranslator();
     await translate(f);
     expect((await product(f)).texts.pt).toEqual({ name: 'PT Ebook', description: 'PT Descripción de Ebook', source: { name: 'Ebook', description: 'Descripción de Ebook' } });
     expect((await checkout(f, 'tienda-pt')).offer.main).toMatchObject({ description: 'PT Descripción de Ebook' });
@@ -107,7 +106,7 @@ describe('the description of a product', () => {
       const f = await fixture();
       await publish(f);
       await open(f, 'pt');
-      mockClaude();
+      mockTranslator();
       await translate(f);
       await setTexts(f, { name: 'Guia do vendedor', description: 'PT Descripción de Ebook' });
       expect((await product(f)).texts.pt).toEqual({ name: 'Guia do vendedor', description: 'PT Descripción de Ebook', source: { description: 'Descripción de Ebook' } });
@@ -122,7 +121,7 @@ describe('the description of a product', () => {
       await setTexts(f, { name: 'Guia do vendedor', description: '' });
       // Only the description is left for the translator.
       expect(await pendingProducts(f)).toEqual([{ productId: f.main, description: 'Descripción de Ebook' }]);
-      mockClaude();
+      mockTranslator();
       await translate(f);
       expect((await product(f)).texts.pt).toEqual({ name: 'Guia do vendedor', description: 'PT Descripción de Ebook', source: { description: 'Descripción de Ebook' } });
     });
@@ -132,7 +131,7 @@ describe('the description of a product', () => {
       await publish(f);
       await open(f, 'pt');
       await open(f, 'pl');
-      mockClaude();
+      mockTranslator();
       await translate(f, 'pl');
       const polish = (await product(f)).texts.pl;
       await setTexts(f, { name: 'Guia', description: 'Descrição' });
@@ -170,7 +169,7 @@ describe('what reaches the translator', () => {
     const f = await fixture();
     await publish(f);
     await open(f, 'pt');
-    const calls = mockClaude();
+    const calls = mockTranslator();
     await expect(translate(f, 'pl')).rejects.toThrow('La oferta no tiene ningún mercado en ese idioma.');
     expect(calls).toHaveLength(0);
     expect(await f.t.run(ctx => ctx.db.query('translations').collect())).toEqual([]);
@@ -186,7 +185,7 @@ describe('what a translation run saves', () => {
     await save(f, draft(TITLE));
     await open(f, 'pt');
     await saveText(f, sourceKey(PAY), 'Leve por {importe}');
-    mockClaude();
+    mockTranslator();
     await translate(f);
     const before = await savedRow(f);
     const manual = { key: sourceKey(PAY), text: 'Leve por {importe}', manual: true };
@@ -213,7 +212,7 @@ describe('what a translation run saves', () => {
     await publish(f, { ...written, footer: footer(BRAND) });
     await open(f, 'pt');
     const { texts } = await status(f);
-    mockClaude({ omit: text => text === BRAND });
+    mockTranslator({ omit: text => text === BRAND });
     // Every text and the two of the product, but the one without an answer: neither translated nor kept.
     expect(await translate(f)).toEqual({ translated: texts + 2 - 1, kept: 0 });
     expect(await status(f)).toMatchObject({ pending: 1, pendingProducts: 0 });
@@ -221,7 +220,7 @@ describe('what a translation run saves', () => {
     // The store shows it as written, next to what was translated.
     expect((await checkout(f, 'tienda-pt')).content).toMatchObject({ footer: { brandName: BRAND }, postPurchaseBenefits: { title: `PT ${TITLE}` } });
 
-    const calls = mockClaude();
+    const calls = mockTranslator();
     expect(await translate(f)).toEqual({ translated: 1, kept: 0 });
     expect(sent(calls)).toEqual([{ index: 0, text: BRAND }]);
     expect((await status(f)).pending).toBe(0);
@@ -232,12 +231,12 @@ describe('what a translation run saves', () => {
     const f = await fixture();
     await publish(f);
     await open(f, 'pt');
-    mockClaude({ omit: text => text === 'Ebook' });
+    mockTranslator({ omit: text => text === 'Ebook' });
     await translate(f);
     expect((await product(f)).texts?.pt).toBeUndefined();
     expect(await pendingProducts(f)).toEqual([{ productId: f.main, name: 'Ebook', description: DESCRIPTION }]);
     expect(await checkout(f, 'tienda-pt')).toBeNull();
-    const calls = mockClaude();
+    const calls = mockTranslator();
     expect(await translate(f)).toEqual({ translated: 2, kept: 0 });
     expect(sentTexts(calls)).toEqual(['Ebook', DESCRIPTION]);
     expect((await checkout(f, 'tienda-pt')).offer.main.name).toBe('PT Ebook');
@@ -249,7 +248,7 @@ describe('what a translation run saves', () => {
     await publish(f, { ...written, footer: footer(CLUB) });
     await open(f, 'pt');
     const { texts } = await status(f);
-    const calls = mockClaude({ translate: text => text === CLUB ? 'O clube de {name}' : `PT ${text}` });
+    const calls = mockTranslator({ translate: text => text === CLUB ? 'O clube de {name}' : `PT ${text}` });
     expect(await translate(f)).toEqual({ translated: texts + 2 - 1, kept: 1 });
     expect(await row(f, CLUB)).toEqual({ key: sourceKey(CLUB), source: CLUB, text: CLUB, manual: false });
     expect((await checkout(f, 'tienda-pt')).content.footer.brandName).toBe(CLUB);
@@ -293,7 +292,7 @@ describe('a product renamed in the offer', () => {
     const f = await fixture({ bonuses: [{ key: 'bonus', name: 'Cuaderno', texts: { pt: { name: 'Caderno do vendedor' } } }] });
     await publish(f);
     await open(f, 'pt');
-    const calls = mockClaude();
+    const calls = mockTranslator();
     await translate(f);
     expect((await checkout(f, 'tienda-pt')).offer.main.name).toBe('PT Ebook');
     expect((await status(f)).pending).toBe(0);
@@ -326,7 +325,7 @@ describe('automatic checkout translation', () => {
     const f = await fixture({ bonuses: [{ key: 'bonus', name: 'Planilla' }] });
     await publish(f);
     const storeId = await open(f, 'pt');
-    const calls = mockClaude();
+    const calls = mockTranslator();
     expect(await checkout(f, 'tienda-pt')).toBeNull();
     await flush(f);
     expect(sentTexts(calls).sort()).toEqual(['Ebook', DESCRIPTION, 'Planilla', 'Descripción de Planilla'].sort());
@@ -359,18 +358,18 @@ describe('automatic checkout translation', () => {
     const f = await fixture();
     await publish(f);
     await open(f, 'pt');
-    mockClaude();
+    mockTranslator();
     await flush(f);
     const old = (await checkout(f, 'tienda-pt')).offer.main;
     const coverUrl = 'https://cdn.example.com/revision.jpg';
     await edit(f, f.main, { name: 'Segunda', description: 'Nuevo', coverUrl });
     const [stale] = await pendingProducts(f);
     await edit(f, f.main, { name: 'Tercera' });
-    mockClaude({ omit: text => text === 'Nuevo' });
+    mockTranslator({ omit: text => text === 'Nuevo' });
     await flush(f);
     expect((await checkout(f, 'tienda-pt')).offer.main).toEqual(old);
     expect(await pendingProducts(f)).toEqual([{ productId: f.main, name: 'Tercera', description: 'Nuevo' }]);
-    mockClaude();
+    mockTranslator();
     await translate(f);
     await f.t.mutation(internal.translations.applyProductWork, { offerId: f.offerId, language: 'pt', products: [
       { productId: f.main, name: 'PT Segunda', description: 'Antiga', source: { name: stale.name, description: stale.description } },
@@ -390,7 +389,7 @@ it('translates only the checkout fields when publishing the checkout', async () 
   expect((await pendingProducts(f)).map(item => item.productId)).toEqual([f.main]);
   // The product is translated by hand, so the market sells while its checkout is still pending.
   await f.admin.mutation(api.products.setTexts, { id: f.main, language: 'pt', name: 'Livro', description: 'Livro digital' });
-  const calls = mockClaude();
+  const calls = mockTranslator();
   await f.admin.mutation(api.offer_checkout.saveDraft, { offerId, content: {
     ...content, checkout: { showTimer: false },
     postPurchaseBenefits: { enabled: true, title: 'Beneficio especial', subtitle: '', items: [] },
@@ -415,11 +414,11 @@ it('retries invalid post-purchase copy when opening a market instead of showing 
   } });
   await f.admin.mutation(api.offer_checkout.publish, { offerId });
   await open(f, 'pt');
-  mockClaude({ translate: text => text === title ? 'Benefício' : 'PT ' + text });
+  mockTranslator({ translate: text => text === title ? 'Benefício' : 'PT ' + text });
   await translate(f);
   expect((await row(f, title)).text).toBeUndefined();
   expect((await checkout(f, 'tienda-pt')).content.postPurchaseBenefits?.title).not.toBe(title);
-  const retry = mockClaude();
+  const retry = mockTranslator();
   await translate(f);
   expect(sentTexts(retry)).toEqual([title]);
   expect((await checkout(f, 'tienda-pt')).content.postPurchaseBenefits.title).toBe('PT ' + title);

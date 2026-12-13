@@ -1,8 +1,8 @@
 import { CHECKOUT_DEFAULTS, checkoutConfig, checkoutText } from '../shared/checkout-copy.js';
 import { normalizeCheckout } from '../shared/checkout-content.js';
 import { describe, expect, it, vi } from 'vitest';
-import { confirmCheckout } from '../src/storefront/confirmCheckout.js';
-import { storefrontMoney } from '../src/lib/storefront-money.js';
+import { confirmCheckout } from '../src/storefront/confirm-checkout.js';
+import { buyerAmount } from '../shared/currencies.js';
 
 const buyer = { name: ' Ana   Pérez ', email: ' ana@example.com ' };
 const checkout = () => ({ currency: 'ars', total: { total: { minorUnitsAmount: 1699000 } }, updateIndividualName: vi.fn().mockResolvedValue({ type: 'success' }), confirm: vi.fn().mockResolvedValue({ type: 'success' }) });
@@ -63,10 +63,10 @@ describe('Checkout confirmation', () => {
   });
   it('formats public prices without discarding cents or zero-decimal currencies', () => {
     // A buyer elsewhere pays whole amounts of their currency: those read without decimals.
-    expect(storefrontMoney(1699000, 'ARS')).toBe('$\u00a016.990');
-    expect(storefrontMoney(1699050, 'ARS')).toBe('$\u00a016.990,50');
-    expect(storefrontMoney(2700, 'USD')).toBe('$27.00');
-    expect(storefrontMoney(19990, 'CLP')).toBe('$19.990');
+    expect(buyerAmount(1699000, 'ARS')).toBe('$\u00a016.990');
+    expect(buyerAmount(1699050, 'ARS')).toBe('$\u00a016.990,50');
+    expect(buyerAmount(2700, 'USD')).toBe('$27.00');
+    expect(buyerAmount(19990, 'CLP')).toBe('$19.990');
   });
 });
 

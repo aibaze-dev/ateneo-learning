@@ -49,9 +49,9 @@ El componente `@convex-dev/static-hosting` construye Vite, despliega Convex y su
 
 La app está construida sobre la base de proyectos de Ateneo (React/Vite, Convex, Better Auth, Static Hosting). De esa base se conserva:
 
-- `src/config/brandData.json`: `name`, `shortName`, `logoUrl` (`/company-logo.svg`), `primaryColor` (el color del panel), `checkoutColor` (el color por defecto del checkout y de los mails) y `purchaseEmail`. Nunca poner credenciales en este JSON.
-- `src/config/businessData.json`: `currency`, `locale` y `timeZone`. De acá salen la moneda base (`BASE_CURRENCY` en `shared/currencies.js`) y la zona horaria de las fechas de negocio. Cambiar el JSON no convierte importes ni migra fechas.
-- `src/App.jsx` exporta la app; `src/theme.css` tiene los imports de Tailwind y fuente y los tokens; `src/styles.css`, la composición. El alias `@/` apunta a `src/`.
+- `src/config/brandData.json`: `name`, `shortName`, `logoUrl` (`/company-logo.svg`), `checkoutColor` (el color por defecto del checkout y de los mails) y `purchaseEmail`. El color del panel está en `src/theme.css`. Nunca poner credenciales en este JSON.
+- `src/config/businessData.json`: `currency` y `timeZone`. De acá salen la moneda base (`BASE_CURRENCY` en `shared/currencies.js`) y la zona horaria de las fechas de negocio. Cambiar el JSON no convierte importes ni migra fechas.
+- `src/App.jsx` exporta la app; `src/theme.css` tiene los imports de Tailwind y fuente y los tokens; `src/styles.css`, la composición de lo que no es panel ni tienda (la página de acceso). Cada lado carga su composición con su chunk: el panel, `src/panel/panel.css`; el checkout, `src/storefront/checkout.css`; `/gracias`, `/soporte` y la oferta post-compra, `src/storefront/purchase-pages.css`. El alias `@/` apunta a `src/`.
 - `src/main.jsx` monta `ConvexBetterAuthProvider`. `src/lib/auth-client.js` exporta `authClient`; `src/components/AuthPanel.jsx` es el formulario de acceso.
 - No modificar el workflow, los scripts de deploy, el entrypoint, `convex/convex.config.ts`, `convex/auth.config.ts`, `convex/lib/auth_origins.js` ni `src/lib/auth-client.js`. Al ampliar `convex/http.ts`, conservar las rutas de auth y de hosting.
 
@@ -138,7 +138,7 @@ Publicar o despublicar el quiz o la landing custom de un mercado no toca al otro
 
 ## Checkout de la oferta
 
-El checkout es de la oferta: un solo documento para todos sus mercados. Se edita en **Oferta → Checkout** (`/panel/ofertas/:offerId/checkout`, `src/panel/OfferCheckoutPage.jsx`, `CheckoutEditor.jsx`) y lo sirve `convex/offer_checkout.ts`; todas sus funciones reciben `offerId`.
+El checkout es de la oferta: un solo documento para todos sus mercados. Se edita en **Oferta → Checkout** (`/panel/ofertas/:offerId/checkout`, `src/panel/checkout/OfferCheckoutPage.jsx`, `CheckoutEditor.jsx`) y lo sirve `convex/offer_checkout.ts`; todas sus funciones reciben `offerId`.
 
 - `get`: el borrador (`draft`) y lo publicado (`published`, `null` hasta la primera publicación).
 - `saveDraft`: guarda en `offers.purchaseDraft`. No cambia lo que ve el comprador.
@@ -158,7 +158,7 @@ Una oferta que nunca guardó un checkout usa el predeterminado (`EMPTY_CHECKOUT`
 
 Los textos fijos de las páginas de compra (botones, avisos, errores, etiquetas de `/gracias`, textos de los pop-ups) no se guardan: salen de `shared/locales` en el idioma de cada mercado. `purchaseContent` (`convex/lib/purchase.ts`) arma lo que muestran las páginas de compra de un mercado: el checkout publicado, traducido a su idioma y pintado con su color.
 
-**Color.** Se define solo en el checkout de la oferta (`purchaseStyle.accentColor`, un hex de seis dígitos). Sin uno, se usa el color por defecto (`DEFAULT_ACCENT` en `shared/purchase-theme.js`, que no sale de `brandData.json`). Lo toman `/checkout`, `/oferta`, `/gracias`, sus pop-ups, la oferta post-compra y los emails al comprador. El botón de pagar es siempre azul (`--checkout-blue` en `src/styles.css`). La pantalla Checkout tiene **Copiar prompt de color** (`checkoutColorPrompt`): el vendedor lo pega en el agente que armó su landing, que lee el color principal de esa landing y lo manda con `POST /api/offers/checkout-color/<offerId>` (`CHECKOUT_COLOR_PATH`, `convex/http.ts`), con el `UPLOAD_TOKEN` como bearer y cuerpo `{ "color": "#rrggbb" }` (`""` vuelve al color de la marca). Queda en el borrador del checkout (`offer_checkout.uploadColor`) y llega al comprador con «Publicar checkout». Respuesta: `{ ok, status: 'draft', color, live }`. Errores: 401 (token), 404 `offer_not_found` y 422 `invalid_color`. El ejemplo del prompt dice `#RRGGBB`, que no es un color: un comando sin reemplazar se rechaza.
+**Color.** Se define solo en el checkout de la oferta (`purchaseStyle.accentColor`, un hex de seis dígitos). Sin uno, se usa el color por defecto (`checkoutColor` de `src/config/brandData.json`, que `shared/purchase-theme.js` lee como `DEFAULT_ACCENT`). Lo toman `/checkout`, `/oferta`, `/gracias`, sus pop-ups, la oferta post-compra y los emails al comprador. El botón de pagar, los links y el formulario de Stripe usan ese mismo color (`stripeAppearance` en `src/storefront/CheckoutPayment.jsx`). La pantalla Checkout tiene **Copiar prompt de color** (`checkoutColorPrompt`): el vendedor lo pega en el agente que armó su landing, que lee el color principal de esa landing y lo manda con `POST /api/offers/checkout-color/<offerId>` (`CHECKOUT_COLOR_PATH`, `convex/http.ts`), con el `UPLOAD_TOKEN` como bearer y cuerpo `{ "color": "#rrggbb" }` (`""` vuelve al color de la marca). Queda en el borrador del checkout (`offer_checkout.uploadColor`) y llega al comprador con «Publicar checkout». Respuesta: `{ ok, status: 'draft', color, live }`. Errores: 401 (token), 404 `offer_not_found` y 422 `invalid_color`. El ejemplo del prompt dice `#RRGGBB`, que no es un color: un comando sin reemplazar se rechaza.
 
 ### La página de pago
 
@@ -167,13 +167,13 @@ Formulario propio con Stripe Payment Element y Checkout Sessions (`ui_mode: elem
 - Los extras siguen editables hasta confirmar; cambiar la selección conserva los datos personales y prepara una sesión para el importe nuevo. Los reintentos de una misma selección reutilizan la orden y la sesión.
 - Se crea una orden pendiente al cargar la selección; no es una venta hasta que llega el webhook válido. El servidor calcula los importes desde la tabla de precios del mercado.
 - El formulario de Stripe usa el idioma del mercado, o inglés si Stripe no lo admite (`stripeLanguage`, `shared/languages.js`). Los reintentos conservan el idioma de la transacción.
-- El contador de `/checkout` es la vida real de la sesión de Stripe (`useSessionClock`). El de `/oferta` es simulado: arranca entre 14:00 y 15:59, no depende de una fecha y no cambia precios ni bloquea pagos (`checkoutSignals.js`).
+- El contador de `/checkout` es la vida real de la sesión de Stripe (`useSessionClock`). El de `/oferta` es simulado: arranca entre 14:00 y 15:59, no depende de una fecha y no cambia precios ni bloquea pagos (`checkout-signals.js`).
 - La barra «N personas están comprando» usa datos simulados entre 2 y 15 que cambian cada 15 segundos. Los avisos de compra (`DemoPurchaseToasts`) son de ejemplo, con nombres y ciudades del idioma del mercado: el primero aparece a los 5–12 segundos y los siguientes cada 12–30. No escriben compras ni eventos.
-- El pop-up de salida aparece hasta dos veces por pestaña y tienda (`exitIntent.js`).
+- El pop-up de salida aparece hasta dos veces por pestaña y tienda (`exit-intent.js`).
 
 **Downsell.** Con el downsell de la oferta activo y la opción `backCheckout`, el pop-up de salida del checkout ofrece el descuento y lleva a `/oferta`: el producto principal con sus bonos, sin extras, y el video opcional. El servidor calcula el importe (`convex/lib/pricing.ts`) y marca la orden con `downsell`. Quien conozca la dirección `/oferta` puede comprar con descuento sin pasar por el pop-up: el descuento es público mientras esté activo.
 
-**Post-compra.** Es otra orden (`parentOrderId`) con otro pago: no hay cobro de un clic. En `/gracias` la oferta se abre en un modal al terminar la animación de confirmación (`src/storefront/PostPurchaseModal.jsx`, reglas en `postPurchaseFunnel.js`). «No» pasa al descuento post-compra si la oferta lo configuró; al volver a la pestaña o salir con el mouse, el modal puede reabrirse y ofrecer un último descuento fijo (`finalDownsell`). Reutiliza el email y el nombre de la primera compra. El nombre, la descripción y la portada salen de la ficha del producto.
+**Post-compra.** Es otra orden (`parentOrderId`) con otro pago: no hay cobro de un clic. En `/gracias` la oferta se abre en un modal al terminar la animación de confirmación (`src/storefront/PostPurchaseModal.jsx`, reglas en `post-purchase-funnel.js`). «No» pasa al descuento post-compra si la oferta lo configuró; al volver a la pestaña o salir con el mouse, el modal puede reabrirse y ofrecer un último descuento fijo (`finalDownsell`). Reutiliza el email y el nombre de la primera compra. El nombre, la descripción y la portada salen de la ficha del producto.
 
 **Entrega.** Los links se muestran en `/gracias?session_id=…` solo mientras el servidor tiene el pago confirmado (`storefront.getDelivery`) y, con Resend configurado, también se envían por email. El comprador recibe los archivos del idioma del mercado donde compró. `/gracias?session_id=preview` muestra la página a un administrador sin crear ninguna orden. La tarjeta de soporte de `/gracias` usa la conversación guardada en ese navegador, si hay una.
 
@@ -193,7 +193,7 @@ Hay un quiz por mercado: la fila de `landings` con `kind: 'quiz'` y el idioma de
 
 ### Editor
 
-`src/panel/QuizEditor.jsx` y `QuizBuilder.jsx`: recorrido a la izquierda (ordenar, duplicar, ocultar y eliminar), edición de la pantalla en el centro y vista previa de teléfono a la derecha. Las reglas, saltos, cálculos y perfiles están en «Avanzado» (`QuizAdvanced.jsx`). No hace falta configurar fórmulas para tener un quiz funcional. La vista previa usa el motor en memoria y no crea sesiones, contactos ni órdenes.
+`src/panel/quiz/QuizEditor.jsx` y `QuizBuilder.jsx`: recorrido a la izquierda (ordenar, duplicar, ocultar y eliminar), edición de la pantalla en el centro y vista previa de teléfono a la derecha. Las reglas, saltos, cálculos y perfiles están en «Avanzado» (`QuizAdvanced.jsx`). No hace falta configurar fórmulas para tener un quiz funcional. La vista previa usa el motor en memoria y no crea sesiones, contactos ni órdenes.
 
 **Generar con IA** (`convex/quiz_wizard.ts`): pregunta público, objetivo, cantidad de preguntas y tono; el servidor agrega el nombre y la descripción del producto principal. Devuelve portada, preguntas, intermedios, contacto, resultado y la página final. La acción no guarda ni publica: su salida pasa por la validación del motor y una respuesta inválida o un fallo del proveedor mantiene el borrador. No genera testimonios, estadísticas, descuentos ni fórmulas de salud. Requiere `ANTHROPIC_API_KEY`.
 
@@ -223,7 +223,7 @@ Las imágenes del quiz se suben como archivos (JPG, PNG, WebP, GIF o AVIF de has
 
 ## Landing custom
 
-HTML armado afuera (por un agente) y subido tal cual. Hay una por mercado: la fila de `landings` con `kind: 'custom'` y el idioma de ese mercado. No se traduce: abrir un mercado en otro idioma no le da landing custom hasta que se suba la suya. Panel: **Mercado → Landings → Landing custom** (`/panel/tiendas/:storeId/custom`, `src/panel/CustomLandingPage.jsx`; `convex/custom_landings.ts`; contrato en `shared/custom-landing.js`).
+HTML armado afuera (por un agente) y subido tal cual. Hay una por mercado: la fila de `landings` con `kind: 'custom'` y el idioma de ese mercado. No se traduce: abrir un mercado en otro idioma no le da landing custom hasta que se suba la suya. Panel: **Mercado → Landings → Landing custom** (`/panel/tiendas/:storeId/custom`, `src/panel/market/CustomLandingPage.jsx`; `convex/custom_landings.ts`; contrato en `shared/custom-landing.js`).
 
 **Subida.** Requiere `UPLOAD_TOKEN` en Convex. Al pulsar **Copiar prompt**, el panel pide el token vigente a `GET /api/auth/landings/upload-access` con la sesión del administrador y arma el prompt con los comandos completos.
 
@@ -269,7 +269,7 @@ Lo que la oferta dice en su idioma original se muestra traducido en los mercados
 - **Correcciones a mano** (`translations.saveText`): quedan marcadas `manual` y la traducción automática nunca las reemplaza. Tienen que conservar los marcadores entre llaves del original. Vaciar el campo las quita y el texto vuelve a pendiente.
 - **Marcadores.** Una traducción que altera los marcadores, como `{nombre}`, se descarta. Una ficha de producto o un texto de la post-compra quedan pendientes; al abrir un mercado, los demás textos quedan como en el original.
 - **Imágenes, videos y enlaces** (`translations.setMedia`): cada idioma puede tener su versión de un video o un enlace de la oferta, por ejemplo un video hablado o los términos legales. Vacío usa el original.
-- **Pantalla Idiomas** (`/panel/ofertas/:offerId/idiomas`, `src/panel/OfferLanguagesPage.jsx`): una pestaña por cada idioma en que la oferta vende además del original, con sus pendientes, «Traducir lo pendiente», la tabla original → traducción (filtros y búsqueda; se guarda al salir de cada campo) y los medios por idioma. El menú de la oferta muestra cuántos textos faltan.
+- **Pantalla Idiomas** (`/panel/ofertas/:offerId/idiomas`, `src/panel/offer/OfferLanguagesPage.jsx`): una pestaña por cada idioma en que la oferta vende además del original, con sus pendientes, «Traducir lo pendiente», la tabla original → traducción (filtros y búsqueda; se guarda al salir de cada campo) y los medios por idioma. El menú de la oferta muestra cuántos textos faltan.
 
 La traducción usa la API de Claude y necesita `ANTHROPIC_API_KEY`. Sin ella, el mercado se abre igual y sus textos quedan pendientes.
 
@@ -310,15 +310,15 @@ El menú de la oferta no tiene quiz ni landing: se entra a ellos desde cada merc
 
 ## Emails, recuperación y soporte
 
-**Emails de compra** (`convex/emails.ts`, `convex/lib/resend.ts`): se encolan dentro de la misma mutación del webhook, así que solo salen si el pago quedó registrado. Usan `Idempotency-Key` por transacción, reintentan errores temporales (429, 5xx, red) hasta 5 veces y no se envían si la compra se reembolsó antes. Sus textos son fijos y salen en el idioma del mercado; su paleta sale del color del checkout de la oferta (`purchaseTheme`, `shared/purchase-theme.js`). El aviso interno de cobro a revisar usa el color de `brandData.json` y no incluye accesos. El estado del envío se ve en «Cobros y entregas».
+**Emails de compra** (`convex/emails.ts` encola y envía, `convex/lib/email_templates.ts` tiene las plantillas, `convex/lib/resend.ts`): se encolan dentro de la misma mutación del webhook, así que solo salen si el pago quedó registrado. Usan `Idempotency-Key` por transacción, reintentan errores temporales (429, 5xx, red) hasta 5 veces y no se envían si la compra se reembolsó antes. Sus textos son fijos y salen en el idioma del mercado; su paleta sale del color del checkout de la oferta (`purchaseTheme`, `shared/purchase-theme.js`). El aviso interno de cobro a revisar usa el color de `brandData.json` y no incluye accesos. El estado del envío se ve en «Cobros y entregas».
 
 **Recuperación de checkouts** (`convex/recovery.ts`, tiempos en `shared/recovery.js`): cuando el webhook marca una orden con email como `expired` o `failed`, programa tres emails: a los 40 minutos, a las 24 horas y a los 7 días. No hay envío manual. Cada uno vuelve a comprobar en el servidor: no sale si la persona ya compró, si la tienda no está activa, si falta Resend o si le llegó otro email en las últimas 12 horas. Una persona entra en la secuencia como máximo una vez cada 14 días por oferta (`RECOVERY_PAUSE_MS`). Las ofertas post-compra no cuentan.
 
 Los textos los escribe Claude (`convex/lib/recovery_ai.ts`, modelo `ANTHROPIC_RECOVERY_MODEL`): solo asunto, título, introducción, una lista breve y una posdata, en el idioma del mercado. Diseño, botón, productos y pie legal son fijos. Los datos de la persona salen de `convex/lib/recovery_profile.ts`: si compró desde el quiz, sus respuestas en texto, leídas sobre la publicación que vio, y el título del resultado; si vino de la landing custom o del checkout solo, únicamente el producto. Nunca se manda su email. Una sola llamada escribe los tres emails; el primero que sale los guarda en `recoveryEmails.copies`. El servidor rechaza textos con links, HTML, montos, monedas o porcentajes y, en ese caso o si la API falla, manda el texto fijo. Para ver el email de una persona sin enviarlo: `npx convex run recovery:preview '{"storeId":"…","email":"…"}'` (con `"step":2` o `"step":3` para los otros).
 
-«Checkouts fallidos» (`src/panel/FailedCheckoutsPage.jsx`) es de solo lectura: las personas que deberían recibir emails y, para cada uno de los tres, cuántos salieron, están programados, no hicieron falta, se omitieron o fallaron. «Enviado» significa que Resend lo aceptó: los rebotes y el spam no se ven acá. La campana del panel marca las tiendas donde algún email falló en los últimos 7 días.
+«Checkouts fallidos» (`src/panel/sales/FailedCheckoutsPage.jsx`) es de solo lectura: las personas que deberían recibir emails y, para cada uno de los tres, cuántos salieron, están programados, no hicieron falta, se omitieron o fallaron. «Enviado» significa que Resend lo aceptó: los rebotes y el spam no se ven acá. La campana del panel marca las tiendas donde algún email falló en los últimos 7 días.
 
-**Soporte** (`convex/contact_requests.ts`, `src/storefront/SupportPage.jsx`, `src/panel/SupportInboxPage.jsx`): cada consulta del formulario público `/soporte` abre una conversación tipo chat, en vivo de los dos lados. El primer mensaje queda en `contactRequests`; los siguientes en `contactReplies`.
+**Soporte** (`convex/contact_requests.ts`, `src/storefront/SupportPage.jsx`, `src/panel/sales/SupportInboxPage.jsx`): cada consulta del formulario público `/soporte` abre una conversación tipo chat, en vivo de los dos lados. El primer mensaje queda en `contactRequests`; los siguientes en `contactReplies`.
 
 - **Acceso del comprador.** No tiene cuenta. Cada conversación tiene una clave `<id>.<HMAC del id>` derivada de `SUPPORT_CHAT_SECRET` (o `BETTER_AUTH_SECRET`); no se guarda ningún secreto en la base. El navegador la guarda en `localStorage` y cada email de respuesta la lleva en el botón (`/soporte?chat=<clave>`), así que se abre desde cualquier dispositivo. Cambiar el secreto invalida todas las claves.
 - **Límites.** 5 mensajes del comprador cada 10 minutos y 30 por conversación. Un mensaje suyo reabre una conversación resuelta.
@@ -329,7 +329,7 @@ Los textos los escribe Claude (`convex/lib/recovery_ai.ts`, modelo `ANTHROPIC_RE
 
 El panel sube imágenes, videos y entregables directamente a Convex Storage; no ofrece campos de URL para archivos. Los enlaces de navegación y legales siguen siendo direcciones web. `convex/media.ts` autoriza a los administradores a pedir la URL de subida y valida el archivo guardado antes de devolver su URL. `shared/media.js` centraliza formatos y límites: imágenes JPG, PNG, WebP, GIF o AVIF de hasta 5 MB; videos MP4, WebM u OGV de hasta 40 MB; entregables PDF, EPUB o ZIP de hasta 100 MB. El servidor rechaza y elimina subidas de tipo o tamaño no admitido. Reemplazar o quitar un archivo no borra versiones que puedan seguir publicadas o vinculadas a compras.
 
-Antes de subir, el panel reduce las fotos JPG y PNG y las convierte a WebP (`src/panel/compress-image.js`); en navegadores que no escriben WebP quedan en JPEG, salvo los PNG con transparencia.
+Antes de subir, el panel reduce las fotos JPG y PNG y las convierte a WebP (`src/panel/media/compress-image.js`); en navegadores que no escriben WebP quedan en JPEG, salvo los PNG con transparencia.
 
 ## Analíticas
 
@@ -339,7 +339,7 @@ Antes de subir, el panel reduce las fotos JPG y PNG y las convierte a WebP (`src
 
 **Registro de visitas** (`pageViews`, `analytics:recordView`): un documento por vista con `storeId`, `page` (`landing` o `checkout`), `origin`, `day`, `ipHash`, `ip`, `eventId`, `deviceType` y, si vino de un anuncio, `attribution`. No guarda user agent, email ni referrer. Solo se registran visitas de tiendas activas con algo publicado; una vista de `landing` exige que el quiz o la landing custom de su origen esté publicado. La IP sale de `ctx.meta.getRequestMetadata()`, se normaliza y se convierte en HMAC-SHA256 con un contexto por tienda. La clave es `ANALYTICS_IP_SECRET` o, si falta, `BETTER_AUTH_SECRET`; cambiarla durante el historial cambia los códigos y puede contar dos veces a una misma IP. Se descartan ráfagas por encima de 120 vistas por tienda, IP y minuto. Los días usan `businessData.json.timeZone`.
 
-**Una vista por navegador, tienda, página y día** (`src/storefront/visitTracking.js`): `localStorage` guarda un UUID del navegador y una marca por tienda y página con `{ day, eventId, confirmed }`. El `eventId` es un SHA-256 determinista de navegador, tienda, página y fecha; el UUID no se envía al backend. Ante una respuesta perdida, el frontend reenvía el mismo evento y el índice `by_store_event` evita la segunda escritura. Web Locks coordina pestañas del mismo origen. Borrar el almacenamiento o cambiar de navegador reinicia esa identidad: no es una protección contra manipulación. El editor y las vistas previas no registran visitas.
+**Una vista por navegador, tienda, página y día** (`src/storefront/visit-tracking.js`): `localStorage` guarda un UUID del navegador y una marca por tienda y página con `{ day, eventId, confirmed }`. El `eventId` es un SHA-256 determinista de navegador, tienda, página y fecha; el UUID no se envía al backend. Ante una respuesta perdida, el frontend reenvía el mismo evento y el índice `by_store_event` evita la segunda escritura. Web Locks coordina pestañas del mismo origen. Borrar el almacenamiento o cambiar de navegador reinicia esa identidad: no es una protección contra manipulación. El editor y las vistas previas no registran visitas.
 
 **IP para ubicación.** `pageViews.ip`, `quizSessions.ip` y `orders.ip` guardan la IP normalizada tal como la vio Convex, para obtener ciudad o estado más adelante con un servicio todavía no elegido. No sale del servidor. Es un dato personal: conviene mencionarlo en la política de privacidad y definir cuánto se conserva.
 
@@ -349,9 +349,9 @@ Antes de subir, el panel reduce las fotos JPG y PNG y las convierte a WebP (`src
 
 **Audiencia en vivo.** Las páginas públicas envían una señal cada 15 segundos mientras la pestaña está visible (`storefront.heartbeat`). El panel cuenta una vez cada sesión con actividad en los últimos 45 segundos, por tienda o sumando todas.
 
-**Analíticas generales** (`/panel/global/analiticas`, `analytics:globalReport`): «Comparar tiendas» (visitas, compras pagas, conversión y facturación por moneda, ordenable), «Tiendas día a día» (hasta 5 tiendas elegidas; el resto en «Otras tiendas»; colores `--store-series-1…5` de `src/theme.css`), «Audiencia en vivo» de todas las tiendas y «Últimas ventas» (los últimos 20 pagos confirmados, `orders:recentSales`). Las personas son únicas por tienda: quien entra a dos tiendas cuenta en las dos.
+**Analíticas generales** (`/panel/global/analiticas`, `analytics:globalReport`): «Comparar mercados» (visitas, compras pagas, conversión y facturación por moneda, ordenable), «Mercados día a día» (hasta 5 mercados elegidos; el resto en «Otros mercados»; colores `--store-series-1…5` de `src/theme.css`), «Audiencia en vivo» de todas las tiendas y «Últimas ventas» (los últimos 20 pagos confirmados, `orders:recentSales`). Las personas son únicas por tienda: quien entra a dos tiendas cuenta en las dos.
 
-**Gráficos** (`src/panel/AnalyticsCharts.jsx`, Recharts): timeline, barras por día y barras horizontales para comparar landing y checkout. Tooltips con valores exactos, escalas desde cero, días sin visitas incluidos y tabla diaria como alternativa accesible.
+**Gráficos** (`src/panel/analytics/AnalyticsCharts.jsx`, Recharts): timeline, barras por día y barras horizontales para comparar landing y checkout. Tooltips con valores exactos, escalas desde cero, días sin visitas incluidos y tabla diaria como alternativa accesible.
 
 Los informes exigen `requireAdmin` y recorren páginas de 1000 filas en el servidor para no truncar las métricas. El costo de lectura crece con las vistas del período. No hay purga automática ni datos retroactivos.
 

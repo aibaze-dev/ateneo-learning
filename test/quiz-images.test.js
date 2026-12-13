@@ -4,7 +4,7 @@ import { backend, signedIn, openStore, claudeReply } from './helpers';
 import { createQuizTemplate, newStep, validateQuiz } from '../shared/quiz.js';
 import { quizCopy } from '../shared/quiz-copy.js';
 import { withImagePlan } from '../convex/lib/quiz_images';
-import { generateQuizImages, quizImages } from '../src/panel/quiz-images.js';
+import { generateQuizImages, quizImages } from '../src/panel/quiz/quiz-images.js';
 
 beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', 'owner@example.com'); vi.stubEnv('OPENAI_API_KEY', 'test-only'); vi.stubEnv('ANTHROPIC_API_KEY', 'test-only'); });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });

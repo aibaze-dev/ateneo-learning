@@ -7,7 +7,7 @@ import { postPurchaseContent } from '../shared/post-purchase.js';
 import { STORE_LANGUAGE_CODES, stripeLanguage } from '../shared/languages.js';
 import { ENGLISH, LOCALES, TEXT_PARTS, defaultTexts, isDefaultText, moveContent, tieTexts } from '../shared/locales/index.js';
 import { EMPTY_CHECKOUT, normalizeCheckout } from '../shared/checkout-content.js';
-import { deliveryEmail } from '../convex/emails';
+import { deliveryEmail } from '../convex/lib/email_templates';
 
 beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', ADMIN); });
 afterEach(() => { vi.unstubAllEnvs(); });

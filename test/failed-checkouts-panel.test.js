@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { emailState, summarize } from '../src/panel/recovery-status.js';
+import { emailState, summarize } from '../src/panel/sales/recovery-status.js';
 
 vi.mock('convex/react', () => ({ useQuery: () => undefined }));
-const { FailedCheckouts } = await import('../src/panel/FailedCheckoutsPage.jsx');
+const { FailedCheckouts } = await import('../src/panel/sales/FailedCheckoutsPage.jsx');
 
 const now = Date.UTC(2026, 11, 7, 12);
 const HOUR = 3_600_000;

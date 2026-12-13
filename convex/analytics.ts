@@ -56,7 +56,7 @@ export const readPage = internalQuery({
   args: { storeId: v.id('stores'), from: v.string(), to: v.string(), before: v.number(), paginationOpts: paginationOptsValidator },
   handler: async (ctx, { storeId, from, to, before, paginationOpts }) => {
     await requireAdmin(ctx);
-    if (!await ctx.db.get(storeId)) throw new ConvexError('La tienda ya no está disponible.');
+    if (!await ctx.db.get(storeId)) throw new ConvexError('El mercado ya no está disponible.');
     const result = await ctx.db.query('pageViews').withIndex('by_store_day', q => q.eq('storeId', storeId).gte('day', from).lte('day', to)).paginate(paginationOpts);
     return { ...result, page: result.page.filter(row => row._creationTime < before) };
   },
@@ -68,7 +68,7 @@ export const readPurchases = internalQuery({
   args: { storeId: v.id('stores'), from: v.string(), to: v.string(), before: v.number(), paginationOpts: paginationOptsValidator },
   handler: async (ctx, { storeId, from, to, before, paginationOpts }) => {
     await requireAdmin(ctx);
-    if (!await ctx.db.get(storeId)) throw new ConvexError('La tienda ya no está disponible.');
+    if (!await ctx.db.get(storeId)) throw new ConvexError('El mercado ya no está disponible.');
     const result = await ctx.db.query('orders').withIndex('by_store', q => q.eq('storeId', storeId).lt('_creationTime', before)).paginate(paginationOpts);
     const dates = await Promise.all(result.page.map(async order => {
       if (order.status !== 'paid') return null;
@@ -88,7 +88,7 @@ export const report = action({
     const before = Date.now();
     if (from === undefined && to === undefined) {
       const store = await ctx.runQuery(makeFunctionReference<'query'>('stores:get'), { id: storeId });
-      if (!store) throw new ConvexError('La tienda ya no está disponible.');
+      if (!store) throw new ConvexError('El mercado ya no está disponible.');
       from = dateKey(store._creationTime, business.timeZone);
       to = dateKey(before, business.timeZone);
     } else if (!from || !to || !validRange(from, to)) {

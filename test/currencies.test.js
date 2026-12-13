@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { CURRENCIES, currencyDigits, formatCurrency, isSupportedCurrency } from '../shared/currencies.js';
+import { CURRENCIES, currencyDigits, formatCurrency, isSupportedCurrency, majorAmount, buyerAmount } from '../shared/currencies.js';
 import { formatMoney, fromMinor, toMinor } from '../src/lib/format.js';
-import { majorAmount, storefrontMoney } from '../src/lib/storefront-money.js';
 
 // Stripe's zero-decimal currencies (docs.stripe.com/currencies#zero-decimal). Every other
 // currency in our list is charged by Stripe in cents. A mismatch charges 100x more or less.
@@ -56,15 +55,15 @@ describe('currency decimals', () => {
 
 describe('price formatting', () => {
   it('shows buyers the symbol and separators of the currency country', () => {
-    expect(storefrontMoney(1699050, 'ARS')).toBe('$ 16.990,50');
-    expect(storefrontMoney(1999, 'BRL')).toBe('R$ 19,99');
-    expect(storefrontMoney(1999, 'EUR')).toBe('19,99 €');
+    expect(buyerAmount(1699050, 'ARS')).toBe('$ 16.990,50');
+    expect(buyerAmount(1999, 'BRL')).toBe('R$ 19,99');
+    expect(buyerAmount(1999, 'EUR')).toBe('19,99 €');
     // A buyer elsewhere pays whole amounts of their currency: those read without decimals.
-    expect(storefrontMoney(2700, 'PLN')).toBe('27 zł');
-    expect(storefrontMoney(1234500, 'PLN')).toBe('12 345 zł');
-    expect(storefrontMoney(1234550, 'PLN')).toBe('12 345,50 zł');
-    expect(storefrontMoney(19990, 'CLP')).toBe('$19.990');
-    expect(storefrontMoney(2700, 'USD')).toBe('$27.00');
+    expect(buyerAmount(2700, 'PLN')).toBe('27 zł');
+    expect(buyerAmount(1234500, 'PLN')).toBe('12 345 zł');
+    expect(buyerAmount(1234550, 'PLN')).toBe('12 345,50 zł');
+    expect(buyerAmount(19990, 'CLP')).toBe('$19.990');
+    expect(buyerAmount(2700, 'USD')).toBe('$27.00');
   });
 
   it('shows the ISO code in the panel so stores that share "$" are told apart', () => {
@@ -75,7 +74,7 @@ describe('price formatting', () => {
 
   it('charges whole yen without scaling', () => {
     expect(isSupportedCurrency('JPY')).toBe(true);
-    expect(storefrontMoney(2700, 'JPY')).toMatch(/^[¥￥]2,700$/);
+    expect(buyerAmount(2700, 'JPY')).toMatch(/^[¥￥]2,700$/);
     expect(majorAmount(2700, 'JPY')).toBe(2700);
   });
 });

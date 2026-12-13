@@ -4,8 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { api, internal } from './api';
 import { backend, openStore, product, signedIn } from './helpers';
-import { MarketChecklist, MarketNavigation } from '../src/panel/MarketChecklist.jsx';
-import { marketStatus, taskSummary } from '../src/panel/market-status.js';
+import { MarketChecklist, MarketNavigation } from '../src/panel/offer/MarketChecklist.jsx';
+import { marketStatus, taskSummary } from '../src/panel/offer/market-status.js';
 
 const email = 'admin@example.com';
 const render = (component, props) => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(component, props)));

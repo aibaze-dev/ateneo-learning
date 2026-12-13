@@ -4,15 +4,14 @@ import { useEffect, useRef, useState } from 'react';
 import { useAction } from 'convex/react';
 import { api } from '@/lib/api.js';
 import { purchaseTheme } from '../../shared/purchase-theme.js';
-import { postPurchaseStage } from '@/templates/PostPurchaseContent.jsx';
-import PostPurchaseOfferCard from '@/templates/PostPurchaseOfferCard.jsx';
+import PostPurchaseOfferCard from '@/storefront/PostPurchaseOfferCard.jsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { SessionPayment, stripeKey } from './CheckoutPayment.jsx';
 import { sessionEnded } from '../../shared/checkout-session.js';
-import { detectDeviceType } from './deviceType.js';
-import { useVisitorPrices } from './visitorPrices.js';
-import { claimExitIntent, leftDocument } from './exitIntent.js';
-import { afterDecline, claimReopen, funnelStore, nextStage, postOfferDeadline } from './postPurchaseFunnel.js';
+import { detectDeviceType } from './device-type.js';
+import { useVisitorPrices } from './visitor-prices.js';
+import { claimExitIntent, leftDocument } from './exit-intent.js';
+import { afterDecline, claimReopen, funnelStore, nextStage, postOfferDeadline, postPurchaseStage } from './post-purchase-funnel.js';
 
 // The post-purchase offer of the thank-you page, in a modal that opens on load.
 // Payment happens inside the same modal; the amounts are charged by the server.

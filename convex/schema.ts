@@ -89,9 +89,9 @@ export const offerDownsell = v.object({
   videoUrl: v.optional(v.string()),
 });
 // Retired: an offer saved its popup texts with the discount until every market started reading
-// them from its language. Nothing reads them and saving the downsell drops them; the table still
-// accepts the offers that were saved with them.
-const savedDownsell = v.object({
+// them from its language. Nothing reads them and saving the downsell drops them. The table still
+// accepts the offers saved with them, and offers.update a panel that still sends them.
+export const savedDownsell = v.object({
   ...offerDownsell.fields,
   ...Object.fromEntries(['modalTitle', 'modalSubtitle', 'acceptText', 'declineText', 'pageTitle', 'pageSubtitle'].map(key => [key, v.optional(v.string())])),
 });

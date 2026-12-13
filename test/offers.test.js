@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api, internal } from './api';
-import { deliveryEmail } from '../convex/emails';
+import { deliveryEmail } from '../convex/lib/email_templates';
 import { backend, signedIn, mockStripe, mockResend, stripeEvent, sendWebhook, content, product, openStore, openCheckout, WEBHOOK_SECRET, ADMIN, rows, startCheckout } from './helpers';
 import { createQuizTemplate } from '../shared/quiz.js';
-import { withMainPrice } from '../src/panel/OpenMarketDialog.jsx';
+import { withMainPrice } from '../src/panel/offer/OpenMarketDialog.jsx';
 
 const KEY = 'lookup-key-test-only';
 beforeEach(() => {
@@ -210,7 +210,7 @@ describe('an offer and its stores', () => {
     const count = (await rows(t, 'offers')).length;
     for (const [args, message] of [
       [{ name: ' ', language: 'es' }, 'Nombre: completá este campo.'],
-      [{ name: 'Otra', language: 'es', subdomain: 'peso-us' }, 'Subdominio: ya lo usa otra tienda.'],
+      [{ name: 'Otra', language: 'es', subdomain: 'peso-us' }, 'Subdominio: ya lo usa otro mercado.'],
     ]) await expect(admin.mutation(api.offers.open, args)).rejects.toThrow(message);
     // The currency is not the caller's to choose: every store opens in the base one.
     await expect(admin.mutation(api.offers.open, { name: 'Otra', language: 'es', currency: 'MXN' })).rejects.toThrow();
@@ -241,7 +241,7 @@ describe('an offer and its stores', () => {
       { storeId, language: 'es', status: 'active', subdomain: 'peso-us', source: true, priced: true, published: true, problems: [], pendingTexts: 0 },
       { storeId: br, language: 'pt', status: 'active', subdomain: 'peso-br', source: false, priced: true, published: true, problems: [], pendingTexts: all },
       { storeId: en, language: 'en', status: 'active', subdomain: '', source: false, priced: false, published: false, pendingTexts: all + 2,
-        problems: ['Cargá el precio del producto principal en esta tienda.', 'Falta traducir «Guía» a Inglés. Revisá Idiomas.', '«Guía» no tiene archivo en Inglés.', 'Falta traducir «Recetario» a Inglés. Revisá Idiomas.', '«Recetario» no tiene archivo en Inglés.'] },
+        problems: ['Cargá el precio del producto principal en este mercado.', 'Falta traducir «Guía» a Inglés. Revisá Idiomas.', '«Guía» no tiene archivo en Inglés.', 'Falta traducir «Recetario» a Inglés. Revisá Idiomas.', '«Recetario» no tiene archivo en Inglés.'] },
     ]);
     expect(markets[0]).toMatchObject({ issues: [], pendingProducts: [], unpriced: [] });
     expect(markets[1].unpriced.map(item => item.productId)).toEqual([ids.extra, ids.app]);
@@ -301,7 +301,7 @@ describe('an offer and its stores', () => {
 
     await admin.mutation(api.offers.update, { id: offerId, name: 'Baja de peso' });
     expect((await admin.query(api.stores.get, { id: storeId })).name).toBe('Baja de peso');
-    await expect(admin.mutation(api.offers.remove, { id: offerId })).rejects.toThrow('Eliminá primero las tiendas');
+    await expect(admin.mutation(api.offers.remove, { id: offerId })).rejects.toThrow('Eliminá primero los mercados');
   });
 
   it('answers paid-exists for a buyer of any store of the offer', async () => {

@@ -20,7 +20,6 @@ import { sent, spanishOffer, saveCheckout, publishCheckout, open, status, list, 
 beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); vi.stubEnv('ADMIN_EMAILS', ADMIN); vi.stubEnv('ANTHROPIC_API_KEY', 'test-only'); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-const mockClaude = mockTranslator;
 // Every product has a file in each of these languages.
 const LANGUAGES = ['es', 'pt', 'pl', 'lt', 'en'];
 const fixture = spanishOffer(LANGUAGES);
@@ -67,7 +66,7 @@ describe('a store in another language', () => {
     // Every text, plus the product, which has no name or description in Portuguese.
     expect(before.pending).toBe(before.texts + 1);
 
-    const calls = mockClaude();
+    const calls = mockTranslator();
     expect(await translate(f)).toEqual({ translated: before.texts + 2, kept: 0 });
     // Only what the seller wrote reaches the translator. The fixed texts of the purchase pages are
     // not in it, and neither are the guarantee, told with its days, or the downsell pop-up.
@@ -122,7 +121,7 @@ describe('a store in another language', () => {
     await open(f, 'pt', { prices: [{ productId: f.main, price: 2700 }, { productId: f.ids.extra, price: 900 }] });
     const { texts, pending } = await status(f);
     expect(pending).toBe(texts + 3);
-    const calls = mockClaude();
+    const calls = mockTranslator();
     await translate(f);
     // The texts belong to the products, in the language they were translated to, each with the
     // original it came from: when that original changes, it is asked for again.
@@ -175,7 +174,7 @@ describe('a store in another language', () => {
     const f = await fixture({ bonuses: [{ key: 'bonus', name: 'Cuaderno' }] });
     await publish(f);
     await open(f, 'pt');
-    const calls = mockClaude();
+    const calls = mockTranslator();
     await translate(f);
     expect((await status(f)).pending).toBe(0);
     // The product form sends every field back, the texts of each language included.
@@ -224,12 +223,12 @@ describe('a store in another language', () => {
     await open(f, 'pt');
     const before = [await status(f), await list(f)];
     expect(before[0].texts).toBeGreaterThan(120);
-    const failed = mockClaude({ broken: call => call === 1 });
+    const failed = mockTranslator({ broken: call => call === 1 });
     await expect(translate(f)).rejects.toThrow('No se pudo traducir. Volvé a intentar en unos minutos; nada cambió.');
     expect(failed).toHaveLength(2);
     expect([await status(f), await list(f)]).toEqual(before);
     expect((await f.t.run(ctx => ctx.db.get(f.main))).texts).toBeUndefined();
-    const calls = mockClaude();
+    const calls = mockTranslator();
     expect(await translate(f)).toEqual({ translated: before[0].texts + 2, kept: 0 });
     // Each request numbers its own texts from zero.
     expect(calls.map(call => JSON.parse(call.messages[0].content).map(item => item.index))).toEqual([[...Array(120).keys()], [...Array(before[0].texts + 2 - 120).keys()]]);
@@ -244,7 +243,7 @@ describe('a store in another language', () => {
     const f = await fixture();
     await publish(f);
     const pt = await open(f, 'pt');
-    mockClaude();
+    mockTranslator();
     await translate(f);
     const before = await status(f);
     expect(before.pending).toBe(0);
@@ -253,7 +252,7 @@ describe('a store in another language', () => {
     await save(f, { ...written, postPurchaseBenefits: { ...BENEFITS, title: 'Qué vas a aprender desde cero' } });
     // The text it replaces is still live, with its translation.
     expect(await status(f)).toEqual({ ...before, texts: before.texts + 1, pending: 1 });
-    const calls = mockClaude({ translate: text => `NOVO ${text}` });
+    const calls = mockTranslator({ translate: text => `NOVO ${text}` });
     expect(await translate(f)).toEqual({ translated: 1, kept: 0 });
     expect(sent(calls)).toEqual([{ index: 0, text: 'Qué vas a aprender desde cero' }]);
     // The draft previewed from the Portuguese store has it; buyers still read the live one.
@@ -299,7 +298,7 @@ describe('a store in another language', () => {
     expect(await shown('tienda')).toEqual([BRAND, [TITLE, PAY]]);
 
     // Translating the rest does not touch it.
-    const calls = mockClaude();
+    const calls = mockTranslator();
     await translate(f);
     expect(sent(calls).map(item => item.text)).not.toContain(PAY);
     expect(await row(f, PAY)).toMatchObject({ text: 'Leve por {importe}', manual: true });
@@ -331,10 +330,10 @@ describe('a store in another language', () => {
     const draft = { ...written, postPurchaseBenefits: { ...BENEFITS, items } };
     await publish(f, draft);
     await open(f, 'pt');
-    mockClaude();
+    mockTranslator();
     await translate(f);
     const before = await status(f);
-    const calls = mockClaude({ translate: text => `OUTRO ${text}` });
+    const calls = mockTranslator({ translate: text => `OUTRO ${text}` });
     await publish(f, { ...draft, postPurchaseBenefits: { ...BENEFITS, items: [items[2], items[0], items[1]] } });
     expect(await status(f)).toEqual(before);
     expect(before.pending).toBe(0);
@@ -369,7 +368,7 @@ describe('a store in another language', () => {
     expect(await look('tienda-pt')).toEqual({ brand: BRAND, ...OWN });
     expect(await look('tienda')).toEqual({ brand: BRAND, vsl: VSL, terms: TERMS, video: VIDEO });
     // Translating leaves them, and an empty one goes back to the original.
-    mockClaude();
+    mockTranslator();
     await translate(f);
     expect(await look('tienda-pt')).toEqual({ brand: `PT ${BRAND}`, ...OWN });
     await setMedia(f, sourceKey(TERMS), '');
@@ -383,7 +382,7 @@ describe('a store in another language', () => {
     await publish(f);
     await open(f, 'pt');
     const before = [await status(f), await list(f), await checkout(f, 'tienda-pt')];
-    mockClaude({ broken: true });
+    mockTranslator({ broken: true });
     await expect(translate(f)).rejects.toThrow('No se pudo traducir. Volvé a intentar en unos minutos; nada cambió.');
     vi.stubEnv('ANTHROPIC_API_KEY', '');
     await expect(translate(f)).rejects.toThrow('La traducción todavía no está habilitada: falta configurar ANTHROPIC_API_KEY en Convex.');
@@ -399,7 +398,7 @@ describe('a store in another language', () => {
     await open(f, 'pt');
     const { pending } = await status(f);
     // One marker dropped, one renamed.
-    const calls = mockClaude({ translate: text => text === CLUB ? 'O clube' : text === FINAL ? 'Antes {percentual}%, agora {porcentajeFinal}% em {producto}.' : `PT ${text}` });
+    const calls = mockTranslator({ translate: text => text === CLUB ? 'O clube' : text === FINAL ? 'Antes {percentual}%, agora {porcentajeFinal}% em {producto}.' : `PT ${text}` });
     // The product counts once as pending and brings two texts: its name and its description.
     expect(await translate(f)).toEqual({ translated: pending + 1 - 2, kept: 2 });
     // The brand stays as written.
@@ -423,7 +422,7 @@ describe('a store in another language', () => {
     await publish(f, { ...written, postPurchaseVideo: { enabled: true, title: 'Mirá cómo funciona', url: 'https://cdn.example.com/oferta.mp4' } });
     await open(f, 'pt');
     const before = [await status(f), await list(f)];
-    const calls = mockClaude();
+    const calls = mockTranslator();
     const stranger = await signedIn(f.t, 'stranger@example.com');
     const args = { offerId: f.offerId, language: 'pt' };
     for (const client of [f.t, stranger]) {
@@ -447,7 +446,7 @@ describe('the prompt of each language', () => {
     await publish(f);
     await open(f, 'pl');
     await open(f, 'pt');
-    const calls = mockClaude({ translate: text => `PL ${text}` });
+    const calls = mockTranslator({ translate: text => `PL ${text}` });
     await translate(f, 'pl');
     const polish = await checkout(f, 'tienda-pl');
     expect((await benefits(f, 'tienda-pl')).title).toBe('PL Qué vas a aprender');
@@ -469,7 +468,7 @@ describe('the prompt of each language', () => {
     await publish(f);
     await open(f, 'lt');
     await open(f, 'en');
-    const calls = mockClaude({ translate: text => `LT ${text}` });
+    const calls = mockTranslator({ translate: text => `LT ${text}` });
     await translate(f, 'lt');
     expect((await benefits(f, 'tienda-lt')).title).toBe('LT Qué vas a aprender');
     expect(checkoutConfig(await checkout(f, 'tienda-lt')).paymentLocale).toBe('lt');
@@ -477,7 +476,7 @@ describe('the prompt of each language', () => {
     expect(calls[0].system).toContain('nominativo');
     expect(calls.every(call => call.model === 'claude-opus-5-5')).toBe(true);
     vi.stubEnv('ANTHROPIC_TRANSLATION_MODEL', 'claude-fable-5-2');
-    const again = mockClaude({ translate: text => `EN ${text}` });
+    const again = mockTranslator({ translate: text => `EN ${text}` });
     await translate(f, 'en');
     expect(again[0].model).toBe('claude-fable-5-2');
     expect(again[0].system).toContain('inglés de Estados Unidos');
@@ -494,7 +493,7 @@ describe('purchase notices follow the language of the store', () => {
   it('shows them from where the language of each store is spoken', async () => {
     const f = await fixture();
     await publish(f);
-    mockClaude();
+    mockTranslator();
     for (const language of ['pt', 'en']) { await open(f, language); await translate(f, language); }
     for (const [subdomain, region] of [['tienda', 'es'], ['tienda-pt', 'br'], ['tienda-en', 'en']]) {
       expect((await checkout(f, subdomain)).content.activity.noticeRegion, subdomain).toBe(region);

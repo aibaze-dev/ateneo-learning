@@ -44,7 +44,7 @@ describe('the subdomain of a new store', () => {
   it('rejects an address another store already uses, in any case, and creates no store', async () => {
     const f = await fixture();
     await f.create('guia');
-    await expect(f.create('GUIA', 'Otra')).rejects.toThrow('Subdominio: ya lo usa otra tienda.');
+    await expect(f.create('GUIA', 'Otra')).rejects.toThrow('Subdominio: ya lo usa otro mercado.');
     expect(await f.stores()).toHaveLength(1);
   });
 

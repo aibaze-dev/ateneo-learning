@@ -221,7 +221,6 @@ describe('campaign stored with visits, quiz sessions and orders', () => {
     return { t, admin, storeId };
   }
     const start = (t, extra = {}) => t.action(api.checkout.start, { subdomain: 'inversion', upsellProductIds: [], attemptId: crypto.randomUUID(), via: 'path', ...extra });
-  const paid = paidSession;
   // A view as each page sends it: the landing names itself.
   const view = (t, page, extra = {}) => t.mutation(api.analytics.recordView, { subdomain: 'inversion', page, ...(page === 'landing' ? { origin: 'quiz' } : {}), eventId: crypto.randomUUID(), ...extra });
 
@@ -257,18 +256,18 @@ describe('campaign stored with visits, quiz sessions and orders', () => {
     }
     expect(stripe.requests[1].body).toEqual(stripe.requests[0].body);
 
-    await sendWebhook(t, paid('cs_test_1', 2700));
+    await sendWebhook(t, paidSession('cs_test_1', 2700));
     await t.action(api.checkout.startPostPurchase, { parentSessionId: 'cs_test_1', attemptId: crypto.randomUUID(), via: 'path' });
     const orders = await rows(t, 'orders');
     expect(orders[1]).toMatchObject({ parentOrderId: orders[0]._id, attribution: AD });
     expect(stripe.requests[2].body['metadata[ad_id]']).toBe('120210000000003');
-    await sendWebhook(t, paid('cs_test_2', 4700));
+    await sendWebhook(t, paidSession('cs_test_2', 4700));
 
     // A direct buyer: no campaign on the order and no campaign metadata sent to Stripe.
     await start(t);
     expect('attribution' in (await rows(t, 'orders'))[2]).toBe(false);
     expect(Object.keys(stripe.requests[3].body).filter(key => /utm_|_id\]/.test(key))).toEqual([]);
-    await sendWebhook(t, paid('cs_test_3', 2700));
+    await sendWebhook(t, paidSession('cs_test_3', 2700));
 
     await view(t, 'landing', { attribution: AD });
     await view(t, 'checkout', { attribution: AD });

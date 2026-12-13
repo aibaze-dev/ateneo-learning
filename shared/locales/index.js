@@ -132,3 +132,9 @@ export const withDefaultTexts = (parts, language) => Object.fromEntries(Object.e
   const defaults = defaultTexts(part, language) ?? {};
   return [part, { ...fields, ...Object.fromEntries(Object.entries(defaults).filter(([key]) => Object.hasOwn(fields, key))) }];
 }));
+
+// A text with its placeholders filled in ({importe}, {producto}…). Only known placeholders are
+// replaced, once; the inserted values are never interpreted.
+export function formatText(template, values) {
+  return template.replace(/\{([^{}]+)\}/g, (match, key) => Object.hasOwn(values, key) ? String(values[key]) : match);
+}

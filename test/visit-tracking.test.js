@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BROWSER_ID_KEY, createVisitTracker, visitStorageKey } from '../src/storefront/visitTracking.js';
+import { BROWSER_ID_KEY, createVisitTracker, visitStorageKey } from '../src/storefront/visit-tracking.js';
 import { dateKey } from '../shared/analytics.js';
 import business from '../src/config/businessData.json';
 

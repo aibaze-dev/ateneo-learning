@@ -32,7 +32,7 @@ export const save = mutation({
   },
   handler: async (ctx, { storeId, campaign, spend, expectedUpdatedAt, ...counts }) => {
     await requireAdmin(ctx);
-    if (!(await ctx.db.get(storeId))) fail('La tienda ya no existe.');
+    if (!(await ctx.db.get(storeId))) fail('El mercado ya no existe.');
     if (campaign.length > MAX_CAMPAIGN_KEY) fail('La campaña no es válida.');
     const valid = (value: number) => Number.isSafeInteger(value) && value >= 0;
     if (spend && !valid(spend.amount)) fail('Ingresá un gasto válido.');

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ENGLISH } from '../shared/locales/index.js';
 import { TEXT_COUNT } from '../shared/locales/status.js';
 import { TEXT_SECTIONS, addLanguagePrompt, newLanguageErrors } from '../shared/locales/prompt.js';
-import { LanguagesView } from '../src/panel/LanguagesPage.jsx';
+import { LanguagesView } from '../src/panel/global/LanguagesPage.jsx';
 
 describe('the prompt to add a store language', () => {
   const prompt = addLanguagePrompt({ name: ' Klingon ', code: 'ZZ', variant: 'Qo’noS', address: 'formal', notes: 'Usar «offert»\npara gratis' });
@@ -49,10 +49,10 @@ describe('the prompt to add a store language', () => {
 describe('the «Idiomas» page of the panel', () => {
   it('shows what every store language has, and the stores selling in each', () => {
     const html = renderToStaticMarkup(createElement(LanguagesView, { stores: [{ _id: 'a', name: 'Guía Fit', language: 'pl' }, { _id: 'b', name: 'Tienda sin idioma', language: '' }] }));
-    for (const text of ['Español', 'Inglés', 'Portugués', 'Lituano', 'Polaco', 'Polski', 'pl-PL', 'Polonia', 'Completo', '1 tienda', 'Guía Fit', 'Ninguna', 'Agregar un idioma', 'Armar el prompt']) expect(html, text).toContain(text);
+    for (const text of ['Español', 'Inglés', 'Portugués', 'Lituano', 'Polaco', 'Polski', 'pl-PL', 'Polonia', 'Completo', '1 mercado', 'Guía Fit', 'Ninguno', 'Agregar un idioma', 'Armar el prompt']) expect(html, text).toContain(text);
     expect(html).not.toContain('Faltan');
     expect(html).not.toContain('Tienda sin idioma');
     // Before the stores arrive, nothing is claimed about them.
-    expect(renderToStaticMarkup(createElement(LanguagesView, { stores: undefined }))).not.toMatch(/Ninguna|tienda<|tiendas</);
+    expect(renderToStaticMarkup(createElement(LanguagesView, { stores: undefined }))).not.toMatch(/Ninguno|mercado<|mercados</);
   });
 });

@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Check, Gift, Info, Star, Target, VolumeX } from 'lucide-react';
-import { useVisitorMoney } from './visitorPrices.js';
+import { useVisitorMoney } from './visitor-prices.js';
 import { createConfetti, tint } from './confetti.js';
-import { releaseVsl, takeVsl } from './vslPlayer.js';
+import { releaseVsl, takeVsl } from './vsl-player.js';
 import { displayRef, evaluate, gaugeFor, matches, personalize, quizReferencePrice, resolveRef, statPercent } from '../../shared/quiz.js';
 import { QUIZ_COPY, quizText } from '../../shared/quiz-copy.js';
 
@@ -19,7 +19,7 @@ export function Rich({ text }) {
 const Img = ({ src, alt = '', className }) => src ? <img className={className} src={src} alt={alt} loading="lazy" onError={e => { e.currentTarget.hidden = true; }} /> : null;
 
 // The result VSL starts on its own, with sound. It plays in the <video> the quiz unlocked during
-// the visitor's taps (vslPlayer.js), so Safari/iOS allows the sound too. If the browser still
+// the visitor's taps (vsl-player.js), so Safari/iOS allows the sound too. If the browser still
 // refuses (e.g. the result page was reloaded, with no tap yet), it plays muted and a button
 // over the video turns the sound on.
 function Vsl({ src, label, unmuteText }) {

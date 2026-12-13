@@ -1,5 +1,5 @@
 // Automatic recovery emails of "Checkouts fallidos", as the server (convex/recovery.ts) sends
-// them and the panel (src/panel/recovery-status.js) counts them.
+// them and the panel (src/panel/sales/recovery-status.js) counts them.
 
 const DAY_MS = 24 * 3_600_000;
 

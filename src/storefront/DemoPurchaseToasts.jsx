@@ -1,4 +1,5 @@
-import { NOTICE_REGIONS, PURCHASE_NOTICE_COPY, formatLandingText, localizedDefault, noticeRegion } from '../../shared/purchase-notices.js';
+import { NOTICE_REGIONS, PURCHASE_NOTICE_COPY, localizedDefault, noticeRegion } from '../../shared/purchase-notices.js';
+import { formatText } from '../../shared/locales/index.js';
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import '@fontsource-variable/inter';
@@ -46,8 +47,8 @@ export default function DemoPurchaseToasts({ copy = PURCHASE_NOTICE_COPY, placem
   const [before, after = ''] = text('purchaseText').split('{nombre}');
   return <div className={`purchase-toast-region ${placement === 'bottom' ? 'is-bottom' : ''}`} role="status" aria-live="polite" aria-atomic="true">
     {purchase && <div className="purchase-toast">
-      <p>{before}<strong>{purchase.name}</strong>{after} {formatLandingText(text('purchaseLocationText'), { ciudad: purchase.place })}</p>
-      <small>{formatLandingText(text('noticeAge'), { minutos: purchase.minutes })} · <span aria-hidden="true">★★★★★</span> · {text('noticeExample')}</small>
+      <p>{before}<strong>{purchase.name}</strong>{after} {formatText(text('purchaseLocationText'), { ciudad: purchase.place })}</p>
+      <small>{formatText(text('noticeAge'), { minutos: purchase.minutes })} · <span aria-hidden="true">★★★★★</span> · {text('noticeExample')}</small>
       <button type="button" aria-label={text('noticeClose')} onClick={() => setPurchase(null)}><X aria-hidden="true" /></button>
     </div>}
   </div>;

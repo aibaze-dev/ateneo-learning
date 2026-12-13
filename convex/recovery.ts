@@ -10,7 +10,7 @@ import { emailKey } from './lib/buyer_email';
 import { purchaseContent } from './lib/purchase';
 import { resendSettings, sendEmail } from './lib/resend';
 import { nextDelivery } from './lib/email_delivery';
-import { checkoutUrl, recoveryEmail, type Recovery } from './emails';
+import { checkoutUrl, recoveryEmail, type Recovery } from './lib/email_templates';
 import { emailStatus, recoveryCopy, recoveryStep } from './schema';
 import { plain, quizProfile, type RecoveryProfile } from './lib/recovery_profile';
 import { personalizeRecovery, type RecoveryCopy, type RecoveryInput } from './lib/recovery_ai';
@@ -311,7 +311,7 @@ export const preview = internalAction({
   args: { storeId: v.id('stores'), email: v.string(), step: v.optional(recoveryStep) },
   handler: async (ctx, { step = 1, ...args }) => {
     const data: Omit<RecoveryContext, 'delivery' | 'step'> | null = await ctx.runQuery(internal.recovery.previewContext, args);
-    if (!data) return { error: 'Esta persona no tiene un checkout fallido en esta tienda.' };
+    if (!data) return { error: 'Esta persona no tiene un checkout fallido en este mercado.' };
     const copy = (await writeCopies(data.personal))?.[step - 1];
     const message = recoveryEmail({ ...data, ...(copy ? { copy } : {}) });
     return { step, personalized: Boolean(copy), sentToClaude: data.personal, subject: message.subject, text: message.text, html: message.html };

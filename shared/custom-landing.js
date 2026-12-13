@@ -146,7 +146,7 @@ const withoutComments = html => String(html ?? '').replace(COMMENT, '');
 const byteLength = text => new TextEncoder().encode(text).length;
 
 // The seller reads these: Spanish, one per problem.
-const CUSTOM_BUTTON_IN_DISCOUNT = 'Un botón de compra desaparece cuando la tienda no tiene precio tachado: está dentro del elemento que contiene {{original_price}} o {{savings}}, o de uno marcado data-if="has_discount". Dejá esa frase en un elemento propio (un <span>, por ejemplo) que no incluya el botón.';
+const CUSTOM_BUTTON_IN_DISCOUNT = 'Un botón de compra desaparece cuando el mercado no tiene precio tachado: está dentro del elemento que contiene {{original_price}} o {{savings}}, o de uno marcado data-if="has_discount". Dejá esa frase en un elemento propio (un <span>, por ejemplo) que no incluya el botón.';
 export const CUSTOM_TOO_BIG = `El HTML pesa más de ${CUSTOM_MAX_BYTES / 1024} KB. Quitá imágenes incrustadas o partes repetidas.`;
 export function validateCustomHtml(html) {
   const text = String(html ?? '');
@@ -164,7 +164,7 @@ export function validateCustomHtml(html) {
 
 // The store's prices as the page shows them. Without a regular price above the price there is no
 // discount: the parts that announce one are removed (removeDiscountParts).
-// `money` writes them for a visitor who pays in another currency (visitorPrices.js): without it
+// `money` writes them for a visitor who pays in another currency (visitor-prices.js): without it
 // they are the store's own.
 export function customPriceValues({ price, compareAtPrice, currency, money = undefined }) {
   const code = String(currency ?? '').toUpperCase();
@@ -323,5 +323,5 @@ export function customDocument({ html, language, values }) {
 // file: whoever uploaded the draft sees what the buyer would, sandbox and prices included.
 export function customStorePage({ html, language, values, title = '' }) {
   const page = customDocument({ html, language, values });
-  return `<!doctype html><html lang="${escapeHtml(storeLocale(language))}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(title)}</title><style>body{margin:0}iframe{position:fixed;inset:0;display:block;width:100%;height:100dvh;border:0}#checkout{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);margin:0;padding:10px 16px;border-radius:8px;background:CanvasText;color:Canvas;font:14px system-ui,sans-serif}</style></head><body><iframe title="${escapeHtml(title)}" sandbox="${CUSTOM_SANDBOX}" srcdoc="${escapeHtml(page)}"></iframe><p id="checkout" role="status" hidden>Acá la tienda abre el checkout.</p><script>addEventListener('message',function(event){if(!event.data||event.data.type!=='${CUSTOM_CHECKOUT_MESSAGE}')return;var note=document.getElementById('checkout');note.hidden=false;setTimeout(function(){note.hidden=true;},3000);});</script></body></html>`;
+  return `<!doctype html><html lang="${escapeHtml(storeLocale(language))}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(title)}</title><style>body{margin:0}iframe{position:fixed;inset:0;display:block;width:100%;height:100dvh;border:0}#checkout{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);margin:0;padding:10px 16px;border-radius:8px;background:CanvasText;color:Canvas;font:14px system-ui,sans-serif}</style></head><body><iframe title="${escapeHtml(title)}" sandbox="${CUSTOM_SANDBOX}" srcdoc="${escapeHtml(page)}"></iframe><p id="checkout" role="status" hidden>Acá la landing publicada abre el checkout.</p><script>addEventListener('message',function(event){if(!event.data||event.data.type!=='${CUSTOM_CHECKOUT_MESSAGE}')return;var note=document.getElementById('checkout');note.hidden=false;setTimeout(function(){note.hidden=true;},3000);});</script></body></html>`;
 }

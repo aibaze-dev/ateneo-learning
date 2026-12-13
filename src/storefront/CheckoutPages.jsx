@@ -1,9 +1,11 @@
+import './checkout.css';
 import { defaultTexts } from '../../shared/locales/index.js';
 import { popupOptions, postLabels, backPopupConfig, offerProductText, purchaseText } from '../../shared/purchase-copy.js';
 import { checkoutConfig, checkoutText } from '../../shared/checkout-copy.js';
 import { viewLanguage } from '../../shared/purchase-notices.js';
 import { readQuizToken } from './quiz-session.js';
-import { PurchaseResult, Video } from '@/templates/PostPurchaseContent.jsx';
+import { PurchaseResult } from '@/storefront/PostPurchaseContent.jsx';
+import { Video } from './PurchaseVideo.jsx';
 import { videoSource } from '../../shared/post-purchase.js';
 import { purchaseTheme } from '../../shared/purchase-theme.js';
 import PostPurchaseModal from './PostPurchaseModal.jsx';
@@ -13,8 +15,8 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { useAction, useConvexAuth, useQuery } from 'convex/react';
 import { Check, ChevronDown, Gift, LoaderCircle, LockKeyhole, Plus, ShieldCheck, Zap } from 'lucide-react';
 import { api } from '@/lib/api.js';
-import { majorAmount } from '@/lib/storefront-money.js';
-import { useVisitorPrices } from './visitorPrices.js';
+import { majorAmount } from '../../shared/currencies.js';
+import { useVisitorPrices } from './visitor-prices.js';
 import { trackPixel, trackPixelOnce } from '@/lib/pixel.js';
 import { useStoredChat } from './useStoredChat.js';
 import { checkoutTotals, productDiscount } from './offer-totals.js';
@@ -26,7 +28,7 @@ import { Badge } from '@/components/ui/badge';
 import { ErrorAlert } from '@/components/Field.jsx';
 import ExitIntentModal from './ExitIntentModal.jsx';
 import CheckoutPayment, { CheckoutPaymentPreview, SessionPayment, stripeKey, useSessionClock } from './CheckoutPayment.jsx';
-import PostPurchaseOfferCard from '@/templates/PostPurchaseOfferCard.jsx';
+import PostPurchaseOfferCard from '@/storefront/PostPurchaseOfferCard.jsx';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { CheckoutActivityBar, CheckoutOfferTimer, useSimulatedCheckoutSignals } from './CheckoutSignals.jsx';
 import { CheckoutProductHeader, CheckoutSpots, CheckoutTrustGrid, CheckoutUrgencyBar, useSpotsLeft, useUrgencyCountdown } from './CheckoutBoosters.jsx';
@@ -34,7 +36,7 @@ import { useStorePresence } from './useStorePresence.js';
 import { useViewTracking } from './useViewTracking.js';
 import { useQuizContact } from './useQuizContact.js';
 import { attributionArgs } from './attribution.js';
-import { detectDeviceType } from './deviceType.js';
+import { detectDeviceType } from './device-type.js';
 import { backPath } from './store-paths.js';
 import { useStoreDocument } from './useStoreDocument.js';
 import { local as localStore, session as tabStore, storageKeys } from './storage.js';
@@ -105,7 +107,7 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, onPrevi
   const [selected, setSelected] = useState(() => offer.upsells.filter(upsell => (preview ? view.previewExtras : null)?.includes(upsell.productId)).map(upsell => upsell.productId));
   const [busy, setBusy] = useState(false);
   const content = { ...view.content, ...normalizeCheckout(view.content, viewLanguage(view)) };
-  // A buyer elsewhere reads and pays every price in their own currency (visitorPrices.js).
+  // A buyer elsewhere reads and pays every price in their own currency (visitor-prices.js).
   const { money, totalLabel, charge, settled } = useVisitorPrices(view, { enabled: !preview });
   const navigate = useNavigate();
   const headingRef = useRef(null);

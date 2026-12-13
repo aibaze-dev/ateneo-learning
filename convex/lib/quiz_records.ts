@@ -22,7 +22,7 @@ export async function originalQuiz(ctx: QueryCtx, store: Pick<Doc<'stores'>, 'of
 }
 
 export async function saveQuizDraft(ctx:MutationCtx,storeId:Id<'stores'>,value:unknown){
- const store=await ctx.db.get(storeId);if(!store)fail('La tienda ya no existe.');
+ const store=await ctx.db.get(storeId);if(!store)fail('El mercado ya no existe.');
  const checked=checkedQuiz(value);
  // A quiz names no language of its own: its fixed texts (default buttons, contact fields,
  // errors) follow the language of its store.
@@ -34,7 +34,7 @@ export async function saveQuizDraft(ctx:MutationCtx,storeId:Id<'stores'>,value:u
 }
 // Publishing shows the draft at this market's address; the other markets keep theirs.
 export async function publishQuiz(ctx:MutationCtx,storeId:Id<'stores'>){
- const store=await ctx.db.get(storeId);if(!store)fail('Tienda no disponible.');
+ const store=await ctx.db.get(storeId);if(!store)fail('Mercado no disponible.');
  const landing=await marketRow(ctx,store,'quiz');if(!landing?.quizDraft)fail('Guardá el quiz antes de publicar.');
  const content=checkedQuiz(landing.quizDraft,true);
  const publicationId=await ctx.db.insert('quizPublications',{offerId:store.offerId,landingId:landing._id,content});

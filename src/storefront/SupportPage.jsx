@@ -4,7 +4,7 @@ import { useMutation, useQuery } from 'convex/react';
 import { ArrowLeft, Check, LifeBuoy, LoaderCircle, Mail, MessageSquarePlus, Send } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { PageSkeleton } from '@/components/Field.jsx';
-import { PurchaseLanding } from '@/templates/PostPurchaseContent.jsx';
+import { PurchaseLanding } from '@/storefront/PostPurchaseContent.jsx';
 import { postLabels, purchaseText, supportChatCopy } from '../../shared/purchase-copy.js';
 import { browserLanguage, storeLocale } from '../../shared/languages.js';
 import { storefrontCopy } from '../../shared/storefront-copy.js';

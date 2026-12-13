@@ -100,6 +100,9 @@ export function formatCurrency(amount, currency, { code = false } = {}) {
   }
 }
 
+// An amount as the admin reads it, with its ISO code: the panel, alerts and emails to the team.
+export const formatMoney = (amount, currency) => formatCurrency(amount, currency, { code: true });
+
 // A total as a receipt writes it, with the code of its currency after the amount: «$» alone is
 // the dollar, the Mexican peso and a dozen more. Left as it is where the amount already names it.
 export function withCurrencyCode(text, currency) {
@@ -137,4 +140,9 @@ export function formatWholeAmount(units, currency, { locale = 'en-US' } = {}) {
   } catch {
     return `${units} ${code}`;
   }
+}
+
+// An amount in whole units, as Meta Pixel expects its `value`.
+export function majorAmount(amount, currency) {
+  return amount / 10 ** currencyDigits(currency);
 }

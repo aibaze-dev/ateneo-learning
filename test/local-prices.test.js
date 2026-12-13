@@ -11,8 +11,8 @@ import { customAdjustPrompt, customLandingPrompt, customPriceValues, fillCustomV
 import { LARGEST_ORDER, localAmount, localCurrency, localOrder } from '../shared/local-prices.js';
 import { quizCopy } from '../shared/quiz-copy.js';
 import { OfferCard } from '../src/storefront/QuizResult.jsx';
-import { COUNTRY_WAIT_MS, createCountryLookup } from '../src/storefront/visitorCountry.js';
-import { VisitorMoneyProvider, visitorPrices } from '../src/storefront/visitorPrices.js';
+import { COUNTRY_WAIT_MS, createCountryLookup } from '../src/storefront/visitor-country.js';
+import { VisitorMoneyProvider, visitorPrices } from '../src/storefront/visitor-prices.js';
 
 // A visitor elsewhere reads and pays the store's prices in their own currency: the currency of
 // the country they are in (country.is), each price at the day's rate (Frankfurter), rounded down

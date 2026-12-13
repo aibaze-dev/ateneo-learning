@@ -11,7 +11,7 @@ import { backPath, CHECKOUT_PATH, oldCustomRedirect } from '../src/storefront/st
 vi.mock('convex/react', async original => ({ ...await original(), useQuery: vi.fn(), useMutation: vi.fn(), useConvexConnectionState: () => ({ isWebSocketConnected: true }) }));
 // Where the visitor is, as country.is would have answered: undefined while it has not, null unknown.
 const visitor = vi.hoisted(() => ({ country: null }));
-vi.mock('../src/storefront/visitorCountry.js', () => ({ startCountryLookup: () => {}, useVisitorCountry: enabled => (enabled ? visitor.country : undefined) }));
+vi.mock('../src/storefront/visitor-country.js', () => ({ startCountryLookup: () => {}, useVisitorCountry: enabled => (enabled ? visitor.country : undefined) }));
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); visitor.country = null; });
 
 // The same nesting as the app: App.jsx mounts the store at /l/:subdomain/* or, on its subdomain,

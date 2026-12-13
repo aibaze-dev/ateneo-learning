@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { backend } from './helpers';
 import { emailFileUrl, emailImageUrl, storageUrl } from '../convex/lib/email_media';
-import { deliveryEmail, recoveryEmail } from '../convex/emails.ts';
+import { deliveryEmail, recoveryEmail } from '../convex/lib/email_templates.ts';
 
 const CLOUD = 'https://capable-test-1.convex.cloud';
 const SITE = 'https://tienda.example.com';

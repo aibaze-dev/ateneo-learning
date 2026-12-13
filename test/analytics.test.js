@@ -5,7 +5,7 @@ import { hashIp, normalizeIp, requestIp } from '../convex/lib/analytics_ip';
 import { createReport, dateKey, shiftDate, startOfDate, validRange } from '../shared/analytics.js';
 import { createQuizTemplate } from '../shared/quiz.js';
 import business from '../src/config/businessData.json';
-import { createVisitTracker, visitStorageKey } from '../src/storefront/visitTracking.js';
+import { createVisitTracker, visitStorageKey } from '../src/storefront/visit-tracking.js';
 
 // convex-test 0.0.51 does not implement the native getRequestMetadata syscall.
 // Only transport metadata is replaced; hashing, permissions, database and reports run.

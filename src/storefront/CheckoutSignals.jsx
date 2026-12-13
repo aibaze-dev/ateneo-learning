@@ -2,7 +2,7 @@ import { CHECKOUT_DEFAULTS, checkoutText } from '../../shared/checkout-copy.js';
 import { PROMOTION_COPY } from '../../shared/purchase-notices.js';
 import { useEffect, useState } from 'react';
 import { Clock, Users } from 'lucide-react';
-import { checkoutDeadline, checkoutTimeLeft, randomShoppers } from './checkoutSignals.js';
+import { checkoutDeadline, checkoutTimeLeft, randomShoppers } from './checkout-signals.js';
 import { sessionOrMemory as storage } from './storage.js';
 
 // The countdown is always a random ~15 minute cycle per visitor; `promotion` is kept for callers.

@@ -71,7 +71,7 @@ export const get = query({
 async function saveDraft(ctx: MutationCtx, storeId: Id<'stores'>, pasted: string) {
   const html = checked(pasted);
   const store = await ctx.db.get(storeId);
-  if (!store) fail('Tienda no disponible.');
+  if (!store) fail('Mercado no disponible.');
   // Pasted HTML is not translated: each language of the offer has its own block.
   const landing = await forStore(ctx, storeId, 'custom');
   const landingId = landing?._id ?? await ctx.db.insert('landings', { offerId: store.offerId, language: store.language, kind: 'custom' });

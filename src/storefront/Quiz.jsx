@@ -4,7 +4,8 @@ import { useMutation, useQuery } from 'convex/react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ChevronLeft } from 'lucide-react';
 import { api } from '@/lib/api.js';
-import { formatMoney, errorText } from '@/lib/format.js';
+import { errorText } from '@/lib/format.js';
+import { formatMoney } from '../../shared/currencies.js';
 import { contextFor, effectiveStep, initialSession, advanceSession, applicableQuestions, QUESTION_TYPES, validateAnswer } from '../../shared/quiz.js';
 import { quizCopy, quizError } from '../../shared/quiz-copy.js';
 import QuizStep from './QuizStep.jsx';
@@ -12,14 +13,14 @@ import QuizResult from './QuizResult.jsx';
 import './quiz.css';
 import { ensureQuizToken, readQuizToken } from './quiz-session.js';
 import { attributionArgs } from './attribution.js';
-import { detectDeviceType } from './deviceType.js';
+import { detectDeviceType } from './device-type.js';
 import { trackPageView } from '@/lib/pixel.js';
-import { primeVsl } from './vslPlayer.js';
-import { VisitorMoneyProvider, useVisitorPrices } from './visitorPrices.js';
+import { primeVsl } from './vsl-player.js';
+import { VisitorMoneyProvider, useVisitorPrices } from './visitor-prices.js';
 
 export { QuizBlocks } from './QuizResult.jsx';
 
-// The result VSL the quiz unlocks during the visitor's taps (vslPlayer.js): the default
+// The result VSL the quiz unlocks during the visitor's taps (vsl-player.js): the default
 // result's first, else any result's. Another result's VSL reuses the same unlocked player.
 const resultVsl = quiz => [...(quiz.results || [])].sort((a, b) => Boolean(b.default) - Boolean(a.default))
   .flatMap(r => r.blocks || []).find(b => b.type === 'video' && b.enabled !== false && b.videoUrl)?.videoUrl || '';
@@ -106,7 +107,7 @@ export function QuizPreview({ quiz, view, startAt }) {
 export default function Quiz({ subdomain, view }) {
   const config = useQuery(api.quizzes.publicConfig, { subdomain });
   // A visitor elsewhere reads the offer in their own currency, at what the checkout charges
-  // (visitorPrices.js). The panel's preview renders the player on its own, in the store's.
+  // (visitor-prices.js). The panel's preview renders the player on its own, in the store's.
   const { money } = useVisitorPrices(view);
   useStorePresence(config ? subdomain : null, 'landing');
   // The pixel starts when the quiz opens, while the ad's click id is still in the address.

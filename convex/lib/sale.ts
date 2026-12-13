@@ -118,7 +118,7 @@ export function saleIssues(store: StoreSetup, products: Product[], offer: Doc<'o
   if (!main) return [{ kind: 'main', message: 'Agregá el producto principal de la oferta.' }];
   const priced = pricedIds(store);
   const problems: SaleIssue[] = [];
-  if (!priced.has(main._id)) problems.push({ kind: 'price', message: 'Cargá el precio del producto principal en esta tienda.' });
+  if (!priced.has(main._id)) problems.push({ kind: 'price', message: 'Cargá el precio del producto principal en este mercado.' });
   const language = findLanguage(store.language)?.name ?? store.language;
   // Everything a buyer of this store can receive, as resolveSale sells it (lib/sold.ts).
   for (const product of products) {
@@ -161,7 +161,7 @@ export async function keepSelling(ctx: QueryCtx, offerId: Id<'offers'>) {
     for (const id of selling) {
       const store = await ctx.db.get(id);
       const [problem] = store ? await storeProblems(ctx, store, newBonus) : [];
-      if (store && problem) fail(`${await marketName(ctx, store)} está activa y quedaría sin poder vender: ${problem} Corregilo o pasala a borrador antes de este cambio.`);
+      if (store && problem) fail(`El mercado ${await marketName(ctx, store)} está activo y quedaría sin poder vender: ${problem} Corregilo o pasalo a borrador antes de este cambio.`);
     }
   };
 }

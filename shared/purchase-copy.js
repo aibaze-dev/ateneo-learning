@@ -1,8 +1,7 @@
-import { formatLandingText } from './purchase-notices.js';
-import { defaultTexts, section } from './locales/index.js';
+import { defaultTexts, section, formatText } from './locales/index.js';
 // Not editable: the note under the support band on /gracias. **text** is shown in bold.
 export const SPAM_NOTICE_COPY = section('spamNotice');
-export const spamNotice = (language, email) => formatLandingText(SPAM_NOTICE_COPY[language] ?? SPAM_NOTICE_COPY.en, { email });
+export const spamNotice = (language, email) => formatText(SPAM_NOTICE_COPY[language] ?? SPAM_NOTICE_COPY.en, { email });
 // Fixed texts of the buyer's support chat on /soporte, in the store's language. The form
 // before the first message keeps its editable texts (supportEmail, supportSend…).
 export const SUPPORT_CHAT_COPY = section('supportChat');
@@ -27,7 +26,7 @@ export const POST_OPTIONAL_FIELDS = ['linksEyebrow', 'linksSubtitle', 'emailedTe
 export const postLabels = (content = {}, language = content?.language) => defaultTexts('postLabels', language);
 export const postOptions = (content = {}) => ({ ...POST_OPTION_DEFAULTS, ...content.postOptions });
 export const popupOptions = (content = {}) => ({ ...POPUP_OPTION_DEFAULTS, ...content.popupOptions });
-export const purchaseText = (copy, key, values = {}) => formatLandingText(copy[key], values);
+export const purchaseText = (copy, key, values = {}) => formatText(copy[key], values);
 export function offerProductText(product) {
   return { name: product.name, description: product.description || '' };
 }

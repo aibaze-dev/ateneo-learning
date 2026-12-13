@@ -32,8 +32,6 @@ export function normalizeCheckout(content = {}, language) {
 const comparable = content => JSON.stringify(normalizeCheckout(content, 'en'));
 export const checkoutPending = (draft, published) => Boolean(draft) && comparable(draft) !== comparable(published);
 
-// A color as the purchase pages take it: a six-digit hex (shared/limits.js).
-export { isHexColor };
 // The checkout as one market shows it: the document, the color that paints its pages (its own
 // or the default) and the region its example purchase notices come from.
 export const shownCheckout = (content, language) => ({

@@ -1,7 +1,7 @@
-const LandingsPage = lazy(() => import('./LandingsPage.jsx'));
-const QuizEditor = lazy(() => import('./QuizEditor.jsx'));
-const CustomLandingPage = lazy(() => import('./CustomLandingPage.jsx'));
-const QuizContacts = lazy(() => import('./QuizContacts.jsx'));
+const LandingsPage = lazy(() => import('./market/LandingsPage.jsx'));
+const QuizEditor = lazy(() => import('./quiz/QuizEditor.jsx'));
+const CustomLandingPage = lazy(() => import('./market/CustomLandingPage.jsx'));
+const QuizContacts = lazy(() => import('./quiz/QuizContacts.jsx'));
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, matchPath, useLocation, useNavigate } from 'react-router-dom';
 import { useConvexAuth, useQuery } from 'convex/react';
@@ -17,25 +17,26 @@ import { Button } from '@/components/ui/button';
 import ErrorBoundary from '@/components/ErrorBoundary.jsx';
 import { InternalTheme, ThemeToggle } from '@/components/InternalTheme.jsx';
 import { EmptyState, ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
-import { MarketNavigation } from './MarketChecklist.jsx';
+import { MarketNavigation } from './offer/MarketChecklist.jsx';
 import { PanelContext } from './PanelContext.jsx';
-import OfferLanguagesPage from './OfferLanguagesPage.jsx';
-import GlobalResourcesPage, { globalResources } from './GlobalResourcesPage.jsx';
-import ProductsPage from './ProductsPage.jsx';
-import LanguagesPage from './LanguagesPage.jsx';
-import ProductFormPage from './ProductFormPage.jsx';
-import OffersPage from './OffersPage.jsx';
-import OfferFormPage from './OfferFormPage.jsx';
-import OfferDashboardPage from './OfferDashboardPage.jsx';
-import StorePricesPage from './StorePricesPage.jsx';
-import StoreSettingsPage from './StoreSettingsPage.jsx';
-import OrdersPage from './OrdersPage.jsx';
-import StoreDashboardPage from './StoreDashboardPage.jsx';
-import OfferCheckoutPage from './OfferCheckoutPage.jsx';
+import OfferLanguagesPage from './offer/OfferLanguagesPage.jsx';
+import GlobalResourcesPage, { globalResources } from './global/GlobalResourcesPage.jsx';
+import ProductsPage from './products/ProductsPage.jsx';
+import LanguagesPage from './global/LanguagesPage.jsx';
+import ProductFormPage from './products/ProductFormPage.jsx';
+import OffersPage from './offer/OffersPage.jsx';
+import OfferFormPage from './offer/OfferFormPage.jsx';
+import OfferDashboardPage from './offer/OfferDashboardPage.jsx';
+import StorePricesPage from './market/StorePricesPage.jsx';
+import StoreSettingsPage from './market/StoreSettingsPage.jsx';
+import OrdersPage from './sales/OrdersPage.jsx';
+import StoreDashboardPage from './market/StoreDashboardPage.jsx';
+import OfferCheckoutPage from './checkout/OfferCheckoutPage.jsx';
 import ChangePasswordDialog from './ChangePasswordDialog.jsx';
-const StoreAnalyticsPage = lazy(() => import('./StoreAnalyticsPage.jsx'));
-const SupportInboxPage = lazy(() => import('./SupportInboxPage.jsx'));
-const FailedCheckoutsPage = lazy(() => import('./FailedCheckoutsPage.jsx'));
+import './panel.css';
+const StoreAnalyticsPage = lazy(() => import('./analytics/StoreAnalyticsPage.jsx'));
+const SupportInboxPage = lazy(() => import('./sales/SupportInboxPage.jsx'));
+const FailedCheckoutsPage = lazy(() => import('./sales/FailedCheckoutsPage.jsx'));
 
 const OFFER_NAV = { id: 'offer', label: 'Oferta', items: [
   { path: '', label: 'Inicio y mercados', icon: LayoutDashboard },
@@ -48,7 +49,7 @@ const OFFER_NAV = { id: 'offer', label: 'Oferta', items: [
 ] };
 // One store of the offer: a market, with its prices, its links and its sales.
 const NAV_GROUPS = [
-  { id: 'overview', label: 'Tienda', items: [
+  { id: 'overview', label: 'Mercado', items: [
     { path: '', label: 'Inicio', icon: LayoutDashboard },
     { path: STORE_SECTIONS.prices, label: 'Precios', icon: Tag },
     { path: STORE_SECTIONS.analytics, label: 'Analíticas', icon: BarChart3 },
@@ -113,7 +114,7 @@ function NotificationsBell() {
     </DropdownMenu.Trigger>
     <DropdownMenu.Content className="workspace-store-menu workspace-support-menu" sideOffset={8} align="end" collisionPadding={12}>
       {support === undefined && <p className="flex items-center gap-2 px-3 py-3 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" aria-hidden="true" />Cargando…</p>}
-      {support && !rows.length && !failures.length && <p className="px-3 py-3 text-sm text-muted-foreground">No hay mensajes de soporte abiertos en ninguna tienda.</p>}
+      {support && !rows.length && !failures.length && <p className="px-3 py-3 text-sm text-muted-foreground">No hay mensajes de soporte abiertos en ningún mercado.</p>}
       {rows.length > 0 && <DropdownMenu.Group>
         <DropdownMenu.Label className="px-3 py-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Soporte abierto</DropdownMenu.Label>
         {rows.map(row => <DropdownMenu.Item key={row.storeId} className="workspace-store-item" onSelect={() => navigate(storeSectionPath(row.storeId, STORE_SECTIONS.support))}>
@@ -150,7 +151,7 @@ function OfferSwitcher({ offers, offer, onNavigate, onCloseAutoFocus }) {
   return <DropdownMenu.Root>
     <DropdownMenu.Trigger className="workspace-store-switch" aria-label={`Cambiar oferta: ${offer?.name || 'Seleccionar oferta'}`}>
       <span className="workspace-store-icon"><ShoppingBag aria-hidden="true" /></span>
-      <span className="min-w-0 flex-1 text-left"><span className="block truncate text-sm font-semibold">{offer?.name || 'Tus ofertas'}</span><span className="mt-1 block truncate text-xs text-muted-foreground">{offer ? `${offer.stores.length} ${offer.stores.length === 1 ? 'tienda' : 'tiendas'}` : 'Elegí tu espacio de trabajo'}</span></span>
+      <span className="min-w-0 flex-1 text-left"><span className="block truncate text-sm font-semibold">{offer?.name || 'Tus ofertas'}</span><span className="mt-1 block truncate text-xs text-muted-foreground">{offer ? `${offer.stores.length} ${offer.stores.length === 1 ? 'mercado' : 'mercados'}` : 'Elegí tu espacio de trabajo'}</span></span>
       <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
     </DropdownMenu.Trigger>
     <DropdownMenu.Content onCloseAutoFocus={onCloseAutoFocus} className="workspace-store-menu" sideOffset={8} align="start" collisionPadding={12}>
@@ -188,7 +189,7 @@ export function WorkspaceLayout({ user, offers = [], offer = null, stores, selec
   const section = selected ? SECTIONS.find(item => location.pathname === storeSectionPath(selected._id, item.path))
     : offer ? OFFER_NAV.items.find(item => location.pathname === offerSectionPath(offer._id, item.path)) : null;
   const globalSection = globalResources.find(({ path }) => matchPath(`${path}/*`, location.pathname));
-  const title = selected ? section?.label || 'Tu tienda' : offer ? section?.label || 'Tu oferta'
+  const title = selected ? section?.label || 'Tu mercado' : offer ? section?.label || 'Tu oferta'
     : matchPath(newOfferPath, location.pathname) ? 'Nueva oferta' : globalSection?.label || 'Recursos globales';
   const closeMenu = () => {
     setMobileOpen(false);
@@ -209,7 +210,7 @@ export function WorkspaceLayout({ user, offers = [], offer = null, stores, selec
           <OfferSwitcher offers={offers} offer={offer} onNavigate={closeMenu} onCloseAutoFocus={event => {
             if (sidebarRef.current?.getClientRects().length === 0) { event.preventDefault(); mobileToggleRef.current?.focus(); }
           }} />
-          {offer ? <nav className="mt-3" aria-label="Secciones de la oferta y sus tiendas">
+          {offer ? <nav className="mt-3" aria-label="Secciones de la oferta y sus mercados">
             <section className="workspace-nav-group" aria-labelledby="nav-offer">
               <h2 id="nav-offer" className="workspace-nav-label">{OFFER_NAV.label}</h2>
               {OFFER_NAV.items.map(({ path, label, icon: Icon, badge }) => <NavLink key={path} end to={offerSectionPath(offer._id, path)} onClick={closeMenu} className={({ isActive }) => cn('workspace-nav-link', isActive && 'is-active')}><Icon className="size-[18px] shrink-0" aria-hidden="true" />{label}{badge && badges[badge] && <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground" aria-label={`${badges[badge]} ${BADGE_LABELS[badge]}`}>{badges[badge]}</span>}</NavLink>)}
@@ -266,7 +267,7 @@ function Workspace({ user }) {
   const missing = (requestedStore && !selected) || (requestedOffer && !offer);
   return <PanelContext.Provider value={{ store: selected || null, offer }}>
     <WorkspaceLayout user={user} offers={offers} offer={offer} stores={stores} selected={selected}>
-      {missing ? <EmptyState title={requestedStore ? 'Esta tienda no está disponible' : 'Esta oferta no está disponible'}><Button asChild variant="outline"><Link to={offersPath}>Ver mis ofertas</Link></Button></EmptyState> : <Routes key={pathname}>
+      {missing ? <EmptyState title={requestedStore ? 'Este mercado no está disponible' : 'Esta oferta no está disponible'}><Button asChild variant="outline"><Link to={offersPath}>Ver mis ofertas</Link></Button></EmptyState> : <Routes key={pathname}>
         <Route index element={<Navigate to={defaultPath} replace />} />
         <Route path={panelRoute(globalAnalyticsPath)} element={<Suspense fallback={<PageSkeleton label="Cargando analíticas generales" />}><StoreAnalyticsPage globalView /></Suspense>} />
         <Route path={panelRoute(globalPath)} element={<GlobalResourcesPage />} />

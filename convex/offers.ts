@@ -6,7 +6,7 @@ import { cleanPercent, cleanText, fail } from './lib/validation';
 import { homeOf, offerRows } from './lib/landing_records';
 import { isOriginalMarket, openStore } from './lib/markets';
 import { offerSources, pendingFor } from './lib/localize';
-import { offerDownsell, offerPostPurchase, storeLanguage } from './schema';
+import { offerPostPurchase, savedDownsell, storeLanguage } from './schema';
 import { keepSelling, offerProducts, saleIssues, withRole } from './lib/sale';
 import { lacksPrice, pricedIds } from './lib/sold';
 import { storeProductName } from '../shared/product-copy.js';
@@ -28,7 +28,8 @@ function cleanPixels(ids: string[]) {
   return pixels;
 }
 
-function cleanDownsell(downsell: typeof offerDownsell.type) {
+// Only the discount and the video are kept: the texts an older panel may still send are left out.
+function cleanDownsell(downsell: typeof savedDownsell.type) {
   const videoUrl = cleanVideoUrl(downsell.videoUrl);
   return {
     enabled: downsell.enabled,
@@ -145,7 +146,7 @@ export const update = mutation({
     sourceLanguage: v.optional(storeLanguage),
     tracking: v.optional(v.object({ metaPixelIds: v.array(v.string()) })),
     postPurchase: v.optional(offerPostPurchase),
-    downsell: v.optional(offerDownsell),
+    downsell: v.optional(savedDownsell),
   },
   handler: async (ctx, { id, ...args }) => {
     await requireAdmin(ctx);
@@ -156,7 +157,7 @@ export const update = mutation({
     // The language the offer is written in stays once something is written in it or a store sells it.
     if (args.sourceLanguage !== undefined && args.sourceLanguage !== offer.sourceLanguage) {
       const started = offer.purchaseDraft || (await offerRows(ctx, id)).length > 0 || await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', id)).first();
-      if (started) fail('El idioma original de la oferta no se cambia: es el de su primera tienda y el de su contenido.');
+      if (started) fail('El idioma original de la oferta no se cambia: es el de su primer mercado y el de su contenido.');
       patch.sourceLanguage = args.sourceLanguage;
     }
     if (args.tracking !== undefined) patch.tracking = { metaPixelIds: cleanPixels(args.tracking.metaPixelIds) };
@@ -184,7 +185,7 @@ export const remove = mutation({
   handler: async (ctx, { id }) => {
     await requireAdmin(ctx);
     if (!(await ctx.db.get(id))) return null;
-    if (await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', id)).first()) fail('Eliminá primero las tiendas de esta oferta.');
+    if (await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', id)).first()) fail('Eliminá primero los mercados de esta oferta.');
     for (const product of await offerProducts(ctx, id)) await ctx.db.delete(product._id);
     for (const row of await offerRows(ctx, id)) await ctx.db.delete(row._id);
     for (const row of await ctx.db.query('quizPublications').withIndex('by_offer', q => q.eq('offerId', id)).collect()) await ctx.db.delete(row._id);
