@@ -5,7 +5,7 @@ import { useMutation, useQuery } from 'convex/react';
 import { ArrowLeft, Check, CircleDashed, LoaderCircle } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { errorText } from '@/lib/format.js';
-import { offerPath, storePath } from '@/lib/panel-routes.js';
+import { offerPath, offersPath, storePath } from '@/lib/panel-routes.js';
 import { stripeLanguage } from '../../shared/languages.js';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -28,7 +28,7 @@ export default function StoreSettingsPage() {
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   useEffect(() => { if (store && !form) setForm({ subdomain: store.subdomain ?? '', status: store.status }); }, [store, form]);
-  if (store === null) return <EmptyState title="Esta tienda ya no existe"><Button asChild variant="outline"><Link to="/panel/ofertas">Ver ofertas</Link></Button></EmptyState>;
+  if (store === null) return <EmptyState title="Esta tienda ya no existe"><Button asChild variant="outline"><Link to={offersPath}>Ver ofertas</Link></Button></EmptyState>;
   if (!store || !form) return <PageSkeleton label="Cargando tienda" />;
   const set = change => { setSaved(false); setForm(current => ({ ...current, ...change })); };
 
@@ -48,7 +48,7 @@ export default function StoreSettingsPage() {
     finally { setBusy(false); }
   }
   async function removeStore() {
-    if (busy || !window.confirm('¿Eliminar esta tienda? Se borran su dirección y sus precios. La landing, el quiz y el checkout son de la oferta y quedan. No se puede deshacer.')) return;
+    if (busy || !window.confirm('¿Eliminar esta tienda? Se borran su dirección, sus precios, su quiz y su landing custom. Los productos y el checkout son de la oferta y quedan. No se puede deshacer.')) return;
     setBusy(true); setError('');
     try { await remove({ id: storeId }); navigate(offerPath(store.offerId)); }
     catch (failure) { setError(errorText(failure, 'No se pudo eliminar la tienda.')); setBusy(false); }

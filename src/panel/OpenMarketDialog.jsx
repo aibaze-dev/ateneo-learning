@@ -16,12 +16,13 @@ import { MarketLabel } from './StoreWorkspace.jsx';
 
 // What is happening to the texts of the offer in the language of the market just opened.
 // `state`: 'running', 'done', 'failed', or 'known' for a language the offer already sells in.
-function TranslationStatus({ state, language, error, offerId, onRetry }) {
+// `quiz`: what happened with the market's own quiz, said once the translation is done.
+function TranslationStatus({ state, language, error, offerId, onRetry, quiz = '' }) {
   const name = findLanguage(language)?.name.toLowerCase() ?? language;
   const box = 'flex items-start gap-3 rounded-lg border p-4 text-sm leading-6';
   if (state === 'running') return <div className={box} role="status">
     <LoaderCircle className="mt-0.5 size-5 shrink-0 animate-spin text-primary" aria-hidden="true" />
-    <p><strong className="font-semibold">Traduciendo a {name}…</strong> La landing, el quiz, el checkout y los productos de la oferta se están traduciendo. Puede tardar uno o dos minutos: mientras tanto, completá lo de abajo.</p>
+    <p><strong className="font-semibold">Traduciendo a {name}…</strong> El checkout, los productos y el quiz de la oferta se están traduciendo. Puede tardar uno o dos minutos: mientras tanto, completá lo de abajo.</p>
   </div>;
   if (state === 'failed') return <div className={`${box} border-destructive/40`} role="alert">
     <CircleAlert className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden="true" />
@@ -37,7 +38,7 @@ function TranslationStatus({ state, language, error, offerId, onRetry }) {
     <CircleCheck className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
     {state === 'known'
       ? <p><strong className="font-semibold">Nada que traducir.</strong> La oferta ya está en {name}: este mercado usa los mismos textos y archivos. Solo le falta su precio.</p>
-      : <p><strong className="font-semibold">Traducción lista.</strong> La landing, el quiz, el checkout y los productos ya están en {name}. Podés revisarlos cuando quieras en <Link className="underline underline-offset-4" to={`${offerPath(offerId)}/idiomas?idioma=${language}`}>Idiomas</Link>.</p>}
+      : <p><strong className="font-semibold">Traducción lista.</strong> El checkout y los productos ya están en {name}: podés revisarlos en <Link className="underline underline-offset-4" to={`${offerPath(offerId)}/idiomas?idioma=${language}`}>Idiomas</Link>. {quiz}</p>}
   </div>;
 }
 
@@ -58,6 +59,8 @@ export default function OpenMarketDialog({ offer, market, products, onClose }) {
   const navigate = useNavigate();
   const convex = useConvex();
   const translate = useAction(api.translations.translatePending);
+  const copyQuiz = useAction(api.quizzes.createFromOriginal);
+  const [quizNote, setQuizNote] = useState('');
   const setPrices = useMutation(api.stores.setPrices);
   const setTexts = useMutation(api.products.setTexts);
   const [translation, setTranslation] = useState(market.known ? 'known' : 'running');
@@ -88,6 +91,9 @@ export default function OpenMarketDialog({ offer, market, products, onClose }) {
     setTranslation('running'); setTranslationError('');
     try {
       await translate({ offerId: offer._id, language });
+      // The market's own quiz: the original market's, translated. A retry never replaces one it already made.
+      const quiz = await copyQuiz({ storeId: market.storeId });
+      if (quiz.created) setQuizNote(quiz.published ? 'Su quiz se creó traducido desde el del mercado original y ya está publicado: es de este mercado y se edita en Landings.' : 'Su quiz se creó traducido desde el del mercado original y quedó en borrador: revisalo y publicalo en Landings.');
       const status = await convex.query(api.translations.status, { offerId: offer._id });
       if (status?.languages.some(row => row.language === language && row.pendingProducts)) {
         setTranslationError('Quedaron fichas pendientes.');
@@ -137,7 +143,7 @@ export default function OpenMarketDialog({ offer, market, products, onClose }) {
         <DialogTitle>Mercado abierto</DialogTitle>
         <DialogDescription><span className="font-medium text-foreground"><MarketLabel store={market} /></span> · Ya está creado{hasInherited ? ', con los precios y el checkout del mercado original. Revisá lo de abajo para empezar a vender.' : '. Completá lo que le falta para empezar a vender.'}</DialogDescription>
       </div>
-      <TranslationStatus state={translation} language={language} error={translationError} offerId={offer._id} onRetry={runTranslation} />
+      <TranslationStatus state={translation} language={language} error={translationError} offerId={offer._id} onRetry={runTranslation} quiz={quizNote} />
       <form onSubmit={submit} className="space-y-5" aria-busy={busy}>
         {main ? <fieldset className="space-y-4" disabled={busy}>
           <legend className="text-base font-semibold">Producto principal</legend>

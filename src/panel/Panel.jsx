@@ -254,7 +254,7 @@ function Workspace({ user }) {
   const offers = useQuery(api.offers.list, {});
   const stores = useQuery(api.stores.list, {});
   const { pathname } = useLocation();
-  const storeMatch = matchPath('/panel/tiendas/:storeId/*', pathname);
+  const storeMatch = matchPath(`${storePath(':storeId')}/*`, pathname);
   const offerMatch = matchPath(`${offersPath}/:offerId/*`, pathname);
   const requestedStore = storeMatch?.params.storeId;
   const requestedOffer = offerMatch?.params.offerId === 'nueva' ? null : offerMatch?.params.offerId;

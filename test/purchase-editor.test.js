@@ -11,16 +11,16 @@ afterEach(() => { vi.unstubAllEnvs(); });
 
 async function fixture() {
   const t = backend(), admin = await signedIn(t, ADMIN);
-  const { offerId, storeId } = await openStore(admin, { name: 'Tienda', main: { key: 'main', name: 'Guía', price: 2700 } });
+  const { offerId, storeId } = await openStore(admin, { name: 'Tienda', subdomain: 'guide', main: { key: 'main', name: 'Guía', price: 2700 } });
   const f = { t, admin, offerId, storeId };
   return { ...f,
     // The checkout is the offer's: what its editor reads and saves.
     checkout: () => admin.query(api.offer_checkout.get, { offerId }),
     live: () => t.query(api.storefront.getCheckout, { subdomain: 'guide' }),
-    openCheckout: () => openCheckout(admin, storeId, 'guide'),
+    openCheckout: () => openCheckout(admin, storeId),
     saveCheckout: value => admin.mutation(api.offer_checkout.saveDraft, { offerId, content: value }),
     publishCheckout: () => admin.mutation(api.offer_checkout.publish, { offerId }),
-    saveQuiz: () => admin.mutation(api.quizzes.save, { storeId, subdomain: 'guide', quiz: createQuizTemplate('Guía') }),
+    saveQuiz: () => admin.mutation(api.quizzes.save, { storeId, quiz: createQuizTemplate('Guía') }),
     publishQuiz: () => admin.mutation(api.quizzes.publish, { storeId }),
   };
 }

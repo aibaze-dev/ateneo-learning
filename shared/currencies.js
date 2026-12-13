@@ -1,7 +1,8 @@
 import business from '../src/config/businessData.json';
 
-// Every store prices its offer in the currency of the business. Buyers elsewhere pay in their
-// own: Stripe converts at the checkout (Adaptive Pricing), and the order stays in this one.
+// Every store prices its offer in the currency of the business. A buyer elsewhere is shown and
+// charged those prices in their own currency, converted here at the day's rate
+// (shared/local-prices.js).
 export const BASE_CURRENCY = business.currency;
 
 // How amounts of the usual currencies are counted and written: the base one, the ones buyers

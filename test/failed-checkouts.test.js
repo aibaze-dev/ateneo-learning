@@ -93,8 +93,9 @@ describe('failed checkouts', () => {
   });
 
   describe('personal texts written by Claude', () => {
-    // A failed order that came from a finished quiz, with the publication the person saw.
-    async function quizOrder(t, mine, buyer) {
+    // A failed order that came from a finished quiz of the store's market (`language`), with the
+    // publication the person saw.
+    async function quizOrder(t, mine, language, buyer) {
       const quiz = {
         steps: [
           { id: 'goal', type: 'single', title: '¿Cuál es tu <b>objetivo</b>?', options: [{ id: 'o1', label: 'Bajar de peso' }, { id: 'o2', label: 'Ganar fuerza' }] },
@@ -105,7 +106,7 @@ describe('failed checkouts', () => {
         calculations: [], results: [{ id: 'general', default: true, title: 'Tu plan está listo' }],
       };
       return t.run(async ctx => {
-        const landingId = await ctx.db.insert('landings', { offerId: mine.offerId, kind: 'quiz' });
+        const landingId = await ctx.db.insert('landings', { offerId: mine.offerId, language, kind: 'quiz' });
         const publicationId = await ctx.db.insert('quizPublications', { offerId: mine.offerId, landingId, content: quiz });
         const sessionId = await ctx.db.insert('quizSessions', {
           storeId: mine.storeId, landingId, publicationId, tokenHash: 'hash', revision: 4, lastCommand: 'c', currentStep: null,
@@ -127,7 +128,7 @@ describe('failed checkouts', () => {
       const t = backend();
       const admin = await signedIn(t, ADMIN);
       const mine = await store(admin, 'quizrecupero', 'es');
-      const orderId = await quizOrder(t, mine, { email: 'ana@example.com', name: 'Ana' });
+      const orderId = await quizOrder(t, mine, 'es', { email: 'ana@example.com', name: 'Ana' });
       vi.useFakeTimers();
       const requests = mockClaude();
       const resend = mockResend();

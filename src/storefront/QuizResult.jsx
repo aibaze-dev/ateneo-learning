@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Check, Gift, Info, ShieldCheck, Star, Target, VolumeX } from 'lucide-react';
+import { Check, Gift, Info, Star, Target, VolumeX } from 'lucide-react';
 import { useVisitorMoney } from './visitorPrices.js';
 import { createConfetti, tint } from './confetti.js';
 import { releaseVsl, takeVsl } from './vslPlayer.js';
@@ -197,7 +197,7 @@ export function OfferCard({ block: config = {}, view, t, copy, onCheckout, busy,
   if (!view?.offer?.main) return null;
   const currency = view.store?.currency || 'USD';
   const { main, bonuses = [] } = view.offer;
-  const price = main.price, compare = quizReferencePrice(config, currency) ?? main.compareAtPrice;
+  const price = main.price, compare = quizReferencePrice(config) ?? main.compareAtPrice;
   const was = compare > price ? compare : null, save = was ? Math.round((was - price) / was * 100) : 0;
   const promotion = view.content?.promotion?.enabled && String(promotionMessage(view) || '').trim();
   const sales = view.activity?.sales >= 10 ? view.activity.sales : 0;
@@ -280,7 +280,7 @@ export default function QuizResult({ result, context, view, copy, onCheckout, bu
   const hasOffer = blocks.some(b => b.type === 'offer' && b.enabled !== false && matches(b.when, context));
   // Without an offer block of its own, the price goes right under the title.
   const priceTop = !hasOffer && result.showPrice !== false && view?.offer;
-  const price = { compareAtPrice: result.compareAtPrice, compareAtCurrency: result.compareAtCurrency, label: result.priceLabel, note: result.priceNote, badge: result.priceBadge, buttonText: result.buttonText, trust: result.trust };
+  const price = { compareAtPrice: result.compareAtPrice, label: result.priceLabel, note: result.priceNote, badge: result.priceBadge, buttonText: result.buttonText, trust: result.trust };
   const name = context.contact?.name ? String(context.contact.name).trim().split(/\s+/)[0] : '';
   return <div className="quiz-result">
     {celebrate && <canvas ref={canvas} className="quiz-confetti" aria-hidden="true" />}

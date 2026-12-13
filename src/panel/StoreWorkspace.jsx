@@ -16,10 +16,6 @@ export function MarketLabel({ store }) {
   return <span className="inline-flex items-center gap-2"><span aria-hidden="true">{language?.flag ?? '🏳️'}</span><span>{language?.name ?? store.language}</span></span>;
 }
 
-// The store the offer is written in: its landing and quiz are edited there, and the
-// stores in other languages show them translated.
-export const sourceStoreOf = offer => offer?.stores.find(store => store.language === offer.sourceLanguage) ?? null;
-
 // The screens that preview a store need what it sells. Until the offer has a main product and
 // this store a price for it, they send the seller to complete that first.
 export function StoreNotReady({ store }) {
@@ -32,21 +28,7 @@ export function StoreNotReady({ store }) {
   </EmptyState>;
 }
 
-// A store in another language than the offer's does not edit the landing or the quiz: it shows them translated. `section` is the editor to open in the original store.
-export function EditedInOriginal({ store, offer, section }) {
-  const original = sourceStoreOf(offer);
-  const language = findLanguage(offer?.sourceLanguage)?.name.toLowerCase() ?? 'el idioma original';
-  const own = findLanguage(store.language)?.name.toLowerCase() ?? 'su idioma';
-  return <EmptyState title={`Esto se edita en ${language}`}>
-    <p>La landing y el quiz se escriben una sola vez, en {language}. Esta tienda los muestra traducidos a {own}: lo que cambies en el original se traduce solo al publicar.</p>
-    <div className="flex flex-wrap justify-center gap-2">
-      {original && <Button asChild><Link to={`${storePath(original._id)}/${section}`}>Editar el original</Link></Button>}
-      <Button asChild variant="outline"><Link to={`${offerPath(store.offerId)}/idiomas?idioma=${store.language}`}>Revisar la traducción</Link></Button>
-    </div>
-  </EmptyState>;
-}
-
-// Before the original goes live, every other language of the offer gets what is new in it
+// Before the checkout goes live, every other language of the offer gets what is new in it
 // translated. A language that could not be translated does not stop the publication: it stays
 // pending in Idiomas, and the returned note (empty when all went well) tells the seller so.
 export function useTranslatePending(offerId) {

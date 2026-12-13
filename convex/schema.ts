@@ -178,8 +178,8 @@ export default defineSchema({
 
   // A store sells one offer in one market: a language, at its own address and prices. An offer
   // has one store per language, and the language does not change afterwards. Prices are in
-  // `currency`, always the base one (shared/currencies.js BASE_CURRENCY); a buyer elsewhere pays
-  // in their own through Stripe.
+  // `currency`, the base one (shared/currencies.js BASE_CURRENCY); a buyer elsewhere is shown
+  // and charged them in their own, converted by us at the day's rate (shared/local-prices.js).
   stores: defineTable({
     offerId: v.id('offers'),
     language: storeLanguage,
@@ -192,11 +192,11 @@ export default defineSchema({
     productTranslationJob: v.optional(v.id('_scheduled_functions')),
   }).index('by_subdomain', ['subdomain']).index('by_offer', ['offerId']),
 
-  // What leads to the checkout of an offer: its quiz, and a custom landing (pasted HTML) per
-  // language (`language`).
+  // What leads to the checkout of an offer in one of its markets (`language`): that market's quiz
+  // and its custom landing (pasted HTML). One row of each kind per language.
   landings: defineTable({
     offerId: v.id('offers'),
-    language: v.optional(storeLanguage),
+    language: storeLanguage,
     kind: v.union(v.literal('quiz'), v.literal('custom')),
     publishedAt: v.optional(v.number()),
     quizDraft: v.optional(v.any()),

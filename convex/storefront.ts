@@ -1,4 +1,5 @@
-import { forStore, homeOf, liveStore, offerRows, publicStore, checkoutRecord } from './lib/landing_records';
+import { forStore, homeOf, liveStore, offerRows, checkoutRecord } from './lib/landing_records';
+import { publicStore } from './lib/address';
 import { purchaseContent } from './lib/purchase';
 import { pixelIds } from '../shared/pixels.js';
 import { v } from 'convex/values';

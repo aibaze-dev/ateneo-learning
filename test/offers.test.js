@@ -168,8 +168,6 @@ describe('an offer and its stores', () => {
     const br = await admin.mutation(api.stores.create, { offerId, language: 'pt', subdomain: 'peso-br', status: 'active',
       prices: [{ productId: ids.main, price: 9700 }, { productId: ids.app, price: 19700 }] });
     await openCheckout(admin, br);
-    // The quiz is written from the Spanish store; the others show it translated.
-    await expect(admin.mutation(api.quizzes.save, { storeId: br, quiz: createQuizTemplate('Guía') })).rejects.toThrow('Este contenido se edita desde una tienda en español');
     mockStripe(); mockResend();
     const session = await start(t, 'peso-br');
     await pay(t, session.sessionId, 9700, 'usd');
@@ -198,7 +196,7 @@ describe('an offer and its stores', () => {
     });
     expect((await admin.query(api.offers.list, {}))[0]).toMatchObject({ _id: offerId, name: 'Curso de huerta', sourceLanguage: 'pt', products: 0, stores: [{ _id: storeId, language: 'pt', currency: 'USD', status: 'active', subdomain: 'huerta', price: null }] });
     expect(await admin.query(api.offers.checklist, { id: offerId })).toMatchObject([{ storeId, source: true, pendingTexts: 0 }]);
-    // That store is where the checkout and the quiz of the offer are written.
+    // The checkout of the offer is written in that store's language; its quiz is its market's own.
     await admin.mutation(api.offer_checkout.saveDraft, { offerId, content });
     expect(await admin.query(api.offer_checkout.get, { offerId })).toMatchObject({ sourceLanguage: 'pt', draft: { guarantee: content.guarantee }, published: null });
     await admin.mutation(api.offer_checkout.publish, { offerId });

@@ -24,9 +24,9 @@ async function campaign() {
   const t = backend();
   const admin = await signedIn(t, ADMIN);
   const book = { key: 'main', name: 'Libro', price: 1000 };
-  const { offerId, storeId } = await openStore(admin, { name: 'Analíticas', main: book });
+  const { offerId, storeId } = await openStore(admin, { name: 'Analíticas', subdomain: 'analytics', main: book });
   // Its landing is the quiz, published at `analytics`.
-  await admin.mutation(api.quizzes.save, { storeId, subdomain: 'analytics', quiz: createQuizTemplate('Libro') });
+  await admin.mutation(api.quizzes.save, { storeId, quiz: createQuizTemplate('Libro') });
   await admin.mutation(api.quizzes.publish, { storeId });
   // Another store like it, without a landing: of its own offer, which sells once per language and currency.
   const another = async (options = {}) => (await openStore(admin, { name: 'Analíticas', main: book, ...options })).storeId;

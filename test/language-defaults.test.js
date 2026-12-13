@@ -7,7 +7,6 @@ import { postPurchaseContent } from '../shared/post-purchase.js';
 import { STORE_LANGUAGE_CODES, stripeLanguage } from '../shared/languages.js';
 import { ENGLISH, LOCALES, TEXT_PARTS, defaultTexts, editedTexts, isDefaultText, moveContent, tieContent, tieTexts } from '../shared/locales/index.js';
 import { EMPTY_CHECKOUT, normalizeCheckout } from '../shared/checkout-content.js';
-import { createQuizTemplate } from '../shared/quiz.js';
 import { deliveryEmail } from '../convex/emails';
 
 const ADMIN = 'owner@example.com';
@@ -113,8 +112,8 @@ describe('Stripe’s payment form', () => {
 });
 
 describe('one store, one language', () => {
-  // An offer written in `language` and its store, which takes the address «tienda» with its first
-  // save. `open` adds a store of the same offer in another language, live at its own address.
+  // An offer written in `language` and its store, selling at «tienda» with its checkout on its
+  // own. `open` adds a store of the same offer in another language, live at its own address.
   async function fixture(language, languages = [language]) {
     const t = backend();
     const admin = await signedIn(t, ADMIN);
@@ -170,10 +169,6 @@ describe('one store, one language', () => {
     const before = await f.live();
     expect(checkoutConfig(before).secure).toBe(LOCALES.es.checkout.secure);
     const polish = await f.open('pl', 'sklep');
-    // The quiz is written from the Spanish store: a draft from the Polish one is not saved.
-    await expect(f.admin.mutation(api.quizzes.save, { storeId: polish, quiz: createQuizTemplate('Ebook') }))
-      .rejects.toThrow('Este contenido se edita desde una tienda en español, el idioma original de la oferta. Esta tienda lo muestra traducido.');
-    expect(await f.admin.query(api.landings.list, { storeId: polish })).toEqual([]);
     // The Polish store shows the offer's checkout: its fixed texts in Polish.
     const preview = await f.live('sklep');
     expect(preview.store.language).toBe('pl');

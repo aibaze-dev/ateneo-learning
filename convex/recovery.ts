@@ -8,7 +8,7 @@ import type { Doc, Id, MutationCtx, QueryCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { emailKey } from './lib/buyer_email';
 import { purchaseContent } from './lib/purchase';
-import { storeQuiz } from './lib/quiz_records';
+import { publicQuiz } from './lib/quiz_records';
 import { resendSettings, sendEmail } from './lib/resend';
 import { checkoutUrl, recoveryEmail, type Recovery } from './emails';
 import { emailStatus, recoveryCopy, recoveryStep } from './schema';
@@ -226,8 +226,7 @@ async function personalProfile(ctx: QueryCtx, order: Doc<'orders'>): Promise<Rec
     // The session may have been deleted from the panel; then only the product is known.
     const session = await ctx.db.get(order.quizSessionId);
     const publication = session && await ctx.db.get(session.publicationId);
-    const store = await ctx.db.get(order.storeId);
-    const profile = session && publication ? quizProfile(store ? await storeQuiz(ctx, publication.content, store) : publication.content, session) : null;
+    const profile = session && publication ? quizProfile(publicQuiz(publication.content), session) : null;
     if (profile) return profile;
   }
   return { kind: 'product' };

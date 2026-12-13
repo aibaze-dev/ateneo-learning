@@ -174,18 +174,22 @@ describe('one address, the custom landing of each language ahead of the quiz', (
     const portuguese = await openPortuguese(f);
     await publishQuiz(f);
     expect(await home(f)).toBe('quiz');
+    // The quiz is each market's own: the Portuguese store shows nothing until it publishes one.
+    expect(await home(f, 'guide-pt')).toBeNull();
+    await publishQuiz({ ...f, storeId: portuguese });
+    expect(await home(f, 'guide-pt')).toBe('quiz');
     await saveCustom(f);
     expect(await editor(f)).toMatchObject({ live: false });
     await publishCustom(f);
     expect(await customHtml(f)).toBe(BIBLIA);
     expect(await home(f)).toBe('custom');
     expect(await editor(f)).toMatchObject({ live: true, pending: false });
-    // The other languages of the offer keep showing the quiz.
+    // The other languages of the offer keep showing their own quiz.
     expect(await customHome(f, 'guide-pt')).toBeNull();
     expect(await home(f, 'guide-pt')).toBe('quiz');
-    // The HTML belongs to its language: the Portuguese store has none, and does not list the Spanish row.
+    // The HTML belongs to its language: the Portuguese store has none, and lists no Spanish row.
     expect(await editor(f, portuguese)).toMatchObject({ html: '', live: false, language: 'pt' });
-    expect((await f.admin.query(api.landings.list, { storeId: portuguese })).map(row => row.kind)).toEqual(['quiz']);
+    expect((await f.admin.query(api.landings.list, { storeId: portuguese })).map(row => [row.language, row.kind])).toEqual([['pt', 'quiz']]);
     // A custom landing of its own shows there, and only there.
     const other = '<a href="/checkout">Comprar por {{price}}</a>';
     await f.admin.mutation(api.custom_landings.save, { storeId: portuguese, html: other });

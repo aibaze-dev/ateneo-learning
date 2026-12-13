@@ -4,10 +4,11 @@ import { useQuery, useMutation, useAction } from 'convex/react';
 import { api } from '@/lib/api.js';
 import { Button } from '@/components/ui/button';
 import { PageSkeleton, ErrorAlert } from '@/components/Field.jsx';
-import { EditedInOriginal, StoreNotReady, useStoreWorkspace, useTranslatePending } from './StoreWorkspace.jsx';
+import { StoreNotReady, useStoreWorkspace } from './StoreWorkspace.jsx';
+import { storePath } from '@/lib/panel-routes.js';
 import { errorText } from '@/lib/format.js';
 import { landingUrls } from '@/lib/site.js';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, Languages, LoaderCircle } from 'lucide-react';
 import { QuizPreview } from '@/storefront/Quiz.jsx';
 import { clone, migrateGaugeRanges, removeCalculation, removeOption, validateQuiz } from '../../shared/quiz.js';
 import { findLanguage } from '../../shared/languages.js';
@@ -52,7 +53,7 @@ export function QuizEditorForm({initial,subdomain:address,settingsPath,backTo,vi
     {tab==='Diseño'&&<div className="qe-card qe-stack"><h2>Marca y colores</h2><ImageField label="Logo" library="logo" hint="Podés subir uno o reutilizar el de otra oferta con «Cargar de librería»." value={quiz.identity.logoUrl} onChange={logoUrl=>set({identity:{...quiz.identity,logoUrl}})}/>
      {Object.entries({name:'Nombre de marca',color:'Color de botones',background:'Color de fondo',textColor:'Color de texto'}).map(([key,label])=><QField key={key} label={label} type={['color','background','textColor'].includes(key)?'color':'text'} value={quiz.identity[key]} onChange={value=>set({identity:{...quiz.identity,[key]:value}})}/>)}
      {/* Default buttons, contact fields and errors are not written in the quiz: they follow each store's language. */}
-     <p className="qe-hint">Los botones por defecto, los campos de contacto y los errores siguen el idioma de la tienda{quizLanguageName?` (${quizLanguageName})`:''}. Cada tienda de la oferta los muestra en el suyo.</p>
+     <p className="qe-hint">Los botones por defecto, los campos de contacto y los errores siguen el idioma de la tienda{quizLanguageName?` (${quizLanguageName})`:''}.</p>
      <details><summary>Enlaces y textos de navegación</summary>
       {Object.entries({backText:'Botón Atrás',skipText:'Botón Omitir',termsUrl:'Términos (URL)',privacyUrl:'Privacidad (URL)'}).map(([key,label])=><QField key={key} label={label} value={quiz.identity[key]} onChange={value=>set({identity:{...quiz.identity,[key]:value}})}/>)}</details>
     </div>}
@@ -85,14 +86,42 @@ export function QuizEditorForm({initial,subdomain:address,settingsPath,backTo,vi
   </>}
  </div></>;
 }
+// A market other than the offer's original one can take the original's quiz, translated to its
+// language: to start from it, or to replace its own. `language`: the original market's.
+export function CopyFromOriginal({ language, exists, onCopy }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [note, setNote] = useState('');
+  const name = findLanguage(language)?.name.toLowerCase() ?? language;
+  async function run() {
+    if (busy || (exists && !window.confirm(`¿Reemplazar el quiz de este mercado por el de ${name}, traducido? Se pierde lo que editaste acá.`))) return;
+    setBusy(true); setError(''); setNote('');
+    try {
+      const result = await onCopy();
+      setNote(result.published ? 'Quiz copiado y publicado en este mercado.' : result.kept ? `Quiz copiado como borrador: ${result.kept} ${result.kept === 1 ? 'texto quedó' : 'textos quedaron'} sin traducir. Revisalo y publicá.` : 'Quiz copiado como borrador. Revisalo y publicá.');
+    } catch (failure) { setError(errorText(failure, 'No se pudo copiar el quiz. Volvé a intentar.')); }
+    finally { setBusy(false); }
+  }
+  return <div className="space-y-3 rounded-lg border bg-card p-4 text-sm leading-6">
+    <p>{exists ? `Este quiz es de este mercado: lo que cambies acá no toca el de ${name}, ni al revés.` : `Este mercado todavía no tiene quiz. Podés armarlo desde cero o partir del de ${name}, traducido.`}</p>
+    <Button type="button" variant="outline" disabled={busy} onClick={run}>{busy ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Languages aria-hidden="true" />}{busy ? 'Traduciendo el quiz…' : exists ? `Volver a crear desde el de ${name}` : `Crear desde el quiz de ${name}`}</Button>
+    <ErrorAlert>{error}</ErrorAlert>
+    {note && <p role="status">{note}</p>}
+  </div>;
+}
+
 export default function QuizEditor(){
- const {storeId}=useParams();const data=useQuery(api.quizzes.get,{storeId});const {store,offer}=useStoreWorkspace();
- const translatePending=useTranslatePending(store?.offerId);
- const save=useMutation(api.quizzes.save),publish=useMutation(api.quizzes.publish),generate=useAction(api.quizWizard.generate),generateImage=useAction(api.quizImages.generate);
+ const {storeId}=useParams();const data=useQuery(api.quizzes.get,{storeId});const {store}=useStoreWorkspace();
+ const save=useMutation(api.quizzes.save),publish=useMutation(api.quizzes.publish),copy=useAction(api.quizzes.createFromOriginal),generate=useAction(api.quizWizard.generate),generateImage=useAction(api.quizImages.generate);
  const upload=useMediaUpload();
+ // The form reads the draft once: a copy made from the original market starts it again.
+ const [copies,setCopies]=useState(0);
  if(data===undefined)return <PageSkeleton label="Cargando quiz"/>;if(!data)return <p>Tienda no disponible.</p>;
  // The preview shows prices: the store needs a main product with a price first.
- if(store&&offer&&store.language!==offer.sourceLanguage)return <EditedInOriginal store={store} offer={offer} section="quiz"/>;
  if(!data.view&&store)return <StoreNotReady store={store}/>;
- return <QuizEditorForm key={storeId} backTo={`/panel/tiendas/${storeId}/landings`} initial={data.quiz} subdomain={data.subdomain} settingsPath={`/panel/tiendas/${storeId}/configuracion`} view={data.view} published={Boolean(data.landing?.publicationId)} exists={Boolean(data.landing)} onSave={args=>save({storeId,...args})} onPublish={async()=>{const note=await translatePending();await publish({storeId});return note;}} onGenerate={args=>generate({storeId,...args})} onGenerateImage={args=>generateImage({storeId,...args})} onUploadImage={upload} uploading={upload.pending}/>;
+ const base=storePath(storeId);
+ return <>
+  {data.original&&<CopyFromOriginal language={data.original} exists={Boolean(data.landing)} onCopy={async()=>{const result=await copy({storeId,replace:true});setCopies(count=>count+1);return result;}}/>}
+  <QuizEditorForm key={`${storeId}:${copies}`} backTo={`${base}/landings`} initial={data.quiz} subdomain={data.subdomain} settingsPath={`${base}/configuracion`} view={data.view} published={Boolean(data.landing?.publicationId)} exists={Boolean(data.landing)} onSave={args=>save({storeId,...args})} onPublish={async()=>{await publish({storeId});}} onGenerate={args=>generate({storeId,...args})} onGenerateImage={args=>generateImage({storeId,...args})} onUploadImage={upload} uploading={upload.pending}/>
+ </>;
 }

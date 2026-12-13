@@ -9,10 +9,8 @@ export const QUESTION_TYPES = ['single', 'multiple', 'text', 'number', 'measure'
 export const OPS = ['add', 'subtract', 'multiply', 'divide', 'power', 'min', 'max', 'round', 'days'];
 export const clone = value => JSON.parse(JSON.stringify(value));
 const finite = value => typeof value === 'number' && Number.isFinite(value) ? value : null;
-// A quiz may outlive its store's currency or be copied to a different market.
-// Never treat the same number of minor units as a price in another currency.
-export function quizReferencePrice(config, currency) {
-  if (config.compareAtCurrency !== currency.toUpperCase()) return undefined;
+// The crossed-out price typed in a quiz, in the currency every store prices in.
+export function quizReferencePrice(config) {
   return Number.isFinite(config.compareAtPrice) && config.compareAtPrice > 0 ? config.compareAtPrice : undefined;
 }
 

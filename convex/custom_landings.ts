@@ -1,7 +1,7 @@
 import { v } from 'convex/values';
 import { internalMutation, internalQuery, mutation, query, type Doc, type Id, type MutationCtx, type QueryCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
-import { forStore, resolveAddress } from './lib/landing_records';
+import { forStore } from './lib/landing_records';
 import { mainOffer } from './lib/sale_view';
 import { resolveSale } from './lib/sale';
 import { fail } from './lib/validation';
@@ -67,10 +67,10 @@ export const get = query({
 });
 
 // Saves the HTML as the store's draft. What buyers see only changes on publish.
-async function saveDraft(ctx: MutationCtx, storeId: Id<'stores'>, pasted: string, requested?: string) {
+async function saveDraft(ctx: MutationCtx, storeId: Id<'stores'>, pasted: string) {
   const html = checked(pasted);
-  await resolveAddress(ctx, storeId, requested);
-  const store = (await ctx.db.get(storeId))!;
+  const store = await ctx.db.get(storeId);
+  if (!store) fail('Tienda no disponible.');
   // Pasted HTML is not translated: each language of the offer has its own block.
   const landing = await forStore(ctx, storeId, 'custom');
   const landingId = landing?._id ?? await ctx.db.insert('landings', { offerId: store.offerId, language: store.language, kind: 'custom' });
@@ -92,10 +92,10 @@ async function saveDraft(ctx: MutationCtx, storeId: Id<'stores'>, pasted: string
 }
 
 export const save = mutation({
-  args: { storeId: v.id('stores'), html: v.string(), subdomain: v.optional(v.string()) },
-  handler: async (ctx, { storeId, html, subdomain }) => {
+  args: { storeId: v.id('stores'), html: v.string() },
+  handler: async (ctx, { storeId, html }) => {
     await requireAdmin(ctx);
-    return saveDraft(ctx, storeId, html, subdomain);
+    return saveDraft(ctx, storeId, html);
   },
 });
 

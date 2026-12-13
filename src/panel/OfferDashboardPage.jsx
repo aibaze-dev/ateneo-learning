@@ -54,7 +54,7 @@ function OpenMarket({ offer, markets, products }) {
     <MarketFields market={form} onChange={change => setForm(current => ({ ...current, ...change }))} taken={taken} disabled={busy} />
     <p className="text-sm leading-6 text-muted-foreground sm:col-span-2">{known
       ? `La oferta ya está en ${name}: este mercado usa los mismos textos y archivos. Al abrirlo te pedimos su precio.`
-      : `Al abrirlo se traducen a ${name} la landing, el quiz, el checkout y los productos. ${markets.some(market => market.source) ? 'El checkout es compartido y los precios iniciales se copian del mercado original. Mientras se traduce, revisás el precio y los textos del producto principal.' : 'Mientras se traduce, cargás el precio y los textos del producto principal.'}`}</p>
+      : `Al abrirlo se traducen a ${name} el checkout y los productos, y el mercado recibe su propio quiz, traducido desde el original. ${markets.some(market => market.source) ? 'El checkout es compartido y los precios iniciales se copian del mercado original. Mientras se traduce, revisás el precio y los textos del producto principal.' : 'Mientras se traduce, cargás el precio y los textos del producto principal.'}`}</p>
     <div className="sm:col-span-2"><ErrorAlert>{error}</ErrorAlert></div>
     <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
       <Button type="submit" disabled={busy}>{busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}{busy ? 'Abriendo…' : 'Abrir mercado'}</Button>
@@ -117,7 +117,7 @@ export default function OfferDashboardPage() {
     <div className="space-y-2">
       <p className="text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">Oferta</p>
       <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{offer.name}</h1>
-      <p className="text-sm leading-6 text-muted-foreground">Se arma una vez, en su primer mercado. Cada mercado que abrís la vende en su idioma, con la landing, el quiz y el checkout ya traducidos.</p>
+      <p className="text-sm leading-6 text-muted-foreground">Los productos y el checkout se arman una vez y se traducen solos. Cada mercado que abrís la vende en su idioma, con su propio quiz, su landing, sus precios y su dirección.</p>
     </div>
     <div className="dashboard-columns">
       <div className="space-y-6">

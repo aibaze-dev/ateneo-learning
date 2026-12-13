@@ -15,13 +15,15 @@ const ADMIN = 'owner@example.com';
 beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', ADMIN); vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_only'); vi.stubEnv('STRIPE_WEBHOOK_SECRET', WEBHOOK_SECRET); vi.stubEnv('ANTHROPIC_API_KEY', 'test-only'); });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
+// The store opens at «guide»; `subdomain: undefined` opens it without an address.
 async function fixture(store = {}) {
   const t = backend(), admin = await signedIn(t, ADMIN);
-  const opened = await openStore(admin, { translated: true, name: 'Tienda', main: { key: 'guide', name: 'Guía', price: 2700 }, ...store });
+  const opened = await openStore(admin, { translated: true, name: 'Tienda', subdomain: 'guide', main: { key: 'guide', name: 'Guía', price: 2700 }, ...store });
   return { t, admin, ...opened };
 }
-const saveQuiz = (f, quiz = createQuizTemplate('Guía')) => f.admin.mutation(api.quizzes.save, { storeId: f.storeId, subdomain: 'guide', quiz });
-const publishQuiz = f => f.admin.mutation(api.quizzes.publish, { storeId: f.storeId });
+// Each store has its own quiz: `storeId` names another store of the offer.
+const saveQuiz = (f, quiz = createQuizTemplate('Guía'), storeId = f.storeId) => f.admin.mutation(api.quizzes.save, { storeId, quiz });
+const publishQuiz = (f, storeId = f.storeId) => f.admin.mutation(api.quizzes.publish, { storeId });
 const checkoutView = f => f.t.query(api.storefront.getCheckout, { subdomain: 'guide' });
 // A text of the saved checkout that its view carries, to tell which version is live.
 const withMark = text => ({ ...content, guarantee: { ...content.guarantee, text } });
@@ -103,7 +105,10 @@ describe('a store that sells only through its quiz', () => {
     const benefits = { enabled: true, title: 'Lo que te llevás', subtitle: '', items: [{ title: 'Plan semanal', description: '', icon: 'check' }] };
     await saveCheckout(f, { ...EMPTY_CHECKOUT, postPurchaseBenefits: benefits });
     await publishQuiz(f);
-    await openPortuguese(f);
+    // The Portuguese store sells through a quiz of its own.
+    const portuguese = await openPortuguese(f);
+    await saveQuiz(f, createQuizTemplate('Guia'), portuguese);
+    await publishQuiz(f, portuguese);
     // A text the Portuguese store cannot read yet stops the publication.
     await expect(publishCheckout(f)).rejects.toThrow('sin traducir');
     mockTranslator();
@@ -151,7 +156,7 @@ describe('a store that sells only through its checkout', () => {
   });
 
   it('needs the store address', async () => {
-    const f = await fixture();
+    const f = await fixture({ subdomain: undefined });
     await expect(f.admin.mutation(api.stores.setDirectCheckout, { id: f.storeId, enabled: true })).rejects.toThrow(/subdominio/i);
   });
 
@@ -211,8 +216,8 @@ describe('the fixed texts of the public quiz', () => {
   });
 });
 
-describe('a quiz in the stores of its offer', () => {
-  it('names no language of its own: its fixed texts follow the language of each store', async () => {
+describe('the quiz of each store of an offer', () => {
+  it('names no language of its own: its fixed texts follow the language of its store', async () => {
     const f = await fixture({ language: 'es', languages: ['es', 'pt'] });
     const quiz = createQuizTemplate('Guía');
     await saveQuiz(f, { ...quiz, identity: { ...quiz.identity, language: 'pt' } });
@@ -220,7 +225,11 @@ describe('a quiz in the stores of its offer', () => {
     expect((await f.admin.query(api.quizzes.get, { storeId: f.storeId })).quiz.identity.language).toBeUndefined();
     await publishQuiz(f);
     expect((await f.t.run(ctx => ctx.db.get(f.storeId))).language).toBe('es');
-    await openPortuguese(f);
+    // The same quiz saved from the Portuguese store is that store's own, and reads in its language.
+    const other = await openPortuguese(f);
+    await saveQuiz(f, { ...quiz, identity: { ...quiz.identity, language: 'es' } }, other);
+    expect((await f.admin.query(api.quizzes.get, { storeId: other })).quiz.identity.language).toBeUndefined();
+    await publishQuiz(f, other);
     const start = subdomain => f.t.mutation(api.quizzes.start, { subdomain, token: crypto.randomUUID() + crypto.randomUUID() });
     const spanish = await start('guide');
     expect(spanish.language).toBe('es');
@@ -228,6 +237,7 @@ describe('a quiz in the stores of its offer', () => {
     expect(quizLanguage(spanish.quiz, spanish.language)).toBe('es');
     const portuguese = await start('guide-pt');
     expect(portuguese.language).toBe('pt');
+    expect(portuguese.quiz.identity.language).toBeUndefined();
     expect(quizLanguage(portuguese.quiz, portuguese.language)).toBe('pt');
   });
 });

@@ -200,7 +200,7 @@ describe('removing a store', () => {
   const records = {
     'an order': (t, store) => order(t, store, 'expired', { email: 'ana@example.com', name: 'Ana' }),
     'a quiz session': (t, { offerId, storeId }) => t.run(async ctx => {
-      const landingId = await ctx.db.insert('landings', { offerId, kind: 'quiz' });
+      const landingId = await ctx.db.insert('landings', { offerId, language: 'en', kind: 'quiz' });
       const publicationId = await ctx.db.insert('quizPublications', { offerId, landingId, content: {} });
       return ctx.db.insert('quizSessions', {
         storeId, landingId, publicationId, tokenHash: 'hash', revision: 1, lastCommand: 'c', currentStep: null,
@@ -222,11 +222,19 @@ describe('removing a store', () => {
     expect(await get(t, storeId)).toBeNull();
   });
 
-  it('removes an empty store with its ad totals and checkout presence, and nothing of its siblings', async () => {
+  it('removes an empty store with its quiz, its custom landing, its ad totals and checkout presence, and nothing of its siblings', async () => {
     const { t, admin, offerId, storeId, ids } = await setup({ subdomain: 'principal' });
     await openCheckout(admin, storeId, 'principal');
-    await admin.mutation(api.quizzes.save, { storeId, quiz: createQuizTemplate('Ebook principal') });
     const second = await admin.mutation(api.stores.create, { offerId, language: 'es', status: 'active', subdomain: 'segunda', prices: [{ productId: ids.main, price: 2500 }] });
+    // Each market has its own quiz and custom landing: both live, the HTML with a newer draft.
+    for (const id of [storeId, second]) {
+      await admin.mutation(api.quizzes.save, { storeId: id, quiz: createQuizTemplate('Ebook principal') });
+      await admin.mutation(api.quizzes.publish, { storeId: id });
+      await admin.mutation(api.custom_landings.save, { storeId: id, html: '<a href="/checkout">{{price}}</a>' });
+      await admin.mutation(api.custom_landings.publish, { storeId: id });
+      await admin.mutation(api.custom_landings.save, { storeId: id, html: '<a href="/checkout">Comprar por {{price}}</a>' });
+    }
+    expect(await rows(t, 'landings')).toHaveLength(4);
     await t.run(async ctx => {
       for (const id of [storeId, second]) {
         await ctx.db.insert('adTotals', { storeId: id, campaign: 'verano', clicks: 3, updatedAt: Date.now() });
@@ -237,8 +245,12 @@ describe('removing a store', () => {
     expect((await rows(t, 'stores')).map(store => store._id)).toEqual([storeId]);
     expect((await rows(t, 'adTotals')).map(row => row.storeId)).toEqual([storeId]);
     expect((await rows(t, 'checkoutPresence')).map(row => row.storeId)).toEqual([storeId]);
-    // The quiz and the products are the offer's: they stay for the stores that remain.
-    expect(await rows(t, 'landings')).toHaveLength(1);
+    // Its quiz and its custom landing go with it, publications and HTML included; its sibling keeps its own.
+    const kept = await rows(t, 'landings');
+    expect(kept.map(row => [row.language, row.kind])).toEqual([['en', 'quiz'], ['en', 'custom']]);
+    expect((await rows(t, 'quizPublications')).map(row => row.landingId)).toEqual([kept[0]._id]);
+    expect((await rows(t, 'customLandingHtml')).map(row => row.landingId)).toEqual([kept[1]._id, kept[1]._id]);
+    // The products are the offer's: they stay for the stores that remain.
     expect(await rows(t, 'products')).toHaveLength(1);
     expect((await t.query(api.storefront.getCheckout, { subdomain: 'principal' })).offer.main).toMatchObject({ price: 2700 });
     // A store that is already gone is not an error.
@@ -259,9 +271,10 @@ describe('removing a store', () => {
 });
 
 describe('removing an offer', () => {
-  // Rows of an offer that no cheap public path creates.
+  // Rows of an offer that no cheap public path creates: its translations, and the quiz and custom
+  // HTML of a market that has no store (removing a store only takes those of its own language).
   const extras = (t, offerId) => t.run(async ctx => {
-    const landingId = await ctx.db.insert('landings', { offerId, kind: 'quiz' });
+    const landingId = await ctx.db.insert('landings', { offerId, language: 'pt', kind: 'quiz' });
     await ctx.db.insert('translations', { offerId, language: 'es', texts: [{ key: 'k', text: 'Hola' }], media: [] });
     await ctx.db.insert('translations', { offerId, language: 'pt', texts: [], media: [] });
     await ctx.db.insert('quizPublications', { offerId, landingId, content: {} });

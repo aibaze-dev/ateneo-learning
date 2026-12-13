@@ -24,7 +24,7 @@ describe('video library', () => {
     await admin.mutation(api.offer_checkout.saveDraft, { offerId, content: { ...content, postPurchaseVideo: { enabled: true, title: 'VSL', url: kit } } });
     await admin.mutation(api.offer_checkout.publish, { offerId });
     // Quiz drafts are free-form: videos nested in steps are found too; empty fields are skipped.
-    await t.run(ctx => ctx.db.insert('landings', { offerId, kind: 'quiz', quizDraft: { steps: [{ id: 'a', videoUrl: '' }, { id: 'b', videoUrl: quiz }] } }));
+    await t.run(ctx => ctx.db.insert('landings', { offerId, language: 'en', kind: 'quiz', quizDraft: { steps: [{ id: 'a', videoUrl: '' }, { id: 'b', videoUrl: quiz }] } }));
     const target = await storeWith(admin, 'Tienda nueva');
 
     for (const client of [t, stranger]) await expect(client.query(api.media.videoLibrary, {})).rejects.toThrow();

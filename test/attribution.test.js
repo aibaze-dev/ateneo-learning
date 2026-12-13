@@ -215,9 +215,9 @@ describe('campaign stored with visits, quiz sessions and orders', () => {
   async function campaign() {
     const t = backend();
     const admin = await signedIn(t, ADMIN);
-    const { storeId } = await openStore(admin, { name: 'Campaña', main: { key: 'main', name: 'Ebook', price: 2700 }, post: { key: 'post', name: 'Curso', price: 4700 } });
+    const { storeId } = await openStore(admin, { name: 'Campaña', subdomain: 'inversion', main: { key: 'main', name: 'Ebook', price: 2700 }, post: { key: 'post', name: 'Curso', price: 4700 } });
     // Its landing is the quiz: the visits of a campaign land on it.
-    await admin.mutation(api.quizzes.save, { storeId, subdomain: 'inversion', quiz: createQuizTemplate('Ebook') });
+    await admin.mutation(api.quizzes.save, { storeId, quiz: createQuizTemplate('Ebook') });
     await admin.mutation(api.quizzes.publish, { storeId });
     return { t, admin, storeId };
   }
@@ -296,7 +296,7 @@ describe('campaign stored with visits, quiz sessions and orders', () => {
     quiz.steps = [newStep('single', 'choice')];
     quiz.calculations = [];
     quiz.results = [{ id: 'general', default: true, title: 'Resultado', blocks: [{ id: 'offer', type: 'offer' }] }];
-    await admin.mutation(api.quizzes.save, { storeId, subdomain: 'inversion', quiz });
+    await admin.mutation(api.quizzes.save, { storeId, quiz });
     await admin.mutation(api.quizzes.publish, { storeId });
     const token = crypto.randomUUID() + crypto.randomUUID();
     let data = await t.mutation(api.quizzes.start, { subdomain: 'inversion', token, attribution: AD });

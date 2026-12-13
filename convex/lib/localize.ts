@@ -1,6 +1,6 @@
 import { offeredIn } from './product_texts';
 import type { Doc, Id, QueryCtx } from './functions';
-import { collectMedia, followsLanguage, localize, localizeContent, sourceKey, sourceTexts } from '../../shared/localize.js';
+import { collectMedia, followsLanguage, localizeContent, sourceKey, sourceTexts } from '../../shared/localize.js';
 import { DOWNSELL_TEXT_KEYS } from '../../shared/purchase-copy.js';
 import { pendingProductFields } from '../../shared/product-copy.js';
 
@@ -20,9 +20,9 @@ export async function translationOf(ctx: QueryCtx, offer: Doc<'offers'>, languag
   return { texts: new Map((row?.texts ?? []).map(entry => [entry.key, entry.text])), media: new Map((row?.media ?? []).map(entry => [entry.key, entry.url])), source: offer.sourceLanguage };
 }
 
-// A document of the offer in the language of a translation. `quiz`: every text of it is the seller's.
-export const localized = <T>(document: T, translation: Translation | null, quiz = false): T =>
-  translation ? (quiz ? localize(document, translation) : localizeContent(document, translation)) : document;
+// The checkout of the offer in the language of a translation.
+export const localized = <T>(document: T, translation: Translation | null): T =>
+  translation ? localizeContent(document, translation) as T : document;
 
 // What a translation of the checkout covers: the parts of it the seller writes. Its fixed texts
 // follow each market's language, and the guarantee is told with the number of days.
@@ -31,26 +31,17 @@ function purchaseParts(content: Doc<'offers'>['purchaseDraft']) {
     ['postPurchaseBenefits', 'postPurchaseVideo', 'footer'].includes(key)));
 }
 
-// Everything an offer says, in its own language: each document that is being edited or is live.
-async function offerDocuments(ctx: QueryCtx, offer: Doc<'offers'>) {
-  const rows = await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offer._id)).collect();
-  const contents: unknown[] = [purchaseParts(offer.purchaseDraft), purchaseParts(offer.purchasePublished)];
-  const quizzes: unknown[] = [];
-  for (const row of rows) {
-    if (row.kind !== 'quiz') continue;
-    quizzes.push(row.quizDraft);
-    if (row.publicationId) quizzes.push((await ctx.db.get(row.publicationId))?.content);
-  }
+// What an offer says in its own language and every market shows translated: its checkout, as it
+// is being edited and as it is live, and its downsell.
+function offerDocuments(offer: Doc<'offers'>) {
   const downsell = offer.downsell && { backPopup: downsellTexts(offer.downsell), videoUrl: offer.downsell.videoUrl };
-  return { contents: [...contents, downsell].filter(Boolean), quizzes: quizzes.filter(Boolean) };
+  return [purchaseParts(offer.purchaseDraft), purchaseParts(offer.purchasePublished), downsell].filter(Boolean);
 }
 
 export type Sources = { postPurchase?: Set<string>; texts: Map<string, string>; media: Map<string, { url: string; kind: 'image' | 'video' | 'link' }> };
 // The texts of an offer a translation has to cover, each once, and its images, videos and links.
 export async function offerSources(ctx: QueryCtx, offer: Doc<'offers'>, checkoutOnly = false): Promise<Sources> {
-  const { contents, quizzes } = checkoutOnly
-    ? { contents: [purchaseParts(offer.purchaseDraft)].filter(Boolean), quizzes: [] }
-    : await offerDocuments(ctx, offer);
+  const contents = checkoutOnly ? [purchaseParts(offer.purchaseDraft)].filter(Boolean) : offerDocuments(offer);
   const skip = followsLanguage(offer.sourceLanguage);
   const sources: Sources = { texts: new Map(), media: new Map() };
   const add = (document: unknown, filter?: typeof skip) => {
@@ -63,7 +54,6 @@ export async function offerSources(ctx: QueryCtx, offer: Doc<'offers'>, checkout
     for (const { url, kind } of collectMedia(document)) sources.media.set(sourceKey(url), { url, kind });
   };
   for (const content of contents) add(content, skip);
-  for (const quiz of quizzes) add(quiz);
   return sources;
 }
 

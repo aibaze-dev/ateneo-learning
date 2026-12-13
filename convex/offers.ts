@@ -3,14 +3,14 @@ import { v } from 'convex/values';
 import { mutation, query, type Doc } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { cleanPercent, cleanText, fail } from './lib/validation';
-import { homeOf, offerRows, setAddress } from './lib/landing_records';
+import { homeOf, offerRows } from './lib/landing_records';
+import { openStore } from './lib/markets';
 import { offerSources, pendingFor } from './lib/localize';
 import { offerDownsell, offerPostPurchase, storeLanguage } from './schema';
 import { keepSelling, offerProducts, saleIssues, withRole } from './lib/sale';
 import { storeProductName } from '../shared/product-copy.js';
 import { videoSource } from '../shared/post-purchase.js';
 import { MAX_PIXELS } from '../shared/pixels.js';
-import { BASE_CURRENCY } from '../shared/currencies.js';
 import { moveContent } from '../shared/locales/index.js';
 import { downsellTexts } from './lib/localize';
 
@@ -102,8 +102,7 @@ export const open = mutation({
     await requireAdmin(ctx);
     const name = cleanText(args.name, 'Nombre', 120, true);
     const offerId = await ctx.db.insert('offers', { name, sourceLanguage: args.language, postPurchase: { enabled: false }, tracking: { metaPixelIds: [] } });
-    const storeId = await ctx.db.insert('stores', { offerId, language: args.language, currency: BASE_CURRENCY, status: 'active', prices: [] });
-    if (args.subdomain?.trim()) await setAddress(ctx, storeId, args.subdomain);
+    const storeId = await openStore(ctx, (await ctx.db.get(offerId))!, { language: args.language, subdomain: args.subdomain });
     return { offerId, storeId };
   },
 });
