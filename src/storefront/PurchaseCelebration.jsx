@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Check, Cpu, GraduationCap, Lightbulb } from 'lucide-react';
 import { postLabels, purchaseText } from '../../shared/purchase-copy.js';
-import { classicTheme } from '../../shared/classic-design.js';
+import { purchaseTheme } from '../../shared/purchase-theme.js';
 import { createConfetti, tint } from './confetti.js';
 import './purchase-celebration.css';
 
@@ -45,7 +45,7 @@ function Book({ productName, coverUrl }) {
 // entrance underneath, and `onDone` comes once the book has landed.
 export default function PurchaseCelebration({ productName = '', coverUrl = '', presentation = {}, onExitStart, onDone }) {
   const labels = postLabels(presentation);
-  const theme = classicTheme(presentation.accentColor);
+  const theme = purchaseTheme(presentation.accentColor);
   const reduced = useMemo(() => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches), []);
   const [leaving, setLeaving] = useState(false);
   const canvas = useRef(null);
@@ -85,7 +85,7 @@ export default function PurchaseCelebration({ productName = '', coverUrl = '', p
   }
 
   useEffect(() => {
-    const colors = [theme['--sales-accent'], theme['--classic-action'], theme['--classic-cta-start'], theme['--classic-cta-end'], theme['--classic-banner-start'], tint(theme['--sales-accent'], .45), tint(theme['--sales-accent'], .75)];
+    const colors = [theme['--purchase-accent'], theme['--purchase-action'], theme['--purchase-cta-start'], theme['--purchase-cta-end'], theme['--purchase-banner-start'], tint(theme['--purchase-accent'], .45), tint(theme['--purchase-accent'], .75)];
     const confetti = !reduced && canvas.current ? createConfetti(canvas.current, colors) : null;
     const timers = [
       setTimeout(() => {

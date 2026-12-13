@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import AmountInput from '@/components/AmountInput.jsx';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
-import { MarketLabel } from './StoreWorkspace.jsx';
+import { MarketLabel } from './PanelContext.jsx';
 import { BASE_CURRENCY } from '../../shared/currencies.js';
 
 // What each role asks for. A bonus is free: its only amount is the value shown struck through.

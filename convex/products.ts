@@ -90,14 +90,6 @@ export const list = query({
   },
 });
 
-export const get = query({
-  args: { id: v.id('products') },
-  handler: async (ctx, { id }) => {
-    await requireAdmin(ctx);
-    return await ctx.db.get(id);
-  },
-});
-
 export const create = mutation({
   args: { offerId: v.id('offers'), ...fields },
   handler: async (ctx, { offerId, ...args }) => {

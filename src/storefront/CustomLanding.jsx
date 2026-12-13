@@ -7,6 +7,7 @@ import { useViewTracking } from './useViewTracking.js';
 import { CHECKOUT_PATH } from './store-paths.js';
 import { useVisitorPrices } from './visitorPrices.js';
 import { COUNTRY_WAIT_MS } from './visitorCountry.js';
+import { useStoreDocument } from './useStoreDocument.js';
 
 // The pasted HTML runs in a sandboxed frame: its scripts work, but without Ateneo's origin they
 // reach no session, cookie or checkout, and no CSS crosses in either direction. Its links to
@@ -48,7 +49,7 @@ export default function CustomPage({ view, waiting = null }) {
   const prices = useFramePrices(view);
   useStorePresence(view.subdomain, 'landing');
   useViewTracking(view.subdomain, 'landing', view.store.id, 'custom');
-  useEffect(() => { document.title = view.productName || view.store.name; }, [view.productName, view.store.name]);
+  useStoreDocument({ title: view.productName || view.store.name });
   useEffect(() => { trackPageView(view.store.metaPixelIds); }, [view.store.metaPixelIds]);
   if (!prices) return waiting;
   return <div style={{ position: 'fixed', inset: 0 }}>

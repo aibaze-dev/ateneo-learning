@@ -179,24 +179,6 @@ async function applyProducts(ctx: MutationCtx, offerId: Id<'offers'>, target: La
   }
 }
 
-// Preflight for markets created before automatic translation. The default is a read-only
-// report. Running with schedule=true is safe to repeat, and never publishes an offer draft.
-export const prepareExisting = internalMutation({
-  args: { offerId: v.id('offers'), schedule: v.optional(v.boolean()) },
-  handler: async (ctx, { offerId, schedule }) => {
-    const offer = await ctx.db.get(offerId);
-    if (!offer) fail('La oferta ya no existe.');
-    const markets = await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', offerId)).collect();
-    const pending = [];
-    for (const { language } of markets) {
-      const work = await pendingFor(ctx, offer, language, { texts: new Map(), media: new Map() });
-      if (work.products.length) pending.push({ language, productIds: work.products.map(item => item.productId) });
-    }
-    if (schedule && pending.length) await queueProducts(ctx, offer);
-    return pending;
-  },
-});
-
 // Scheduled by the authenticated product/market mutations. These internal functions can
 // only refresh the outstanding product fields, never edit offer content or manual reviews.
 const jobArgs = { offerId: v.id('offers'), language };

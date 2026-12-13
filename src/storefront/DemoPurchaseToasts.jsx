@@ -1,4 +1,4 @@
-import { NOTICE_REGIONS, PURCHASE_NOTICE_COPY, formatLandingText, localizedDefault, noticeRegion } from '../../shared/landing-copy.js';
+import { NOTICE_REGIONS, PURCHASE_NOTICE_COPY, formatLandingText, localizedDefault, noticeRegion } from '../../shared/purchase-notices.js';
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import '@fontsource-variable/inter';

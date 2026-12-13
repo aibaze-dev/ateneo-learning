@@ -4,7 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { content, product } from './helpers';
-import { CLASSIC_ACCENT } from '../shared/classic-design.js';
+import { DEFAULT_ACCENT } from '../shared/purchase-theme.js';
 import { EMPTY_CHECKOUT, shownCheckout } from '../shared/checkout-content.js';
 import { CHECKOUT_SECTIONS } from '../shared/checkout-sections.js';
 import { PreviewEditing } from '../src/templates/PreviewEditing.jsx';
@@ -64,7 +64,7 @@ describe('the checkout editor', () => {
     const html = render();
     expect(html).toContain('Color del checkout');
     expect(html).toContain('Color por defecto');
-    expect(html).toContain(`value="${CLASSIC_ACCENT}"`);
+    expect(html).toContain(`value="${DEFAULT_ACCENT}"`);
     expect(html).toContain('Copiar prompt de color');
     expect(html).not.toContain('Volver al color por defecto');
     // No other color reaches it: not the quiz's, not a landing's.

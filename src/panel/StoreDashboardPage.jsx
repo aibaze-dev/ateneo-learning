@@ -3,7 +3,7 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { useMutation, useQuery } from 'convex/react';
 import { ArrowRight, BookOpen, Check, CircleCheck, CircleDashed, Copy, ExternalLink, Gift, Globe, Link2, ListChecks, ShoppingCart, Sparkles, Tag } from 'lucide-react';
 import { MarketChecklist, marketTasks } from './MarketChecklist.jsx';
-import { MarketLabel } from './StoreWorkspace.jsx';
+import { MarketLabel } from './PanelContext.jsx';
 import { api } from '@/lib/api.js';
 import { customPending } from '../../shared/custom-landing.js';
 import { isLive } from '../../shared/landing-rows.js';
@@ -15,9 +15,10 @@ import { Button } from '@/components/ui/button';
 import OrderStatusBadge from '@/components/OrderStatusBadge.jsx';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState, PageSkeleton } from '@/components/Field.jsx';
-import StoreOfferSummary from './StoreOfferSummary.jsx';
-import { useStoreWorkspace } from './StoreWorkspace.jsx';
+import MarketPricesSummary from './MarketPricesSummary.jsx';
+import { usePanelContext } from './PanelContext.jsx';
 import { pixelIds } from '../../shared/pixels.js';
+import { BASE_CURRENCY } from '../../shared/currencies.js';
 
 // `enabled`: what the link leads to is live. Without an address there is no link to share yet.
 export function ShareLink({ label, url, icon: Icon, enabled: live }) {
@@ -143,7 +144,7 @@ export function StoreDashboardView({ store, market, onDirect, summary, custom = 
 
         {store.offer && <section className="grid gap-4 sm:grid-cols-3" aria-label="Resumen de la oferta">
           {[
-            { label: 'Producto principal', value: formatMoney(store.offer.price, store.currency), path: 'precios', detail: summary?.mainProductName || 'Ebook principal', icon: BookOpen },
+            { label: 'Producto principal', value: formatMoney(store.offer.price, BASE_CURRENCY), path: 'precios', detail: summary?.mainProductName || 'Ebook principal', icon: BookOpen },
             { label: 'Bonos incluidos', value: store.offer.bonuses.length, path: 'precios', detail: 'Sin costo adicional', icon: Gift },
             { label: 'Extras en checkout', value: store.offer.upsells.length, path: 'precios', detail: 'Opcionales para el comprador', icon: Tag },
           ].map(({ label, value, detail, icon: Icon, path }) => <Link key={label} to={`${basePath}/${path}`} className="dashboard-card space-y-4 p-5 transition-colors hover:border-ring">
@@ -152,7 +153,7 @@ export function StoreDashboardView({ store, market, onDirect, summary, custom = 
             <p className="text-xs leading-5 text-muted-foreground">{detail}</p>
           </Link>)}
         </section>}
-        {store.offer && <StoreOfferSummary store={store} products={products} />}
+        {store.offer && <MarketPricesSummary store={store} products={products} />}
       </div>
 
       <div className="contents xl:block xl:space-y-6">
@@ -186,7 +187,7 @@ export function StoreDashboardView({ store, market, onDirect, summary, custom = 
 export default function StoreDashboardPage() {
   const { storeId } = useParams();
   const onDirect = useMutation(api.stores.setDirectCheckout);
-  const { store: summary } = useStoreWorkspace();
+  const { store: summary } = usePanelContext();
   const markets = useQuery(api.offers.checklist, summary ? { id: summary.offerId } : 'skip');
   const market = markets?.find(row => row.storeId === storeId);
   const saved = useQuery(api.stores.get, { id: storeId });

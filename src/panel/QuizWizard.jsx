@@ -53,7 +53,7 @@ export default function QuizWizard({ quiz, view, disabled, onGenerate, onGenerat
   const images = quizImages(proposal);
   const missing = images.filter(image => !image.node.imageUrl).length;
 
-  if (!open) return <div className="landing-wizard is-closed qe-ai-card">
+  if (!open) return <div className="wizard is-closed qe-ai-card">
     <Sparkles aria-hidden="true" />
     <div><strong>Generá tu quiz con IA</strong><p>Contanos para quién es. Creamos las preguntas, los textos y las imágenes usando tu producto.</p></div>
     <div className="qe-actions">
@@ -61,8 +61,8 @@ export default function QuizWizard({ quiz, view, disabled, onGenerate, onGenerat
     </div>
   </div>;
 
-  return <section className="landing-wizard qe-ai-card" aria-busy={busy}>
-    <div className="landing-wizard-header">
+  return <section className="wizard qe-ai-card" aria-busy={busy}>
+    <div className="wizard-header">
       <div><h2>Generá tu quiz con IA</h2><span>{proposal ? 'Revisá tu nuevo quiz' : `Paso ${step + 1} de 3`}</span></div>
       <div className="qe-actions">
         {/* With a saved quiz, editing it is the main path; the assistant would replace it. */}
@@ -86,7 +86,7 @@ export default function QuizWizard({ quiz, view, disabled, onGenerate, onGenerat
         <Button variant="ghost" disabled={busy} onClick={close}>Descartar</Button>
       </div>
     </div> : <form onSubmit={submit}>
-      <div className="landing-wizard-progress" role="progressbar" aria-label="Avance del asistente" aria-valuemin={1} aria-valuemax={3} aria-valuenow={step + 1}><span style={{ width: `${(step + 1) / 3 * 100}%` }} /></div>
+      <div className="wizard-progress" role="progressbar" aria-label="Avance del asistente" aria-valuemin={1} aria-valuemax={3} aria-valuenow={step + 1}><span style={{ width: `${(step + 1) / 3 * 100}%` }} /></div>
       {question ? <Field key={question.key} label={question.label}>{ids => <Textarea {...ids} autoFocus={step > 0} required maxLength={1500} placeholder={question.placeholder} value={answers[question.key]} disabled={busy} onChange={e => set(question.key, e.target.value)} />}</Field> : <>
         <Field label="¿Cuántas preguntas?">{ids => <NativeSelect {...ids} value={answers.length} onChange={e => set('length', Number(e.target.value))} disabled={busy}><option value={5}>Corto · 5 preguntas</option><option value={7}>Recomendado · 7 preguntas</option><option value={12}>Completo · 12 preguntas</option></NativeSelect>}</Field>
         <Field label="Tono">{ids => <NativeSelect {...ids} value={answers.tone} onChange={e => set('tone', e.target.value)} disabled={busy}><option>Cercano</option><option>Profesional</option><option>Enérgico</option></NativeSelect>}</Field>

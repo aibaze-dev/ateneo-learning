@@ -19,16 +19,16 @@ export function deliverableSummary(deliverables = []) {
 // Cover image or a typographic placeholder that keeps the grid balanced.
 export function CoverArt({ src, title, variant = 'book', className }) {
   const Icon = variant === 'book' ? BookOpen : Sparkles;
-  return <div className={cn('catalog-cover', `is-${variant}`, className)}>
+  return <div className={cn('product-cover', `is-${variant}`, className)}>
     {src
       ? <img src={src} alt="" loading="lazy" />
-      : <div className="catalog-cover-fallback" aria-hidden="true"><Icon strokeWidth={1.4} /><span>{title || (variant === 'book' ? 'Tu ebook' : 'Herramienta')}</span></div>}
+      : <div className="product-cover-fallback" aria-hidden="true"><Icon strokeWidth={1.4} /><span>{title || (variant === 'book' ? 'Tu ebook' : 'Herramienta')}</span></div>}
   </div>;
 }
 
 export function SectionHeading({ step, icon: Icon, title, description, id }) {
   return <div className="flex items-start gap-4">
-    <span className="catalog-step" aria-hidden="true">{Icon ? <Icon /> : step}</span>
+    <span className="product-step" aria-hidden="true">{Icon ? <Icon /> : step}</span>
     <div className="min-w-0 space-y-1">
       <h2 id={id} className="text-lg font-semibold tracking-tight">{title}</h2>
       {description && <p className="text-sm leading-6 text-muted-foreground">{description}</p>}

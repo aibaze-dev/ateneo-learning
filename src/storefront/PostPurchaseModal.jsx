@@ -3,7 +3,7 @@ import { checkoutConfig } from '../../shared/checkout-copy.js';
 import { useEffect, useRef, useState } from 'react';
 import { useAction } from 'convex/react';
 import { api } from '@/lib/api.js';
-import { classicTheme } from '../../shared/classic-design.js';
+import { purchaseTheme } from '../../shared/purchase-theme.js';
 import { postPurchaseStage } from '@/templates/PostPurchaseContent.jsx';
 import PostPurchaseOfferCard from '@/templates/PostPurchaseOfferCard.jsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -110,7 +110,7 @@ export default function PostPurchaseModal({ offer, sessionId, via, accentColor, 
   const guard = event => { if (paying || busy) event.preventDefault(); };
 
   return <Dialog open={open} onOpenChange={next => { if (next) setOpen(true); else if (!paying && !busy) dismiss(); }}>
-    <DialogContent closeLabel={labels.close} className="classic-offer-dialog post-offer-dialog max-w-lg" style={classicTheme(accentColor)} onInteractOutside={guard} onEscapeKeyDown={guard}>
+    <DialogContent closeLabel={labels.close} className="offer-dialog post-offer-dialog max-w-lg" style={purchaseTheme(accentColor)} onInteractOutside={guard} onEscapeKeyDown={guard}>
       <PostPurchaseOfferCard offer={offer} currency={currency} money={money} stage={stage} deadline={deadline} busy={busy} error={error} canPurchase={Boolean(stripeKey)}
         onAccept={accept} onDecline={decline} Title={DialogTitle} Description={DialogDescription}
         payment={payment?.stage === stage ? <SessionPayment copy={checkoutConfig({ content: offer.content, store: { language: offer.content?.language || undefined } })} accentColor={accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={renew} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} onPayingChange={setPaying} /> : null} />

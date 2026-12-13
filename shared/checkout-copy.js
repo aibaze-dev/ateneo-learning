@@ -1,82 +1,7 @@
-import { formatLandingText } from './landing-copy.js';
+import { formatLandingText } from './purchase-notices.js';
 import { stripeLanguage } from './languages.js';
-import { defaultTexts, section, withValues } from './locales/index.js';
+import { defaultTexts, section } from './locales/index.js';
 
-// The fixed texts of the checkout, by what each one is.
-// Their texts are `checkout` (and `notice`) in each language of shared/locales; `value` is the English one.
-const FIELDS = {
-  secure: { group: 'header', label: 'Pago seguro' },
-  back: { group: 'header', label: 'Enlace para volver' },
-  title: { group: 'header', label: 'Título principal (accesibilidad)' },
-  guarantee: { group: 'header', label: 'Garantía con días' },
-  guaranteeFallback: { group: 'header', label: 'Garantía sin días' },
-  personalTitle: { group: 'personal', label: 'Título de datos personales' },
-  emailLabel: { group: 'personal', label: 'Etiqueta de email' },
-  emailPlaceholder: { group: 'personal', label: 'Ejemplo de email' },
-  nameLabel: { group: 'personal', label: 'Etiqueta de nombre' },
-  namePlaceholder: { group: 'personal', label: 'Ejemplo de nombre' },
-  emailHint: { group: 'personal', label: 'Ayuda del email' },
-  paymentTitle: { group: 'payment', label: 'Título del pago' },
-  pay: { group: 'payment', label: 'Botón de pago' },
-  processing: { group: 'payment', label: 'Pago en proceso' },
-  summaryTitle: { group: 'summary', label: 'Título del resumen' },
-  total: { group: 'summary', label: 'Etiqueta del total' },
-  savings: { group: 'summary', label: 'Ahorro' },
-  oneBonus: { group: 'summary', label: 'Un bono incluido' },
-  manyBonuses: { group: 'summary', label: 'Varios bonos incluidos' },
-  free: { group: 'summary', label: 'Etiqueta gratis' },
-  upsellTitle: { group: 'extras', label: 'Título de extras' },
-  add: { group: 'extras', label: 'Botón para agregar' },
-  added: { group: 'extras', label: 'Botón de extra agregado' },
-  discount: { group: 'extras', label: 'Etiqueta de descuento' },
-  activityText: { group: 'activity', label: 'Barra de actividad' },
-  purchaseText: { group: 'activity', label: 'Aviso de compra' },
-  purchaseLocationText: { group: 'activity', label: 'Ubicación del aviso' },
-  noticeAge: { group: 'activity', label: 'Antigüedad del aviso' },
-  noticeExample: { group: 'activity', label: 'Etiqueta del aviso simulado' },
-  noticeClose: { group: 'activity', label: 'Cerrar aviso (accesibilidad)' },
-  privacy: { group: 'legal', label: 'Enlace de privacidad' },
-  terms: { group: 'legal', label: 'Enlace de términos' },
-  legalLabel: { group: 'legal', label: 'Nombre del menú legal (accesibilidad)' },
-  loading: { group: 'errors', label: 'Carga de medios de pago' },
-  loadingSecure: { group: 'errors', label: 'Carga inicial del pago' },
-  unavailable: { group: 'errors', label: 'Pagos deshabilitados' },
-  retry: { group: 'errors', label: 'Botón para reintentar' },
-  loadError: { group: 'errors', label: 'Error de carga del pago' },
-  methodError: { group: 'errors', label: 'Error del medio de pago' },
-  sessionError: { group: 'errors', label: 'Error al iniciar la compra' },
-  expiredError: { group: 'errors', label: 'Sesión de pago vencida' },
-  renew: { group: 'errors', label: 'Botón para reabrir el pago' },
-  confirmError: { group: 'errors', label: 'Error al confirmar' },
-  changedError: { group: 'errors', label: 'Cambio de precio o moneda' },
-  emailError: { group: 'errors', label: 'Email requerido' },
-  nameError: { group: 'errors', label: 'Nombre requerido' },
-  exitEmoji: { group: 'exit', label: 'Símbolo del popup' },
-  exitTitle: { group: 'exit', label: 'Título del popup' },
-  exitIntro: { group: 'exit', label: 'Introducción del popup' },
-  exitAccess: { group: 'exit', label: 'Acceso' },
-  exitOneBonus: { group: 'exit', label: 'Un bono' },
-  exitBonuses: { group: 'exit', label: 'Varios bonos' },
-  exitSavings: { group: 'exit', label: 'Ahorro del popup' },
-  exitSinglePayment: { group: 'exit', label: 'Pago único' },
-  exitSecure: { group: 'exit', label: 'Seguridad del pago' },
-  exitButton: { group: 'exit', label: 'Botón del popup' },
-  exitGuaranteeDays: { group: 'exit', label: 'Cierre con días de garantía' },
-  exitGuarantee: { group: 'exit', label: 'Cierre con garantía sin días' },
-  exitClosing: { group: 'exit', label: 'Cierre sin garantía' },
-  exitClose: { group: 'exit', label: 'Cerrar popup (accesibilidad)' },
-  urgencyText: { group: 'boost', label: 'Barra de urgencia (antes del contador)' },
-  spotsText: { group: 'boost', label: 'Cupos disponibles' },
-  trustPayLabel: { group: 'boost', label: 'Sello de pago · línea chica' },
-  trustPayText: { group: 'boost', label: 'Sello de pago · línea destacada' },
-  trustApprovedLabel: { group: 'boost', label: 'Sello de contenido · línea chica' },
-  trustApprovedText: { group: 'boost', label: 'Sello de contenido · línea destacada' },
-  trustDataLabel: { group: 'boost', label: 'Sello de datos · línea chica' },
-  trustDataText: { group: 'boost', label: 'Sello de datos · línea destacada' },
-  trustGuaranteeLabel: { group: 'boost', label: 'Sello de garantía · días' },
-  trustGuaranteeText: { group: 'boost', label: 'Sello de garantía · línea destacada' },
-};
-export const CHECKOUT_FIELDS = withValues(FIELDS, 'checkout');
 export const CHECKOUT_FLAGS = { showActivity: 'Mostrar barra de actividad simulada', showTimer: 'Mostrar contador (en el checkout, el vencimiento real de la sesión de pago)', notifications: 'Mostrar avisos de compra simulados', showTrust: 'Mostrar sellos de confianza', showGuarantee: 'Mostrar garantía configurada', showExit: 'Mostrar popup al salir' };
 // Optional conversion pieces: every one starts off, so a checkout only changes when its seller turns them on.
 export const CHECKOUT_BOOST_FLAGS = {
@@ -105,7 +30,8 @@ const BOOST_DEFAULTS = {
   ...Object.fromEntries(Object.entries(CHECKOUT_BOOST_NUMBERS).map(([key, field]) => [key, field.value])),
   ...Object.fromEntries(Object.keys(CHECKOUT_BOOST_COLORS).map(key => [key, ''])),
 };
-export const CHECKOUT_DEFAULTS = { ...Object.fromEntries(Object.entries(CHECKOUT_FIELDS).map(([key, field]) => [key, field.value])), ...Object.fromEntries(Object.keys(CHECKOUT_FLAGS).map(key => [key, true])), ...BOOST_DEFAULTS, paymentLocale: 'en' };
+// The fixed texts of the checkout are the `checkout` section of each language in shared/locales.
+export const CHECKOUT_DEFAULTS = { ...defaultTexts('checkout', 'en'), ...Object.fromEntries(Object.keys(CHECKOUT_FLAGS).map(key => [key, true])), ...BOOST_DEFAULTS, paymentLocale: 'en' };
 export const checkoutText = (copy, key, values = {}) => formatLandingText(copy[key], values);
 // The editor's checkout preview mounts no Stripe form: these stand in for Stripe's own card
 // labels (card, number, expiry, security code, and how the expiry is written) in the payment form language.

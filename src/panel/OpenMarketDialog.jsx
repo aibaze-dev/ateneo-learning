@@ -14,7 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { ErrorAlert, Field } from '@/components/Field.jsx';
-import { MarketLabel } from './StoreWorkspace.jsx';
+import { MarketLabel } from './PanelContext.jsx';
 
 // What is happening to the texts of the offer in the language of the market just opened.
 // `state`: 'running', 'done', 'failed', or 'known' for a language the offer already sells in.

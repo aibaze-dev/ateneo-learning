@@ -17,22 +17,23 @@ import { RESULT_STATES, POST_OPTION_FIELDS, POPUP_OPTION_FIELDS, postOptions, po
 import { CHECKOUT_FLAGS, checkoutConfig } from '../../shared/checkout-copy.js';
 import { checkoutColorPrompt, checkoutPending, cleanCheckoutColor, isHexColor, normalizeCheckout, shownCheckout } from '../../shared/checkout-content.js';
 import { CHECKOUT_SECTIONS as SECTIONS, CHECKOUT_TABS as TABS, checkoutSectionTab } from '../../shared/checkout-sections.js';
-import { CLASSIC_ACCENT } from '../../shared/classic-design.js';
+import { DEFAULT_ACCENT } from '../../shared/purchase-theme.js';
 import { OptionFields } from './OptionFields.jsx';
 import PopupJourney from './PopupJourney.jsx';
 import CheckoutContentFields from './CheckoutContentFields.jsx';
 import CheckoutFrame from './CheckoutFrame.jsx';
 import { VideoField } from './ImageField.jsx';
 import { usePromptCopy } from './usePromptCopy.js';
+import { BASE_CURRENCY } from '../../shared/currencies.js';
 
 const newBenefit = () => ({ title: '', description: '', icon: 'check' });
 
 // One collapsible part of the form. A link to the editor may open it by its id.
 function Section({ id, description, children, defaultOpen = false }) {
   const [number, title] = SECTIONS[id];
-  return <details id={id} className="landing-form-section" open={defaultOpen || undefined}>
-    <summary><span className="landing-section-number">{number}</span><span><strong>{title}</strong><small>{description}</small></span><ChevronDown aria-hidden="true" /></summary>
-    <div className="landing-section-fields">{children}</div>
+  return <details id={id} className="editor-section" open={defaultOpen || undefined}>
+    <summary><span className="editor-section-number">{number}</span><span><strong>{title}</strong><small>{description}</small></span><ChevronDown aria-hidden="true" /></summary>
+    <div className="editor-section-fields">{children}</div>
   </details>;
 }
 
@@ -124,7 +125,7 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
     previewExtras: selections[storeId] ?? [],
     downsell: store.downsell?.enabled ? { ...store.downsell, ...mainDiscountPrices(store.offer.price, store.downsell.percent) } : null,
     content: { ...shownCheckout(previewContent, language), language },
-    store: { name: previewContent.footer?.brandName || mainProduct.name, currency: store.currency, language },
+    store: { name: previewContent.footer?.brandName || mainProduct.name, currency: BASE_CURRENCY, language },
     offer: {
       main: { ...mainProduct, price: store.offer.price, compareAtPrice: above(store.offer.compareAtPrice, store.offer.price) },
       bonuses: store.offer.bonuses.flatMap(bonus => {
@@ -188,7 +189,7 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
         {field('postPurchaseBenefits', 'title', 'Título de la sección', { maxLength: 120 })}
         {field('postPurchaseBenefits', 'subtitle', 'Subtítulo (opcional)', { maxLength: 400 })}
         {benefits.length === 0 && <p className="text-sm text-muted-foreground">Agregá un beneficio para mostrar esta sección.</p>}
-        {benefits.map((item, index) => <fieldset key={index} className="landing-item-fields"><legend>Beneficio {index + 1}</legend>
+        {benefits.map((item, index) => <fieldset key={index} className="editor-item-fields"><legend>Beneficio {index + 1}</legend>
           <Field label="Título">{ids => <Input {...ids} value={item.title} maxLength={240} required onChange={event => changeBenefit(index, { title: event.target.value })} disabled={Boolean(busy)} />}</Field>
           <Field label="Descripción (opcional)">{ids => <Textarea {...ids} value={item.description} maxLength={600} onChange={event => changeBenefit(index, { description: event.target.value })} disabled={Boolean(busy)} />}</Field>
           <Button type="button" variant="ghost" className="text-destructive" disabled={Boolean(busy)} onClick={() => change('postPurchaseBenefits', { items: benefits.filter((_, i) => i !== index) })}><Trash2 aria-hidden="true" />Quitar beneficio {index + 1}</Button>
@@ -238,7 +239,7 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
       <section id="checkoutColor" className="dashboard-card space-y-4 p-5 sm:p-6">
         <h2 className="text-lg font-semibold">Color del checkout</h2>
         <Field label="Color" hint="Pinta el checkout, sus popups, /oferta, /gracias y los emails de compra, en todos los mercados. El texto de los botones ajusta su contraste solo.">{ids => <div className="flex flex-wrap items-center gap-3">
-          <input {...ids} type="color" className="h-11 w-14 cursor-pointer rounded border" value={ownColor || CLASSIC_ACCENT} onChange={event => change('purchaseStyle', { accentColor: event.target.value })} disabled={Boolean(busy)} />
+          <input {...ids} type="color" className="h-11 w-14 cursor-pointer rounded border" value={ownColor || DEFAULT_ACCENT} onChange={event => change('purchaseStyle', { accentColor: event.target.value })} disabled={Boolean(busy)} />
           <span className="text-sm text-muted-foreground">{ownColor ? `Color propio: ${ownColor}` : 'Color por defecto'}</span>
           {ownColor && <Button type="button" variant="ghost" size="sm" disabled={Boolean(busy)} onClick={() => change('purchaseStyle', { accentColor: '' })}>Volver al color por defecto</Button>}
         </div>}</Field>
@@ -250,7 +251,7 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
           <ErrorAlert>{prompt.error}</ErrorAlert>
         </div>
       </section>
-      <details id="checkoutLegal" className="landing-form-section"><summary><span className="landing-section-number" aria-hidden="true">{SECTIONS.checkoutLegal[0]}</span><span><strong>{SECTIONS.checkoutLegal[1]}</strong><small>Lo que ve el comprador al pagar</small></span><ChevronDown aria-hidden="true" /></summary><div className="landing-section-fields">
+      <details id="checkoutLegal" className="editor-section"><summary><span className="editor-section-number" aria-hidden="true">{SECTIONS.checkoutLegal[0]}</span><span><strong>{SECTIONS.checkoutLegal[1]}</strong><small>Lo que ve el comprador al pagar</small></span><ChevronDown aria-hidden="true" /></summary><div className="editor-section-fields">
         {field('footer', 'brandName', 'Marca', { maxLength: 120, hint: 'Si queda vacía, usamos el nombre del producto principal en el idioma del mercado.' })}
         {field('footer', 'privacyUrl', 'URL de privacidad', { type: 'url' })}
         {field('footer', 'termsUrl', 'URL de términos', { type: 'url' })}
@@ -261,25 +262,25 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
     </CheckoutContentFields>,
   };
 
-  return <Tabs.Root value={activeTab} onValueChange={selectTab} className="landing-configurator">
+  return <Tabs.Root value={activeTab} onValueChange={selectTab} className="editor">
     <div className="mb-6 space-y-2">
       <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="text-xl font-semibold tracking-tight">Diseño y comportamiento</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Los textos de /checkout, /oferta, /gracias y sus popups siguen el idioma del mercado. El nombre, la descripción y la portada se toman de cada producto.</p></div><Button type="button" variant="outline" onClick={() => setShowPreview(value => !value)}><Eye aria-hidden="true" />{showPreview ? 'Volver al formulario' : 'Ampliar vista previa'}</Button></div>
       <p className="text-xs leading-6 text-muted-foreground">{dirty ? 'Tenés cambios sin guardar.' : pending ? 'Hay cambios guardados sin publicar.' : checkout.published ? 'Lo publicado está al día.' : 'Se usa el checkout predeterminado.'}</p>
     </div>
-    <Tabs.List className="landing-settings-tabs" aria-label="Configuración del checkout">
+    <Tabs.List className="editor-settings-tabs" aria-label="Configuración del checkout">
       {TABS.map(tab => <Tabs.Trigger key={tab.id} value={tab.id} disabled={Boolean(busy)}>{tab.label}</Tabs.Trigger>)}
     </Tabs.List>
-    {activeTab === 'popups' && <PopupJourney view={preview} target={previewTarget} onChoose={target => { setPreviewRevision(value => value + 1); setPreviewTarget(target); setPostState('offer'); setShowPreview(true); requestAnimationFrame(() => document.querySelector('.landing-preview-panel')?.scrollIntoView({ block: 'start' })); }} />}
-    {TABS.map(tab => <Tabs.Content key={tab.id} value={tab.id} forceMount hidden={activeTab !== tab.id} className="landing-settings-panel">
-      <div className={`landing-config-grid ${showPreview ? 'preview-expanded' : ''}`}>
-        <form onSubmit={submit} onInvalidCapture={event => { for (let section = event.target.closest('details'); section; section = section.parentElement?.closest('details')) section.open = true; }} className="landing-config-form" aria-busy={Boolean(busy)}>
+    {activeTab === 'popups' && <PopupJourney view={preview} target={previewTarget} onChoose={target => { setPreviewRevision(value => value + 1); setPreviewTarget(target); setPostState('offer'); setShowPreview(true); requestAnimationFrame(() => document.querySelector('.editor-preview-panel')?.scrollIntoView({ block: 'start' })); }} />}
+    {TABS.map(tab => <Tabs.Content key={tab.id} value={tab.id} forceMount hidden={activeTab !== tab.id} className="editor-settings-panel">
+      <div className={`editor-grid ${showPreview ? 'preview-expanded' : ''}`}>
+        <form onSubmit={submit} onInvalidCapture={event => { for (let section = event.target.closest('details'); section; section = section.parentElement?.closest('details')) section.open = true; }} className="editor-form" aria-busy={Boolean(busy)}>
           {sectionForms[tab.id]}
           <div ref={activeTab === tab.id ? errorRef : undefined} tabIndex={-1}><ErrorAlert>{error}</ErrorAlert></div>
-          <div className="landing-save-bar"><div className="flex flex-wrap gap-3"><Button type="submit" name="action" value="save" variant="outline" disabled={Boolean(busy)}>{busy === 'save' && <LoaderCircle className="animate-spin" aria-hidden="true" />}Guardar borrador</Button><Button type="submit" name="action" value="publish" disabled={Boolean(busy)}>{busy === 'publish' && <LoaderCircle className="animate-spin" aria-hidden="true" />}Publicar checkout</Button></div><p className="text-xs leading-5 text-muted-foreground" role="status">{uploading ? 'Subiendo archivo… Esperá para guardar.' : notice || (dirty ? 'Cambios sin guardar' : 'Tu borrador está al día')}</p></div>
+          <div className="editor-save-bar"><div className="flex flex-wrap gap-3"><Button type="submit" name="action" value="save" variant="outline" disabled={Boolean(busy)}>{busy === 'save' && <LoaderCircle className="animate-spin" aria-hidden="true" />}Guardar borrador</Button><Button type="submit" name="action" value="publish" disabled={Boolean(busy)}>{busy === 'publish' && <LoaderCircle className="animate-spin" aria-hidden="true" />}Publicar checkout</Button></div><p className="text-xs leading-5 text-muted-foreground" role="status">{uploading ? 'Subiendo archivo… Esperá para guardar.' : notice || (dirty ? 'Cambios sin guardar' : 'Tu borrador está al día')}</p></div>
         </form>
-        {tab.id === activeTab && <aside className="landing-preview-panel">
-          <div className="landing-preview-toolbar"><div><strong>Vista previa</strong><span>Probá los extras y revisá los textos sin realizar pagos</span></div><div className="flex gap-1"><Button type="button" variant={mode === 'desktop' ? 'secondary' : 'ghost'} size="icon" aria-label="Vista de escritorio" aria-pressed={mode === 'desktop'} onClick={() => setMode('desktop')}><Monitor aria-hidden="true" /></Button><Button type="button" variant={mode === 'mobile' ? 'secondary' : 'ghost'} size="icon" aria-label="Vista de celular" aria-pressed={mode === 'mobile'} onClick={() => setMode('mobile')}><Smartphone aria-hidden="true" /></Button></div></div>
-          {(activeTab === 'popups' || activeTab === 'post') && <div className="landing-preview-actions">{activeTab === 'popups' && <Button type="button" variant="outline" onClick={() => document.querySelector('.popup-journey')?.scrollIntoView({ block: 'start' })}><MapIcon aria-hidden="true" />Mapa de modales</Button>}<Button type="button" variant="outline" onClick={() => setPreviewRevision(value => value + 1)}><RotateCcw aria-hidden="true" />Reiniciar recorrido</Button></div>}
+        {tab.id === activeTab && <aside className="editor-preview-panel">
+          <div className="editor-preview-toolbar"><div><strong>Vista previa</strong><span>Probá los extras y revisá los textos sin realizar pagos</span></div><div className="flex gap-1"><Button type="button" variant={mode === 'desktop' ? 'secondary' : 'ghost'} size="icon" aria-label="Vista de escritorio" aria-pressed={mode === 'desktop'} onClick={() => setMode('desktop')}><Monitor aria-hidden="true" /></Button><Button type="button" variant={mode === 'mobile' ? 'secondary' : 'ghost'} size="icon" aria-label="Vista de celular" aria-pressed={mode === 'mobile'} onClick={() => setMode('mobile')}><Smartphone aria-hidden="true" /></Button></div></div>
+          {(activeTab === 'popups' || activeTab === 'post') && <div className="editor-preview-actions">{activeTab === 'popups' && <Button type="button" variant="outline" onClick={() => document.querySelector('.popup-journey')?.scrollIntoView({ block: 'start' })}><MapIcon aria-hidden="true" />Mapa de modales</Button>}<Button type="button" variant="outline" onClick={() => setPreviewRevision(value => value + 1)}><RotateCcw aria-hidden="true" />Reiniciar recorrido</Button></div>}
           <div className="border-b p-3">
             <Field label="Página de la vista previa">{ids => <NativeSelect {...ids} value={previewTarget} onChange={event => { const target = event.target.value; setPreviewTarget(target); setPostState(target === 'post-thanks' ? 'paid' : 'offer'); setActiveTab(target.startsWith('popup') ? 'popups' : target === 'checkout' ? 'checkout' : activeTab === 'popups' ? 'popups' : 'post'); }}>
               <option value="checkout">Checkout</option><option value="post-thanks">/gracias · compra confirmada</option><option value="post">Post-compra · oferta inicial</option>{Object.entries(POPUP_PREVIEW_TARGETS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}<option value="post-downsell">Post-compra · una oportunidad más</option><option value="post-final">Post-compra · última oportunidad</option>

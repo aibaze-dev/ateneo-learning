@@ -14,7 +14,7 @@ reloadOnStaleBuild();
 // when their route is opened.
 const AccessPage = lazy(() => import('./pages/AccessPage.jsx'));
 const Panel = lazy(async () => {
-  // Panel actions can read any language outside render (translation, import, previews).
+  // Panel actions can read any language outside render (translation, previews).
   const [panel] = await Promise.all([import('./panel/Panel.jsx'), loadPanelLanguages()]);
   return panel;
 });
@@ -33,13 +33,12 @@ function NotFound() {
   </main>;
 }
 
+// The panel and the access page are written in Spanish. A page of a store names its own
+// language once the store answers (storefront/useStoreDocument.js).
 function DocumentLanguage({ subdomain }) {
   const { pathname } = useLocation();
-  const storePath = subdomain ? pathname : pathname.replace(/^\/l\/[^/]+(?=\/|$)/, '');
-  const storefront = subdomain || storePath !== pathname;
-  const englishStorePage = storefront && !/^\/quiz(?:\/|$)/.test(storePath);
-  const language = englishStorePage ? 'en-US' : 'es';
-  useLayoutEffect(() => { document.documentElement.lang = language; }, [language]);
+  const storefront = Boolean(subdomain) || /^\/l\/[^/]+(?=\/|$)/.test(pathname);
+  useLayoutEffect(() => { if (!storefront) document.documentElement.lang = 'es'; }, [storefront]);
   return null;
 }
 

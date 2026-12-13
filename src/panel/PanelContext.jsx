@@ -5,8 +5,8 @@ import { EmptyState } from '@/components/Field.jsx';
 import { productsPath, storePath } from '@/lib/panel-routes.js';
 import { findLanguage } from '../../shared/languages.js';
 
-export const StoreWorkspaceContext = createContext({ store: null, offer: null, basePath: '/panel' });
-export const useStoreWorkspace = () => useContext(StoreWorkspaceContext);
+export const PanelContext = createContext({ store: null, offer: null, basePath: '/panel' });
+export const usePanelContext = () => useContext(PanelContext);
 
 // A store of an offer, as every list names it: its language.
 export function MarketLabel({ store }) {

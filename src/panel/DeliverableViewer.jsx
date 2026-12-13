@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 import { useInternalThemeClass } from '@/components/InternalTheme.jsx';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { deliverableSummary } from './CatalogParts.jsx';
+import { deliverableSummary } from './ProductParts.jsx';
 import { previewMode, safeUrl } from './deliverable-preview.js';
 
 // Storage URLs carry no extension, so the type comes from the file's headers.
@@ -44,31 +44,31 @@ function Preview({ item, index }) {
   const title = item.title || `Entregable ${index + 1}`;
   const open = <Button asChild><a href={url} target="_blank" rel="noopener noreferrer">{mode === 'link' ? 'Abrir enlace' : 'Abrir en otra pestaña'}<ArrowUpRight aria-hidden="true" /><span className="sr-only"> {title}</span></a></Button>;
 
-  if (mode === 'missing') return <div className="catalog-viewer-empty">
+  if (mode === 'missing') return <div className="product-viewer-empty">
     <FileWarning className="size-9 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
     <p className="font-medium">Este entregable no tiene {item.kind === 'link' ? 'un enlace válido' : 'un documento cargado'}</p>
     <p className="max-w-sm text-sm text-muted-foreground">Editá el ebook para completarlo antes de ofrecerlo en una tienda.</p>
   </div>;
 
-  if (mode === 'link') return <div className="catalog-viewer-empty">
-    <span className="catalog-step" aria-hidden="true"><Link2 /></span>
+  if (mode === 'link') return <div className="product-viewer-empty">
+    <span className="product-step" aria-hidden="true"><Link2 /></span>
     <p className="font-medium">{title}</p>
     <p className="max-w-lg rounded-lg bg-muted px-3 py-2 font-mono text-xs break-all select-all">{url}</p>
     <div className="flex flex-wrap justify-center gap-2 pt-2">{open}<CopyButton value={url} label={title} /></div>
   </div>;
 
-  if (mode === 'checking') return <div className="catalog-viewer-empty" role="status">
+  if (mode === 'checking') return <div className="product-viewer-empty" role="status">
     <LoaderCircle className="size-7 animate-spin text-muted-foreground" aria-hidden="true" />
     <p className="text-sm text-muted-foreground">Preparando el documento…</p>
   </div>;
 
   if (mode === 'pdf') return <div className="flex min-h-0 flex-1 flex-col gap-3">
-    <iframe src={url} title={`Vista previa de ${title}`} className="catalog-viewer-frame" />
+    <iframe src={url} title={`Vista previa de ${title}`} className="product-viewer-frame" />
     <div className="flex flex-wrap gap-2">{open}</div>
   </div>;
 
-  return <div className="catalog-viewer-empty">
-    <span className="catalog-step" aria-hidden="true"><FileArchive /></span>
+  return <div className="product-viewer-empty">
+    <span className="product-step" aria-hidden="true"><FileArchive /></span>
     <p className="font-medium">{title}</p>
     <p className="max-w-sm text-sm text-muted-foreground">{format ? `Los archivos ${format} no se pueden ver dentro del panel.` : 'No pudimos mostrar la vista previa de este archivo.'} Descargalo para revisarlo.</p>
     <Button asChild><a href={url} target="_blank" rel="noopener noreferrer" download><Download aria-hidden="true" />Descargar{format ? ` ${format}` : ' archivo'}<span className="sr-only"> {title}</span></a></Button>
@@ -81,21 +81,21 @@ export function DeliverableViewer({ product, open, onOpenChange }) {
   const items = product.deliverables || [];
   const current = items[Math.min(selected, items.length - 1)];
   return <Dialog open={open} onOpenChange={value => { onOpenChange(value); if (!value) setSelected(0); }}>
-    <DialogContent className={cn(themeClass, 'catalog-viewer max-w-6xl gap-0 p-0 sm:p-0')}>
+    <DialogContent className={cn(themeClass, 'product-viewer max-w-6xl gap-0 p-0 sm:p-0')}>
       <div className="border-b px-6 py-5 pr-16">
         <DialogTitle className="text-xl break-words">{product.name}</DialogTitle>
         <DialogDescription className="text-sm leading-6">{deliverableSummary(items)} · lo que recibe el comprador después del pago</DialogDescription>
       </div>
-      {items.length === 0 ? <div className="catalog-viewer-empty m-6">
+      {items.length === 0 ? <div className="product-viewer-empty m-6">
         <FileText className="size-9 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
         <p className="font-medium">Este ebook todavía no tiene entregables</p>
         <p className="max-w-sm text-sm text-muted-foreground">Editalo para subir documentos o agregar enlaces.</p>
-      </div> : <div className="catalog-viewer-body">
-        {items.length > 1 && <nav aria-label="Entregables" className="catalog-viewer-list">
+      </div> : <div className="product-viewer-body">
+        {items.length > 1 && <nav aria-label="Entregables" className="product-viewer-list">
           <ul className="grid gap-1">{items.map((item, index) => {
             const Icon = item.kind === 'link' ? Link2 : FileText;
             const active = current === item;
-            return <li key={index}><button type="button" aria-current={active ? 'true' : undefined} className={cn('catalog-viewer-item', active && 'is-active')} onClick={() => setSelected(index)}>
+            return <li key={index}><button type="button" aria-current={active ? 'true' : undefined} className={cn('product-viewer-item', active && 'is-active')} onClick={() => setSelected(index)}>
               <Icon className="size-4 shrink-0" aria-hidden="true" />
               <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{item.title || `Entregable ${index + 1}`}</span><span className="block text-xs text-muted-foreground">{item.kind === 'link' ? 'Enlace' : 'Documento'}</span></span>
             </button></li>;

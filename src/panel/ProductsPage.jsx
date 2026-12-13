@@ -8,7 +8,7 @@ import { offerPath, productsPath, offerLanguagesPath } from '@/lib/panel-routes.
 import { findLanguage } from '../../shared/languages.js';
 import { Button } from '@/components/ui/button';
 import { EmptyState, ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
-import { CoverArt } from './CatalogParts.jsx';
+import { CoverArt } from './ProductParts.jsx';
 
 export const PRODUCT_ROLES = [
   { role: 'main', label: 'Producto principal', one: 'producto principal', icon: BookOpen, limit: 1, description: 'Lo que vende la oferta. Cada tienda le pone su precio.', empty: 'Falta el producto principal.' },
@@ -27,7 +27,7 @@ function Delivery({ product, languages }) {
   return <ul className="flex flex-wrap gap-1.5 text-xs">{languages.map(code => {
     const language = findLanguage(code);
     const has = product.files?.some(entry => entry.language === code && entry.deliverables.length > 0);
-    return <li key={code} className="catalog-chip">
+    return <li key={code} className="product-chip">
       <span aria-hidden="true">{language?.flag}</span>{language?.name ?? code}: {has ? 'archivo cargado' : <strong className="text-destructive">falta el archivo</strong>}
     </li>;
   })}</ul>;
@@ -66,7 +66,7 @@ export default function ProductsPage() {
     <ErrorAlert>{error}</ErrorAlert>
     {PRODUCT_ROLES.map(({ role, label, one, icon: Icon, limit, description }) => {
       const items = products.filter(product => product.role === role);
-      return <section key={role} className="catalog-panel" aria-labelledby={`role-${role}`}>
+      return <section key={role} className="product-panel" aria-labelledby={`role-${role}`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <h2 id={`role-${role}`} className="flex items-center gap-2 text-lg font-semibold tracking-tight"><Icon className="size-5 shrink-0 text-primary" aria-hidden="true" />{label}</h2>
@@ -78,7 +78,7 @@ export default function ProductsPage() {
           : <ul className="space-y-3">{items.map((product, index) => <li key={product._id} className="flex flex-wrap items-center gap-4 rounded-xl border p-3">
             <CoverArt src={product.coverUrl} title={product.name} variant={product.type === 'app' ? 'tool' : 'book'} className="w-24 shrink-0 rounded-lg" />
             <div className="min-w-0 flex-1 space-y-2">
-              <p className="flex flex-wrap items-center gap-2 font-medium break-words">{product.name}{product.type === 'app' && <span className="catalog-chip"><AppWindow className="size-3.5" aria-hidden="true" />App</span>}</p>
+              <p className="flex flex-wrap items-center gap-2 font-medium break-words">{product.name}{product.type === 'app' && <span className="product-chip"><AppWindow className="size-3.5" aria-hidden="true" />App</span>}</p>
               <Delivery product={product} languages={languages} />
               {product.pendingLanguages?.map(code =>
                 <Link className="block text-sm underline underline-offset-4" key={code} to={offerLanguagesPath(offerId, code)}>

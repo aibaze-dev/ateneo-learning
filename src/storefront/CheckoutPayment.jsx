@@ -16,7 +16,7 @@ import { confirmCheckout } from './confirmCheckout.js';
 import { attributionArgs } from './attribution.js';
 import { detectDeviceType } from './deviceType.js';
 import { StepNumber } from './CheckoutBoosters.jsx';
-import { classicTheme } from '../../shared/classic-design.js';
+import { purchaseTheme } from '../../shared/purchase-theme.js';
 
 export const stripeKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY;
 // Stripe.js is only loaded when a payment form is actually shown.
@@ -29,7 +29,7 @@ const stripeFor = locale => {
 // a hex. One object per color, so the provider does not see a new appearance on every render.
 const appearances = new Map();
 export function stripeAppearance(accentColor) {
-  const colorPrimary = classicTheme(accentColor)['--classic-action'];
+  const colorPrimary = purchaseTheme(accentColor)['--purchase-action'];
   if (!appearances.has(colorPrimary)) appearances.set(colorPrimary, { variables: { colorPrimary, colorText: '#202a3b', borderRadius: '10px', fontFamily: 'Arial, sans-serif', fontSizeBase: '16px' } });
   return appearances.get(colorPrimary);
 }

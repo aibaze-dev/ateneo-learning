@@ -6,9 +6,6 @@ import { api } from '@/lib/api.js';
 import { errorText } from '@/lib/format.js';
 import { offerPath, offersPath, productsPath } from '@/lib/panel-routes.js';
 import { browserLanguage, findLanguage } from '../../shared/languages.js';
-import { DOWNSELL_DEFAULTS } from '@/storefront/downsell.js';
-import { tieTexts } from '../../shared/locales/index.js';
-import { DOWNSELL_TEXT_KEYS } from '../../shared/purchase-copy.js';
 import { MAX_PIXELS } from '../../shared/pixels.js';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,7 +13,7 @@ import { UploadContext, VideoField, useMediaUpload } from './ImageField.jsx';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
 import { MarketFields, marketArgs } from './MarketFields.jsx';
-import { useStoreWorkspace } from './StoreWorkspace.jsx';
+import { usePanelContext } from './PanelContext.jsx';
 
 const TITLES = { settings: 'Configuración de la oferta', post: 'Oferta post-compra', downsell: 'Downsell' };
 
@@ -28,8 +25,6 @@ function fromOffer(offer) {
     name: offer.name, sourceLanguage: offer.sourceLanguage, metaPixelIds: offer.tracking.metaPixelIds,
     postEnabled: offer.postPurchase.enabled, postDownPercent: offer.postPurchase.downsellPercent ? String(offer.postPurchase.downsellPercent) : '',
     downEnabled: Boolean(offer.downsell?.enabled), downPercent: offer.downsell?.percent ? String(offer.downsell.percent) : '',
-    // Texts nobody rewrote are shown in the offer's language, as its buyers see them.
-    downTexts: tieTexts('backPopup', Object.fromEntries(DOWNSELL_TEXT_KEYS.map(key => [key, offer.downsell?.[key] || DOWNSELL_DEFAULTS[key]])), offer.sourceLanguage),
     downVideoUrl: offer.downsell?.videoUrl ?? '',
   };
 }
@@ -48,7 +43,6 @@ function toArgs(form, section, hasPost) {
     downsell: {
       enabled: form.downEnabled,
       percent: form.downEnabled ? percent(form.downPercent, 'Descuento del downsell') : percentOf(form.downPercent) || 0,
-      ...form.downTexts,
       ...(form.downVideoUrl.trim() ? { videoUrl: form.downVideoUrl.trim() } : {}),
     },
     postPurchase: { enabled: form.postEnabled && hasPost, ...(form.postDownPercent.trim() ? { downsellPercent: percent(form.postDownPercent, 'Descuento del downsell post-compra') } : {}) },
@@ -66,7 +60,7 @@ export default function OfferFormPage({ section = 'settings' }) {
   const update = useMutation(api.offers.update);
   const remove = useMutation(api.offers.remove);
   // The offer as the panel lists it, with its stores.
-  const { offer: listed } = useStoreWorkspace();
+  const { offer: listed } = usePanelContext();
   const [form, setForm] = useState(offerId ? null : { name: '', language: browserLanguage(), subdomain: '' });
   const [removing, setRemoving] = useState('');
   const [busy, setBusy] = useState(false);

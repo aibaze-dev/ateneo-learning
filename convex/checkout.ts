@@ -13,7 +13,7 @@ import { fail } from './lib/validation';
 import { liveSale, type Sale } from './lib/sale';
 import { buyerFields } from './lib/buyer_email';
 import { clientIp } from './lib/request_ip';
-import { fromStripeAmount, stripeAmount } from '../shared/currencies.js';
+import { BASE_CURRENCY, fromStripeAmount, stripeAmount } from '../shared/currencies.js';
 import { localCurrency, localOrder } from '../shared/local-prices.js';
 import { currentRates } from './fx';
 import { stripeLanguage } from '../shared/languages.js';
@@ -98,14 +98,14 @@ async function openOrder(ctx: MutationCtx, input: {
     return await reopen(ctx, existing, input.store.subdomain ?? '', input.retry);
   }
 
-  // Every amount comes from the store, in its currency. A buyer elsewhere is charged them in
+  // Every amount comes from the store, in the base currency. A buyer elsewhere is charged them in
   // their own, at the day's rate: each price rounded down to a whole amount, the total their sum.
   const listed = await input.build();
-  const local = localCurrency(input.currency, await currentRates(ctx), input.store.currency);
-  const converted = local && localOrder(listed.items, local, input.store.currency);
+  const local = localCurrency(input.currency, await currentRates(ctx));
+  const converted = local && localOrder(listed.items, local);
   const charged = local && converted
-    ? { currency: local.currency, ...converted, base: { amount: listed.total, currency: input.store.currency.toUpperCase(), rate: local.rate } }
-    : { currency: input.store.currency, items: listed.items, total: listed.total };
+    ? { currency: local.currency, ...converted, base: { amount: listed.total, currency: BASE_CURRENCY, rate: local.rate } }
+    : { currency: BASE_CURRENCY, items: listed.items, total: listed.total };
   const snapshot = { ...listed, items: charged.items, total: charged.total };
   const orderId = await ctx.db.insert('orders', {
     storeId: input.store._id,

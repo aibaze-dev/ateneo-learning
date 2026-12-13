@@ -7,7 +7,7 @@ import { formatMoney } from '@/lib/format.js';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState, PageSkeleton } from '@/components/Field.jsx';
-import { MarketLabel } from './StoreWorkspace.jsx';
+import { MarketLabel } from './PanelContext.jsx';
 import { BASE_CURRENCY } from '../../shared/currencies.js';
 
 export default function OffersPage() {

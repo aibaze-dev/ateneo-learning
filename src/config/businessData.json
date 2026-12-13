@@ -1,14 +1,5 @@
 {
-  "countryCode": "US",
-  "countryName": "Estados Unidos",
-  "stateCode": "",
-  "stateName": "",
   "currency": "USD",
   "locale": "en-US",
-  "timeZone": "Asia/Bangkok",
-  "mapCenter": {
-    "lat": 38,
-    "lng": -97
-  },
-  "mapZoom": 5
+  "timeZone": "Asia/Bangkok"
 }

@@ -1,9 +1,9 @@
 /* Congratulations over the thank-you page, in the landing's own palette (cream, ink, accent).
    Beats: 0 seal draws · 900 seal lands on the book + confetti · 1000 book · 1450 title · exit. */
 .purchase-celebration {
-  --ink: var(--sales-ink, var(--classic-ink));
-  --muted: var(--sales-muted, var(--classic-muted));
-  --line: var(--sales-border, var(--classic-line));
+  --ink: var(--page-ink, var(--purchase-ink));
+  --muted: var(--page-muted, var(--purchase-muted));
+  --line: var(--page-border, var(--purchase-line));
   --book-w: 140px; --book-h: 194px; --orbit-x: 158px; --orbit-y: 152px;
   position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; overflow: hidden;
   padding: 24px; cursor: pointer; color: var(--ink); text-align: center;
@@ -11,9 +11,9 @@
 .purchase-celebration.is-leaving { pointer-events: none; }
 
 /* Backdrop: cream paper, a warm glow and slow rays. */
-.celebration-backdrop { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; background: radial-gradient(120% 90% at 50% 40%, #ffffff 0%, var(--classic-paper) 36%, var(--sales-soft, var(--classic-cream)) 62%, color-mix(in srgb, var(--sales-accent) 16%, var(--classic-paper)) 100%); animation: celebration-fade-in 380ms ease-out both; }
-.celebration-rays { position: absolute; width: 170vmax; aspect-ratio: 1; background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--sales-accent) 10%, transparent) 0deg 6deg, transparent 6deg 18deg); mask-image: radial-gradient(circle, #000 0%, transparent 52%); animation: celebration-fade-in 900ms 850ms ease-out both, celebration-spin 40s linear infinite; }
-.celebration-glow { position: absolute; margin-top: -12vh; width: min(95vmin, 760px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--sales-accent) 30%, transparent) 0%, transparent 64%); animation: celebration-flash 1.1s 850ms ease-out both, celebration-breathe 3s 2s ease-in-out infinite; }
+.celebration-backdrop { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; background: radial-gradient(120% 90% at 50% 40%, #ffffff 0%, var(--purchase-paper) 36%, var(--page-soft, var(--purchase-cream)) 62%, color-mix(in srgb, var(--purchase-accent) 16%, var(--purchase-paper)) 100%); animation: celebration-fade-in 380ms ease-out both; }
+.celebration-rays { position: absolute; width: 170vmax; aspect-ratio: 1; background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--purchase-accent) 10%, transparent) 0deg 6deg, transparent 6deg 18deg); mask-image: radial-gradient(circle, #000 0%, transparent 52%); animation: celebration-fade-in 900ms 850ms ease-out both, celebration-spin 40s linear infinite; }
+.celebration-glow { position: absolute; margin-top: -12vh; width: min(95vmin, 760px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--purchase-accent) 30%, transparent) 0%, transparent 64%); animation: celebration-flash 1.1s 850ms ease-out both, celebration-breathe 3s 2s ease-in-out infinite; }
 .celebration-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
 
 .celebration-stage { position: relative; z-index: 2; display: grid; justify-items: center; gap: 14px; max-width: 680px; }
@@ -22,27 +22,27 @@
 /* The book: rises in 3D, then floats. Its wrapper carries no CSS transform so it can fly. */
 .celebration-book-wrap { position: relative; z-index: 2; width: var(--book-w); height: var(--book-h); perspective: 900px; }
 .celebration-book { position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: 4px 12px 12px 4px; background: white;
-  box-shadow: 5px 5px 0 -1px var(--classic-paper), 6px 6px 0 -1px var(--line), 10px 10px 0 -2px var(--classic-paper), 11px 11px 0 -2px var(--line), 0 28px 46px -12px color-mix(in srgb, var(--classic-ink) 35%, transparent);
+  box-shadow: 5px 5px 0 -1px var(--purchase-paper), 6px 6px 0 -1px var(--line), 10px 10px 0 -2px var(--purchase-paper), 11px 11px 0 -2px var(--line), 0 28px 46px -12px color-mix(in srgb, var(--purchase-ink) 35%, transparent);
   animation: celebration-book-in 900ms 1000ms cubic-bezier(.2, 1.25, .35, 1) both, celebration-book-float 3.4s 1.9s ease-in-out infinite; }
 .celebration-book::before { content: ''; position: absolute; inset: 0 auto 0 0; z-index: 2; width: 12px; background: linear-gradient(90deg, #00000038, #ffffff26 45%, #0000001a); }
 .celebration-book img { width: 100%; height: 100%; object-fit: cover; }
-.celebration-cover { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 20px 16px 18px 22px; text-align: left; color: var(--classic-cta-text); background: radial-gradient(circle at 85% 12%, #ffffff40 0 22%, transparent 23%), linear-gradient(155deg, var(--classic-cta-start), var(--classic-banner-start) 55%, var(--classic-cta-end)); }
+.celebration-cover { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 20px 16px 18px 22px; text-align: left; color: var(--purchase-cta-text); background: radial-gradient(circle at 85% 12%, #ffffff40 0 22%, transparent 23%), linear-gradient(155deg, var(--purchase-cta-start), var(--purchase-banner-start) 55%, var(--purchase-cta-end)); }
 .celebration-cover svg { width: 28px; height: 28px; opacity: .9; }
 .celebration-cover strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 5; font-size: 17px; font-weight: 850; line-height: 1.15; letter-spacing: -.02em; }
 .celebration-cover i { width: 44px; height: 3px; border-radius: 3px; background: currentColor; opacity: .55; }
 .celebration-book-shine { position: absolute; inset: 0; z-index: 3; background: linear-gradient(105deg, transparent 30%, #ffffffb0 48%, transparent 64%); transform: translateX(-130%); animation: celebration-shine 1s 1750ms ease-in-out both, celebration-shine 1s 3700ms ease-in-out both; }
-.celebration-book-shadow { position: absolute; left: 10%; right: 10%; bottom: -26px; height: 18px; border-radius: 50%; background: color-mix(in srgb, var(--classic-ink) 25%, transparent); filter: blur(9px); animation: celebration-fade-in 600ms 1200ms both, celebration-shadow 3.4s 1.9s ease-in-out infinite; transition: opacity 250ms; }
+.celebration-book-shadow { position: absolute; left: 10%; right: 10%; bottom: -26px; height: 18px; border-radius: 50%; background: color-mix(in srgb, var(--purchase-ink) 25%, transparent); filter: blur(9px); animation: celebration-fade-in 600ms 1200ms both, celebration-shadow 3.4s 1.9s ease-in-out infinite; transition: opacity 250ms; }
 
 /* The seal: a ring and a check draw themselves at the center, fill, then land on the book. */
 .celebration-seal { position: absolute; right: -20px; bottom: -20px; z-index: 4; display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%;
   animation: celebration-seal-fill 260ms 820ms ease-out both, celebration-seal-land 620ms 950ms cubic-bezier(.3, 1.45, .5, 1) both; transition: opacity 250ms; }
 .celebration-seal svg { width: 100%; height: 100%; overflow: visible; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.celebration-seal-ring { stroke: var(--classic-action); stroke-width: 3; stroke-dasharray: 158; stroke-dashoffset: 158; transform: rotate(-90deg); transform-origin: center; animation: celebration-draw 650ms 80ms cubic-bezier(.6, 0, .3, 1) forwards, celebration-ring-white 200ms 850ms forwards; }
-.celebration-seal-check { stroke: var(--classic-action); stroke-width: 4.2; stroke-dasharray: 36; stroke-dashoffset: 36; animation: celebration-draw 360ms 560ms cubic-bezier(.6, 0, .3, 1) forwards, celebration-check-white 200ms 850ms forwards; }
+.celebration-seal-ring { stroke: var(--purchase-action); stroke-width: 3; stroke-dasharray: 158; stroke-dashoffset: 158; transform: rotate(-90deg); transform-origin: center; animation: celebration-draw 650ms 80ms cubic-bezier(.6, 0, .3, 1) forwards, celebration-ring-white 200ms 850ms forwards; }
+.celebration-seal-check { stroke: var(--purchase-action); stroke-width: 4.2; stroke-dasharray: 36; stroke-dashoffset: 36; animation: celebration-draw 360ms 560ms cubic-bezier(.6, 0, .3, 1) forwards, celebration-check-white 200ms 850ms forwards; }
 
 /* Education, training and technology float around the book. */
 .celebration-orbits { position: absolute; inset: 0; transition: opacity 260ms; }
-.celebration-orbit { position: absolute; top: 50%; left: 50%; display: grid; place-items: center; width: 56px; height: 56px; margin: -28px; border: 1px solid var(--line); border-radius: 17px; background: white; color: var(--classic-action); box-shadow: 0 12px 26px color-mix(in srgb, var(--classic-ink) 12%, transparent); opacity: 0; }
+.celebration-orbit { position: absolute; top: 50%; left: 50%; display: grid; place-items: center; width: 56px; height: 56px; margin: -28px; border: 1px solid var(--line); border-radius: 17px; background: white; color: var(--purchase-action); box-shadow: 0 12px 26px color-mix(in srgb, var(--purchase-ink) 12%, transparent); opacity: 0; }
 .celebration-orbit svg { width: 26px; height: 26px; }
 .celebration-orbit.is-education { --ox: calc(var(--orbit-x) * -1); --oy: -26px; --from-x: -55vw; animation: celebration-orbit-in 950ms 1500ms cubic-bezier(.2, 1.3, .4, 1) forwards, celebration-bob 2.8s 2.45s ease-in-out infinite; }
 .celebration-orbit.is-training { --ox: 0px; --oy: calc(var(--orbit-y) * -1); --from-x: 0px; animation: celebration-orbit-in 950ms 1620ms cubic-bezier(.2, 1.3, .4, 1) forwards, celebration-bob 2.8s 2.75s ease-in-out infinite; }
@@ -50,17 +50,17 @@
 
 /* Copy: confirmation chip, title letter by letter with a drawn underline, product line. */
 .celebration-copy { display: grid; justify-items: center; gap: 12px; transition: opacity 260ms, transform 260ms; }
-.celebration-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px 6px 10px; border: 1px solid var(--line); border-radius: 99px; background: white; color: var(--classic-action); box-shadow: 0 6px 16px color-mix(in srgb, var(--classic-ink) 7%, transparent); font-size: 12px; font-weight: 850; letter-spacing: .08em; text-transform: uppercase; animation: celebration-rise 600ms 1300ms cubic-bezier(.2, 1.3, .4, 1) both; }
+.celebration-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px 6px 10px; border: 1px solid var(--line); border-radius: 99px; background: white; color: var(--purchase-action); box-shadow: 0 6px 16px color-mix(in srgb, var(--purchase-ink) 7%, transparent); font-size: 12px; font-weight: 850; letter-spacing: .08em; text-transform: uppercase; animation: celebration-rise 600ms 1300ms cubic-bezier(.2, 1.3, .4, 1) both; }
 .celebration-chip svg { width: 15px; height: 15px; stroke-width: 3; }
 .purchase-celebration .celebration-copy h2.celebration-title { position: relative; margin: 0; color: var(--ink); font-size: clamp(40px, 7.4vw, 76px); font-weight: 900; line-height: 1.02; letter-spacing: -.035em; }
 .celebration-word { display: inline-block; white-space: nowrap; }
 .celebration-letter { display: inline-block; animation: celebration-letter 700ms calc(1450ms + var(--i) * 38ms) cubic-bezier(.2, 1.55, .4, 1) both; }
-.celebration-swoosh { width: min(320px, 70vw); height: 18px; margin-top: -8px; overflow: visible; fill: none; stroke: var(--sales-accent); stroke-width: 5; stroke-linecap: round; }
+.celebration-swoosh { width: min(320px, 70vw); height: 18px; margin-top: -8px; overflow: visible; fill: none; stroke: var(--purchase-accent); stroke-width: 5; stroke-linecap: round; }
 .celebration-swoosh path { stroke-dasharray: 340; stroke-dashoffset: 340; animation: celebration-draw 700ms 2050ms cubic-bezier(.6, 0, .3, 1) forwards; }
 .purchase-celebration .celebration-copy p.celebration-text { margin: 0; max-width: 32ch; color: var(--muted); font-size: clamp(17px, 2.5vw, 21px); font-weight: 650; line-height: 1.45; text-wrap: balance; animation: celebration-rise 700ms 2150ms cubic-bezier(.2, 1.2, .4, 1) both; }
 
 .celebration-progress { position: absolute; bottom: 28px; left: 50%; z-index: 2; width: min(200px, 46vw); height: 4px; overflow: hidden; border-radius: 99px; background: var(--line); transform: translateX(-50%); transition: opacity 200ms; }
-.celebration-progress span { display: block; height: 100%; background: linear-gradient(90deg, var(--classic-cta-start), var(--classic-cta-end)); transform-origin: left; animation: celebration-progress var(--celebration-duration) linear forwards; }
+.celebration-progress span { display: block; height: 100%; background: linear-gradient(90deg, var(--purchase-cta-start), var(--purchase-cta-end)); transform-origin: left; animation: celebration-progress var(--celebration-duration) linear forwards; }
 
 /* Exit: copy and icons go first, the paper dissolves, the book flies to its card. */
 .is-leaving .celebration-copy { opacity: 0; transform: translateY(-12px); }
@@ -76,9 +76,9 @@
 @keyframes celebration-flash { 0% { opacity: 0; scale: .4; } 35% { opacity: 1; scale: 1.15; } 100% { opacity: .85; scale: 1; } }
 @keyframes celebration-breathe { 0%, 100% { opacity: .85; } 50% { opacity: .85; scale: 1.07; } }
 @keyframes celebration-draw { to { stroke-dashoffset: 0; } }
-@keyframes celebration-ring-white { to { stroke: var(--classic-on-action); } }
-@keyframes celebration-check-white { to { stroke: var(--classic-on-action); } }
-@keyframes celebration-seal-fill { from { background: transparent; box-shadow: none; } to { background: var(--classic-action); box-shadow: 0 0 0 4px var(--classic-paper), 0 10px 22px color-mix(in srgb, var(--classic-action) 45%, transparent); } }
+@keyframes celebration-ring-white { to { stroke: var(--purchase-on-action); } }
+@keyframes celebration-check-white { to { stroke: var(--purchase-on-action); } }
+@keyframes celebration-seal-fill { from { background: transparent; box-shadow: none; } to { background: var(--purchase-action); box-shadow: 0 0 0 4px var(--purchase-paper), 0 10px 22px color-mix(in srgb, var(--purchase-action) 45%, transparent); } }
 @keyframes celebration-seal-land { from { transform: translate(calc(var(--book-w) / -2 + 9px), calc(var(--book-h) / -2 + 9px)) scale(1.9); } to { transform: none; } }
 @keyframes celebration-book-in { from { opacity: 0; transform: translateY(70px) rotateX(24deg) rotateY(-42deg) scale(.55); } to { opacity: 1; transform: rotateX(4deg) rotateY(-16deg); } }
 @keyframes celebration-book-float { 0%, 100% { transform: rotateX(4deg) rotateY(-16deg); } 50% { transform: translateY(-9px) rotateX(2deg) rotateY(-8deg); } }

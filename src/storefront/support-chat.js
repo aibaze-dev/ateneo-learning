@@ -16,13 +16,3 @@ export const saveChat = (subdomain, key) => { if (subdomain && isChatKey(key)) s
 export const forgetChat = (subdomain, key) => { if (get(chatItem(subdomain)) === key) remove(chatItem(subdomain)); };
 export const readEmail = subdomain => get(emailItem(subdomain)).slice(0, 254);
 export const saveEmail = (subdomain, email) => { if (subdomain && email) set(emailItem(subdomain), email.slice(0, 254)); };
-
-// The landing's floating notice of an open conversation. Closing it hides it for this visit
-// (the tab's session) until the conversation changes: a new message shows it again.
-const noticeItem = subdomain => `support-notice-closed:${String(subdomain).toLowerCase()}`;
-export function noticeClosedAt(subdomain) {
-  try { return window.sessionStorage.getItem(noticeItem(subdomain)) || ''; } catch { return ''; }
-}
-export function closeNotice(subdomain, lastMessageId) {
-  try { window.sessionStorage.setItem(noticeItem(subdomain), String(lastMessageId)); } catch { /* it may show again */ }
-}

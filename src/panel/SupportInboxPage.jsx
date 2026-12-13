@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { EmptyState, ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
 import OrderStatusBadge from '@/components/OrderStatusBadge.jsx';
-import { useStoreWorkspace } from './StoreWorkspace.jsx';
+import { usePanelContext } from './PanelContext.jsx';
 
 const FILTERS = [
   { id: 'open', label: 'Abiertas' },
@@ -191,7 +191,7 @@ function Request({ request, ordersPath, canReply }) {
 
 // "Soporte" in the panel: messages from the store's public support form.
 export default function SupportInboxPage() {
-  const { store, basePath } = useStoreWorkspace();
+  const { store, basePath } = usePanelContext();
   const [filter, setFilter] = useState('open');
   const requests = useQuery(api.contactRequests.list, store ? { storeId: store._id, status: filter } : 'skip');
   const counts = useQuery(api.contactRequests.counts, store ? { storeId: store._id } : 'skip');

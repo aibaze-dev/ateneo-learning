@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState, ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
 import { marketTasks, MarketChecklist, taskSummary } from './MarketChecklist.jsx';
-import { MarketLabel } from './StoreWorkspace.jsx';
+import { MarketLabel } from './PanelContext.jsx';
 import { MarketFields, marketArgs } from './MarketFields.jsx';
 import { PRODUCT_ROLES } from './ProductsPage.jsx';
 import OpenMarketDialog from './OpenMarketDialog.jsx';

@@ -56,7 +56,6 @@ describe('panel access', () => {
     const stranger = await signedIn(t, 'stranger@example.com');
     const calls = client => [
       () => client.query(api.products.list, { offerId }),
-      () => client.query(api.products.get, { id: ids.main }),
       () => client.mutation(api.products.create, { offerId, ...product('Intruso', 'x', 'bonus') }),
       () => client.mutation(api.products.update, { id: ids.main, ...product('Intruso', 'x') }),
       () => client.query(api.stores.list, {}),
@@ -72,7 +71,7 @@ describe('panel access', () => {
       () => client.query(api.orders.recentSales, {}),
     ];
     for (const call of [...calls(t), ...calls(stranger)]) await expect(call()).rejects.toThrow();
-    for (const call of calls(admin).filter((_, index) => [0, 1, 4, 5, 8, 9, 12, 14].includes(index))) await expect(call()).resolves.toBeDefined();
+    for (const call of calls(admin).filter((_, index) => [0, 3, 4, 7, 8, 11, 13].includes(index))) await expect(call()).resolves.toBeDefined();
     expect((await admin.query(api.auth.getCurrentUser, {})).isAdmin).toBe(true);
     expect((await stranger.query(api.auth.getCurrentUser, {})).isAdmin).toBe(false);
     expect(await rows(t, 'products')).toHaveLength(6);
@@ -140,13 +139,14 @@ describe('public store', () => {
   });
 
   it('opens every store in the base currency, and takes none from the caller', async () => {
-    const { admin, offerId, storeId, prices } = await campaign();
+    const { t, admin, offerId, storeId, prices } = await campaign();
     const store = { offerId, language: 'es', status: 'active', prices };
     await expect(admin.mutation(api.stores.create, { ...store, currency: 'ARS' })).rejects.toThrow();
     const id = await admin.mutation(api.stores.create, store);
-    // A store keeps no currency of its own: what it sells is in the base one.
+    // A store keeps no currency of its own: what it sells is in the base one, as its pages say.
     expect(await admin.query(api.stores.get, { id })).not.toHaveProperty('currency');
-    expect((await admin.query(api.stores.sale, { id: storeId })).currency).toBe('USD');
+    expect(await admin.query(api.stores.sale, { id: storeId })).not.toHaveProperty('currency');
+    expect((await t.query(api.storefront.getCheckout, { subdomain: 'inversion' })).store.currency).toBe('USD');
   });
   it('does not serve a store that shows nothing yet and keeps subdomains unique', async () => {
     const { t, admin } = await campaign();
@@ -806,21 +806,21 @@ describe('product deliverables', () => {
     const data = product('Recurso pendiente', 'pending', 'main', []);
     const files = deliverables => [{ language: 'en', deliverables }];
     const id = await admin.mutation(api.products.create, { offerId, ...data });
-    expect((await admin.query(api.products.get, { id })).files).toEqual([]);
+    expect((await t.run(ctx => ctx.db.get(id))).files).toEqual([]);
     const deliverables = [
       { title: 'Documento', url: 'https://files.example.com/guia.pdf', kind: 'file' },
       { title: 'Acceso al curso', url: 'https://example.com/curso?acceso=abc#inicio', kind: 'link' },
     ];
     await admin.mutation(api.products.update, { id, ...data, files: files(deliverables) });
-    expect((await admin.query(api.products.get, { id })).files).toEqual(files(deliverables));
+    expect((await t.run(ctx => ctx.db.get(id))).files).toEqual(files(deliverables));
     const linkedId = await admin.mutation(api.products.create, { offerId, ...data, role: 'bonus', files: files([deliverables[1]]) });
-    expect((await admin.query(api.products.get, { id: linkedId })).files).toEqual(files([deliverables[1]]));
+    expect((await t.run(ctx => ctx.db.get(linkedId))).files).toEqual(files([deliverables[1]]));
     await admin.mutation(api.products.update, { id, ...data });
-    expect((await admin.query(api.products.get, { id })).files).toEqual([]);
+    expect((await t.run(ctx => ctx.db.get(id))).files).toEqual([]);
     for (const url of ['', 'no-es-un-enlace', 'javascript:alert(1)', 'data:text/html,hello']) {
       await expect(admin.mutation(api.products.update, { id, ...data, files: files([{ title: 'Acceso', url }]) })).rejects.toThrow();
     }
-    expect((await admin.query(api.products.get, { id })).files).toEqual([]);
+    expect((await t.run(ctx => ctx.db.get(id))).files).toEqual([]);
   });
 });
 
@@ -1160,7 +1160,7 @@ describe('product presentation shared by the purchase cards', () => {
     expect((await rows(t, 'orders'))[0].total).toBe(3600);
     // A save that does not say whether the product is featured leaves that and the store's reference as they were.
     await admin.mutation(api.products.update, { id: ids.upsellA, ...product('Audio actualizado', 'upsellA', 'upsell') });
-    expect(await admin.query(api.products.get, { id: ids.upsellA })).toMatchObject({ name: 'Audio actualizado', description: 'Descripción de Audio actualizado', featured: true });
+    expect(await t.run(ctx => ctx.db.get(ids.upsellA))).toMatchObject({ name: 'Audio actualizado', description: 'Descripción de Audio actualizado', featured: true });
     expect((await t.query(api.storefront.getCheckout, { subdomain: 'inversion' })).offer.upsells[0]).toMatchObject({ name: 'Audio actualizado', compareAtPrice: 2400 });
   });
 
@@ -1192,9 +1192,9 @@ describe('product presentation shared by the purchase cards', () => {
     // A product has one description per language: there is no short one to send.
     await expect(admin.mutation(api.products.update, { ...data, shortDescription: 'Resumen' })).rejects.toThrow();
     await admin.mutation(api.products.update, data);
-    expect(await admin.query(api.products.get, { id: ids.main })).toMatchObject({ description: 'Resumen', featured: true });
+    expect(await t.run(ctx => ctx.db.get(ids.main))).toMatchObject({ description: 'Resumen', featured: true });
     await admin.mutation(api.products.update, { ...data, description: '', featured: false });
-    expect(await admin.query(api.products.get, { id: ids.main })).toMatchObject({ description: '', featured: false });
+    expect(await t.run(ctx => ctx.db.get(ids.main))).toMatchObject({ description: '', featured: false });
   });
 });
 

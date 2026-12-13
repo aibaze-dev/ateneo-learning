@@ -10,7 +10,7 @@ import { emailStatus } from './schema';
 import type { RecoveryCopy } from './lib/recovery_ai';
 import { purchaseContent } from './lib/purchase';
 import brand from '../src/config/brandData.json';
-import { classicTheme, CLASSIC_ACCENT } from '../shared/classic-design.js';
+import { purchaseTheme, DEFAULT_ACCENT } from '../shared/purchase-theme.js';
 import { postLabels, purchaseText, recoveryCopy, RECOVERY_COPY, supportReplyCopy, SUPPORT_REPLY_COPY } from '../shared/purchase-copy.js';
 import { groupDeliveries } from '../src/storefront/delivery-groups.js';
 import { isDownloadable } from '../src/storefront/download.js';
@@ -122,9 +122,9 @@ export function money(amount: number, currency: string) {
 
 // The checkout's default color and its contrast-aware action palette.
 // Inline styles and presentation tables also work when mail clients strip CSS.
-const theme = classicTheme();
+const theme = purchaseTheme();
 const colors = {
-  accent: theme['--sales-accent'], action: theme['--classic-action'], onAction: theme['--classic-on-action'],
+  accent: theme['--purchase-accent'], action: theme['--purchase-action'], onAction: theme['--purchase-on-action'],
   canvas: '#f6f1eb', paper: '#ffffff', soft: '#fcf6ef', ink: '#30251f', muted: '#746359', line: '#e9ddd1',
 };
 const layout = (title: string, body: string, label: string, preheader: string) => `<!doctype html>
@@ -147,7 +147,7 @@ const layout = (title: string, body: string, label: string, preheader: string) =
 // buyer's library (main product, free bonuses, added products) and a receipt. Tables and
 // inline styles only; gradients and rounded corners degrade to solid colors in Outlook.
 
-const hex = (value: string) => (isHexColor(value) ? value : CLASSIC_ACCENT);
+const hex = (value: string) => (isHexColor(value) ? value : DEFAULT_ACCENT);
 // Mixes `color` toward `other`: amount 0 keeps the color, 1 gives `other`.
 function mix(color: string, other: string, amount: number) {
   const a = hex(color); const b = hex(other);
@@ -156,12 +156,12 @@ function mix(color: string, other: string, amount: number) {
 
 function palette(accentColor = '') {
   // Same rule as the page: the checkout's color, or the default when it has none.
-  const theme = classicTheme(accentColor);
-  const accent = theme['--sales-accent'];
+  const theme = purchaseTheme(accentColor);
+  const accent = theme['--purchase-accent'];
   return {
-    accent, action: theme['--classic-action'], onAction: theme['--classic-on-action'],
-    heroStart: theme['--classic-banner-start'], heroMid: theme['--classic-banner-mid'], heroEnd: theme['--classic-cta-end'], heroText: theme['--classic-cta-text'],
-    pill: mix(theme['--classic-banner-mid'], '#ffffff', .2), pillLine: mix(theme['--classic-banner-mid'], '#ffffff', .42), heroSoftText: mix(theme['--classic-cta-text'], theme['--classic-banner-mid'], .08),
+    accent, action: theme['--purchase-action'], onAction: theme['--purchase-on-action'],
+    heroStart: theme['--purchase-banner-start'], heroMid: theme['--purchase-banner-mid'], heroEnd: theme['--purchase-cta-end'], heroText: theme['--purchase-cta-text'],
+    pill: mix(theme['--purchase-banner-mid'], '#ffffff', .2), pillLine: mix(theme['--purchase-banner-mid'], '#ffffff', .42), heroSoftText: mix(theme['--purchase-cta-text'], theme['--purchase-banner-mid'], .08),
     cream: '#fffaf5', paper: '#ffffff', soft: '#fff5eb', peach: mix(accent, '#ffffff', .91), peachLine: mix(accent, '#f0e3d7', .76),
     kicker: mix(accent, '#ffffff', .89), ink: '#30251f', muted: '#71635a', line: '#f0e3d7', night: '#27170e', nightEnd: '#743407',
   };

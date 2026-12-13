@@ -44,7 +44,7 @@ export const checkoutContent = v.object({
   })),
   postOptions: optionalFlags(POST_OPTION_FIELDS),
   popupOptions: optionalFlags(POPUP_OPTION_FIELDS),
-  // A hex. Empty: the default color (shared/classic-design.js CLASSIC_ACCENT).
+  // A hex. Empty: the default color (shared/purchase-theme.js DEFAULT_ACCENT).
   purchaseStyle: v.optional(v.object({ accentColor: v.optional(v.string()) })),
   postPurchaseBenefits: v.optional(v.object({
     enabled: v.optional(v.boolean()), title: v.string(), subtitle: v.optional(v.string()),
@@ -71,18 +71,20 @@ export const offerPostPurchase = v.object({
 });
 
 // The main product with its bonuses and without extras, at a discount, offered when the
-// visitor tries to go back. Texts are the popup and the offer page.
+// visitor tries to go back. The texts of its popup and its page are fixed: every market reads
+// them in its language (shared/locales, `backPopup`).
 export const offerDownsell = v.object({
   enabled: v.boolean(),
   percent: v.number(),
-  modalTitle: v.string(),
-  modalSubtitle: v.string(),
-  acceptText: v.string(),
-  declineText: v.string(),
-  pageTitle: v.string(),
-  pageSubtitle: v.string(),
   // Optional VSL on the offer page. Empty or absent: no video.
   videoUrl: v.optional(v.string()),
+});
+// Retired: an offer saved its popup texts with the discount until every market started reading
+// them from its language. Nothing reads them and saving the downsell drops them; the table still
+// accepts the offers that were saved with them.
+const savedDownsell = v.object({
+  ...offerDownsell.fields,
+  ...Object.fromEntries(['modalTitle', 'modalSubtitle', 'acceptText', 'declineText', 'pageTitle', 'pageSubtitle'].map(key => [key, v.optional(v.string())])),
 });
 
 
@@ -134,7 +136,7 @@ export default defineSchema({
     // the offer's original market.
     sourceLanguage: storeLanguage,
     postPurchase: offerPostPurchase,
-    downsell: v.optional(offerDownsell),
+    downsell: v.optional(savedDownsell),
     tracking: v.object({ metaPixelIds: v.array(v.string()) }),
     // The checkout of the offer: what is being edited and what buyers see, in the offer's language.
     purchaseDraft: v.optional(checkoutContent),

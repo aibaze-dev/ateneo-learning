@@ -120,21 +120,12 @@ export function tieTexts(part, values, language) {
   if (!defaults || !values) return values;
   return Object.fromEntries(Object.entries(values).map(([key, value]) => [key, isDefaultText(part, key, value, language) ? defaults[key] : value]));
 }
-// Only what the seller wrote: what is worth saving, and what a translation has to translate.
-export function editedTexts(part, values, language) {
-  if (!Object.hasOwn(ENGLISH_TEXTS, part) || !values) return values;
-  return Object.fromEntries(Object.entries(values).filter(([key, value]) => !isDefaultText(part, key, value, language)));
-}
 const eachPart = (content, change) => Object.fromEntries(Object.entries(content ?? {}).map(([part, values]) =>
   [part, Object.hasOwn(ENGLISH_TEXTS, part) && values && typeof values === 'object' && !Array.isArray(values) ? change(part, values) : values]));
-// A whole content with every part tied to a language.
-export const tieContent = (content, language) => eachPart(content, (part, values) => tieTexts(part, values, language));
 // A content written in one language moved to another: what was a default in `from` becomes the
 // default in `to`. The texts the seller wrote are left for the translation.
 export const moveContent = (content, from, to) => eachPart(content, (part, values) =>
   Object.fromEntries(Object.entries(values).map(([key, value]) => [key, isDefaultText(part, key, value, from) ? defaultTexts(part, to)[key] : value])));
-// A catalogue of fields for the panel ({ label, group, hint }) with its English text as `value`.
-export const withValues = (fields, part) => Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, { ...field, value: ENGLISH_TEXTS[part][key] }]));
 // Parts of a content written without their texts ({ hero: { ctaText: '' }, … }), with the
 // default text of every field they declare, in a language.
 export const withDefaultTexts = (parts, language) => Object.fromEntries(Object.entries(parts).map(([part, fields]) => {

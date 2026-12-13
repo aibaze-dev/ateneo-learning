@@ -1,5 +1,5 @@
 import { CHECKOUT_DEFAULTS, checkoutText } from '../../shared/checkout-copy.js';
-import { PROMOTION_COPY } from '../../shared/landing-copy.js';
+import { PROMOTION_COPY } from '../../shared/purchase-notices.js';
 import { useEffect, useState } from 'react';
 import { Clock, Users } from 'lucide-react';
 import { checkoutDeadline, checkoutTimeLeft, randomShoppers } from './checkoutSignals.js';

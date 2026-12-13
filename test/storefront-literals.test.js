@@ -7,7 +7,6 @@ import { expect, it } from 'vitest';
 // shown to the seller, in the panel's previews of these same screens.
 const PREVIEW_ONLY = [
   'Reiniciar prueba', 'Respuestas y perfil de prueba', 'Volver a abrir la vista previa', 'Vista previa · no guarda contactos',
-  'Foto o video del kit', 'Foto principal', 'Foto del equipo', 'Espacio para:', 'Opcional · horizontal', 'Opcional · vertical', 'Vertical, 800 × 1000 px',
   'Activá el descuento del producto principal', 'No hay un descuento de post-compra configurado', 'Activá la oferta post-compra',
   'El modal se cerró', 'Activá un video en Post-compra',
 ];

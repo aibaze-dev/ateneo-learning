@@ -9,6 +9,7 @@ import { postLabels, purchaseText, supportChatCopy } from '../../shared/purchase
 import { browserLanguage, storeLocale } from '../../shared/languages.js';
 import { storefrontCopy } from '../../shared/storefront-copy.js';
 import { forgetChat, isChatKey, readChat, readEmail, saveChat, saveEmail } from './support-chat.js';
+import { useStoreDocument } from './useStoreDocument.js';
 
 const MESSAGE_MIN = 10;
 const MESSAGE_MAX = 2000;
@@ -72,9 +73,7 @@ export function SupportView({ data, thread = null, initialEmail = '', onSend, on
   // the fixed ones (supportChatCopy). Only the messages people write stay as written.
   const language = data ? data.presentation.language || 'en' : browserLanguage();
   const fixed = supportChatCopy(language);
-  useEffect(() => { if (data) document.title = `${labels.supportPageTitle} · ${data.presentation.brandName || data.storeName}`; }, [data, labels.supportPageTitle]);
-  // Screen readers and the browser's translator read the page in the store's language.
-  useEffect(() => { document.documentElement.lang = storeLocale(language); }, [language]);
+  useStoreDocument({ language, title: data ? `${labels.supportPageTitle} · ${data.presentation.brandName || data.storeName}` : undefined });
 
   if (data === undefined) return <main className="mx-auto max-w-2xl px-5 py-10 sm:px-6"><PageSkeleton label={storefrontCopy(language).loading} /></main>;
   if (data === null) return <main className="mx-auto max-w-2xl space-y-6 px-5 py-10 sm:px-6">
@@ -109,7 +108,7 @@ export function SupportView({ data, thread = null, initialEmail = '', onSend, on
   }
 
   const hero = <header className="thanks-hero support-hero">
-    <div className="sales-container support-hero-inner">
+    <div className="purchase-container support-hero-inner">
       <span className="support-hero-icon" aria-hidden="true"><LifeBuoy /></span>
       <h1>{labels.supportPageTitle}</h1>
       {labels.supportPageText && <p>{labels.supportPageText}</p>}
@@ -117,7 +116,7 @@ export function SupportView({ data, thread = null, initialEmail = '', onSend, on
   </header>;
 
   return <PurchaseLanding presentation={data.presentation} storeName={data.storeName} hero={hero} className="is-paid is-support">
-    <div className="thanks-body"><div className="sales-container">
+    <div className="thanks-body"><div className="purchase-container">
       <section className="thanks-card support-card">
         {thread === undefined ? <PageSkeleton label={labels.supportPageTitle} />
         : thread ? <SupportChat thread={thread} language={data.presentation.language} storeName={data.presentation.brandName || data.storeName} onReply={onReply} onNewChat={() => { setSentTo(''); onNewChat(); }} />

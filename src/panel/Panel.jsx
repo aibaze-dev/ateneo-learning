@@ -18,7 +18,7 @@ import ErrorBoundary from '@/components/ErrorBoundary.jsx';
 import { InternalTheme, ThemeToggle } from '@/components/InternalTheme.jsx';
 import { EmptyState, ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
 import { MarketNavigation } from './MarketChecklist.jsx';
-import { StoreWorkspaceContext } from './StoreWorkspace.jsx';
+import { PanelContext } from './PanelContext.jsx';
 import OfferLanguagesPage from './OfferLanguagesPage.jsx';
 import GlobalResourcesPage, { globalResources } from './GlobalResourcesPage.jsx';
 import ProductsPage from './ProductsPage.jsx';
@@ -265,7 +265,7 @@ function Workspace({ user }) {
   const defaultPath = offers.length ? offerPath(offers[0]._id) : offersPath;
   const basePath = selected ? storePath(selected._id) : '/panel';
   const missing = (requestedStore && !selected) || (requestedOffer && !offer);
-  return <StoreWorkspaceContext.Provider value={{ store: selected || null, offer, basePath }}>
+  return <PanelContext.Provider value={{ store: selected || null, offer, basePath }}>
     <WorkspaceLayout user={user} offers={offers} offer={offer} stores={stores} selected={selected}>
       {missing ? <EmptyState title={requestedStore ? 'Esta tienda no está disponible' : 'Esta oferta no está disponible'}><Button asChild variant="outline"><Link to={offersPath}>Ver mis ofertas</Link></Button></EmptyState> : <Routes key={pathname}>
         <Route index element={<Navigate to={defaultPath} replace />} />
@@ -298,7 +298,7 @@ function Workspace({ user }) {
         <Route path="*" element={<Navigate to={selected ? basePath : offer ? offerPath(offer._id) : defaultPath} replace />} />
       </Routes>}
     </WorkspaceLayout>
-  </StoreWorkspaceContext.Provider>;
+  </PanelContext.Provider>;
 }
 
 export default function Panel() {

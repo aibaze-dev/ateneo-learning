@@ -5,7 +5,7 @@ import { EMAIL_ERRORS, EMAIL_LABELS, formatDate, formatMoney } from '@/lib/forma
 import OrderStatusBadge from '@/components/OrderStatusBadge.jsx';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState, PageSkeleton } from '@/components/Field.jsx';
-import { useStoreWorkspace } from './StoreWorkspace.jsx';
+import { usePanelContext } from './PanelContext.jsx';
 
 const ROLE_LABELS = { main: 'Principal', bonus: 'Bono', upsell: 'Extra', post_purchase: 'Post-compra' };
 const STATUS_FILTERS = { paid: 'Pagadas', pending: 'Pendientes', refunded: 'Reembolsadas', all: 'Todas' };
@@ -15,7 +15,7 @@ const REVIEW_REASONS = { amount: ' y no coincide con la orden', duplicate: ' por
 const campaignLabel = attribution => attribution ? [attribution.campaign || attribution.campaignId, attribution.content || attribution.adId].filter(Boolean).join(' › ') || attribution.source || '' : '';
 
 export default function OrdersPage() {
-  const { store } = useStoreWorkspace();
+  const { store } = usePanelContext();
   const [status, setStatus] = useState('paid');
   const orders = useQuery(api.orders.list, store ? { storeId: store._id } : 'skip');
   const visibleOrders = status === 'all' ? orders : orders?.filter(order => order.status === status);
@@ -25,7 +25,7 @@ export default function OrdersPage() {
       <p className="text-sm leading-6 text-muted-foreground">Las últimas 100 compras de {store?.name || 'esta tienda'}, con el estado que confirmó Stripe y los entregables de cada una.</p>
     </div>
 
-    <div className="catalog-segmented" role="group" aria-label="Filtrar compras por estado">
+    <div className="segmented" role="group" aria-label="Filtrar compras por estado">
       {Object.entries(STATUS_FILTERS).map(([value, label]) =>
         <button type="button" key={value} aria-pressed={status === value} className={status === value ? 'is-active' : ''} onClick={() => setStatus(value)}>{label}</button>
       )}

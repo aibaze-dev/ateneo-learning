@@ -1,15 +1,4 @@
-// Downsell of the checkout: shown prices and the "back" trigger.
-// The charged amount always comes from the server; nothing here decides a price.
-
-import { DOWNSELL_DEFAULTS } from '../../shared/purchase-copy.js';
-export { DOWNSELL_DEFAULTS };
-
-// Texts the store left empty fall back to the defaults.
-export function downsellCopy(downsell) {
-  return Object.fromEntries(Object.entries(DOWNSELL_DEFAULTS).map(([key, fallback]) => [key, downsell?.[key]?.trim() || fallback]));
-}
-
-export { discountedPrice } from '../../shared/post-purchase.js';
+// Downsell of the checkout: the "back" trigger. The charged amount always comes from the server.
 
 // Calls `onBack` the first time the visitor goes back, keeping them on the page. It adds a
 // second history entry for the same address, so the first "back" lands on it. Browsers skip

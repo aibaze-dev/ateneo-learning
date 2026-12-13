@@ -4,7 +4,7 @@ import { findLanguage, languageLabel } from '../../shared/languages.js';
 import { api } from '@/lib/api.js';
 import { EmptyState, Field, PageSkeleton } from '@/components/Field.jsx';
 import { NativeSelect } from '@/components/ui/native-select';
-import { useStoreWorkspace } from './StoreWorkspace.jsx';
+import { usePanelContext } from './PanelContext.jsx';
 import { offerPath, productsPath, storePath } from '@/lib/panel-routes.js';
 import { CheckoutEditor } from './CheckoutEditor.jsx';
 import { UploadContext, useMediaUpload } from './ImageField.jsx';
@@ -15,7 +15,7 @@ export default function OfferCheckoutPage() {
   const { offerId } = useParams();
   const { hash, pathname } = useLocation();
   const [params] = useSearchParams();
-  const { offer } = useStoreWorkspace();
+  const { offer } = usePanelContext();
   const markets = offer.stores;
   const market = markets.find(row => row._id === params.get('mercado'))
     ?? markets.find(row => row.language === offer.sourceLanguage) ?? markets[0];

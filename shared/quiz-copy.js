@@ -2,7 +2,7 @@
 // fields, screen-reader labels and validation messages. They follow the quiz language, so a
 // translated quiz has no leftover text in another language.
 import { isStoreLanguage, storeLocale } from './languages.js';
-import { formatLandingText } from './landing-copy.js';
+import { formatLandingText } from './purchase-notices.js';
 import { ENGLISH, byLanguage } from './locales/index.js';
 
 // Answer errors are raised in English by shared/quiz.js, on the browser and on the server;

@@ -1,5 +1,5 @@
 import { checkoutText, isBoostColor } from '../../shared/checkout-copy.js';
-import { readableOn } from '../../shared/classic-design.js';
+import { readableOn } from '../../shared/purchase-theme.js';
 import { useEffect, useState } from 'react';
 import { BadgeCheck, Clock, EyeOff, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { productDiscount } from './offer-totals.js';

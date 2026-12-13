@@ -1,17 +1,12 @@
 import { offeredIn } from './product_texts';
 import type { Doc, Id, QueryCtx } from './functions';
 import { collectMedia, followsLanguage, localizeContent, sourceKey, sourceTexts } from '../../shared/localize.js';
-import { DOWNSELL_TEXT_KEYS } from '../../shared/purchase-copy.js';
 import { pendingProductFields } from '../../shared/product-copy.js';
 
 type Language = Doc<'stores'>['language'];
 export type Translation = { texts: Map<string, string>; media: Map<string, string>; source: Language };
 export type ProductField = 'name' | 'description';
 export type PendingProduct = { productId: Id<'products'> } & Partial<Record<ProductField, string>>;
-const DOWNSELL_KEYS = DOWNSELL_TEXT_KEYS as (keyof NonNullable<Doc<'offers'>['downsell']>)[];
-
-// The popup and page texts of an offer's downsell, as a part of the content (`backPopup`).
-export const downsellTexts = (downsell: NonNullable<Doc<'offers'>['downsell']>) => Object.fromEntries(DOWNSELL_KEYS.map(key => [key, downsell[key]]));
 
 // What an offer says in `language`: null in its own language, where nothing is replaced.
 export async function translationOf(ctx: QueryCtx, offer: Doc<'offers'>, language: Language): Promise<Translation | null> {
@@ -32,9 +27,9 @@ function purchaseParts(content: Doc<'offers'>['purchaseDraft']) {
 }
 
 // What an offer says in its own language and every market shows translated: its checkout, as it
-// is being edited and as it is live, and its downsell.
+// is being edited and as it is live, and the video of its downsell.
 function offerDocuments(offer: Doc<'offers'>) {
-  const downsell = offer.downsell && { backPopup: downsellTexts(offer.downsell), videoUrl: offer.downsell.videoUrl };
+  const downsell = offer.downsell && { videoUrl: offer.downsell.videoUrl };
   return [purchaseParts(offer.purchaseDraft), purchaseParts(offer.purchasePublished), downsell].filter(Boolean);
 }
 
@@ -60,14 +55,14 @@ export function offerSources(offer: Doc<'offers'>, checkoutOnly = false): Source
 // missing in it or were translated from an original that changed since. A text the seller wrote
 // for that language is theirs and is never asked for again. `sources`: the offer's, when the
 // caller already has them (one read for every language).
-export async function pendingFor(ctx: QueryCtx, offer: Doc<'offers'>, language: Language, sources?: Sources, catalog?: { stores: Doc<'stores'>[]; products: Doc<'products'>[] }) {
+export async function pendingFor(ctx: QueryCtx, offer: Doc<'offers'>, language: Language, sources?: Sources, loaded?: { stores: Doc<'stores'>[]; products: Doc<'products'>[] }) {
   if (language === offer.sourceLanguage) return { texts: [] as string[], products: [] as PendingProduct[], total: 0 };
   const translation = await translationOf(ctx, offer, language);
   const all = sources ?? offerSources(offer);
   const texts = [...all.texts].filter(([key]) => !translation?.texts.has(key)).map(([, text]) => text);
-  const markets = catalog ? catalog.stores.filter(store => store.language === language) : await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', offer._id))
+  const markets = loaded ? loaded.stores.filter(store => store.language === language) : await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', offer._id))
     .filter(q => q.eq(q.field('language'), language)).collect();
-  const available = catalog?.products ?? await ctx.db.query('products').withIndex('by_offer', q => q.eq('offerId', offer._id)).collect();
+  const available = loaded?.products ?? await ctx.db.query('products').withIndex('by_offer', q => q.eq('offerId', offer._id)).collect();
   const products = available.flatMap(product => {
     if (!markets.some(market => offeredIn(product, market, offer))) return [];
     const missing = Object.fromEntries(pendingProductFields(product, language));

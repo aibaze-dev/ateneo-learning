@@ -2,7 +2,7 @@ import { createContext, createElement, useContext, useMemo } from 'react';
 import { useQuery } from 'convex/react';
 import { api } from '@/lib/api.js';
 import { storefrontMoney } from '@/lib/storefront-money.js';
-import { withCurrencyCode } from '../../shared/currencies.js';
+import { BASE_CURRENCY, withCurrencyCode } from '../../shared/currencies.js';
 import { countryCurrency } from '../../shared/country-currency.js';
 import { localAmount, localCurrency, localOrder } from '../../shared/local-prices.js';
 import { useVisitorCountry } from './visitorCountry.js';
@@ -19,13 +19,13 @@ import { useVisitorCountry } from './visitorCountry.js';
 // Where an amount is an order of several prices, it is passed as their list: each is converted
 // on its own and the total is their sum, exactly as the server prices the order (localOrder). An
 // order too large to charge in the visitor's currency is charged, and written, in the store's.
-export function visitorPrices(local, storeCurrency) {
-  const base = String(storeCurrency ?? '').toUpperCase(), currency = local?.currency ?? base;
-  const one = amount => localAmount(amount, local, storeCurrency);
+export function visitorPrices(local) {
+  const base = BASE_CURRENCY, currency = local?.currency ?? base;
+  const one = amount => localAmount(amount, local);
   const listOf = amount => (Array.isArray(amount) ? amount : [amount]);
   const charge = amount => {
     const prices = listOf(amount);
-    const order = local && localOrder(prices.map(price => ({ price })), local, storeCurrency);
+    const order = local && localOrder(prices.map(price => ({ price })), local);
     return order ? { total: order.total, currency } : { total: prices.reduce((total, price) => total + price, 0), currency: base };
   };
   const written = ({ total, currency: code }) => storefrontMoney(total, code);
@@ -57,20 +57,19 @@ export function VisitorRatesProvider({ children }) {
 // `enabled: false`, a view that has not arrived and a render outside a browser read the store's
 // own currency.
 export function useVisitorPrices(view, { enabled = true, currency: fixed } = {}) {
-  const storeCurrency = view?.store?.currency;
   const fx = useContext(Rates);
-  const active = enabled && fx !== NO_RATES && typeof window !== 'undefined' && Boolean(storeCurrency);
+  const active = enabled && fx !== NO_RATES && typeof window !== 'undefined' && Boolean(view?.store);
   const country = useVisitorCountry(active && !fixed);
   const settled = !active || (fx !== undefined && (Boolean(fixed) || country !== undefined));
-  const local = active && settled ? localCurrency(fixed ?? countryCurrency(country), fx, storeCurrency) : null;
-  const prices = useMemo(() => visitorPrices(local, storeCurrency), [local?.currency, local?.rate, storeCurrency]); // eslint-disable-line react-hooks/exhaustive-deps
+  const local = active && settled ? localCurrency(fixed ?? countryCurrency(country), fx) : null;
+  const prices = useMemo(() => visitorPrices(local), [local?.currency, local?.rate]); // eslint-disable-line react-hooks/exhaustive-deps
   return { ...prices, settled };
 }
 
 // The quiz hands its prices to the offer cards, wherever a step or the result places one.
 const VisitorMoney = createContext(null);
 export const VisitorMoneyProvider = VisitorMoney.Provider;
-export function useVisitorMoney(view) {
+export function useVisitorMoney() {
   const money = useContext(VisitorMoney);
-  return useMemo(() => money ?? visitorPrices(null, view?.store?.currency || 'USD').money, [money, view?.store?.currency]);
+  return useMemo(() => money ?? visitorPrices(null).money, [money]);
 }

@@ -23,4 +23,3 @@ En **Actions → Deploy production**, revisá el job del push. Ejecuta `pnpm tes
 
 Los despliegues se ejecutan de a uno. Si avanzó `main` antes de la última comprobación, se omite la publicación anterior. Si falla la verificación final, la publicación pudo haberse realizado. Revisá el log antes de reintentar.
 
-El workflow anterior en `workflows-disabled/` sigue archivado.

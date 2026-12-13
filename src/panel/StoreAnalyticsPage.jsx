@@ -18,7 +18,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
-import { useStoreWorkspace } from './StoreWorkspace.jsx';
+import { usePanelContext } from './PanelContext.jsx';
 import { BASE_CURRENCY } from '../../shared/currencies.js';
 
 const number = value => new Intl.NumberFormat(business.locale).format(value);
@@ -168,7 +168,7 @@ function PeriodReport({ store, globalView, preset, from, to, history }) {
 }
 
 export default function StoreAnalyticsPage({ globalView = false }) {
-  const { store } = useStoreWorkspace();
+  const { store } = usePanelContext();
   return <AnalyticsPage key={globalView ? 'global' : store?._id} store={store} globalView={globalView} />;
 }
 

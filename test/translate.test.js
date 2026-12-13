@@ -5,15 +5,15 @@ import { MemoryRouter } from 'react-router-dom';
 import { DownsellOfferView } from '../src/storefront/CheckoutPages.jsx';
 import { api } from './api';
 import { normalizeCheckout } from '../shared/checkout-content.js';
-import { CLASSIC_ACCENT } from '../shared/classic-design.js';
+import { DEFAULT_ACCENT } from '../shared/purchase-theme.js';
 import { checkoutConfig } from '../shared/checkout-copy.js';
-import { BACK_POPUP_FIELDS, DOWNSELL_DEFAULTS, backPopupConfig, offerProductText, postLabels, purchaseText } from '../shared/purchase-copy.js';
+import { backPopupConfig, offerProductText, postLabels, purchaseText } from '../shared/purchase-copy.js';
 import { createAdvancedQuizTemplate } from '../shared/quiz.js';
 import { applyTexts, collectTexts } from '../shared/translate.js';
 import { sourceKey } from '../shared/localize.js';
 import { STORE_LANGUAGE_CODES } from '../shared/languages.js';
 import { LOCALES, defaultTexts } from '../shared/locales/index.js';
-import { NOTICE_REGION_BY_LANGUAGE } from '../shared/landing-copy.js';
+import { NOTICE_REGION_BY_LANGUAGE } from '../shared/purchase-notices.js';
 import { backend, signedIn, product, openStore, openCheckout, content, claudeReply } from './helpers';
 
 const ADMIN = 'owner@example.com';
@@ -97,7 +97,7 @@ describe('which texts are translated', () => {
 describe('a store in another language', () => {
   it('shows the checkout and the downsell pop-up translated, and the texts nobody rewrote in its own language', async () => {
     const VIDEO = 'https://cdn.example.com/oferta.mp4', TERMS = 'https://example.com/terminos';
-    const f = await fixture({ downsell: { ...DOWNSELL_DEFAULTS, enabled: true, percent: 20, pageTitle: 'Oferta de la tienda' } });
+    const f = await fixture({ downsell: { enabled: true, percent: 20 } });
     await publish(f, { ...written, checkout: { showTimer: false }, postPurchaseVideo: { enabled: true, title: 'Mirá cómo funciona', url: VIDEO }, footer: { brandName: 'Finanzas claras', termsUrl: TERMS, privacyUrl: '' } });
     const pt = await open(f, 'pt');
     // No translated main product yet. The market is not public.
@@ -129,7 +129,7 @@ describe('a store in another language', () => {
     expect(view.content.postPurchaseBenefits.items).toEqual([benefit('PT Presupuesto'), benefit('PT Ahorro', 'PT Sin planillas')]);
     expect(view.content.postPurchaseVideo).toMatchObject({ enabled: true, title: 'PT Mirá cómo funciona', url: VIDEO });
     expect(view.content.footer).toEqual({ brandName: 'PT Finanzas claras', termsUrl: TERMS, privacyUrl: '' });
-    expect(view.content.style.accentColor).toBe(CLASSIC_ACCENT);
+    expect(view.content.style.accentColor).toBe(DEFAULT_ACCENT);
     // The draft a seller previews as the Portuguese store shows it gets the same translation.
     const preview = await f.admin.query(api.offer_checkout.preview, { offerId: f.offerId, storeId: pt });
     expect(new Map(preview.texts).get(sourceKey('Presupuesto'))).toBe('PT Presupuesto');
@@ -156,7 +156,7 @@ describe('a store in another language', () => {
       bonuses: [{ key: 'bonus', name: 'Cuaderno de ejercicios' }],
       // A name the seller already wrote in Portuguese is theirs.
       upsells: [{ key: 'extra', name: 'Plan de 30 días', price: 900, texts: { pt: { name: 'Plano de 30 dias' } } }],
-      downsell: { ...DOWNSELL_DEFAULTS, enabled: true, percent: 20, pageTitle: 'Oferta de la tienda' },
+      downsell: { enabled: true, percent: 20 },
     });
     await publish(f);
     await open(f, 'pt', { prices: [{ productId: f.main, price: 2700 }, { productId: f.ids.extra, price: 900 }] });
@@ -177,7 +177,7 @@ describe('a store in another language', () => {
     const view = await checkout(f, 'tienda-pt');
     const copy = backPopupConfig(view);
     expect(copy).toEqual(defaultTexts('backPopup', 'pt'));
-    expect(JSON.stringify(calls.map(call => call.messages))).not.toContain(BACK_POPUP_FIELDS.modalTitle.value);
+    expect(JSON.stringify(calls.map(call => call.messages))).not.toContain(defaultTexts('backPopup', 'en').modalTitle);
     expect(purchaseText(copy, 'promoApplied', { codigo: 'ATENEO_DISC' })).toBe('Código promocional aplicado · ATENEO_DISC');
     expect(offerProductText(view.offer.main, view.content)).toEqual({ name: 'PT Ebook', description: 'PT Descripción de Ebook' });
     expect(offerProductText(view.offer.bonuses[0], view.content).name).toBe('PT Cuaderno de ejercicios');
@@ -220,7 +220,7 @@ describe('a store in another language', () => {
     expect((await status(f)).pending).toBe(0);
     // The product form sends every field back, the texts of each language included.
     const edit = async (id, change) => {
-      const { _id, _creationTime, offerId, position, ...saved } = await f.admin.query(api.products.get, { id });
+      const { _id, _creationTime, offerId, position, ...saved } = await f.t.run(ctx => ctx.db.get(id));
       await f.admin.mutation(api.products.update, { id, ...saved, ...change(saved) });
     };
     // The seller rewrites the Portuguese name of the bonus, and saves the main product without touching its translation.
@@ -386,7 +386,7 @@ describe('a store in another language', () => {
   it('shows the videos and the link loaded for its language in place of the original ones', async () => {
     const VSL = 'https://cdn.example.com/vsl-es.mp4', TERMS = 'https://example.com/terminos', VIDEO = 'https://cdn.example.com/oferta-es.mp4';
     const OWN = { vsl: 'https://cdn.example.com/vsl-pt.mp4', terms: 'https://example.com/termos', video: 'https://cdn.example.com/oferta-pt.mp4' };
-    const f = await fixture({ downsell: { ...DOWNSELL_DEFAULTS, enabled: true, percent: 20, videoUrl: VIDEO } });
+    const f = await fixture({ downsell: { enabled: true, percent: 20, videoUrl: VIDEO } });
     await publish(f, { ...content, postPurchaseVideo: { enabled: true, title: 'Mirá cómo funciona', url: VSL }, footer: footer(BRAND, TERMS) });
     await open(f, 'pt');
     await nameProduct(f);

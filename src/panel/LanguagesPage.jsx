@@ -9,7 +9,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ErrorAlert, Field } from '@/components/Field.jsx';
-import { NOTICE_REGIONS } from '../../shared/landing-copy.js';
+import { NOTICE_REGIONS } from '../../shared/purchase-notices.js';
 import { STORE_LANGUAGES, stripeLanguage } from '../../shared/languages.js';
 import { ADDRESS_FORMS, addLanguagePrompt, newLanguageErrors } from '../../shared/locales/prompt.js';
 import { languageStatus } from '../../shared/locales/status.js';
@@ -94,7 +94,7 @@ function AddLanguage() {
     try { await navigator.clipboard.writeText(prompt); setCopied(true); setCopyError(''); }
     catch { setCopyError('No se pudo copiar. Seleccioná el texto del prompt y copialo a mano.'); }
   }
-  return <section className="landing-tool" aria-labelledby={`${id}-title`}>
+  return <section className="panel-tool" aria-labelledby={`${id}-title`}>
     <h2 id={`${id}-title`}><Languages aria-hidden="true" />Agregar un idioma</h2>
     <p>Los idiomas viven en el código, uno por archivo. Completá estos datos y te armamos el prompt para pegar en Claude Code, en la carpeta del proyecto: crea el archivo del idioma, escribe sus textos, corre las pruebas y te cuenta qué conviene que revise un hablante nativo. Esta página no cambia nada hasta que ese trabajo se publique.</p>
     <form className="mt-6 grid gap-5 sm:grid-cols-2" onSubmit={build} noValidate>

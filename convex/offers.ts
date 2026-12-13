@@ -11,8 +11,6 @@ import { keepSelling, offerProducts, saleIssues, withRole } from './lib/sale';
 import { storeProductName } from '../shared/product-copy.js';
 import { videoSource } from '../shared/post-purchase.js';
 import { MAX_PIXELS } from '../shared/pixels.js';
-import { moveContent } from '../shared/locales/index.js';
-import { downsellTexts } from './lib/localize';
 
 // Optional VSL of the downsell page: only known players or a stored/direct video file.
 function cleanVideoUrl(value: string | undefined) {
@@ -29,20 +27,11 @@ function cleanPixels(ids: string[]) {
   return pixels;
 }
 
-// The form shows the downsell texts nobody rewrote in the offer's language. They are saved as
-// their English defaults, like the rest of the content, so each store shows them in its own.
-function cleanDownsell(input: typeof offerDownsell.type, language: Doc<'offers'>['sourceLanguage']) {
-  const downsell = { ...input, ...moveContent({ backPopup: downsellTexts(input) }, language, 'en').backPopup } as typeof offerDownsell.type;
+function cleanDownsell(downsell: typeof offerDownsell.type) {
   const videoUrl = cleanVideoUrl(downsell.videoUrl);
   return {
     enabled: downsell.enabled,
     percent: cleanPercent(downsell.percent, 'Descuento del downsell', downsell.enabled ? 1 : 0),
-    modalTitle: cleanText(downsell.modalTitle, 'Título del modal', 80),
-    modalSubtitle: cleanText(downsell.modalSubtitle, 'Subtítulo del modal', 240),
-    acceptText: cleanText(downsell.acceptText, 'Texto del botón principal', 40),
-    declineText: cleanText(downsell.declineText, 'Texto del botón secundario', 40),
-    pageTitle: cleanText(downsell.pageTitle, 'Título de la oferta', 80),
-    pageSubtitle: cleanText(downsell.pageSubtitle, 'Subtítulo de la oferta', 240),
     ...(videoUrl ? { videoUrl } : {}),
   };
 }
@@ -120,7 +109,7 @@ export const checklist = query({
     const products = await offerProducts(ctx, id);
     const main = withRole(products, 'main')[0];
     const sources = offerSources(offer);
-    // One catalog read for the whole sidebar. Never send files or translation bodies to it.
+    // One read of stores and products for the whole sidebar. Never send files or translation bodies to it.
     const pending = new Map<string, Awaited<ReturnType<typeof pendingFor>>>();
     for (const code of new Set(stores.map(store => store.language))) {
       pending.set(code, await pendingFor(ctx, offer, code, sources, { stores, products }));
@@ -179,7 +168,7 @@ export const update = mutation({
         ...(args.postPurchase.downsellPercent ? { downsellPercent: cleanPercent(args.postPurchase.downsellPercent, 'Descuento del downsell post-compra') } : {}),
       };
     }
-    if (args.downsell !== undefined) patch.downsell = cleanDownsell(args.downsell, offer.sourceLanguage);
+    if (args.downsell !== undefined) patch.downsell = cleanDownsell(args.downsell);
     // Showing the post-purchase offer makes every store with a price for it sell that product.
     const stillSelling = await keepSelling(ctx, id);
     await ctx.db.patch(id, patch);

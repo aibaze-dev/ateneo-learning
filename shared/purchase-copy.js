@@ -1,81 +1,5 @@
-import { formatLandingText } from './landing-copy.js';
-import { defaultTexts, section, withValues } from './locales/index.js';
-// The fixed texts of /gracias, the purchase email and the support form, by what each one is.
-// Their texts are the `post` section of each language; `value` is the English one.
-const POST_FIELDS = {
-  paidEyebrow: { group: 'confirmation', label: 'Etiqueta de compra confirmada' },
-  paidTitle: { group: 'confirmation', label: 'Título de agradecimiento' },
-  emailedText: { group: 'confirmation', label: 'Mensaje con email enviado' },
-  savedText: { group: 'confirmation', label: 'Mensaje sin envío por email' },
-  celebrationTitle: { group: 'confirmation', label: 'Título de la animación de felicitaciones' },
-  celebrationText: { group: 'confirmation', label: 'Texto de la animación de felicitaciones' },
-  linksTitle: { group: 'access', label: 'Título de accesos' },
-  linksEyebrow: { group: 'access', label: 'Etiqueta de accesos' },
-  linksSubtitle: { group: 'access', label: 'Subtítulo de accesos' },
-  groupMain: { group: 'access', label: 'Grupo del producto principal' },
-  groupBonus: { group: 'access', label: 'Grupo de bonos gratis' },
-  groupExtras: { group: 'access', label: 'Grupo de productos agregados' },
-  free: { group: 'access', label: 'Etiqueta de bono gratis' },
-  open: { group: 'access', label: 'Botón de acceso' },
-  download: { group: 'access', label: 'Botón de descarga' },
-  downloading: { group: 'access', label: 'Descarga en curso' },
-  webBadge: { group: 'access', label: 'Etiqueta de accesos web (apps y links)' },
-  openSite: { group: 'access', label: 'Botón de accesos web' },
-  seeLinks: { group: 'access', label: 'Botón para ver todos los accesos' },
-  summaryTitle: { group: 'access', label: 'Título del resumen de compra' },
-  summaryTotal: { group: 'access', label: 'Total del resumen de compra' },
-  emptyLinks: { group: 'access', label: 'Compra sin accesos' },
-  discount: { group: 'offer', label: 'Etiqueta de ahorro' },
-  offerDescription: { group: 'offer', label: 'Descripción accesible de la oferta' },
-  benefitsTitle: { group: 'offer', label: 'Título alternativo de beneficios' },
-  preparing: { group: 'offer', label: 'Preparando el pago' },
-  startError: { group: 'offer', label: 'Error al iniciar el pago' },
-  access: { group: 'offer', label: 'Sello de acceso' },
-  secure: { group: 'offer', label: 'Sello de seguridad' },
-  paymentNote: { group: 'offer', label: 'Aclaración del cobro' },
-  close: { group: 'offer', label: 'Cerrar oferta (accesibilidad)' },
-  videoTitle: { group: 'video', label: 'Título alternativo del video' },
-  videoError: { group: 'video', label: 'Error del video' },
-  videoUnsupported: { group: 'video', label: 'Video incompatible' },
-  videoOpen: { group: 'video', label: 'Enlace para abrir el video' },
-  loadingTitle: { group: 'states', label: 'Buscando compra' },
-  missingTitle: { group: 'states', label: 'Compra no encontrada' },
-  missingText: { group: 'states', label: 'Ayuda de compra no encontrada' },
-  pendingTitle: { group: 'states', label: 'Título de pago pendiente' },
-  pendingText: { group: 'states', label: 'Texto de pago pendiente' },
-  reviewTitle: { group: 'states', label: 'Título de pago en revisión' },
-  reviewText: { group: 'states', label: 'Texto de pago en revisión' },
-  refundedTitle: { group: 'states', label: 'Título de reembolso' },
-  refundedText: { group: 'states', label: 'Texto de reembolso' },
-  failedTitle: { group: 'states', label: 'Título de pago incompleto' },
-  failedText: { group: 'states', label: 'Pago rechazado' },
-  expiredText: { group: 'states', label: 'Pago vencido' },
-  back: { group: 'states', label: 'Botón para volver' },
-  rights: { group: 'footer', label: 'Derechos del pie' },
-  terms: { group: 'footer', label: 'Enlace de términos' },
-  privacy: { group: 'footer', label: 'Enlace de privacidad' },
-  legal: { group: 'footer', label: 'Nombre del menú legal' },
-  emailSubject: { group: 'email', label: 'Asunto del email' },
-  emailPreheader: { group: 'email', label: 'Texto de vista previa en la bandeja' },
-  emailGreeting: { group: 'email', label: 'Saludo' },
-  emailIntro: { group: 'email', label: 'Mensaje de bienvenida' },
-  emailKeep: { group: 'email', label: 'Nota final' },
-  supportTitle: { group: 'support', label: 'Título de ayuda en el email y la página de gracias' },
-  supportText: { group: 'support', label: 'Texto de ayuda' },
-  supportLink: { group: 'support', label: 'Botón de contacto' },
-  supportPageTitle: { group: 'support', label: 'Título de la página de soporte' },
-  supportPageText: { group: 'support', label: 'Texto de la página de soporte' },
-  supportEmail: { group: 'support', label: 'Campo de email' },
-  supportMessage: { group: 'support', label: 'Campo de mensaje' },
-  supportPlaceholder: { group: 'support', label: 'Ejemplo dentro del mensaje' },
-  supportSend: { group: 'support', label: 'Botón de enviar' },
-  supportSending: { group: 'support', label: 'Botón mientras envía' },
-  supportSentTitle: { group: 'support', label: 'Título de mensaje enviado' },
-  supportSentText: { group: 'support', label: 'Texto de mensaje enviado' },
-  supportError: { group: 'support', label: 'Error al enviar' },
-  supportBack: { group: 'support', label: 'Link para volver' },
-};
-export const POST_LABEL_FIELDS = withValues(POST_FIELDS, 'postLabels');
+import { formatLandingText } from './purchase-notices.js';
+import { defaultTexts, section } from './locales/index.js';
 // Not editable: the note under the support band on /gracias. **text** is shown in bold.
 export const SPAM_NOTICE_COPY = section('spamNotice');
 export const spamNotice = (language, email) => formatLandingText(SPAM_NOTICE_COPY[language] ?? SPAM_NOTICE_COPY.en, { email });
@@ -92,36 +16,10 @@ export const supportReplyCopy = language => SUPPORT_REPLY_COPY[language] ?? SUPP
 // the checkout and did not buy. Fixed texts in the store's language, like the support reply.
 export const RECOVERY_COPY = section('recovery');
 export const recoveryCopy = language => RECOVERY_COPY[language] ?? RECOVERY_COPY.en;
-// Texts of the discount pop-ups and of /oferta: `backPopup` and `finalDiscount` in each language.
-const BACK_FIELDS = {
-  modalTitle: { label: 'Título del popup' },
-  modalSubtitle: { label: 'Texto del popup' },
-  acceptText: { label: 'Botón para ver la oferta' },
-  declineText: { label: 'Botón para rechazar' },
-  pageTitle: { label: 'Título de la oferta' },
-  pageSubtitle: { label: 'Descripción de la oferta' },
-  pageDecline: { label: 'Botón para rechazar el precio de la oferta' },
-  promoApplied: { label: 'Aviso de código promocional aplicado' },
-  finalTitle: { label: 'Título del pop-up de descuento final' },
-  finalAccept: { label: 'Botón para aceptar el descuento final' },
-  finalDecline: { label: 'Botón para rechazar el descuento final' },
-  finalDiscountText: { label: 'Texto del pop-up de descuento final' },
-  close: { label: 'Cerrar popup (accesibilidad)' },
-  offerLabel: { label: 'Nombre del resumen' },
-  savings: { label: 'Etiqueta del ahorro' },
-  bonuses: { label: 'Bonos incluidos' },
-  subtotal: { label: 'Subtotal' },
-  discount: { label: 'Descuento' },
-  cta: { label: 'Botón para comprar con descuento' },
-};
-export const BACK_POPUP_FIELDS = withValues(BACK_FIELDS, 'backPopup');
 export const POST_OPTION_FIELDS = { showCover: 'Mostrar portada de la oferta', showDiscount: 'Mostrar etiqueta de ahorro', showTrust: 'Mostrar sellos de confianza', showPaymentNote: 'Mostrar aclaración de cobro separado' };
 export const POPUP_OPTION_FIELDS = { backCheckout: 'Mostrar oferta al volver atrás en el checkout', postEnabled: 'Mostrar ofertas post-compra', postOnLoad: 'Abrir post-compra al confirmar la compra', postOnReturn: 'Reabrir post-compra al volver a la pestaña', postOnExit: 'Reabrir post-compra al salir con el mouse', postDownsell: 'Mostrar segunda oferta con descuento', postFinal: 'Mostrar última oportunidad' };
 export const POST_OPTION_DEFAULTS = Object.fromEntries(Object.keys(POST_OPTION_FIELDS).map(key => [key, true]));
 export const POPUP_OPTION_DEFAULTS = Object.fromEntries(Object.keys(POPUP_OPTION_FIELDS).map(key => [key, true]));
-// The texts of the downsell popup and its page that the offer keeps with the discount.
-export const DOWNSELL_TEXT_KEYS = ['modalTitle', 'modalSubtitle', 'acceptText', 'declineText', 'pageTitle', 'pageSubtitle'];
-export const DOWNSELL_DEFAULTS = Object.fromEntries(Object.entries(BACK_POPUP_FIELDS).filter(([key]) => DOWNSELL_TEXT_KEYS.includes(key)).map(([key, field]) => [key, field.value]));
 // Descriptive texts may be left empty; titles, actions and accessible names fall back to their default.
 export const POST_OPTIONAL_FIELDS = ['linksEyebrow', 'linksSubtitle', 'emailedText', 'savedText', 'paymentNote', 'rights'];
 // The fixed texts of /gracias, the purchase emails and the support page: they follow the store's
@@ -134,6 +32,7 @@ export function offerProductText(product) {
   return { name: product.name, description: product.description || '' };
 }
 
+// The texts of the discount pop-ups and of /oferta: `backPopup` in the store's language.
 export function backPopupConfig(view = {}) {
   return defaultTexts('backPopup', view.store?.language ?? view.content?.language);
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { NOTICE_REGIONS, formatLandingText, localizedDefault, noticeRegion, viewLanguage } from '../shared/landing-copy.js';
+import { NOTICE_REGIONS, formatLandingText, localizedDefault, noticeRegion, viewLanguage } from '../shared/purchase-notices.js';
 
 describe('purchase notices', () => {
   it('shows the purchase notice and the verified seal in the store language', () => {

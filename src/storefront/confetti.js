@@ -1,15 +1,15 @@
 // Paper confetti on a canvas: gravity, air drag, wobble and a flip that shows each piece's
 // back in a darker shade. No dependency; it stops by itself when the last piece is gone.
-import { CLASSIC_ACCENT } from '../../shared/classic-design.js';
+import { DEFAULT_ACCENT } from '../../shared/purchase-theme.js';
 
 function shade(hex, factor) {
-  const value = /^#[0-9a-f]{6}$/i.test(hex) ? hex : CLASSIC_ACCENT;
+  const value = /^#[0-9a-f]{6}$/i.test(hex) ? hex : DEFAULT_ACCENT;
   return '#' + [1, 3, 5].map(i => Math.max(0, Math.min(255, Math.round(parseInt(value.slice(i, i + 2), 16) * factor))).toString(16).padStart(2, '0')).join('');
 }
 
 // Mixes a hex color with white: `amount` 0 keeps it, 1 is white.
 export function tint(hex, amount) {
-  const value = /^#[0-9a-f]{6}$/i.test(hex) ? hex : CLASSIC_ACCENT;
+  const value = /^#[0-9a-f]{6}$/i.test(hex) ? hex : DEFAULT_ACCENT;
   return '#' + [1, 3, 5].map(i => Math.round(parseInt(value.slice(i, i + 2), 16) + (255 - parseInt(value.slice(i, i + 2), 16)) * amount).toString(16).padStart(2, '0')).join('');
 }
 

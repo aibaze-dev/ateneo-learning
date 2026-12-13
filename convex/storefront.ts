@@ -2,6 +2,7 @@ import { homeOf, liveStore, offerRows, checkoutRecord } from './lib/landing_reco
 import { publicStore } from './lib/address';
 import { purchaseContent } from './lib/purchase';
 import { pixelIds } from '../shared/pixels.js';
+import { BASE_CURRENCY } from '../shared/currencies.js';
 import { v } from 'convex/values';
 import { presencePage } from './schema';
 import { mutation, query, type Doc, type QueryCtx } from './lib/functions';
@@ -32,7 +33,7 @@ async function customView(ctx: QueryCtx, store: Sale, landing: Doc<'landings'>) 
   return {
     subdomain: store.subdomain ?? '',
     html: live.html,
-    store: { id: store._id, name: store.mainProductName, currency: store.currency, language: store.language ?? 'en', metaPixelIds: pixelIds(store.tracking) },
+    store: { id: store._id, name: store.mainProductName, currency: BASE_CURRENCY, language: store.language ?? 'en', metaPixelIds: pixelIds(store.tracking) },
     productName: store.mainProductName,
     price: offer.price,
     compareAtPrice: offer.compareAtPrice ?? null,
@@ -153,7 +154,7 @@ export const previewDelivery = query({
     }
     return {
       status: 'paid' as const, emailed: true, isPostPurchase: false, storeName: content.footer?.brandName || store.mainProductName, subdomain,
-      metaPixelIds: [], currency: store.currency, total: store.offer.price, items, deliveries, postPurchaseOffer: null,
+      metaPixelIds: [], currency: BASE_CURRENCY, total: store.offer.price, items, deliveries, postPurchaseOffer: null,
       presentation: purchasePresentation(content, store.language),
     };
   },

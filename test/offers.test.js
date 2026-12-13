@@ -154,7 +154,7 @@ describe('an offer and its stores', () => {
     const { t, admin, offerId, ids } = await offer();
     // The Portuguese files are their own documents.
     for (const key of ['main', 'bonus', 'extra']) {
-      const saved = await admin.query(api.products.get, { id: ids[key] });
+      const saved = await t.run(ctx => ctx.db.get(ids[key]));
       const { _id, _creationTime, offerId: _offer, position, ...fields } = saved;
       await admin.mutation(api.products.update, { id: ids[key], ...fields, files: [
         { language: 'es', deliverables: [{ title: 'PDF', url: `https://files.example.com/${key}-es.pdf` }] },
@@ -329,7 +329,7 @@ describe('an offer and its stores', () => {
         () => client.mutation(api.offers.create, { name: 'X', sourceLanguage: 'en' }), () => client.mutation(api.offers.update, { id: offerId, name: 'X' }),
         () => client.mutation(api.offers.open, { name: 'X', language: 'en' }), () => client.query(api.offers.checklist, { id: offerId }),
         () => client.mutation(api.offers.remove, { id: offerId }),
-        () => client.query(api.products.list, { offerId }), () => client.query(api.products.get, { id: ids.main }),
+        () => client.query(api.products.list, { offerId }),
         () => client.mutation(api.products.create, { offerId, ...product('X', 'x', 'bonus') }), () => client.mutation(api.products.remove, { id: ids.bonus }),
         () => client.mutation(api.products.reorder, { offerId, role: 'bonus', ids: [ids.bonus] }),
         () => client.query(api.stores.list, {}), () => client.query(api.stores.get, { id: storeId }), () => client.query(api.stores.sale, { id: storeId }),

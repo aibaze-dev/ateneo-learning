@@ -1,0 +1,124 @@
+/* Thank-you and post-purchase pages, plus the offer dialogs. */
+.purchase-pages.purchase-landing {
+  --page-ink: var(--purchase-ink);
+  --page-muted: var(--purchase-muted);
+  --page-soft: var(--purchase-cream);
+  --page-night: var(--purchase-night-2);
+  --page-night-muted: var(--purchase-on-night);
+  --page-border: var(--purchase-line);
+  font-family: 'Nunito Sans Variable', sans-serif;
+  font-size: 16px;
+  background: var(--page-paper);
+}
+.purchase-pages.purchase-landing h1, .purchase-pages.purchase-landing h2, .purchase-pages.purchase-landing h3 { font-weight: 850; letter-spacing: -.035em; }
+.purchase-pages.purchase-landing h2 { font-size: clamp(26px, 3.1vw, 36px); }
+.purchase-pages.purchase-landing h3 { font-size: 17px; }
+.purchase-pages.purchase-landing .purchase-container { width: min(calc(100% - 48px), 1080px); max-width: 1080px; }
+.purchase-pages.purchase-landing .purchase-slim { max-width: 700px; }
+.purchase-pages.purchase-landing .purchase-section { padding-block: 64px; }
+.purchase-pages.purchase-landing .purchase-eyebrow { color: var(--purchase-action); font-size: 11px; font-weight: 800; letter-spacing: .12em; }
+.purchase-pages.purchase-landing .purchase-soft { background: linear-gradient(180deg, var(--page-soft), white); }
+.purchase-masthead { background: linear-gradient(120deg, var(--purchase-banner-start), var(--purchase-banner-mid) 52%, var(--purchase-cta-end)); color: var(--purchase-cta-text); padding: 32px 0; }
+.purchase-pages.purchase-landing .purchase-hero-heading { margin: 0; text-align: left; max-width: 620px; }
+.purchase-pages.purchase-landing .purchase-hero-heading h1 { font-size: clamp(26px, 2.4vw, 30px); line-height: 1.15; }
+.purchase-pages.purchase-landing .purchase-hero-heading p { margin-top: 14px; font-size: 15px; line-height: 1.6; color: inherit; }
+.purchase-pages.purchase-landing .purchase-hero-heading .purchase-eyebrow { color: inherit; }
+.purchase-pages.purchase-landing .purchase-footer { background: var(--page-night); padding-bottom: 32px; }
+.purchase-pages.purchase-landing :focus-visible { outline: 3px solid var(--purchase-accent); outline-offset: 4px; }
+@media (max-width: 760px) {
+  .purchase-pages.purchase-landing .purchase-section { padding-block: 44px; }
+  .purchase-masthead { padding: 28px 0; }
+  .purchase-pages.purchase-landing .purchase-hero-heading { text-align: center; margin: auto; }
+  .purchase-pages.purchase-landing .purchase-hero-heading h1 { font-size: 28px; }
+}
+@media (max-width: 900px) {
+  .purchase-pages.purchase-landing .purchase-hero-heading { text-align: center; margin-inline: auto; }
+}
+@media (max-width: 760px) {
+  .purchase-pages.purchase-landing .purchase-container { width: calc(100% - 40px); }
+  .purchase-pages.purchase-landing .purchase-section { padding-block: 40px; }
+  .purchase-pages.purchase-landing .purchase-hero-heading h1 { font-size: clamp(25px, 5.5vw, 30px); line-height: 1.2; }
+}
+@media (max-width: 540px) {
+  .purchase-pages.purchase-landing .purchase-container { width: calc(100% - 32px); }
+}
+
+/* These dialogs are portaled outside the landing, so they receive the same tokens directly. */
+.offer-dialog { --background: var(--purchase-paper); --foreground: var(--purchase-ink); --muted-foreground: var(--purchase-muted); --primary: var(--purchase-action); --primary-foreground: var(--purchase-on-action); --ring: var(--purchase-action); color-scheme: light; border: 1px solid var(--purchase-edge); border-radius: 22px; background: radial-gradient(ellipse at top right, var(--purchase-peach), transparent 65%), var(--purchase-paper); box-shadow: 0 24px 80px color-mix(in srgb, var(--purchase-ink) 28%, transparent); font-family: 'Nunito Sans Variable', sans-serif; }
+.offer-dialog [data-slot='dialog-title'] { font-size: 30px; line-height: 1.15; font-weight: 850; }
+/* The /oferta page shares the offer palette: its CTAs and pills match the post-purchase modal. */
+.offer-page { --primary: var(--purchase-action); --primary-foreground: var(--purchase-on-action); --ring: var(--purchase-action); }
+:is(.offer-dialog, .offer-page) [data-slot='badge'][data-variant='default'] { background: linear-gradient(135deg, var(--purchase-cta-start), var(--purchase-cta-end)); color: var(--purchase-cta-text); border-color: transparent; font-weight: 800; }
+:is(.offer-dialog, .offer-page) [data-slot='button'][data-variant='default'] { background: linear-gradient(135deg, var(--purchase-cta-start), var(--purchase-cta-end)); color: var(--purchase-cta-text); border: 1px solid #ffffff40; border-radius: 14px; font-weight: 850; box-shadow: 0 8px 24px color-mix(in srgb, var(--purchase-accent) 32%, transparent), inset 0 1px 0 #ffffff59; }
+@media (max-width: 540px) {
+  .offer-dialog [data-slot='dialog-title'] { font-size: 26px; }
+}
+
+/* Thank-you page and post-purchase offer: the landing's palette and components, plus light UI tokens for shared controls. */
+.purchase-landing {
+  --background: var(--purchase-paper); --foreground: var(--page-ink); --card: #ffffff; --card-foreground: var(--page-ink);
+  --muted-foreground: var(--page-muted); --primary: var(--purchase-action); --primary-foreground: var(--purchase-on-action);
+  --ring: var(--purchase-action); --border: var(--page-border); --input: var(--page-border);
+  display: flex; flex-direction: column; min-height: 100vh; color: var(--page-ink);
+}
+.purchase-landing > main { flex: 1; }
+.purchase-pages.purchase-landing .purchase-masthead { padding: 44px 0; }
+.purchase-pages.purchase-landing .purchase-masthead .purchase-hero-heading { margin: auto; text-align: center; }
+.purchase-pages.purchase-landing .purchase-masthead .purchase-hero-heading h1 { font-size: clamp(28px, 3.4vw, 40px); }
+.purchase-spinner { display: inline-block; width: .9em; height: .9em; margin-right: 12px; vertical-align: -.1em; }
+.purchase-video { display: grid; gap: 10px; width: 100%; min-width: 0; }
+.purchase-video h3 { text-align: center; }
+.post-offer-timer {
+  text-align: center;
+  font-size: clamp(3rem, 12vw, 4.5rem);
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  color: var(--purchase-accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .post-offer-timer[data-running="true"] { animation: post-offer-timer-pulse 1.5s ease-in-out infinite alternate; }
+}
+@keyframes post-offer-timer-pulse { to { opacity: .68; } }
+.purchase-video iframe, .purchase-video video { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 12px; background: #000; box-shadow: 0 12px 26px color-mix(in srgb, var(--purchase-ink) 10%, transparent); }
+.offer-dialog .purchase-video :is(iframe, video):not(:fullscreen) {
+  justify-self: center;
+  width: min(100%, calc(65svh * var(--vsl-ratio)));
+  height: auto;
+  aspect-ratio: var(--vsl-ratio);
+  object-fit: contain;
+}
+.purchase-video a { justify-self: center; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--page-muted); font-size: 13px; text-decoration: underline; text-underline-offset: 4px; }
+.purchase-video a svg { width: 15px; height: 15px; }
+.purchase-free { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 99px; background: color-mix(in srgb, var(--purchase-accent) 14%, white); color: var(--purchase-action); font-size: 11px; font-weight: 850; letter-spacing: .04em; text-transform: uppercase; vertical-align: 2px; }
+/* Pages (apps, external links) are named as a site, next to the product name. */
+.purchase-web { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 2px 8px; border: 1px solid color-mix(in srgb, var(--purchase-accent) 30%, var(--page-border)); border-radius: 99px; background: white; color: var(--purchase-action); font-size: 11px; font-weight: 850; letter-spacing: .04em; text-transform: uppercase; vertical-align: 2px; }
+.purchase-web svg { width: 12px; height: 12px; }
+.purchase-open { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 18px; border: 1px solid #ffffff26; border-radius: 11px; background: linear-gradient(135deg, var(--purchase-cta-start), var(--purchase-cta-end)); color: var(--purchase-cta-text); box-shadow: 0 6px 16px color-mix(in srgb, var(--purchase-accent) 28%, transparent); font-size: 14px; font-weight: 800; white-space: nowrap; transition: filter 180ms ease; }
+.purchase-open:hover:not(.is-disabled):not(:disabled) { filter: saturate(1.08) brightness(1.04); }
+.purchase-open:disabled { cursor: progress; opacity: .85; }
+.purchase-open.is-secondary { border-color: color-mix(in srgb, var(--purchase-action) 45%, transparent); background: white; color: var(--purchase-action); box-shadow: none; }
+.purchase-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.purchase-open:focus-visible { outline: 3px solid var(--page-ink); outline-offset: 3px; }
+.purchase-open.is-disabled { opacity: .72; box-shadow: none; cursor: default; }
+.purchase-open svg { width: 16px; height: 16px; }
+.purchase-notice { display: grid; justify-items: center; gap: 18px; padding: 28px 24px; border: 1px dashed var(--page-border); border-radius: 14px; background: var(--page-soft); text-align: center; font-size: 15px; }
+.purchase-notice > [data-slot], .purchase-notice > div { width: 100%; }
+@media (max-width: 540px) {
+  .purchase-pages.purchase-landing .purchase-masthead { padding: 32px 0; }
+}
+@media (prefers-reduced-motion: reduce) { .purchase-spinner { animation: none; } }
+
+/* Panel preview of the post-purchase modal: a static copy of the dialog over the thank-you page. */
+.post-offer-preview { position: relative; min-height: 100%; }
+.post-offer-preview-overlay { position: absolute; inset: 0; z-index: 10; display: flex; justify-content: center; align-items: flex-start; padding: 24px 16px; background: #00000099; }
+.post-offer-preview-dialog { position: sticky; top: 24px; display: grid; gap: 20px; width: 100%; max-width: 32rem; padding: 24px; color: var(--foreground); }
+.post-offer-preview-close { position: absolute; top: 12px; right: 12px; display: grid; width: 44px; height: 44px; place-items: center; color: var(--muted-foreground); }
+.post-offer-preview-close svg { width: 20px; height: 20px; }
+@media (min-width: 640px) { .post-offer-preview-dialog { padding: 32px; } }
+.post-offer-preview-dialog.is-inline { position: relative; top: auto; max-width: 40rem; margin: 0 auto; }
+
+/* The preview keeps long modal copy inside the same scrollable viewport as a live dialog. */
+.post-offer-preview { min-height: 100vh; }
+.post-offer-preview-dialog { max-height: calc(100dvh - 48px); overflow-y: auto; }
+.post-offer-preview-dialog.is-inline { max-height: none; overflow: visible; }

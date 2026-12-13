@@ -19,8 +19,8 @@ const tooWeak = (currency, rate) => LARGEST_ORDER * rate * 10 ** currencyDigits(
 // The currency a visitor is charged in, for the rates of the day: null when it is the store's
 // own, when there is no fresh rate for it, when Stripe does not charge in it (the rates only
 // carry the currencies it does), or when its amounts would not suit a charge.
-export function localCurrency(currency, fx, storeCurrency = BASE_CURRENCY, now = Date.now()) {
-  const code = String(currency ?? '').trim().toUpperCase(), base = String(storeCurrency ?? '').toUpperCase();
+export function localCurrency(currency, fx, now = Date.now()) {
+  const code = String(currency ?? '').trim().toUpperCase(), base = BASE_CURRENCY;
   if (!/^[A-Z]{3}$/.test(code) || code === base || tooStrong(code) || fx?.base !== base) return null;
   if (!(now - fx.fetchedAt <= RATES_MAX_AGE_MS)) return null;
   const rate = fx.rates?.[code];
@@ -30,17 +30,17 @@ export function localCurrency(currency, fx, storeCurrency = BASE_CURRENCY, now =
 // An amount of the store (in its minor unit) in the visitor's currency (in its own): whole units,
 // rounded down. What costs something never rounds down to nothing: it costs one unit at least.
 // Without `local` it is the store's amount, untouched.
-export function localAmount(amount, local, storeCurrency = BASE_CURRENCY) {
+export function localAmount(amount, local) {
   if (!local) return amount;
-  const units = Math.floor(amount / 10 ** currencyDigits(storeCurrency) * local.rate + 1e-9);
+  const units = Math.floor(amount / 10 ** currencyDigits(BASE_CURRENCY) * local.rate + 1e-9);
   return (amount > 0 ? Math.max(1, units) : units) * 10 ** currencyDigits(local.currency);
 }
 
 // The items of an order as the visitor is charged them: each price converted on its own, and the
 // total their sum, so it is the sum of what the page shows. Null when that total is more than
 // Stripe charges in the currency: the order is then charged in the store's.
-export function localOrder(items, local, storeCurrency = BASE_CURRENCY) {
-  const priced = items.map(item => ({ ...item, price: localAmount(item.price, local, storeCurrency) }));
+export function localOrder(items, local) {
+  const priced = items.map(item => ({ ...item, price: localAmount(item.price, local) }));
   const total = priced.reduce((sum, item) => sum + item.price, 0);
   return local && overStripeLimit(total, local.currency) ? null : { items: priced, total };
 }

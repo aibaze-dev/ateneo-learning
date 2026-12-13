@@ -1,19 +1,17 @@
 import type { Doc, Id, QueryCtx } from './functions';
 import { fail } from './validation';
 import { productDeliverables } from './deliveries';
-import { BASE_CURRENCY } from '../../shared/currencies.js';
 import { findLanguage } from '../../shared/languages.js';
 import { readyProduct, storeProductName } from '../../shared/product-copy.js';
-import { downsellTexts, localized, translationOf } from './localize';
+import { localized, translationOf } from './localize';
 
 type Product = Doc<'products'>;
 type Role = Product['role'];
 
 // A store with what it sells today: the structure of its offer (products by role, discounts,
-// pixels) and this store's own prices. Every amount is in `currency`: the base one, which every
-// store prices in (shared/currencies.js).
+// pixels) and this store's own prices. Every amount is in the base currency, which every store
+// prices in (shared/currencies.js BASE_CURRENCY).
 export type Sale = Doc<'stores'> & {
-  currency: string;
   // Safe for public views. The offer's internal name belongs only in the panel.
   mainProductName: string;
   offer: {
@@ -54,15 +52,10 @@ export async function resolveSale(ctx: QueryCtx, store: Doc<'stores'>): Promise<
   if (!main || !mainPrice) return null;
   const post = withRole(products, 'post_purchase')[0];
   const postPrice = post && prices.get(post._id)?.price;
-  // The popup of the downsell, as this store's language reads it.
-  const translation = await translationOf(ctx, offer, store.language);
-  const shown = localized({
-    backPopup: offer.downsell && downsellTexts(offer.downsell),
-    videoUrl: offer.downsell?.videoUrl,
-  }, translation);
+  // The video of the downsell page, as this store's language shows it.
+  const shown = localized({ videoUrl: offer.downsell?.videoUrl }, await translationOf(ctx, offer, store.language));
   return {
     ...store,
-    currency: BASE_CURRENCY,
     mainProductName: storeProductName(main, store.language) ?? main.name,
     offer: {
       mainProductId: main._id,
@@ -80,7 +73,7 @@ export async function resolveSale(ctx: QueryCtx, store: Doc<'stores'>): Promise<
       price: postPrice ?? 0,
       ...(offer.postPurchase.downsellPercent ? { downsellPercent: offer.postPurchase.downsellPercent } : {}),
     },
-    downsell: offer.downsell && { ...offer.downsell, ...shown.backPopup, ...(shown.videoUrl ? { videoUrl: shown.videoUrl } : {}) } as typeof offer.downsell,
+    downsell: offer.downsell && { enabled: offer.downsell.enabled, percent: offer.downsell.percent, ...(shown.videoUrl ? { videoUrl: shown.videoUrl } : {}) },
     tracking: offer.tracking,
   };
 }

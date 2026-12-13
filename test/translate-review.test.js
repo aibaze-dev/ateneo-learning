@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api, internal } from './api';
 import { normalizeCheckout } from '../shared/checkout-content.js';
-import { DOWNSELL_DEFAULTS } from '../shared/purchase-copy.js';
 import { createQuizTemplate, validateQuiz } from '../shared/quiz.js';
 import { applyTexts, collectTexts } from '../shared/translate.js';
 import { sourceKey } from '../shared/localize.js';
@@ -62,7 +61,7 @@ const product = (f, id = f.main) => f.t.run(ctx => ctx.db.get(id));
 const savedRow = (f, language = 'pt') => f.t.run(async ctx => (await ctx.db.query('translations').collect()).find(entry => entry.offerId === f.offerId && entry.language === language));
 // The product form sends every field back; `change` is what the seller edits in it.
 async function edit(f, id, change) {
-  const { _id, _creationTime, offerId, position, shortDescription, previousTexts, pendingBonusStores, ...saved } = await f.admin.query(api.products.get, { id });
+  const { _id, _creationTime, offerId, position, shortDescription, previousTexts, pendingBonusStores, ...saved } = await f.t.run(ctx => ctx.db.get(id));
   await f.admin.mutation(api.products.update, { id, ...saved, ...change });
 }
 
@@ -302,7 +301,7 @@ describe('the video and the links of a language', () => {
   it('take only an https link of their kind for a medium the offer has, and an empty one goes back to the original', async () => {
     const TERMS = 'https://example.com/terminos', VIDEO = 'https://cdn.example.com/oferta-es.mp4';
     const OWN = 'https://example.com/termos';
-    const f = await fixture({ downsell: { ...DOWNSELL_DEFAULTS, enabled: true, percent: 20, videoUrl: VIDEO } });
+    const f = await fixture({ downsell: { enabled: true, percent: 20, videoUrl: VIDEO } });
     await publish(f, { ...content, footer: footer(BRAND, TERMS) });
     await open(f, 'pt');
     await f.admin.mutation(api.products.setTexts, { id: f.main, language: 'pt', name: 'Livro', description: 'Livro digital' });
@@ -419,18 +418,16 @@ describe('automatic checkout translation', () => {
 });
 
 
-it('checks pre-existing markets before activation and translates only the checkout fields when publishing the checkout', async () => {
+it('translates only the checkout fields when publishing the checkout', async () => {
   const f = await fixture({ upsells: [{ key: 'extra', name: 'Sin precio', price: 1900 }] });
   await publish(f);
   await open(f, 'pt');
   const { offerId } = f;
-  const prepare = schedule => f.t.mutation(internal.translations.prepareExisting, { offerId, schedule });
-  expect(await prepare(false)).toEqual([{ language: 'pt', productIds: [f.main] }]);
+  // An extra the market has no price for is not sold there, so it is not waiting for a translation.
+  expect((await pendingProducts(f)).map(item => item.productId)).toEqual([f.main]);
+  // The product is translated by hand, so the market sells while its checkout is still pending.
+  await f.admin.mutation(api.products.setTexts, { id: f.main, language: 'pt', name: 'Livro', description: 'Livro digital' });
   const calls = mockClaude();
-  await prepare(true);
-  await f.t.finishAllScheduledFunctions(vi.runAllTimers);
-  expect(await prepare(false)).toEqual([]);
-  expect(sentTexts(calls)).not.toContain('Sin precio');
   await f.admin.mutation(api.offer_checkout.saveDraft, { offerId, content: {
     ...content, checkout: { showTimer: false },
     postPurchaseBenefits: { enabled: true, title: 'Beneficio especial', subtitle: '', items: [] },

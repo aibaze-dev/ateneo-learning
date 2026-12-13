@@ -8,7 +8,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState, PageSkeleton } from '@/components/Field.jsx';
-import { useStoreWorkspace } from './StoreWorkspace.jsx';
+import { usePanelContext } from './PanelContext.jsx';
 import { EMAIL_STATES, emailState, hasError, summarize } from './recovery-status.js';
 import { RECOVERY_PAUSE_MS } from '../../shared/recovery.js';
 import { cn } from '@/lib/utils.js';
@@ -30,7 +30,7 @@ function useNow(every) {
 }
 
 function Segmented({ label, options, value, onChange }) {
-  return <div className="catalog-segmented" role="group" aria-label={label}>
+  return <div className="segmented" role="group" aria-label={label}>
     {Object.entries(options).map(([id, text]) => <button type="button" key={id} aria-pressed={value === id} className={value === id ? 'is-active' : ''} onClick={() => onChange(id)}>{text}</button>)}
   </div>;
 }
@@ -129,7 +129,7 @@ export function FailedCheckouts({ data, now }) {
 }
 
 export default function FailedCheckoutsPage() {
-  const { store } = useStoreWorkspace();
+  const { store } = usePanelContext();
   const data = useQuery(api.recovery.automation, store ? { storeId: store._id } : 'skip');
   // "Programado" turns into an error when its time passes, also with the page left open.
   return <FailedCheckouts key={store?._id} data={data} now={useNow(60_000)} />;

@@ -5,7 +5,7 @@ import { checkoutConfig, checkoutDefaults } from '../shared/checkout-copy.js';
 import { backPopupConfig, postLabels } from '../shared/purchase-copy.js';
 import { postPurchaseContent } from '../shared/post-purchase.js';
 import { STORE_LANGUAGE_CODES, stripeLanguage } from '../shared/languages.js';
-import { ENGLISH, LOCALES, TEXT_PARTS, defaultTexts, editedTexts, isDefaultText, moveContent, tieContent, tieTexts } from '../shared/locales/index.js';
+import { ENGLISH, LOCALES, TEXT_PARTS, defaultTexts, isDefaultText, moveContent, tieTexts } from '../shared/locales/index.js';
 import { EMPTY_CHECKOUT, normalizeCheckout } from '../shared/checkout-content.js';
 import { deliveryEmail } from '../convex/emails';
 
@@ -82,16 +82,15 @@ describe('a text nobody rewrote follows the store’s language', () => {
 });
 
 describe('moving a content between languages', () => {
-  it('ties, moves and filters whole contents part by part', () => {
+  it('ties and moves whole contents part by part', () => {
     const saved = { checkout: { secure: 'Pago seguro', pay: 'Paga {importe} ya', showTimer: false }, postPurchaseBenefits: { title: LOCALES.es.sections.postPurchaseBenefits.title, subtitle: 'Mi subtítulo' }, footer: { brandName: 'Mi marca' }, offerProducts: { a: { name: 'x' } } };
     // From Spanish to Polish: what was a Spanish default becomes the Polish one; the rest waits for the translation.
     expect(moveContent(saved, 'es', 'pl')).toEqual({ ...saved, checkout: { ...saved.checkout, secure: LOCALES.pl.checkout.secure }, postPurchaseBenefits: { title: LOCALES.pl.sections.postPurchaseBenefits.title, subtitle: 'Mi subtítulo' } });
     // Saved content keeps unedited texts in English.
     expect(moveContent(saved, 'es', 'en').checkout.secure).toBe('Secure checkout');
-    expect(tieContent(moveContent(saved, 'es', 'en'), 'lt').checkout).toEqual({ secure: LOCALES.lt.checkout.secure, pay: 'Paga {importe} ya', showTimer: false });
-    expect(editedTexts('checkout', saved.checkout, 'es')).toEqual({ pay: 'Paga {importe} ya', showTimer: false });
+    expect(tieTexts('checkout', moveContent(saved, 'es', 'en').checkout, 'lt')).toEqual({ secure: LOCALES.lt.checkout.secure, pay: 'Paga {importe} ya', showTimer: false });
     expect(tieTexts('offerProducts', saved.offerProducts, 'pl')).toBe(saved.offerProducts);
-    expect(tieContent(undefined, 'pl')).toEqual({});
+    expect(moveContent(undefined, 'es', 'pl')).toEqual({});
   });
 });
 

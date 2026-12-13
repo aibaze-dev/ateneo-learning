@@ -3,11 +3,11 @@ import { Link } from 'react-router-dom';
 import { ArrowUpRight, BookOpen, Gift, Sparkles, Tag } from 'lucide-react';
 import { formatMoney } from '@/lib/format.js';
 import { offerPath, productsPath, storePath } from '@/lib/panel-routes.js';
+import { BASE_CURRENCY } from '../../shared/currencies.js';
 
 // What this store sells: the offer's products at this store's prices.
-export default function StoreOfferSummary({ store, products, openInNewTab = false }) {
+export default function MarketPricesSummary({ store, products }) {
   const base = storePath(store._id);
-  const linkProps = openInNewTab ? { target: '_blank', rel: 'noreferrer' } : {};
   const name = id => storeProductName(products.find(product => product._id === id), store.language) || 'Producto no disponible';
   const sections = [
     { title: 'Producto principal', icon: BookOpen, items: [{ productId: store.offer.mainProductId, price: store.offer.price }] },
@@ -19,8 +19,8 @@ export default function StoreOfferSummary({ store, products, openInNewTab = fals
     <h2 className="text-lg font-semibold">Oferta de esta tienda</h2>
     <p className="mt-2 text-sm leading-6 text-muted-foreground">El checkout usa estos precios y permite sumar upsells; la oferta post-compra aparece después del pago.</p>
     <div className="mt-5 grid gap-4 sm:grid-cols-2">{sections.map(({ title, to = `${base}/precios`, icon: Icon, items, free, empty }) => <div key={title} className="min-w-0 rounded-xl border p-4">
-      <Link {...linkProps} to={to} className="flex min-h-10 items-center gap-2 text-sm font-semibold hover:text-primary"><Icon className="size-4 shrink-0 text-primary" aria-hidden="true" /><span className="flex-1">{title}</span><ArrowUpRight className="size-4 shrink-0" aria-hidden="true" /></Link>
-      {items.length ? <ul className="mt-2 divide-y">{items.map(item => <li key={item.productId} className="flex flex-wrap items-baseline justify-between gap-2 py-3 text-sm"><Link {...linkProps} className="min-w-0 break-words underline decoration-border underline-offset-4 hover:text-primary" to={`${productsPath(store.offerId)}/${item.productId}`}>{name(item.productId)}</Link><span className="shrink-0 font-medium">{free ? 'Gratis' : formatMoney(item.price, store.currency)}</span></li>)}</ul> : <p className="py-3 text-sm text-muted-foreground">{empty}</p>}
+      <Link to={to} className="flex min-h-10 items-center gap-2 text-sm font-semibold hover:text-primary"><Icon className="size-4 shrink-0 text-primary" aria-hidden="true" /><span className="flex-1">{title}</span><ArrowUpRight className="size-4 shrink-0" aria-hidden="true" /></Link>
+      {items.length ? <ul className="mt-2 divide-y">{items.map(item => <li key={item.productId} className="flex flex-wrap items-baseline justify-between gap-2 py-3 text-sm"><Link className="min-w-0 break-words underline decoration-border underline-offset-4 hover:text-primary" to={`${productsPath(store.offerId)}/${item.productId}`}>{name(item.productId)}</Link><span className="shrink-0 font-medium">{free ? 'Gratis' : formatMoney(item.price, BASE_CURRENCY)}</span></li>)}</ul> : <p className="py-3 text-sm text-muted-foreground">{empty}</p>}
     </div>)}</div>
     <p className="mt-4 text-xs leading-6 text-muted-foreground">Los productos son los de la oferta; los precios, los de esta tienda. Sus cambios se aplican sin volver a publicar nada. Las compras anteriores conservan sus importes.</p>
   </section>;

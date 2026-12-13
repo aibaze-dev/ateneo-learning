@@ -8,7 +8,7 @@ import { errorText, formatDate } from '@/lib/format.js';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
-import { StoreNotReady, useStoreWorkspace } from './StoreWorkspace.jsx';
+import { StoreNotReady, usePanelContext } from './PanelContext.jsx';
 import { CustomFrame } from '@/storefront/CustomLanding.jsx';
 import { cleanCustomHtml, customAdjustPrompt, customLandingPrompt, customPriceValues, discountParts, validateCustomHtml } from '../../shared/custom-landing.js';
 import { offerCheckoutPath, storePath } from '@/lib/panel-routes.js';
@@ -18,7 +18,7 @@ import { usePromptCopy } from './usePromptCopy.js';
 export default function CustomLandingPage() {
   const { storeId } = useParams();
   const data = useQuery(api.customLandings.get, { storeId });
-  const { store } = useStoreWorkspace();
+  const { store } = usePanelContext();
   const save = useMutation(api.customLandings.save);
   const publish = useMutation(api.customLandings.publish);
   if (data === undefined) return <PageSkeleton label="Cargando landing custom" />;
@@ -40,8 +40,8 @@ function CustomPreview({ mode, ...frame }) {
   }, []);
   const width = mode === 'mobile' ? 390 : 1040;
   const scale = size.width ? Math.min(1, size.width / width) : 1;
-  return <div ref={viewport} className="landing-preview-viewport">
-    <div className="landing-preview-canvas" style={{ width: width * scale }}>
+  return <div ref={viewport} className="editor-preview-viewport">
+    <div className="editor-preview-canvas" style={{ width: width * scale }}>
       <CustomFrame {...frame} style={{ width, height: size.height ? size.height / scale : '100%', transform: `scale(${scale})`, transformOrigin: 'top left' }} />
     </div>
   </div>;

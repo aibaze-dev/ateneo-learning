@@ -6,7 +6,7 @@ import { CheckoutPaymentPreview } from '@/storefront/CheckoutPayment.jsx';
 import { Link } from 'react-router-dom';
 import { PageSkeleton } from '@/components/Field.jsx';
 import { usePreviewSection } from './PreviewEditing.jsx';
-import './classic-landing.css';
+import './purchase-pages.css';
 import './thank-you.css';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowRight, BookOpen, LifeBuoy, Check, MessageCircle, Download, ExternalLink, Gift, Globe, LoaderCircle, MailWarning, PlusCircle, Receipt, Star, X } from 'lucide-react';
@@ -14,7 +14,7 @@ import brand from '@/config/brandData.json';
 import { groupDeliveries } from '@/storefront/delivery-groups.js';
 import { downloadFile, isDownloadable } from '@/storefront/download.js';
 import PostPurchaseOfferCard from './PostPurchaseOfferCard.jsx';
-import { classicTheme } from '../../shared/classic-design.js';
+import { purchaseTheme } from '../../shared/purchase-theme.js';
 import { normalizeCheckout } from '../../shared/checkout-content.js';
 import { storefrontMoney as money } from '@/lib/storefront-money.js';
 import { paidTotal } from '../../shared/currencies.js';
@@ -24,12 +24,12 @@ import { videoSource } from '../../shared/post-purchase.js';
 export function PurchaseLanding({ presentation = {}, storeName = '', eyebrow, title, subtitle, busy = false, preview = false, className = '', hero = null, children }) {
   const edit = usePreviewSection();
   const labels = postLabels(presentation);
-  return <div className={`sales-landing classic-landing purchase-landing ${className}`.trim()} style={classicTheme(presentation.accentColor)}>
+  return <div className={`purchase-pages purchase-landing ${className}`.trim()} style={purchaseTheme(presentation.accentColor)}>
     <main>
-      {hero ?? <header className="classic-masthead purchase-masthead">
-        <div className="sales-container sales-slim">
-          <div className="sales-hero-heading">
-            {eyebrow && <span className="sales-eyebrow">{eyebrow}</span>}
+      {hero ?? <header className="purchase-masthead">
+        <div className="purchase-container purchase-slim">
+          <div className="purchase-hero-heading">
+            {eyebrow && <span className="purchase-eyebrow">{eyebrow}</span>}
             <h1>{busy && <LoaderCircle className="purchase-spinner animate-spin" aria-hidden="true" />}{title}</h1>
             {subtitle && <p>{subtitle}</p>}
           </div>
@@ -37,7 +37,7 @@ export function PurchaseLanding({ presentation = {}, storeName = '', eyebrow, ti
       </header>}
       {children}
     </main>
-    <footer {...edit('checkoutLegal')} className="sales-footer"><div className="sales-container sales-slim">
+    <footer {...edit('checkoutLegal')} className="purchase-footer"><div className="purchase-container purchase-slim">
       <p>© {new Date().getFullYear()} {presentation.brandName || storeName}. {labels.rights}</p>
       {(presentation.termsUrl || presentation.privacyUrl) && <nav aria-label={labels.legal}>{presentation.termsUrl && <a onClick={event => { if (preview) event.preventDefault(); }} href={presentation.termsUrl} target="_blank" rel="noreferrer">{labels.terms}</a>}{presentation.privacyUrl && <a onClick={event => { if (preview) event.preventDefault(); }} href={presentation.privacyUrl} target="_blank" rel="noreferrer">{labels.privacy}</a>}</nav>}
     </div></footer>
@@ -45,7 +45,7 @@ export function PurchaseLanding({ presentation = {}, storeName = '', eyebrow, ti
 }
 
 export function PurchaseSection({ soft = false, label, children }) {
-  return <section className={`sales-section ${soft ? 'sales-soft' : ''}`} aria-label={label}><div className="sales-container sales-slim">{children}</div></section>;
+  return <section className={`purchase-section ${soft ? 'purchase-soft' : ''}`} aria-label={label}><div className="purchase-container purchase-slim">{children}</div></section>;
 }
 
 // Download of one file: busy while it is fetched, so a second click does not start another.
@@ -147,7 +147,7 @@ export function ProductBook({ name = '', coverUrl = '', target = false, web = fa
 // Hero of the paid page: confirmation, the main product's first action and its book.
 function ThanksHero({ eyebrow, title, subtitle, main, preview, labels }) {
   return <header className="thanks-hero">
-    <div className="sales-container thanks-hero-inner">
+    <div className="purchase-container thanks-hero-inner">
       <div className="thanks-hero-copy">
         <span className="thanks-hero-badge"><span className="thanks-hero-check"><Check aria-hidden="true" /></span>{eyebrow}</span>
         <h1>{title}</h1>
@@ -268,7 +268,7 @@ export function PurchaseResult({ status = 'paid', presentation = {}, storeName, 
   const main = groupDeliveries(deliveries)[0]?.links[0] ?? null;
   const hero = <ThanksHero eyebrow={copy.paidEyebrow} title={copy.paidTitle} subtitle={emailed ? copy.emailedText : copy.savedText} main={main} preview={preview} labels={copy} />;
   return <PurchaseLanding preview={preview} presentation={presentation} storeName={storeName} hero={hero} className={`is-paid ${entrance}`}>
-    <div className="thanks-body"><div className="sales-container">
+    <div className="thanks-body"><div className="purchase-container">
       <div className={`thanks-grid${order?.items?.length ? '' : ' is-single'}`}>
         <DeliveryLinks deliveries={deliveries} preview={preview} labels={copy} />
         <OrderSummary order={order} labels={copy} />
@@ -330,11 +330,11 @@ export function PostPurchasePreview({ view, stage = 'offer', modal = true, state
       status={RESULT_STATES.includes(state) && !['saved', 'empty'].includes(state) ? state : 'paid'} emailed={state !== 'saved'} deliveries={state === 'empty' ? [] : examples} order={state === 'empty' ? null : exampleOrder} preview>
       {unavailableStage && offer && showOffer && <PurchaseSection><p className="purchase-notice">No hay un descuento de post-compra configurado para esta tienda. Configuralo en Downsell para previsualizar esta variante con su precio real.</p></PurchaseSection>}
       {!offer && showOffer && <PurchaseSection><p className="purchase-notice">Activá la oferta post-compra y elegí un producto en «Oferta post-compra» para previsualizar este modal.</p></PurchaseSection>}
-      {offer && !modal && showOffer && !dismissed && <PurchaseSection label={labels.offerDescription}><div className="classic-offer-dialog post-offer-preview-dialog is-inline" style={classicTheme(content.style.accentColor)}>{card}</div></PurchaseSection>}
+      {offer && !modal && showOffer && !dismissed && <PurchaseSection label={labels.offerDescription}><div className="offer-dialog post-offer-preview-dialog is-inline" style={purchaseTheme(content.style.accentColor)}>{card}</div></PurchaseSection>}
       {dismissed && showOffer && <PurchaseSection><div className="space-y-4 rounded-xl border p-5 text-sm leading-6"><p>El modal se cerró. Probá los disparadores de reapertura o volvé a elegir una variante desde el mapa.</p><div className="flex flex-wrap gap-3">{['visibility', 'mouse'].map(trigger => <button key={trigger} type="button" className="rounded-lg border p-3 disabled:opacity-40" disabled={!claimReopen(configuredOffer, funnel, trigger)} onClick={() => reopen(trigger)}>{trigger === 'visibility' ? 'Simular regreso a la pestaña' : 'Simular salida con el mouse'}</button>)}</div></div></PurchaseSection>}
     </PurchaseResult>
     {offer && !unavailableStage && modal && showOffer && !dismissed && <div className="post-offer-preview-overlay">
-      <div role="dialog" aria-modal="false" aria-label={labels.offerDescription} className="classic-offer-dialog post-offer-preview-dialog" style={classicTheme(content.style.accentColor)}>
+      <div role="dialog" aria-modal="false" aria-label={labels.offerDescription} className="offer-dialog post-offer-preview-dialog" style={purchaseTheme(content.style.accentColor)}>
         <button type="button" className="post-offer-preview-close" disabled={state === 'processing' || state === 'preparing'} aria-label={labels.close} onClick={dismiss}><X /></button>
         {card}
       </div>

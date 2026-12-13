@@ -9,7 +9,7 @@ import { POST_PURCHASE_PREVIEW_STAGES } from '../../shared/post-purchase.js';
 
 // The checkout's editor preview: /checkout, its popups, /gracias and the post-purchase offer.
 // A separate viewport makes it use the exact public mobile/desktop styles.
-const DOCUMENT = '<!doctype html><html lang="en-US"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="preview-root"></div></body></html>';
+const DOCUMENT = '<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="preview-root"></div></body></html>';
 export default function CheckoutFrame({ view, mode, target = 'checkout', previewRevision = 0, checkoutState = 'ready', postState = 'offer', postAsModal = true, onPostStageChange, onPreviewExtras, onSelectSection }) {
   const [root, setRoot] = useState(null);
   const viewportRef = useRef(null);
@@ -49,8 +49,8 @@ export default function CheckoutFrame({ view, mode, target = 'checkout', preview
     const purchase = selected ? { ...view, offer: { ...view.offer, upsells: view.offer.upsells.filter(item => selected.includes(item.productId)) } } : view;
     screen = <PostPurchasePreview key={previewRevision} view={purchase} stage={POST_PURCHASE_PREVIEW_STAGES[target]} modal={postAsModal} state={postState} onStageChange={onPostStageChange} />;
   }
-  return <div ref={viewportRef} className={`landing-preview-viewport ${mode === 'mobile' ? 'is-mobile' : ''}`}>
-    <div className="landing-preview-canvas" style={{ width: frameWidth * scale }}>
+  return <div ref={viewportRef} className={`editor-preview-viewport ${mode === 'mobile' ? 'is-mobile' : ''}`}>
+    <div className="editor-preview-canvas" style={{ width: frameWidth * scale }}>
       <iframe title="Vista previa de tu checkout" srcDoc={DOCUMENT} onLoad={ready} style={{ width: frameWidth, height: size.height ? size.height / scale : '100%', transform: `scale(${scale})`, transformOrigin: 'top left' }} />
     </div>
     {root && createPortal(<PreviewEditing onSelectSection={onSelectSection}>{screen}</PreviewEditing>, root)}

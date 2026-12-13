@@ -49,8 +49,8 @@ El componente `@convex-dev/static-hosting` construye Vite, despliega Convex y su
 
 La app está construida sobre la base de proyectos de Ateneo (React/Vite, Convex, Better Auth, Static Hosting). De esa base se conserva:
 
-- `src/config/brandData.json`: `name`, `shortName`, `logoUrl` (`/company-logo.svg`) y `primaryColor`, entre otros. Nunca poner credenciales en este JSON.
-- `src/config/businessData.json`: `countryCode`, `countryName`, `stateCode`, `stateName`, `currency`, `locale`, `timeZone`, `mapCenter` y `mapZoom`. De acá salen la moneda base (`BASE_CURRENCY` en `shared/currencies.js`) y la zona horaria de las fechas de negocio. Cambiar el JSON no convierte importes ni migra fechas.
+- `src/config/brandData.json`: `name`, `shortName`, `logoUrl` (`/company-logo.svg`), `primaryColor` (el color del panel), `checkoutColor` (el color por defecto del checkout y de los mails) y `purchaseEmail`. Nunca poner credenciales en este JSON.
+- `src/config/businessData.json`: `currency`, `locale` y `timeZone`. De acá salen la moneda base (`BASE_CURRENCY` en `shared/currencies.js`) y la zona horaria de las fechas de negocio. Cambiar el JSON no convierte importes ni migra fechas.
 - `src/App.jsx` exporta la app; `src/theme.css` tiene los imports de Tailwind y fuente y los tokens; `src/styles.css`, la composición. El alias `@/` apunta a `src/`.
 - `src/main.jsx` monta `ConvexBetterAuthProvider`. `src/lib/auth-client.js` exporta `authClient`; `src/components/AuthPanel.jsx` es el formulario de acceso.
 - No modificar el workflow, los scripts de deploy, el entrypoint, `convex/convex.config.ts`, `convex/auth.config.ts`, `convex/lib/auth_origins.js` ni `src/lib/auth-client.js`. Al ampliar `convex/http.ts`, conservar las rutas de auth y de hosting.
@@ -158,7 +158,7 @@ Una oferta que nunca guardó un checkout usa el predeterminado (`EMPTY_CHECKOUT`
 
 Los textos fijos de las páginas de compra (botones, avisos, errores, etiquetas de `/gracias`, textos de los pop-ups) no se guardan: salen de `shared/locales` en el idioma de cada mercado. `purchaseContent` (`convex/lib/purchase.ts`) arma lo que muestran las páginas de compra de un mercado: el checkout publicado, traducido a su idioma y pintado con su color.
 
-**Color.** Se define solo en el checkout de la oferta (`purchaseStyle.accentColor`, un hex de seis dígitos). Sin uno, se usa el color por defecto (`CLASSIC_ACCENT` en `shared/classic-design.js`, que no sale de `brandData.json`). Lo toman `/checkout`, `/oferta`, `/gracias`, sus pop-ups, la oferta post-compra y los emails al comprador. El botón de pagar es siempre azul (`--checkout-blue` en `src/styles.css`). La pantalla Checkout tiene **Copiar prompt de color** (`checkoutColorPrompt`): el vendedor lo pega en el agente que armó su landing, que lee el color principal de esa landing y lo manda con `POST /api/offers/checkout-color/<offerId>` (`CHECKOUT_COLOR_PATH`, `convex/http.ts`), con el `UPLOAD_TOKEN` como bearer y cuerpo `{ "color": "#rrggbb" }` (`""` vuelve al color de la marca). Queda en el borrador del checkout (`offer_checkout.uploadColor`) y llega al comprador con «Publicar checkout». Respuesta: `{ ok, status: 'draft', color, live }`. Errores: 401 (token), 404 `offer_not_found` y 422 `invalid_color`. El ejemplo del prompt dice `#RRGGBB`, que no es un color: un comando sin reemplazar se rechaza.
+**Color.** Se define solo en el checkout de la oferta (`purchaseStyle.accentColor`, un hex de seis dígitos). Sin uno, se usa el color por defecto (`DEFAULT_ACCENT` en `shared/purchase-theme.js`, que no sale de `brandData.json`). Lo toman `/checkout`, `/oferta`, `/gracias`, sus pop-ups, la oferta post-compra y los emails al comprador. El botón de pagar es siempre azul (`--checkout-blue` en `src/styles.css`). La pantalla Checkout tiene **Copiar prompt de color** (`checkoutColorPrompt`): el vendedor lo pega en el agente que armó su landing, que lee el color principal de esa landing y lo manda con `POST /api/offers/checkout-color/<offerId>` (`CHECKOUT_COLOR_PATH`, `convex/http.ts`), con el `UPLOAD_TOKEN` como bearer y cuerpo `{ "color": "#rrggbb" }` (`""` vuelve al color de la marca). Queda en el borrador del checkout (`offer_checkout.uploadColor`) y llega al comprador con «Publicar checkout». Respuesta: `{ ok, status: 'draft', color, live }`. Errores: 401 (token), 404 `offer_not_found` y 422 `invalid_color`. El ejemplo del prompt dice `#RRGGBB`, que no es un color: un comando sin reemplazar se rechaza.
 
 ### La página de pago
 
@@ -271,8 +271,6 @@ Lo que la oferta dice en su idioma original se muestra traducido en los mercados
 - **Imágenes, videos y enlaces** (`translations.setMedia`): cada idioma puede tener su versión de un video o un enlace de la oferta, por ejemplo un video hablado o los términos legales. Vacío usa el original.
 - **Pantalla Idiomas** (`/panel/ofertas/:offerId/idiomas`, `src/panel/OfferLanguagesPage.jsx`): una pestaña por cada idioma en que la oferta vende además del original, con sus pendientes, «Traducir lo pendiente», la tabla original → traducción (filtros y búsqueda; se guarda al salir de cada campo) y los medios por idioma. El menú de la oferta muestra cuántos textos faltan.
 
-La función interna `translations:prepareExisting` recibe `offerId` e informa los productos pendientes por idioma; con `schedule: true` programa su traducción. No modifica pedidos ni publica borradores.
-
 La traducción usa la API de Claude y necesita `ANTHROPIC_API_KEY`. Sin ella, el mercado se abre igual y sus textos quedan pendientes.
 
 ## Idiomas de tienda y monedas de cobro
@@ -312,7 +310,7 @@ El menú de la oferta no tiene quiz ni landing: se entra a ellos desde cada merc
 
 ## Emails, recuperación y soporte
 
-**Emails de compra** (`convex/emails.ts`, `convex/lib/resend.ts`): se encolan dentro de la misma mutación del webhook, así que solo salen si el pago quedó registrado. Usan `Idempotency-Key` por transacción, reintentan errores temporales (429, 5xx, red) hasta 5 veces y no se envían si la compra se reembolsó antes. Sus textos son fijos y salen en el idioma del mercado; su paleta sale del color del checkout de la oferta (`classicTheme`, `shared/classic-design.js`). El aviso interno de cobro a revisar usa el color de `brandData.json` y no incluye accesos. El estado del envío se ve en «Cobros y entregas».
+**Emails de compra** (`convex/emails.ts`, `convex/lib/resend.ts`): se encolan dentro de la misma mutación del webhook, así que solo salen si el pago quedó registrado. Usan `Idempotency-Key` por transacción, reintentan errores temporales (429, 5xx, red) hasta 5 veces y no se envían si la compra se reembolsó antes. Sus textos son fijos y salen en el idioma del mercado; su paleta sale del color del checkout de la oferta (`purchaseTheme`, `shared/purchase-theme.js`). El aviso interno de cobro a revisar usa el color de `brandData.json` y no incluye accesos. El estado del envío se ve en «Cobros y entregas».
 
 **Recuperación de checkouts** (`convex/recovery.ts`, tiempos en `shared/recovery.js`): cuando el webhook marca una orden con email como `expired` o `failed`, programa tres emails: a los 40 minutos, a las 24 horas y a los 7 días. No hay envío manual. Cada uno vuelve a comprobar en el servidor: no sale si la persona ya compró, si la tienda no está activa, si falta Resend o si le llegó otro email en las últimas 12 horas. Una persona entra en la secuencia como máximo una vez cada 14 días por oferta (`RECOVERY_PAUSE_MS`). Las ofertas post-compra no cuentan.
 

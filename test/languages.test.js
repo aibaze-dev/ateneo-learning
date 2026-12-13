@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PAYMENT_LOCALES, STORE_LANGUAGES, STORE_LANGUAGE_CHOICES, STORE_LANGUAGE_CODES, findLanguage, isStoreLanguage, storeLocale } from '../shared/languages.js';
-import { NOTICE_REGIONS, NOTICE_REGION_BY_LANGUAGE } from '../shared/landing-copy.js';
+import { PAYMENT_LOCALES, STORE_LANGUAGES, STORE_LANGUAGE_CODES, findLanguage, isStoreLanguage, storeLocale } from '../shared/languages.js';
+import { NOTICE_REGIONS, NOTICE_REGION_BY_LANGUAGE } from '../shared/purchase-notices.js';
 import { ENGLISH, LOCALES } from '../shared/locales/index.js';
 import { TEXT_COUNT, languageStatus, missing } from '../shared/locales/status.js';
 import { productTexts, storeLanguage } from '../convex/schema';
@@ -31,9 +31,6 @@ describe('the store languages', () => {
     expect(Object.keys(productTexts.fields)).toEqual(STORE_LANGUAGE_CODES);
     const englishOnly = ['ca','sr','uk','mk','sq','is','hy','ka','kk','hi','bn'];
     expect(PAYMENT_LOCALES).toEqual([...STORE_LANGUAGE_CODES.filter(code => !englishOnly.includes(code)), 'auto']);
-    // "es, en, pt o lt": every code, as the panel's messages and the JSON prompt list them.
-    expect(STORE_LANGUAGE_CHOICES.split(/, | o /)).toEqual(STORE_LANGUAGE_CODES);
-    expect(STORE_LANGUAGE_CHOICES).toContain(` o ${STORE_LANGUAGE_CODES.at(-1)}`);
     for (const code of STORE_LANGUAGE_CODES) expect(isStoreLanguage(code), code).toBe(true);
     for (const value of ['xx', 'toString', '', undefined, null]) expect(isStoreLanguage(value), String(value)).toBe(false);
     // A store without a language, or in one that is not sold in, reads like an English one.

@@ -15,7 +15,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { STORE_LANGUAGES, findLanguage } from '../../shared/languages.js';
 import { productTextChanges, storeProductCopy } from '../../shared/product-copy.js';
 import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
-import { CoverArt, SectionHeading } from './CatalogParts.jsx';
+import { CoverArt, SectionHeading } from './ProductParts.jsx';
 import { ViewContentButton } from './DeliverableViewer.jsx';
 import { PRODUCT_ROLES, offerLanguages } from './ProductsPage.jsx';
 
@@ -39,7 +39,7 @@ function Choice({ legend, value, options, onChange, disabled, srLegend = false }
   const name = useId();
   return <fieldset className="min-w-0 space-y-2.5">
     <legend className={cn('text-sm font-medium', srLegend && 'sr-only')}>{legend}</legend>
-    <div className="catalog-segmented">{options.map(({ value: option, label, icon: Icon }) => <label key={option} className={cn(value === option && 'is-active')}>
+    <div className="segmented">{options.map(({ value: option, label, icon: Icon }) => <label key={option} className={cn(value === option && 'is-active')}>
       <input type="radio" className="sr-only" name={name} value={option} checked={value === option} onChange={() => onChange(option)} disabled={disabled} />
       {Icon && <Icon className="size-4" aria-hidden="true" />}{label}
     </label>)}</div>
@@ -52,11 +52,11 @@ function RoleCards({ value, onChange, available, disabled }) {
   const name = useId();
   return <fieldset className="min-w-0 space-y-2.5">
     <legend className="text-sm font-medium">Lugar en la oferta</legend>
-    <div className="catalog-roles">{PRODUCT_ROLES.map(({ role, icon: Icon, limit }) => {
+    <div className="product-roles">{PRODUCT_ROLES.map(({ role, icon: Icon, limit }) => {
       const full = !available.includes(role);
-      return <label key={role} className={cn('catalog-role', value === role && 'is-active', full && 'is-full')}>
+      return <label key={role} className={cn('product-role', value === role && 'is-active', full && 'is-full')}>
         <input type="radio" className="sr-only" name={name} value={role} checked={value === role} onChange={() => onChange(role)} disabled={disabled || full} />
-        <span className="catalog-role-icon" aria-hidden="true"><Icon /></span>
+        <span className="product-role-icon" aria-hidden="true"><Icon /></span>
         <span className="min-w-0">
           <span className="block text-sm font-semibold">{ROLE_CARDS[role].label}</span>
           <span className="block text-xs leading-5 text-muted-foreground">{full ? (limit === 1 ? 'La oferta ya tiene uno.' : `La oferta ya tiene ${limit}.`) : ROLE_CARDS[role].note}</span>
@@ -78,13 +78,13 @@ function LanguageTabs({ id, languages, original, current, onSelect, issue }) {
     onSelect(next);
     tabs.current[next]?.focus();
   };
-  return <div role="tablist" aria-label="Idiomas del producto" className="catalog-tabs">{languages.map((code, index) => {
+  return <div role="tablist" aria-label="Idiomas del producto" className="product-tabs">{languages.map((code, index) => {
     const problem = issue(code);
     return <button key={code} ref={node => { tabs.current[code] = node; }} type="button" role="tab" id={`${id}-tab-${code}`} aria-controls={`${id}-panel`} aria-selected={code === current} tabIndex={code === current ? 0 : -1}
-      className={cn('catalog-tab', code === current && 'is-active')} onClick={() => onSelect(code)} onKeyDown={event => move(event, index)}>
+      className={cn('product-tab', code === current && 'is-active')} onClick={() => onSelect(code)} onKeyDown={event => move(event, index)}>
       <span aria-hidden="true">{findLanguage(code)?.flag}</span>{languageName(code)}
-      {code === original && <span className="catalog-tab-tag">Original</span>}
-      {problem && <><span className="catalog-tab-dot" aria-hidden="true" /><span className="sr-only">: {problem}</span></>}
+      {code === original && <span className="product-tab-tag">Original</span>}
+      {problem && <><span className="product-tab-dot" aria-hidden="true" /><span className="sr-only">: {problem}</span></>}
     </button>;
   })}</div>;
 }
@@ -100,7 +100,7 @@ function LanguageFiles({ code, items, onChange, disabled, required }) {
   </div>;
   if (items.length === 0) return <div className="space-y-3">
     {heading}
-    <div className="catalog-dropzone">
+    <div className="product-dropzone">
       <PackageOpen className="size-8 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
       <p className="text-sm font-medium">{required ? `Falta el archivo en ${lowerName(code)}` : `Todavía sin archivo en ${lowerName(code)}`}</p>
       <p className="max-w-sm text-xs leading-5 text-muted-foreground">{required ? 'Sin él, las tiendas en este idioma no pueden vender. Podés guardar ahora y sumarlo después.' : 'Subí el PDF del ebook en este idioma o sumá un enlace externo.'}</p>
@@ -116,10 +116,10 @@ function LanguageFiles({ code, items, onChange, disabled, required }) {
       const kind = item.kind ?? 'file';
       const KindIcon = kind === 'link' ? Link2 : FileText;
       const label = `${index + 1} en ${lowerName(code)}`;
-      return <li key={index}><fieldset className="catalog-deliverable is-editable">
+      return <li key={index}><fieldset className="product-deliverable is-editable">
         <legend className="sr-only">Entregable {label}</legend>
         <div className="flex w-full flex-wrap items-center gap-3">
-          <span className="catalog-step" aria-hidden="true"><KindIcon /></span>
+          <span className="product-step" aria-hidden="true"><KindIcon /></span>
           <p className="min-w-0 flex-1 truncate text-sm font-semibold">{item.title.trim() || `Entregable ${index + 1}`}</p>
           <div className="order-last w-full sm:order-none sm:w-auto"><Choice legend={`Tipo del entregable ${label}`} srLegend value={kind} options={KINDS} onChange={next => setItem(index, { kind: next, url: '' })} disabled={disabled} /></div>
           <Button type="button" variant="ghost" size="icon" className="size-11 text-muted-foreground hover:text-destructive" disabled={disabled} aria-label={`Quitar entregable ${label}`} onClick={() => onChange(items.filter((_, i) => i !== index))}><Trash2 aria-hidden="true" /></Button>
@@ -272,9 +272,9 @@ function ProductForm({ offerId, productId }) {
       </div>
     </div>
 
-    <div className="catalog-detail">
+    <div className="product-detail">
       <div className="min-w-0 space-y-6">
-        <section className="catalog-panel" aria-labelledby="section-data">
+        <section className="product-panel" aria-labelledby="section-data">
           <SectionHeading id="section-data" step={1} title="Qué es" description="Vale para todas las tiendas de la oferta, en cualquier idioma." />
           <div className="space-y-2">
             <Choice legend="Tipo de producto" value={form.type} options={TYPES} onChange={type => set({ type })} disabled={busy} />
@@ -282,7 +282,7 @@ function ProductForm({ offerId, productId }) {
           </div>
           <RoleCards value={form.role} onChange={role => set({ role })} available={roles} disabled={busy} />
           <ImageField label="Portada" value={form.coverUrl} onChange={coverUrl => set({ coverUrl })} disabled={busy} uploadOnly hint="Opcional. La misma en todos los idiomas: se muestra en el checkout y este panel." />
-          {(form.role === 'upsell' || form.featured) && <div className="catalog-toggle">
+          {(form.role === 'upsell' || form.featured) && <div className="product-toggle">
             <Star className="size-5 shrink-0 text-primary" aria-hidden="true" />
             <div className="min-w-0 flex-1">
               <label htmlFor="featured" className="text-sm font-medium">Destacar en el combo</label>
@@ -292,7 +292,7 @@ function ProductForm({ offerId, productId }) {
           </div>}
         </section>
 
-        <section ref={languageSection} className="catalog-panel scroll-mt-28" aria-labelledby="section-languages">
+        <section ref={languageSection} className="product-panel scroll-mt-28" aria-labelledby="section-languages">
           <SectionHeading id="section-languages" icon={Languages} title={app ? 'Nombre y descripción por idioma' : 'Nombre, descripción y archivos por idioma'}
             description={`Cada tienda muestra lo de su idioma. Escribís en ${lowerName(original)}, el idioma original de la oferta, y los demás se traducen solos${app ? '' : '; el archivo de cada idioma lo subís vos'}.`} />
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -303,7 +303,7 @@ function ProductForm({ offerId, productId }) {
               {free.map(({ code, name, flag }) => <option key={code} value={code}>{flag} {name}</option>)}
             </NativeSelect></div>}
           </div>
-          <div key={current} role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-tab-${current}`} className="catalog-tabpanel">
+          <div key={current} role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-tab-${current}`} className="product-tabpanel">
             {current !== original && <p className="rounded-lg bg-muted px-3 py-2.5 text-xs leading-5 text-muted-foreground">
               {needed.includes(current) ? `La oferta vende en ${lowerName(current)}.` : `La oferta todavía no vende en ${lowerName(current)}: lo que cargues acá queda listo para cuando abras ese mercado.`} No hace falta escribir nada: lo que dejes vacío se traduce solo.
             </p>}
@@ -319,18 +319,18 @@ function ProductForm({ offerId, productId }) {
           </div>
         </section>
 
-        {app && <section className="catalog-panel" aria-labelledby="section-delivery">
+        {app && <section className="product-panel" aria-labelledby="section-delivery">
           <SectionHeading id="section-delivery" icon={Link2} title="Link de la app" description="Lo que recibe el comprador después del pago, en el email de entrega y en la página de gracias. Es el mismo en todos los idiomas. No se muestra en la landing." />
           <Field label="Link de la app" hint={`La app decide quién entra: consulta POST /api/orders/paid-exists con el ID de la oferta (${offerId}) y el email del comprador. Vale para quien compró en cualquier tienda de la oferta.`}>{props => <Input {...props} type="url" value={form.appUrl} placeholder="https://…" onChange={event => set({ appUrl: event.target.value })} maxLength={2000} required disabled={busy} />}</Field>
           {/^https?:\/\//.test(form.appUrl.trim()) && <Button asChild variant="outline" className="self-start"><a href={form.appUrl.trim()} target="_blank" rel="noopener noreferrer">Abrir<ArrowUpRight aria-hidden="true" /><span className="sr-only"> la app en otra pestaña</span></a></Button>}
         </section>}
       </div>
 
-      <aside className="catalog-aside" aria-label="Vista previa y acciones">
-        <div className="catalog-panel gap-4 p-4">
+      <aside className="product-aside" aria-label="Vista previa y acciones">
+        <div className="product-panel gap-4 p-4">
           <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase"><ShoppingBag className="size-3.5" aria-hidden="true" />Así se ve en {lowerName(current)}</p>
-          <div className={cn('catalog-preview', form.featured && 'is-featured')}>
-            <CoverArt src={form.coverUrl} title={shown(current, 'name')} variant={app ? 'tool' : 'book'} className="catalog-preview-cover" />
+          <div className={cn('product-preview', form.featured && 'is-featured')}>
+            <CoverArt src={form.coverUrl} title={shown(current, 'name')} variant={app ? 'tool' : 'book'} className="product-preview-cover" />
             <div className="min-w-0 space-y-1.5">
               <p className="text-sm leading-snug font-semibold break-words">{shown(current, 'name') || `Nombre ${app ? 'de la app' : 'del ebook'}`}</p>
               <p className="line-clamp-3 text-xs leading-5 text-muted-foreground">{shown(current, 'description') || 'La descripción aparece acá.'}</p>
@@ -339,9 +339,9 @@ function ProductForm({ offerId, productId }) {
           {current !== original && (!text.name.trim() || (!text.description.trim() && form.description.trim())) && <p className="text-xs leading-5 text-muted-foreground">Mientras se traduce, se mantiene la última ficha completa de este idioma. Si es la primera, el producto queda pendiente.</p>}
           {!app && filesOf(current).length > 0 && <ViewContentButton product={{ name: shown(current, 'name') || untitled, deliverables: filesOf(current) }} variant="secondary" className="w-full" />}
         </div>
-        <div className="catalog-panel gap-3 p-4">
+        <div className="product-panel gap-3 p-4">
           <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase"><Languages className="size-3.5" aria-hidden="true" />{pendingIssues === 0 ? 'Idiomas al día' : pendingIssues === 1 ? 'Falta algo en 1 idioma' : `Falta algo en ${pendingIssues} idiomas`}</p>
-          <ul className="catalog-checklist">{languages.map(code => {
+          <ul className="product-checklist">{languages.map(code => {
             const problem = issue(code);
             return <li key={code}><button type="button" aria-current={code === current} onClick={() => { setActive(code); languageSection.current?.scrollIntoView({ block: 'start' }); }}>
               {problem ? <CircleAlert className="size-4 shrink-0 text-destructive" aria-hidden="true" /> : <CircleCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />}
@@ -357,7 +357,7 @@ function ProductForm({ offerId, productId }) {
       </aside>
     </div>
 
-    <div className="catalog-savebar">
+    <div className="product-savebar">
       <ErrorAlert>{error}</ErrorAlert>
       <div className="flex items-center justify-end gap-2 max-sm:[&>*]:flex-1">{cancelButton}{submitButton}</div>
     </div>

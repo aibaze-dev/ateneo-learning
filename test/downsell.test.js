@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
 import { backend, signedIn, mockStripe, stripeEvent, sendWebhook, openStore, openCheckout, WEBHOOK_SECRET } from './helpers';
-import { DOWNSELL_DEFAULTS, discountedPrice, downsellCopy, watchBackIntent } from '../src/storefront/downsell.js';
+import { watchBackIntent } from '../src/storefront/downsell.js';
+import { discountedPrice } from '../shared/post-purchase.js';
 import { afterDecline, claimReopen, initialFunnel, nextStage } from '../src/storefront/postPurchaseFunnel.js';
 
 const ADMIN = 'owner@example.com';
@@ -12,13 +13,11 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-const texts = { ...DOWNSELL_DEFAULTS, modalTitle: '  Un regalo  ', pageSubtitle: '' };
-
 // Main ebook $27 with one bonus and one extra, 25% downsell; post-purchase $47 with 30%.
 async function campaign() {
   const t = backend();
   const admin = await signedIn(t, ADMIN);
-  const downsell = { enabled: true, percent: 25, ...texts };
+  const downsell = { enabled: true, percent: 25 };
   const store = await openStore(admin, {
     name: 'Campaña', subdomain: 'inversion', downsell,
     bonuses: [{ key: 'bonus', name: 'Plantillas' }],
@@ -37,11 +36,19 @@ const paid = (sessionId, amount) => stripeEvent('checkout.session.completed', {
 const rows = (t, table) => t.run(ctx => ctx.db.query(table).collect());
 
 describe('main product downsell', () => {
-  it('publishes the discounted price and texts only while the store has it on', async () => {
+  it('publishes the discounted price only while the store has it on', async () => {
     const { t, admin, downsell, offerId } = await campaign();
     const view = await t.query(api.storefront.getCheckout, { subdomain: 'inversion' });
-    expect(view.downsell).toMatchObject({ percent: 25, price: 2025, modalTitle: 'Un regalo', pageSubtitle: '' });
+    expect(view.downsell).toMatchObject({ percent: 25, price: 2025 });
+    // The texts of the popup are fixed: the offer keeps none and rejects any it is sent.
+    expect(view.downsell.modalTitle).toBeUndefined();
+    await expect(admin.mutation(api.offers.update, { id: offerId, downsell: { ...downsell, modalTitle: 'Un regalo' } })).rejects.toThrow();
     expect(view.offer.main.price).toBe(2700);
+    // An offer saved when it still kept those texts: they never reach a page, and the next save drops them.
+    await t.run(ctx => ctx.db.patch(offerId, { downsell: { ...downsell, modalTitle: 'Un regalo', pageSubtitle: '' } }));
+    expect((await t.query(api.storefront.getCheckout, { subdomain: 'inversion' })).downsell).not.toHaveProperty('modalTitle');
+    await admin.mutation(api.offers.update, { id: offerId, downsell });
+    expect((await t.run(ctx => ctx.db.get(offerId))).downsell).toEqual(downsell);
     await admin.mutation(api.offers.update, { id: offerId, downsell: { ...downsell, enabled: false } });
     expect((await t.query(api.storefront.getCheckout, { subdomain: 'inversion' })).downsell).toBeNull();
     await expect(start(t, { downsell: true })).rejects.toThrow();
@@ -140,10 +147,8 @@ describe('post-purchase downsell', () => {
   });
 });
 
-describe('downsell copy and prices', () => {
-  it('falls back to the default texts and rounds to the minor unit', () => {
-    expect(downsellCopy({ modalTitle: ' ', acceptText: 'Quiero verla' })).toEqual({ ...DOWNSELL_DEFAULTS, acceptText: 'Quiero verla' });
-    expect(downsellCopy(null)).toEqual(DOWNSELL_DEFAULTS);
+describe('downsell prices', () => {
+  it('rounds to the minor unit', () => {
     expect(discountedPrice(1699000, 25)).toBe(1274250);
     expect(discountedPrice(999, 25)).toBe(749);
   });

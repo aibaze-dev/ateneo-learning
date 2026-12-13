@@ -4,7 +4,7 @@ import { useQuery, useMutation, useAction } from 'convex/react';
 import { api } from '@/lib/api.js';
 import { Button } from '@/components/ui/button';
 import { PageSkeleton, ErrorAlert } from '@/components/Field.jsx';
-import { StoreNotReady, useStoreWorkspace } from './StoreWorkspace.jsx';
+import { StoreNotReady, usePanelContext } from './PanelContext.jsx';
 import { storePath } from '@/lib/panel-routes.js';
 import { errorText } from '@/lib/format.js';
 import { landingUrls } from '@/lib/site.js';
@@ -112,7 +112,7 @@ export function CopyFromOriginal({ language, exists, unsaved = false, onCopy }) 
 }
 
 export default function QuizEditor(){
- const {storeId}=useParams();const data=useQuery(api.quizzes.get,{storeId});const {store}=useStoreWorkspace();
+ const {storeId}=useParams();const data=useQuery(api.quizzes.get,{storeId});const {store}=usePanelContext();
  const save=useMutation(api.quizzes.save),publish=useMutation(api.quizzes.publish),copy=useAction(api.quizzes.createFromOriginal),generate=useAction(api.quizWizard.generate),generateImage=useAction(api.quizImages.generate);
  const upload=useMediaUpload();
  // The form reads the draft once: a copy made from the original market starts it again, once

@@ -12,5 +12,5 @@ export function resolveSubdomain(hostname = window.location.hostname) {
 
 export function landingUrls(subdomain) {
   const site = base();
-  return { path: `${site.origin}/l/${subdomain}`, host: `${site.protocol}//${subdomain}.${site.host}` };
+  return { path: `${site.origin}/l/${subdomain}` };
 }

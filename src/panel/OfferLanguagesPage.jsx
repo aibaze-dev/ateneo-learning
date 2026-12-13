@@ -126,7 +126,7 @@ export default function OfferLanguagesPage() {
       <p className="text-sm leading-6 text-muted-foreground">La oferta se escribe en {original?.flag} {original?.name.toLowerCase()}. Cada otro idioma muestra el mismo checkout y los mismos productos con sus textos traducidos. Lo que corrijas a mano no se vuelve a traducir.</p>
     </div>
 
-    <div className="catalog-segmented" role="group" aria-label="Idiomas de la oferta">{status.languages.map(row => {
+    <div className="segmented" role="group" aria-label="Idiomas de la oferta">{status.languages.map(row => {
       const item = findLanguage(row.language);
       return <button key={row.language} type="button" aria-pressed={row.language === code} className={cn(row.language === code && 'is-active')} onClick={() => { setSearch({ idioma: row.language }); setNotice(''); setError(''); }}>
         <span aria-hidden="true">{item?.flag}</span>{item?.name ?? row.language}{row.pending > 0 && <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground" aria-label={`${row.pending} pendientes`}>{row.pending}</span>}
@@ -144,17 +144,17 @@ export default function OfferLanguagesPage() {
     </div>
 
     {list === undefined ? <PageSkeleton label="Cargando textos" /> : <>
-      <section className="catalog-panel" aria-labelledby="texts-heading">
+      <section className="product-panel" aria-labelledby="texts-heading">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="space-y-1"><h2 id="texts-heading" className="text-lg font-semibold">Textos</h2><p className="text-sm text-muted-foreground">El original a la izquierda; lo que ve el comprador en {name}, a la derecha. Se guarda al salir de cada campo.</p></div>
-          <div className="catalog-segmented">{FILTERS.map(item => <button key={item.id} type="button" className={cn(filter === item.id && 'is-active')} aria-pressed={filter === item.id} onClick={() => setFilter(item.id)}>{item.label}</button>)}</div>
+          <div className="segmented">{FILTERS.map(item => <button key={item.id} type="button" className={cn(filter === item.id && 'is-active')} aria-pressed={filter === item.id} onClick={() => setFilter(item.id)}>{item.label}</button>)}</div>
         </div>
         <Field label="Buscar un texto">{props => <Input {...props} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Una palabra del original o de la traducción" />}</Field>
         {texts.length === 0 ? <p className="text-sm text-muted-foreground">{list.texts.length === 0 ? 'La oferta todavía no tiene textos propios para traducir: se cargan en su checkout y en el downsell.' : 'Ningún texto coincide con este filtro.'}</p>
           : <ul className="divide-y border-t">{texts.map(row => <TextRow key={`${code}-${row.key}-${row.text ?? ''}`} row={row} disabled={busy} onSave={(key, text) => saveText({ offerId, language: code, key, text })} />)}</ul>}
       </section>
 
-      <section className="catalog-panel" aria-labelledby="media-heading">
+      <section className="product-panel" aria-labelledby="media-heading">
         <div className="space-y-1"><h2 id="media-heading" className="text-lg font-semibold">Imágenes, videos y enlaces</h2><p className="text-sm text-muted-foreground">Cargá una versión en {name} solo de los que cambian con el idioma: un video hablado, una imagen con texto, los términos legales. Los demás usan el original.</p></div>
         {list.media.length === 0 ? <p className="text-sm text-muted-foreground">La oferta todavía no tiene imágenes ni videos.</p>
           : <ul className="divide-y border-t">{list.media.map(row => <MediaRow key={`${code}-${row.key}`} row={row} language={name} disabled={busy} onSave={(key, url) => setMedia({ offerId, language: code, key, url })} />)}</ul>}
