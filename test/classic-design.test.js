@@ -2,9 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { classicTheme } from '../shared/classic-design.js';
 
 describe('checkout palette', () => {
-  it('upgrades the legacy palette while preserving a personalized brand color', () => {
-    expect(classicTheme('#f59e0b')).toEqual(classicTheme());
+  it('takes the default color for a missing or invalid one, and paints any other as chosen', () => {
     expect(classicTheme('invalid')).toEqual(classicTheme());
+    expect(classicTheme('#f59e0b')['--sales-accent']).toBe('#f59e0b');
     expect(classicTheme('#2040a0')).toMatchObject({ '--sales-accent': '#2040a0', '--classic-cta-end': '#2040a0', '--classic-cta-text': '#ffffff' });
     expect(classicTheme('#eeeeee')['--classic-cta-text']).toBe('#111827');
     // A pink button keeps its white label; only a pale one is written in dark ink.

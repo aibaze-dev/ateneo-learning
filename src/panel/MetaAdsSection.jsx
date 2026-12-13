@@ -10,6 +10,7 @@ import { adDraftFrom, parseAdDraft, sameAsSaved } from '@/lib/ad-totals.js';
 import { funnelMetrics } from '@/lib/funnel-metrics.js';
 import { groupSources } from '../../shared/attribution.js';
 import Metric from './AnalyticsMetric.jsx';
+import { BASE_CURRENCY } from '../../shared/currencies.js';
 
 const percent = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 2 });
 const number = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
@@ -79,8 +80,8 @@ export function useMetaAds(store, history, enabled) {
     const activity = scope ? campaign : history.data?.total;
     const revenue = activity?.revenue ?? {};
     const codes = Object.keys(revenue);
-    const spendCurrency = entry?.currency ?? saved?.spend?.currency ?? emptySpendCurrencies[scope] ?? store.currency;
-    const currencyOptions = [...new Set([store.currency, ...codes, spendCurrency])];
+    const spendCurrency = entry?.currency ?? saved?.spend?.currency ?? emptySpendCurrencies[scope] ?? BASE_CURRENCY;
+    const currencyOptions = [...new Set([BASE_CURRENCY, ...codes, spendCurrency])];
     const { values, invalid } = parseAdDraft(draft, spendCurrency);
     const spend = values.spend?.amount;
     const mixed = codes.some(code => code !== spendCurrency);

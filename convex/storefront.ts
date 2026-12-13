@@ -1,15 +1,16 @@
-import { forStore, homeOf, liveStore, offerRows, checkoutRecord } from './lib/landing_records';
+import { homeOf, liveStore, offerRows, checkoutRecord } from './lib/landing_records';
 import { publicStore } from './lib/address';
 import { purchaseContent } from './lib/purchase';
 import { pixelIds } from '../shared/pixels.js';
 import { v } from 'convex/values';
 import { presencePage } from './schema';
-import { mutation, query, type QueryCtx } from './lib/functions';
+import { mutation, query, type Doc, type QueryCtx } from './lib/functions';
 import { buildSaleView, buildPostPurchaseView, mainOffer } from './lib/sale_view';
 import { liveDeliveries, productDeliverables } from './lib/deliveries';
 import { liveSale, publicStoreName, resolveSale, type Sale } from './lib/sale';
 import { requireAdmin } from './lib/permissions';
 import { storeProductCover, storeProductName } from '../shared/product-copy.js';
+import { purchasePresentation } from '../shared/checkout-content.js';
 
 // Public functions: no session required, so they only return what a visitor may see.
 
@@ -22,13 +23,12 @@ export const getLanguage = query({
   },
 });
 
-// The custom landing published for the store's language: its HTML as pasted, and the prices the page fills it with today.
-// A new price shows on the next visit without publishing again.
-async function customView(ctx: QueryCtx, store: Sale) {
-  const landing = await forStore(ctx, store._id, 'custom');
-  const live = landing?.customPublicationId ? await ctx.db.get(landing.customPublicationId) : null;
+// A store's published custom landing (`landing`: its row): the HTML as pasted, and the prices
+// the page fills it with today. A new price shows on the next visit without publishing again.
+async function customView(ctx: QueryCtx, store: Sale, landing: Doc<'landings'>) {
+  const live = landing.customPublicationId ? await ctx.db.get(landing.customPublicationId) : null;
   const offer = live ? await mainOffer(ctx, store) : null;
-  if (!landing || !live || !offer) return null;
+  if (!live || !offer) return null;
   return {
     subdomain: store.subdomain ?? '',
     html: live.html,
@@ -50,7 +50,8 @@ export const getHome = query({
     const store = await activeStore(ctx, subdomain);
     if (!store) return null;
     // The same order as checkoutRecord (homeOf).
-    return homeOf(await offerRows(ctx, store.offerId), store)?.home === 'custom' ? await customView(ctx, store) : null;
+    const shown = homeOf(await offerRows(ctx, store.offerId), store);
+    return shown?.home === 'custom' ? await customView(ctx, store, shown.landing) : null;
   },
 });
 
@@ -123,13 +124,7 @@ export const getDelivery = query({
       items: order.items.map(item => ({ name: item.name, role: item.role, price: item.price })),
       deliveries,
       postPurchaseOffer,
-      presentation: {
-        language: store?.language ?? '',
-        accentColor: content?.style?.accentColor ?? '',
-        brandName: content?.footer?.brandName ?? '',
-        termsUrl: content?.footer?.termsUrl ?? '',
-        privacyUrl: content?.footer?.privacyUrl ?? '',
-      },
+      presentation: purchasePresentation(content, store?.language),
     };
   },
 });
@@ -159,11 +154,7 @@ export const previewDelivery = query({
     return {
       status: 'paid' as const, emailed: true, isPostPurchase: false, storeName: content.footer?.brandName || store.mainProductName, subdomain,
       metaPixelIds: [], currency: store.currency, total: store.offer.price, items, deliveries, postPurchaseOffer: null,
-      presentation: {
-        language: store.language ?? '',
-        accentColor: content?.style?.accentColor ?? '', brandName: content?.footer?.brandName ?? '',
-        termsUrl: content?.footer?.termsUrl ?? '', privacyUrl: content?.footer?.privacyUrl ?? '',
-      },
+      presentation: purchasePresentation(content, store.language),
     };
   },
 });

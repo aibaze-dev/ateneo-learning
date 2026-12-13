@@ -8,13 +8,13 @@ import type { Doc, Id, MutationCtx, QueryCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { emailKey } from './lib/buyer_email';
 import { purchaseContent } from './lib/purchase';
-import { publicQuiz } from './lib/quiz_records';
 import { resendSettings, sendEmail } from './lib/resend';
 import { checkoutUrl, recoveryEmail, type Recovery } from './emails';
 import { emailStatus, recoveryCopy, recoveryStep } from './schema';
 import { plain, quizProfile, type RecoveryProfile } from './lib/recovery_profile';
 import { personalizeRecovery, type RecoveryCopy, type RecoveryInput } from './lib/recovery_ai';
 import { isRecoveryError, RECOVERY_DELAYS_MS, RECOVERY_PAUSE_MS } from '../shared/recovery.js';
+import { purchasePresentation } from '../shared/checkout-content.js';
 
 // "Checkouts fallidos" in the panel: people who typed their email in the checkout and never
 // bought, and the recovery emails they get on their own. The panel only watches. One person
@@ -203,13 +203,7 @@ async function buildContext(ctx: QueryCtx, storeId: Id<'stores'>, key: string, o
     storeName: content?.footer?.brandName || storeProductName(main, language) || items[mainIndex]?.name || '', language,
     checkoutUrl: checkoutUrl(store.subdomain || ''),
     items,
-    presentation: {
-      language,
-      accentColor: content?.style?.accentColor ?? '',
-      brandName: content?.footer?.brandName ?? '',
-      termsUrl: content?.footer?.termsUrl ?? '',
-      privacyUrl: content?.footer?.privacyUrl ?? '',
-    },
+    presentation: purchasePresentation(content, language),
     personal: {
       language, name: (order.buyer?.name ?? '').trim().slice(0, 100),
       status: order.status === 'failed' ? 'failed' : 'expired',
@@ -226,7 +220,7 @@ async function personalProfile(ctx: QueryCtx, order: Doc<'orders'>): Promise<Rec
     // The session may have been deleted from the panel; then only the product is known.
     const session = await ctx.db.get(order.quizSessionId);
     const publication = session && await ctx.db.get(session.publicationId);
-    const profile = session && publication ? quizProfile(publicQuiz(publication.content), session) : null;
+    const profile = session && publication ? quizProfile(publication.content, session) : null;
     if (profile) return profile;
   }
   return { kind: 'product' };

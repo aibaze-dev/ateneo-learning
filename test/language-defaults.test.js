@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { backend, signedIn, product, openStore, openCheckout, content } from './helpers';
-import { checkoutConfig, checkoutDefaults, paymentLocale } from '../shared/checkout-copy.js';
+import { checkoutConfig, checkoutDefaults } from '../shared/checkout-copy.js';
 import { backPopupConfig, postLabels } from '../shared/purchase-copy.js';
 import { postPurchaseContent } from '../shared/post-purchase.js';
 import { STORE_LANGUAGE_CODES, stripeLanguage } from '../shared/languages.js';
@@ -54,7 +54,6 @@ describe('a text nobody rewrote follows the store’s language', () => {
     expect(isDefaultText('checkout', 'title', 'Completa tu compra', 'pl')).toBe(false);
     expect(isDefaultText('checkout', 'title', 'Completa tu compra', 'es')).toBe(true);
     expect(isDefaultText('checkout', 'title', ' Complete your purchase ', 'pl')).toBe(true);
-    expect(isDefaultText('checkout', 'noticeAge', 'hace {minutos} min', 'en')).toBe(true);
     expect(isDefaultText('checkout', 'unknown', 'x', 'en')).toBe(false);
     expect(isDefaultText('offerProducts', 'name', 'x', 'en')).toBe(false);
   });
@@ -98,14 +97,6 @@ describe('moving a content between languages', () => {
 
 describe('Stripe’s payment form', () => {
   it('always follows the store’s language, ignoring browser and legacy settings', () => {
-    expect(paymentLocale('en', 'pl')).toBe('pl');
-    expect(paymentLocale(undefined, 'lt')).toBe('lt');
-    expect(paymentLocale('auto', 'pl')).toBe('pl');
-    expect(paymentLocale('pt', undefined)).toBe('en');
-    expect(paymentLocale(undefined, undefined)).toBe('en');
-    expect(paymentLocale('zz', 'yy')).toBe('en');
-    expect(paymentLocale('pt', 'en')).toBe('en');
-    expect(paymentLocale('pl', 'pl')).toBe('pl');
     expect(checkoutConfig(view('pl', { checkout: { paymentLocale: 'en' } })).paymentLocale).toBe('pl');
     expect(checkoutDefaults('es').paymentLocale).toBe('es');
   });

@@ -59,11 +59,11 @@ export function localize(document, { texts, media }, skip) {
   return next;
 }
 
-// A text of the content that nobody rewrote follows the reader's language on its own: it is
-// never translated, never pending, and never replaced. A quiz has none of those.
+// A title of the checkout that nobody rewrote follows the reader's language on its own: it is
+// never translated, never pending, and never replaced. So do the texts of the downsell popup,
+// which every market reads from its language.
 export const followsLanguage = language => (path, text) =>
-  ['offerProducts', 'postLabels', 'postPurchase', 'backPopup', 'checkout'].includes(String(path[0])) ||
-  (path[0] === 'promotion' && path[1] === 'timerLabel') || (path.length === 2 && isDefaultText(String(path[0]), String(path[1]), text, language));
+  path[0] === 'backPopup' || (path.length === 2 && isDefaultText(String(path[0]), String(path[1]), text, language));
 
 // A market can open before its optional post-purchase copy is ready. Never mix
 // languages in that list, even when only one of its translations is missing.

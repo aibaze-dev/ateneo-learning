@@ -1,4 +1,4 @@
-// Downsell of the public landing: default texts, shown prices and the "back" trigger.
+// Downsell of the checkout: shown prices and the "back" trigger.
 // The charged amount always comes from the server; nothing here decides a price.
 
 import { DOWNSELL_DEFAULTS } from '../../shared/purchase-copy.js';

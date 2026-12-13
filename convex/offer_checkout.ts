@@ -20,7 +20,7 @@ export const get = query({
     await requireAdmin(ctx);
     const offer = await ctx.db.get(offerId);
     if (!offer) return null;
-    return { sourceLanguage: offer.sourceLanguage, draft: await storedCheckout(ctx, offerId, true), published: offer.purchasePublished ?? null };
+    return { sourceLanguage: offer.sourceLanguage, draft: storedCheckout(offer, true), published: offer.purchasePublished ?? null };
   },
 });
 
@@ -44,7 +44,7 @@ export const publish = mutation({
     const offer = await ctx.db.get(offerId);
     if (!offer) fail('La oferta ya no existe.');
     // Checked again in this transaction: a translation may have come back incomplete.
-    const { texts } = await offerSources(ctx, offer, true);
+    const { texts } = offerSources(offer, true);
     if (texts.size) {
       for (const market of await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', offerId)).collect()) {
         if (market.language === offer.sourceLanguage) continue;
@@ -52,7 +52,7 @@ export const publish = mutation({
         if ([...texts.keys()].some(key => !row?.texts.has(key))) fail('Quedan textos del checkout sin traducir. Revisá Idiomas antes de publicar.');
       }
     }
-    await publishCheckout(ctx, offerId);
+    await publishCheckout(ctx, offer);
     return offerId;
   },
 });
@@ -81,8 +81,7 @@ export const uploadColor = internalMutation({
     const offer = id && await ctx.db.get(id);
     const accentColor = cleanCheckoutColor(color);
     if (!id || !offer || accentColor === null) return null;
-    const draft = await storedCheckout(ctx, id, true);
-    await ctx.db.patch(id, { purchaseDraft: { ...draft, purchaseStyle: { accentColor } } });
+    await ctx.db.patch(id, { purchaseDraft: { ...storedCheckout(offer, true), purchaseStyle: { accentColor } } });
     return { color: accentColor, live: (offer.purchasePublished?.purchaseStyle?.accentColor ?? '') === accentColor };
   },
 });

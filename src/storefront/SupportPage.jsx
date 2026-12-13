@@ -5,7 +5,7 @@ import { ArrowLeft, Check, LifeBuoy, LoaderCircle, Mail, MessageSquarePlus, Send
 import { api } from '@/lib/api.js';
 import { PageSkeleton } from '@/components/Field.jsx';
 import { PurchaseLanding } from '@/templates/PostPurchaseContent.jsx';
-import { communicationLabels as postLabels, purchaseText, supportChatCopy } from '../../shared/purchase-copy.js';
+import { postLabels, purchaseText, supportChatCopy } from '../../shared/purchase-copy.js';
 import { browserLanguage, storeLocale } from '../../shared/languages.js';
 import { storefrontCopy } from '../../shared/storefront-copy.js';
 import { forgetChat, isChatKey, readChat, readEmail, saveChat, saveEmail } from './support-chat.js';

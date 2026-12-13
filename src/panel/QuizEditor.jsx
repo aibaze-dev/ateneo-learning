@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useQuery, useMutation, useAction } from 'convex/react';
 import { api } from '@/lib/api.js';
@@ -11,27 +11,29 @@ import { landingUrls } from '@/lib/site.js';
 import { ExternalLink, Languages, LoaderCircle } from 'lucide-react';
 import { QuizPreview } from '@/storefront/Quiz.jsx';
 import { clone, migrateGaugeRanges, removeCalculation, removeOption, validateQuiz } from '../../shared/quiz.js';
-import { findLanguage } from '../../shared/languages.js';
+import { findLanguage, languageLabel } from '../../shared/languages.js';
+import { quizCopyNote } from './quiz-copy-note.js';
 import QuizWizard from './QuizWizard.jsx';
 import QuizBuilder from './QuizBuilder.jsx';
 import { ImageField, UploadContext, useMediaUpload } from './ImageField.jsx';
 import { Blocks, CopyField, Conditions, Expression, Reorder, StepForm, Toggle, uid } from './QuizAdvanced.jsx';
 import { QField } from './QuizFields.jsx';
 import './quiz-editor.css';
-export { QField } from './QuizFields.jsx';
 
-export function QuizEditorForm({initial,subdomain:address,settingsPath,backTo,view,onSave,onPublish,onGenerate,onGenerateImage,onUploadImage,published,exists=false,uploading=false}) {
+// `locked`: something outside the form is replacing its quiz. `onDirtyChange` tells whether it holds unsaved edits.
+export function QuizEditorForm({initial,subdomain:address,settingsPath,backTo,view,onSave,onPublish,onGenerate,onGenerateImage,onUploadImage,published,exists=false,uploading=false,locked=false,onDirtyChange}) {
  const [quiz,setQuiz]=useState(()=>migrateGaugeRanges(clone(initial))),[tab,setTab]=useState('Contenido');
  // With a saved quiz, editing is the main path; the assistant starts open only for a new one.
  const [error,setError]=useState(''),[status,setStatus]=useState(''),[working,setBusy]=useState(false),[preview,setPreview]=useState(false),[aiOpen,setAiOpen]=useState(!exists),[dirty,setDirty]=useState(false);
  useEffect(()=>{if(!dirty)return;const warn=event=>{event.preventDefault();event.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[dirty]);
- const busy=working||uploading;
+ const busy=working||uploading||locked;
+ useEffect(()=>{onDirtyChange?.(dirty);},[dirty]);
  const draftLanguage=view?.store?.language,quizLanguageName=findLanguage(draftLanguage)?.name.toLowerCase();
  const set=patch=>{setQuiz(q=>({...q,...patch}));setDirty(true);setStatus('');};
  const errors=validateQuiz(quiz,true);
- const task=async(fn,message)=>{setBusy(true);setError('');setStatus('');try{const note=await fn();setStatus(note?`${message} ${note}`:message);}catch(e){setError(errorText(e,'No se pudo completar la operación.'));}finally{setBusy(false);}};
+ const task=async(fn,message)=>{setBusy(true);setError('');setStatus('');try{await fn();setStatus(message);}catch(e){setError(errorText(e,'No se pudo completar la operación.'));}finally{setBusy(false);}};
  const blocked=action=>setError(`No se puede ${action} todavía. Corregí:\n${errors.map(e=>`• ${e}`).join('\n')}`);
- const publish=()=>{if(errors.length){blocked('publicar');return;}task(async()=>{await onSave({quiz:clone(quiz)});const note=await onPublish();setDirty(false);return note;},'Quiz publicado.');};
+ const publish=()=>{if(errors.length){blocked('publicar');return;}task(async()=>{await onSave({quiz:clone(quiz)});await onPublish();setDirty(false);},'Quiz publicado.');};
  const setStep=(index,patch)=>set({steps:quiz.steps.map((s,i)=>i===index?{...s,...patch}:s)});
  return <>{backTo&&<Link to={backTo} onClick={event=>{if(dirty&&!window.confirm('Tenés cambios sin guardar en el quiz. ¿Salir igual?'))event.preventDefault();}}>← Landings</Link>}<div className="quiz-editor qe-simple-editor">
   <header className="qe-heading"><div><p className="qe-eyebrow">Landings / Quiz</p><h1>Tu quiz</h1><p>Ordená las pantallas, editá cada una y mirá cómo se ve al lado.</p></div><span className="qe-status">{published?'Publicado':'Borrador'}{dirty?' · Cambios sin guardar':''}</span></header>
@@ -88,18 +90,17 @@ export function QuizEditorForm({initial,subdomain:address,settingsPath,backTo,vi
 }
 // A market other than the offer's original one can take the original's quiz, translated to its
 // language: to start from it, or to replace its own. `language`: the original market's.
-export function CopyFromOriginal({ language, exists, onCopy }) {
+// `exists`: this market has a quiz saved; `unsaved`: the form holds edits that are not saved.
+export function CopyFromOriginal({ language, exists, unsaved = false, onCopy }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
-  const name = findLanguage(language)?.name.toLowerCase() ?? language;
+  const name = languageLabel(language);
   async function run() {
-    if (busy || (exists && !window.confirm(`¿Reemplazar el quiz de este mercado por el de ${name}, traducido? Se pierde lo que editaste acá.`))) return;
+    if (busy || ((exists || unsaved) && !window.confirm(`¿Reemplazar el quiz de este mercado por el de ${name}, traducido? Se pierde lo que editaste acá.`))) return;
     setBusy(true); setError(''); setNote('');
-    try {
-      const result = await onCopy();
-      setNote(result.published ? 'Quiz copiado y publicado en este mercado.' : result.kept ? `Quiz copiado como borrador: ${result.kept} ${result.kept === 1 ? 'texto quedó' : 'textos quedaron'} sin traducir. Revisalo y publicá.` : 'Quiz copiado como borrador. Revisalo y publicá.');
-    } catch (failure) { setError(errorText(failure, 'No se pudo copiar el quiz. Volvé a intentar.')); }
+    try { setNote(quizCopyNote(await onCopy())); }
+    catch (failure) { setError(errorText(failure, 'No se pudo copiar el quiz. Volvé a intentar.')); }
     finally { setBusy(false); }
   }
   return <div className="space-y-3 rounded-lg border bg-card p-4 text-sm leading-6">
@@ -114,14 +115,28 @@ export default function QuizEditor(){
  const {storeId}=useParams();const data=useQuery(api.quizzes.get,{storeId});const {store}=useStoreWorkspace();
  const save=useMutation(api.quizzes.save),publish=useMutation(api.quizzes.publish),copy=useAction(api.quizzes.createFromOriginal),generate=useAction(api.quizWizard.generate),generateImage=useAction(api.quizImages.generate);
  const upload=useMediaUpload();
- // The form reads the draft once: a copy made from the original market starts it again.
- const [copies,setCopies]=useState(0);
+ // The form reads the draft once: a copy made from the original market starts it again, once
+ // the copied draft has arrived (the query may answer before or after the action does).
+ const [copies,setCopies]=useState(0),[copying,setCopying]=useState(false),[unsaved,setUnsaved]=useState(false);
+ const draft=JSON.stringify(data?.quiz ?? null),latest=useRef(draft),awaited=useRef(null);
+ latest.current=draft;
+ useEffect(()=>{if(awaited.current!==null&&draft!==awaited.current){awaited.current=null;setCopies(count=>count+1);}},[draft]);
+ async function copyOriginal(){
+  const before=latest.current;
+  // The form is locked meanwhile: nothing typed or saved during the copy is lost to it.
+  setCopying(true);
+  try{
+   const result=await copy({storeId,replace:true});
+   if(result.created){if(latest.current!==before)setCopies(count=>count+1);else awaited.current=before;}
+   return result;
+  }finally{setCopying(false);}
+ }
  if(data===undefined)return <PageSkeleton label="Cargando quiz"/>;if(!data)return <p>Tienda no disponible.</p>;
  // The preview shows prices: the store needs a main product with a price first.
  if(!data.view&&store)return <StoreNotReady store={store}/>;
  const base=storePath(storeId);
  return <>
-  {data.original&&<CopyFromOriginal language={data.original} exists={Boolean(data.landing)} onCopy={async()=>{const result=await copy({storeId,replace:true});setCopies(count=>count+1);return result;}}/>}
-  <QuizEditorForm key={`${storeId}:${copies}`} backTo={`${base}/landings`} initial={data.quiz} subdomain={data.subdomain} settingsPath={`${base}/configuracion`} view={data.view} published={Boolean(data.landing?.publicationId)} exists={Boolean(data.landing)} onSave={args=>save({storeId,...args})} onPublish={async()=>{await publish({storeId});}} onGenerate={args=>generate({storeId,...args})} onGenerateImage={args=>generateImage({storeId,...args})} onUploadImage={upload} uploading={upload.pending}/>
+  {data.original&&<CopyFromOriginal language={data.original} exists={Boolean(data.landing)} unsaved={unsaved} onCopy={copyOriginal}/>}
+  <QuizEditorForm key={`${storeId}:${copies}`} backTo={`${base}/landings`} initial={data.quiz} subdomain={data.subdomain} settingsPath={`${base}/configuracion`} view={data.view} published={Boolean(data.landing?.publicationId)} exists={Boolean(data.landing)} onSave={args=>save({storeId,...args})} onPublish={()=>publish({storeId})} locked={copying} onDirtyChange={setUnsaved} onGenerate={args=>generate({storeId,...args})} onGenerateImage={args=>generateImage({storeId,...args})} onUploadImage={upload} uploading={upload.pending}/>
  </>;
 }

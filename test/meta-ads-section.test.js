@@ -11,7 +11,7 @@ vi.mock('convex/react', () => ({
 
 function AdSections({ data }) {
   const history = { data };
-  const ads = useMetaAds({ _id: 'store', currency: 'USD' }, history, true);
+  const ads = useMetaAds({ _id: 'store' }, history, true);
   return createElement(Fragment, null,
     createElement(MarketAdSummary, { ads, history }),
     createElement(MetaAdsSection, { ads, history }));

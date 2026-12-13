@@ -37,3 +37,5 @@ export function browserLanguage() {
   if (code === 'no') return 'nb';
   return isStoreLanguage(code) ? code : 'en';
 }
+// A language as a sentence names it («español»), or its code when it is not one of the store's.
+export const languageLabel = code => findLanguage(code)?.name.toLowerCase() ?? code;

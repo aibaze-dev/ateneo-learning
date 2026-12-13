@@ -6,8 +6,9 @@ import { MarketChecklist, marketTasks } from './MarketChecklist.jsx';
 import { MarketLabel } from './StoreWorkspace.jsx';
 import { api } from '@/lib/api.js';
 import { customPending } from '../../shared/custom-landing.js';
+import { isLive } from '../../shared/landing-rows.js';
 import { landingUrls } from '@/lib/site.js';
-import { offerPath, offersPath, storePath } from '@/lib/panel-routes.js';
+import { offerPath, offersPath, storePath, offerCheckoutPath } from '@/lib/panel-routes.js';
 import { Switch } from '@/components/ui/switch';
 import { errorText, formatDate, formatMoney } from '@/lib/format.js';
 import { Button } from '@/components/ui/button';
@@ -75,7 +76,7 @@ export function DirectCheckout({ store, onDirect }) {
       Abrir el checkout sin landing ni quiz
     </label>
     <p className="text-muted-foreground">Con una landing o un quiz publicado, el checkout ya está disponible.</p>
-    <Link className="inline-block underline underline-offset-4" to={`${offerPath(store.offerId)}/checkout?mercado=${store._id}`}>Ver checkout de la oferta</Link>
+    <Link className="inline-block underline underline-offset-4" to={offerCheckoutPath(store.offerId, store._id)}>Ver checkout de la oferta</Link>
     {error && <p role="alert" className="text-destructive">{error}</p>}
   </div>;
 }
@@ -85,8 +86,8 @@ export function StoreDashboardView({ store, market, onDirect, summary, custom = 
   const address = store.subdomain;
   const publicUrl = address ? landingUrls(address).path : '';
   const active = store.status === 'active';
-  const customPublished = Boolean(custom?.customPublicationId);
-  const quizPublished = Boolean(quiz?.publicationId);
+  const customPublished = isLive(custom);
+  const quizPublished = isLive(quiz);
   // The store sells through its custom landing, its quiz or a checkout opened on its own.
   const selling = customPublished || quizPublished || Boolean(store.directCheckout);
   // Without an address nobody reaches the store, and one that still lacks something (a price,

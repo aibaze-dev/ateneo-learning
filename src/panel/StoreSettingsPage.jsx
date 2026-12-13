@@ -5,7 +5,7 @@ import { useMutation, useQuery } from 'convex/react';
 import { ArrowLeft, Check, CircleDashed, LoaderCircle } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { errorText } from '@/lib/format.js';
-import { offerPath, offersPath, storePath } from '@/lib/panel-routes.js';
+import { offerPath, offersPath, storePath, productsPath } from '@/lib/panel-routes.js';
 import { stripeLanguage } from '../../shared/languages.js';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -76,7 +76,7 @@ export default function StoreSettingsPage() {
         {store.problems.length > 0 && <div className="space-y-2 sm:col-span-2">
           <p className="text-sm font-medium">Para empezar a vender le falta:</p>
           <ul className="space-y-1 text-sm text-muted-foreground">{store.problems.map(problem => <li key={problem} className="flex items-start gap-2"><CircleDashed className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{problem}</li>)}</ul>
-          <p className="text-sm"><Link className="underline underline-offset-4" to={`${storePath(storeId)}/precios`}>Precios de esta tienda</Link> · <Link className="underline underline-offset-4" to={`${offerPath(store.offerId)}/productos`}>Productos de la oferta</Link></p>
+          <p className="text-sm"><Link className="underline underline-offset-4" to={`${storePath(storeId)}/precios`}>Precios de esta tienda</Link> · <Link className="underline underline-offset-4" to={productsPath(store.offerId)}>Productos de la oferta</Link></p>
         </div>}
       </CardContent>
     </Card>

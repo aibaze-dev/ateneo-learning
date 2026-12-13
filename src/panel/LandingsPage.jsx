@@ -11,14 +11,14 @@ import { ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
 import { ShareLink } from './StoreDashboardPage.jsx';
 import { QuizPreview } from '@/storefront/Quiz.jsx';
 import { customPending } from '../../shared/custom-landing.js';
-import { findLanguage } from '../../shared/languages.js';
+import { languageLabel } from '../../shared/languages.js';
+import { isLive } from '../../shared/landing-rows.js';
 
 // What leads a visitor to the checkout, by the `kind` of its row. `edit` is its editor's path.
 const KINDS = {
   custom: { title: 'Landing custom', icon: Code, description: 'Una página de venta en HTML propio, pegada tal cual, con los precios de la tienda.', edit: 'custom' },
   quiz: { title: 'Quiz', icon: ListChecks, description: 'Preguntas y resultados personalizados antes de la compra.', edit: 'quiz' },
 };
-const isLive = row => Boolean(row?.kind === 'custom' ? row.customPublicationId : row?.publicationId);
 
 export default function LandingsPage() {
   const { storeId } = useParams();
@@ -56,14 +56,14 @@ export function LandingsView({ storeId, rows, quiz, address = '', onPublish, onU
     </header>
     <ErrorAlert>{error}</ErrorAlert>
     <div className="landings-grid">
-      {Object.keys(KINDS).map(kind => <LandingCard key={kind} kind={kind} row={rows.find(item => item.kind === kind)} base={base} address={address} busy={busy} originalName={findLanguage(quiz?.original)?.name.toLowerCase() ?? ''}
+      {Object.keys(KINDS).map(kind => <LandingCard key={kind} kind={kind} row={rows.find(item => item.kind === kind)} base={base} address={address} busy={busy} originalName={quiz?.original ? languageLabel(quiz.original) : ''}
         previewOpen={kind === 'quiz' && preview} canPreviewQuiz={Boolean(quiz?.view)} onTogglePreview={() => setPreview(value => !value)}
         onPublish={() => run(`publish:${kind}`, () => onPublish(kind))} onUnpublish={() => run(`unpublish:${kind}`, async () => { await onUnpublish(kind); })} />)}
     </div>
     {preview && quiz?.view && <section className="dashboard-card landings-quiz-preview" aria-labelledby="quiz-preview-title">
       <div className="flex items-center justify-between gap-3 border-b p-4"><h2 id="quiz-preview-title" className="font-semibold">Vista previa del quiz</h2>
         <Button type="button" variant="ghost" size="icon" aria-label="Cerrar vista previa" onClick={() => setPreview(false)}><X aria-hidden="true" /></Button></div>
-      <QuizPreview quiz={quiz.preview} view={quiz.view} />
+      <QuizPreview quiz={quiz.quiz} view={quiz.view} />
     </section>}
   </div>;
 }

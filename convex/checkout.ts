@@ -1,4 +1,4 @@
-import { checkoutRecord, forStore, isLive } from './lib/landing_records';
+import { checkoutRecord } from './lib/landing_records';
 import { authorizedSession } from './quizzes';
 import { ConvexError, v } from 'convex/values';
 import { internal } from './_generated/api';
@@ -87,7 +87,7 @@ async function loadProducts(ctx: MutationCtx, ids: Id<'products'>[]) {
 // Creates the order and its pending transaction once per attempt. A retry of the same
 // attempt returns the order already created, so it can never produce a second one.
 async function openOrder(ctx: MutationCtx, input: {
-  store: Sale; landing: Doc<'landings'> | null; attemptId: string; currency?: string; deviceType?: Doc<'orders'>['deviceType']; ip?: string; parentOrderId?: Id<'orders'>; downsell?: boolean; finalDownsell?: boolean; origin?: Doc<'orders'>['origin']; quizSessionId?: Id<'quizSessions'>; attribution?: Doc<'orders'>['attribution']; retry?: boolean; build: () => Promise<Snapshot>;
+  store: Sale; attemptId: string; currency?: string; deviceType?: Doc<'orders'>['deviceType']; ip?: string; parentOrderId?: Id<'orders'>; downsell?: boolean; finalDownsell?: boolean; origin?: Doc<'orders'>['origin']; quizSessionId?: Id<'quizSessions'>; attribution?: Doc<'orders'>['attribution']; retry?: boolean; build: () => Promise<Snapshot>;
 }): Promise<OpenOrder> {
   checkAttempt(input.attemptId);
   const existing = await ctx.db.query('orders').withIndex('by_attempt', q => q.eq('attemptId', input.attemptId)).first();
@@ -111,7 +111,6 @@ async function openOrder(ctx: MutationCtx, input: {
     storeId: input.store._id,
     offerId: input.store.offerId,
     storeLanguage: input.store.language,
-    ...(input.landing ? { landingId: input.landing._id } : {}),
     parentOrderId: input.parentOrderId,
     attemptId: input.attemptId,
     deviceType: input.deviceType,
@@ -152,20 +151,15 @@ export const createOrder = internalMutation({
     if (args.downsell && args.upsellProductIds.length > 0) fail('La oferta con descuento no incluye extras.');
     const record = await checkoutRecord(ctx,args.subdomain);
     if(!record) fail('Esta oferta no está disponible.');
-    const {store}=record; let landing=record.landing;
+    const {store}=record;
     const session=args.quizToken ? await authorizedSession(ctx,args.quizToken) : null;
     if(args.origin==='quiz' && (!session || session.storeId!==store._id || !session.completedAt))fail('Completá el quiz antes de iniciar esta compra.');
     if(session && args.origin!=='quiz')fail('Origen de compra inválido.');
-    // A buyer who came from the custom landing buys while it is published. The order keeps the
-    // row it came from; the checkout on its own has none.
-    if(args.origin==='custom') {
-      const custom=await forStore(ctx,store._id,'custom');
-      if(!custom || !isLive(custom))fail('Landing no publicada.');
-      landing=custom;
-    }
-    if(session) {landing=(await ctx.db.get(session.landingId))!;await ctx.db.patch(session._id,{checkoutAt:session.checkoutAt ?? Date.now()});}
+    // `origin` says where the buyer came from. One who opened the checkout from the custom landing
+    // keeps buying after the seller takes it down, while the store still sells some other way.
+    if(session) await ctx.db.patch(session._id,{checkoutAt:session.checkoutAt ?? Date.now()});
     return await openOrder(ctx, {
-      store, landing, attemptId: args.attemptId, currency: args.currency, deviceType: args.deviceType, ip: args.ip, downsell: args.downsell, finalDownsell: args.finalDownsell, origin:args.origin ?? 'direct', quizSessionId:session?._id, retry: args.retry,
+      store, attemptId: args.attemptId, currency: args.currency, deviceType: args.deviceType, ip: args.ip, downsell: args.downsell, finalDownsell: args.finalDownsell, origin:args.origin ?? 'direct', quizSessionId:session?._id, retry: args.retry,
       // A quiz buyer whose browser lost the campaign keeps the one their quiz started with.
       attribution: cleanAttribution(args.attribution) ?? session?.attribution,
       build: async () => {
@@ -190,7 +184,6 @@ export const createPostPurchaseOrder = internalMutation({
     if (!parentTransaction || !parent || parentTransaction.status !== 'paid' || parent.parentOrderId) fail('Esta oferta ya no está disponible.');
     const found = await ctx.db.get(parent.storeId);
     const store = await liveSale(ctx, found);
-    const landing = parent.landingId ? await ctx.db.get(parent.landingId) : null;
     if (!store) fail('Esta oferta ya no está disponible.');
     const children = await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', parent._id)).collect();
     if (children.some(child => child.status === 'paid' || child.status === 'refunded' || child.status === 'needs_review')) fail('Ya compraste esta oferta.');
@@ -207,7 +200,7 @@ export const createPostPurchaseOrder = internalMutation({
     }
     const order = open ? await reopen(ctx, open, store.subdomain ?? '', args.retry) : await openOrder(ctx, {
       // The offer is charged in the currency the buyer just paid in.
-      store, landing, attemptId: args.attemptId, currency: parent.currency, deviceType: args.deviceType, ip: parent.ip, parentOrderId: parent._id, downsell: stage !== 'offer', finalDownsell: stage === 'final', origin:parent.origin, quizSessionId:parent.quizSessionId, attribution: parent.attribution, retry: args.retry,
+      store, attemptId: args.attemptId, currency: parent.currency, deviceType: args.deviceType, ip: parent.ip, parentOrderId: parent._id, downsell: stage !== 'offer', finalDownsell: stage === 'final', origin:parent.origin, quizSessionId:parent.quizSessionId, attribution: parent.attribution, retry: args.retry,
       build: async () => buildPostPurchaseOrder(store, await loadProducts(ctx, store.postPurchase.productId ? [store.postPurchase.productId] : []), stage),
     });
     // The buyer just paid the parent order: their email is reused instead of asked again.

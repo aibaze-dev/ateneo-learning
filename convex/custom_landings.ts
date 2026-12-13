@@ -1,7 +1,7 @@
 import { v } from 'convex/values';
 import { internalMutation, internalQuery, mutation, query, type Doc, type Id, type MutationCtx, type QueryCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
-import { forStore } from './lib/landing_records';
+import { dropLiveHtml, forStore } from './lib/landing_records';
 import { mainOffer } from './lib/sale_view';
 import { resolveSale } from './lib/sale';
 import { fail } from './lib/validation';
@@ -156,7 +156,7 @@ export const publish = mutation({
     const draft = landing?.customDraftId ? await ctx.db.get(landing.customDraftId) : null;
     if (!landing || !draft) fail('Guardá el HTML antes de publicar.');
     checked(draft.html);
-    if (landing.customPublicationId && landing.customPublicationId !== draft._id) await ctx.db.delete(landing.customPublicationId);
+    await dropLiveHtml(ctx, landing);
     await ctx.db.patch(landing._id, { customPublicationId: draft._id, publishedAt: Date.now() });
     return landing._id;
   },

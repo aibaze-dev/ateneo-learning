@@ -3,7 +3,8 @@ import { api } from './api';
 import { backend, signedIn, openStore, openCheckout, content } from './helpers';
 import { createQuizTemplate } from '../shared/quiz.js';
 import { checkoutContent } from '../convex/schema';
-import { EMPTY_CHECKOUT, checkoutPending } from '../shared/checkout-content.js';
+import { EMPTY_CHECKOUT, checkoutPending, normalizeCheckout } from '../shared/checkout-content.js';
+import { CHECKOUT_BOOST_NUMBERS, CHECKOUT_DEFAULTS } from '../shared/checkout-copy.js';
 
 const ADMIN = 'owner@example.com';
 beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', ADMIN); });
@@ -110,6 +111,61 @@ describe('the checkout has its own editor, in the offer', () => {
     await f.publishQuiz();
     expect((await f.live()).content).toMatchObject({ guarantee: { days: 30 }, footer: { brandName: 'Marca' } });
     await expect(f.saveCheckout({ ...edited, guarantee: { ...edited.guarantee, days: 0 } })).rejects.toThrow('Garantía');
+  });
+});
+
+// A checkout with every field its validator has, none left at its default: a switch is turned
+// the other way, a number is the largest it may be, a text is one its seller wrote.
+const STORED_VIDEO = 'https://example-123.convex.cloud/api/storage/4e364f57-c5e6-4e8f-a3cb-0d97e097b5dc';
+const TEXTS = { accentColor: '#0055aa', urgencyColor: '#aa5500', url: STORED_VIDEO, termsUrl: 'https://example.com/terms', privacyUrl: 'https://example.com/privacy', icon: 'star' };
+const NUMBERS = { ...Object.fromEntries(Object.entries(CHECKOUT_BOOST_NUMBERS).map(([key, field]) => [key, field.max])), days: 365 };
+function filled(validator, path = []) {
+  const key = path.at(-1);
+  if (validator.kind === 'object') return Object.fromEntries(Object.entries(validator.fields).map(([name, field]) => [name, filled(field, [...path, name])]));
+  if (validator.kind === 'array') return [filled(validator.element, path), filled(validator.element, [...path, 'second'])];
+  if (validator.kind === 'union') return validator.members.at(-1).value;
+  if (validator.kind === 'boolean') return !((path[0] === 'checkout' ? CHECKOUT_DEFAULTS : EMPTY_CHECKOUT[path[0]])[key] ?? true);
+  if (validator.kind === 'float64' && key in NUMBERS) return NUMBERS[key];
+  if (validator.kind === 'string') return TEXTS[key] ?? `Texto de ${path.join(' ')}`;
+  throw new Error(`The test does not know how to fill ${path.join('.')} (${validator.kind})`);
+}
+// Every field of the validator that `value` lacks, as a.b.c.
+function missing(validator, value, path = []) {
+  if (value === undefined) return [path.join('.')];
+  if (validator.kind === 'object') return Object.entries(validator.fields).flatMap(([name, field]) => missing(field, value[name], [...path, name]));
+  if (validator.kind === 'array') return value.length ? value.flatMap((item, index) => missing(validator.element, item, [...path, index])) : [path.join('.')];
+  return [];
+}
+
+describe('the whole checkout through its editor', () => {
+  it('every field of a checkout survives a save and the editor\'s next save', async () => {
+    const f = await fixture();
+    // An offer written in Spanish: the editor shows it, and saves it again, in that language.
+    const offerId = await f.admin.mutation(api.offers.create, { name: 'Completa', sourceLanguage: 'es' });
+    const save = value => f.admin.mutation(api.offer_checkout.saveDraft, { offerId, content: value });
+    const read = () => f.admin.query(api.offer_checkout.get, { offerId });
+    const sent = filled(checkoutContent);
+    expect(missing(checkoutContent, sent)).toEqual([]);
+    expect(sent).toMatchObject({ checkout: { showTimer: false, showUrgencyBar: true, urgencyMinutes: 120, urgencyColor: '#aa5500' }, purchaseStyle: { accentColor: '#0055aa' },
+      postPurchaseBenefits: { enabled: false }, postPurchaseVideo: { enabled: true, url: STORED_VIDEO, format: 'landscape' }, guarantee: { enabled: true, days: 365 } });
+    expect(sent.postPurchaseBenefits.items).toHaveLength(2);
+
+    await save(sent);
+    const { sourceLanguage, draft } = await read();
+    expect(sourceLanguage).toBe('es');
+    expect(draft).toEqual(sent);
+    expect(missing(checkoutContent, draft)).toEqual([]);
+
+    // The editor opens what it read and saves it back without a change.
+    const reopened = normalizeCheckout(draft, sourceLanguage);
+    expect(missing(checkoutContent, reopened)).toEqual([]);
+    await save(reopened);
+    const again = (await read()).draft;
+    expect(again).toEqual(draft);
+    expect(missing(checkoutContent, again)).toEqual([]);
+    // Published, it is the same document.
+    await f.admin.mutation(api.offer_checkout.publish, { offerId });
+    expect((await read()).published).toEqual(sent);
   });
 });
 

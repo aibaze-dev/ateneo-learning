@@ -1,7 +1,7 @@
 import { formatLandingText } from './landing-copy.js';
-import { defaultTexts, section, translations, withValues } from './locales/index.js';
-// Editable texts of /gracias, the purchase email and the support form: where the panel shows each
-// one. Their texts are the `post` section of each language; `value` is the English one.
+import { defaultTexts, section, withValues } from './locales/index.js';
+// The fixed texts of /gracias, the purchase email and the support form, by what each one is.
+// Their texts are the `post` section of each language; `value` is the English one.
 const POST_FIELDS = {
   paidEyebrow: { group: 'confirmation', label: 'Etiqueta de compra confirmada' },
   paidTitle: { group: 'confirmation', label: 'Título de agradecimiento' },
@@ -76,9 +76,6 @@ const POST_FIELDS = {
   supportBack: { group: 'support', label: 'Link para volver' },
 };
 export const POST_LABEL_FIELDS = withValues(POST_FIELDS, 'postLabels');
-// Default texts in the store's language (stores.language). English lives in POST_LABEL_FIELDS;
-// every key here must exist there. A text the admin edited always wins over these defaults.
-export const POST_LABEL_TRANSLATIONS = translations('post');
 // Not editable: the note under the support band on /gracias. **text** is shown in bold.
 export const SPAM_NOTICE_COPY = section('spamNotice');
 export const spamNotice = (language, email) => formatLandingText(SPAM_NOTICE_COPY[language] ?? SPAM_NOTICE_COPY.en, { email });
@@ -86,7 +83,6 @@ export const spamNotice = (language, email) => formatLandingText(SPAM_NOTICE_COP
 // before the first message keeps its editable texts (supportEmail, supportSend…).
 export const SUPPORT_CHAT_COPY = section('supportChat');
 export const supportChatCopy = language => SUPPORT_CHAT_COPY[language] ?? SUPPORT_CHAT_COPY.en;
-// Fixed texts of the landing's floating notice for someone who already bought in this browser.
 // Fixed texts of the email that answers a support message, in the store's language
 // (shared/languages.js: STORE_LANGUAGE_CODES). A store without a language uses English,
 // like every other default text.
@@ -96,7 +92,6 @@ export const supportReplyCopy = language => SUPPORT_REPLY_COPY[language] ?? SUPP
 // the checkout and did not buy. Fixed texts in the store's language, like the support reply.
 export const RECOVERY_COPY = section('recovery');
 export const recoveryCopy = language => RECOVERY_COPY[language] ?? RECOVERY_COPY.en;
-export const FINAL_DISCOUNT_TEXT = section('finalDiscount');
 // Texts of the discount pop-ups and of /oferta: `backPopup` and `finalDiscount` in each language.
 const BACK_FIELDS = {
   modalTitle: { label: 'Título del popup' },
@@ -126,13 +121,12 @@ export const POST_OPTION_DEFAULTS = Object.fromEntries(Object.keys(POST_OPTION_F
 export const POPUP_OPTION_DEFAULTS = Object.fromEntries(Object.keys(POPUP_OPTION_FIELDS).map(key => [key, true]));
 // The texts of the downsell popup and its page that the offer keeps with the discount.
 export const DOWNSELL_TEXT_KEYS = ['modalTitle', 'modalSubtitle', 'acceptText', 'declineText', 'pageTitle', 'pageSubtitle'];
-export const DOWNSELL_DEFAULTS = Object.fromEntries(Object.entries(BACK_POPUP_FIELDS).filter(([key]) => ['modalTitle', 'modalSubtitle', 'acceptText', 'declineText', 'pageTitle', 'pageSubtitle'].includes(key)).map(([key, field]) => [key, field.value]));
+export const DOWNSELL_DEFAULTS = Object.fromEntries(Object.entries(BACK_POPUP_FIELDS).filter(([key]) => DOWNSELL_TEXT_KEYS.includes(key)).map(([key, field]) => [key, field.value]));
 // Descriptive texts may be left empty; titles, actions and accessible names fall back to their default.
 export const POST_OPTIONAL_FIELDS = ['linksEyebrow', 'linksSubtitle', 'emailedText', 'savedText', 'paymentNote', 'rights'];
 // The fixed texts of /gracias, the purchase emails and the support page: they follow the store's
 // language. `content.language` carries it from the server.
 export const postLabels = (content = {}, language = content?.language) => defaultTexts('postLabels', language);
-export const communicationLabels = postLabels;
 export const postOptions = (content = {}) => ({ ...POST_OPTION_DEFAULTS, ...content.postOptions });
 export const popupOptions = (content = {}) => ({ ...POPUP_OPTION_DEFAULTS, ...content.popupOptions });
 export const purchaseText = (copy, key, values = {}) => formatLandingText(copy[key], values);

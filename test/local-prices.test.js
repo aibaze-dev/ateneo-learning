@@ -383,6 +383,34 @@ describe('an order of a buyer elsewhere', () => {
     expect((await table(t, 'orders'))[0]).toMatchObject({ status: 'paid', currency: 'JPY', total: 2950 });
   });
 
+  it('counts krónur whole and sends them to Stripe times a hundred', async () => {
+    const { t, ids } = await store({ rates: { ISK: 138.4 }, chargeable: ['USD', 'ISK'] });
+    const stripe = mockStripe();
+    // 19 dollars are 2629.6 krónur and 9 are 1245.6: each one rounded down, with no decimals.
+    expect(currencyDigits('ISK')).toBe(0);
+    const session = await start(t, { currency: 'ISK', upsellProductIds: [ids.extra] });
+    expect(session).toMatchObject({ currency: 'ISK', total: 3874 });
+    expect((await table(t, 'orders'))[0]).toMatchObject({ currency: 'ISK', total: 3874, status: 'pending', base: { amount: 2800, currency: 'USD', rate: 138.4 } });
+    expect((await table(t, 'orders'))[0].items.map(item => [item.role, item.price])).toEqual([['main', 2629], ['bonus', 0], ['upsell', 1245]]);
+    expect((await table(t, 'transactions'))[0]).toMatchObject({ currency: 'ISK', amount: 3874 });
+    // Stripe still counts the króna with two decimals that no charge may use.
+    expect(stripe.requests[0].body).toMatchObject({
+      'line_items[0][price_data][currency]': 'isk', 'line_items[0][price_data][unit_amount]': '262900',
+      'line_items[1][price_data][currency]': 'isk', 'line_items[1][price_data][unit_amount]': '124500',
+    });
+    await sendWebhook(t, paid(session.sessionId, 387400, 'isk'));
+    expect((await table(t, 'orders'))[0]).toMatchObject({ status: 'paid', currency: 'ISK', total: 3874 });
+    expect((await table(t, 'transactions'))[0]).toMatchObject({ status: 'paid', amount: 3874, currency: 'ISK' });
+    expect(await t.query(api.storefront.getDelivery, { sessionId: session.sessionId })).toMatchObject({ status: 'paid', currency: 'ISK', total: 3874 });
+
+    // A charge of the krónur as the order counts them is a hundredth of what it sells for.
+    const second = await start(t, { currency: 'ISK' });
+    expect(second).toMatchObject({ currency: 'ISK', total: 2629 });
+    await sendWebhook(t, paid(second.sessionId, 2629, 'isk'));
+    expect((await table(t, 'orders'))[1]).toMatchObject({ status: 'needs_review', currency: 'ISK', total: 2629 });
+    expect((await table(t, 'transactions'))[1]).toMatchObject({ status: 'needs_review', reviewReason: 'amount' });
+  });
+
   it('is in the store\'s currency whenever theirs cannot be charged, and no page decides the amounts', async () => {
     const stripe = mockStripe();
     // A currency Stripe does not charge this account in, one without a rate, one that is none,

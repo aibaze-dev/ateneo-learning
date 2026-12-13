@@ -19,8 +19,8 @@ export const NOTICE_REGIONS = {
   // The region of each store language (meta.noticeRegion in shared/locales), English first.
   ...Object.fromEntries([ENGLISH, ...Object.values(LOCALES).filter(locale => locale !== ENGLISH)].map(({ meta: { noticeRegion: { code, ...region } } }) => [code, region])),
 };
-// Translating a landing moves its purchase notices to names and cities of the target
-// language (convex/translations.ts). Each store language names its region in shared/languages.js.
+// The example purchase notices of a store use names and cities of where its language is
+// spoken. Each store language names its region in shared/languages.js.
 export const NOTICE_REGION_BY_LANGUAGE = Object.fromEntries(STORE_LANGUAGES.map(({ code, noticeRegion }) => [code, noticeRegion]));
 export const noticeRegion = value => Object.hasOwn(NOTICE_REGIONS, value ?? '') ? value : DEFAULT_NOTICE_REGION;
 
@@ -28,8 +28,8 @@ export const noticeRegion = value => Object.hasOwn(NOTICE_REGIONS, value ?? '') 
 const LOCALIZED_DEFAULTS = byLanguage(({ notice }) =>
   Object.fromEntries(Object.entries(ENGLISH.notice).map(([key, english]) => [english, notice[key]])), false);
 export const localizedDefault = (text, language) => LOCALIZED_DEFAULTS[language]?.[text] ?? text;
-// A store saved before languages existed falls back to the language chosen for the payment form.
-export const viewLanguage = view => view?.store?.language ?? view?.content?.checkout?.paymentLocale;
+// The language of the store a view belongs to.
+export const viewLanguage = view => view?.store?.language;
 
 // Replace only known placeholders, once; inserted values are never interpreted.
 export function formatLandingText(template, values) {

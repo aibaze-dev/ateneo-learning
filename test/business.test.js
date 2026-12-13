@@ -4,7 +4,6 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
 import { normalizeCheckout } from '../shared/checkout-content.js';
 import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, content, product, openStore, openCheckout, WEBHOOK_SECRET } from './helpers';
-import { maxCharge } from '../shared/currencies.js';
 
 const ADMIN = 'owner@example.com';
 beforeEach(() => {
@@ -486,6 +485,33 @@ describe('stripe webhook and delivery', () => {
     expect(paid.items[0].name).toBe('Ebook principal');
     const [order] = await admin.query(api.orders.list, {});
     expect(order.deliveries[0].url).toBe('https://files.example.com/nuevo.pdf');
+  });
+
+  it('the thank-you page is dressed with the published checkout, not its draft, and keeps what was sold', async () => {
+    const { t, admin, ids, offerId } = await campaign();
+    const save = (accentColor, brandName) => admin.mutation(api.offer_checkout.saveDraft, { offerId, content: { ...content, purchaseStyle: { accentColor }, footer: { brandName, termsUrl: `https://example.com/${brandName}`, privacyUrl: '' } } });
+    await save('#0055aa', 'Azul');
+    await admin.mutation(api.offer_checkout.publish, { offerId });
+    mockStripe();
+    await start(t);
+    await sendWebhook(t, paidSession('cs_test_1', 2700));
+    const page = () => t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' });
+    const sold = { status: 'paid', storeName: 'Azul', items: [{ name: 'Ebook principal', role: 'main', price: 2700 }, { name: 'Plantillas', role: 'bonus', price: 0 }] };
+    const soldNames = ['Ebook principal', 'Plantillas'];
+    expect(await page()).toMatchObject({ ...sold, presentation: { language: 'en', accentColor: '#0055aa', brandName: 'Azul', termsUrl: 'https://example.com/Azul', privacyUrl: '' } });
+
+    // A draft nobody published and a product renamed after the sale change nothing of it.
+    await save('#aa5500', 'Naranja');
+    await admin.mutation(api.products.update, { id: ids.main, ...product('Renombrado', 'main') });
+    const drafted = await page();
+    expect(drafted).toMatchObject({ ...sold, presentation: { accentColor: '#0055aa', brandName: 'Azul', termsUrl: 'https://example.com/Azul' } });
+    expect(drafted.deliveries.map(link => link.productName)).toEqual(soldNames);
+
+    // Once published the page is dressed anew; what it says was sold stays.
+    await admin.mutation(api.offer_checkout.publish, { offerId });
+    const published = await page();
+    expect(published).toMatchObject({ ...sold, storeName: 'Naranja', presentation: { language: 'en', accentColor: '#aa5500', brandName: 'Naranja', termsUrl: 'https://example.com/Naranja' } });
+    expect(published.deliveries.map(link => link.productName)).toEqual(soldNames);
   });
 
   it('rejects unsigned, wrongly signed and stale events without changing the order', async () => {
@@ -1257,7 +1283,7 @@ describe('sale alerts on Discord and Pushover', () => {
 describe('storefront languages', () => {
   it('checks the most Stripe charges for the basket and, apart, for the post-purchase offer', async () => {
     const { admin, ids, storeId, prices } = await campaign();
-    const most = maxCharge('USD');
+    const most = 99_999_999;
     const save = (price, postPrice) => admin.mutation(api.stores.setPrices, { id: storeId, prices: repriced(repriced(prices, ids.main, { price }), ids.post, { price: postPrice }) });
     // The basket is the main product with both extras (900 + 500).
     await expect(save(most - 1400 + 1, 1000)).rejects.toThrow('máximo');

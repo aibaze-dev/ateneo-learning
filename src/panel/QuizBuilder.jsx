@@ -4,6 +4,7 @@ export { ImageField, UploadContext };
 import { ArrowDown, ArrowUp, CircleDot, Copy, Eye, EyeOff, Flag, GripVertical, Hash, LayoutList, LoaderCircle, Mail, Plus, RotateCcw, SquareCheck, Trash2, Type, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { storePath } from '@/lib/panel-routes.js';
+import { BASE_CURRENCY } from '../../shared/currencies.js';
 import { Button } from '@/components/ui/button';
 import { amountHint, fromMinor, toMinor } from '@/lib/format.js';
 import { storefrontMoney } from '@/lib/storefront-money.js';
@@ -348,7 +349,7 @@ function BlockEditor({ block, quiz, view, onChange }) {
     <p className="qe-hint">Solo testimonios reales, con permiso de la persona.</p>
   </div>;
   if (block.type === 'guarantee') return <GuaranteeFields block={block} onChange={onChange} />;
-  if (block.type === 'offer') { const currency = view?.store?.currency || 'USD', main = view?.offer?.main;
+  if (block.type === 'offer') { const currency = view?.store?.currency || BASE_CURRENCY, main = view?.offer?.main;
     const compare = quizReferencePrice(block);
     return <div className="qe-stack">
     <div className="qe-card" role="note"><p><strong>Precio que se cobra: {main ? storefrontMoney(main.price, currency) : '—'}</strong><br />Es el precio del producto principal en esta tienda, el mismo del checkout. {main?.compareAtPrice ? `Precio de referencia del producto: ${storefrontMoney(main.compareAtPrice, currency)}.` : ''}</p>
@@ -375,7 +376,7 @@ function BlockEditor({ block, quiz, view, onChange }) {
 // The price card right under the final page's title. The amount is the store's; only the
 // crossed-out price and the texts around it are set here.
 function PriceSettings({ result, view, onChange, hasOfferBlock }) {
-  const currency = view?.store?.currency || 'USD', main = view?.offer?.main, compare = quizReferencePrice(result);
+  const currency = view?.store?.currency || BASE_CURRENCY, main = view?.offer?.main, compare = quizReferencePrice(result);
   return <section className="qe-section">
     <h3>Precio (debajo del título)</h3>
     <Toggle label="Mostrar el precio debajo del título" value={result.showPrice !== false} onChange={showPrice => onChange({ showPrice })} />

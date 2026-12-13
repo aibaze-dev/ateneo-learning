@@ -12,6 +12,7 @@ import { clientIp } from './lib/request_ip';
 import { resendSettings, sendEmail } from './lib/resend';
 import { supportReplyEmail, supportReplySubject, supportUrl, type SupportReply } from './emails';
 import { emailStatus } from './schema';
+import { purchasePresentation } from '../shared/checkout-content.js';
 
 // Public support form of a store (/soporte). No session: anyone with the link can write,
 // so the server validates every field and bounds how often one email or address can send.
@@ -90,13 +91,7 @@ export const page = query({
     const content = await purchaseContent(ctx, record.store);
     return {
       storeName: content.footer?.brandName || record.store.mainProductName,
-      presentation: {
-        language: record.store.language ?? '',
-        accentColor: content?.style?.accentColor ?? '',
-        brandName: content?.footer?.brandName ?? '',
-        termsUrl: content?.footer?.termsUrl ?? '',
-        privacyUrl: content?.footer?.privacyUrl ?? '',
-      },
+      presentation: purchasePresentation(content, record.store.language),
     };
   },
 });
@@ -318,13 +313,7 @@ export const replyContext = internalQuery({
       storeName: await publicStoreName(ctx, store, content?.footer?.brandName), language: store?.language ?? '',
       // The button opens this conversation on /soporte, from any device.
       supportUrl: help && chat ? `${help}?chat=${encodeURIComponent(chat)}` : help,
-      presentation: {
-        language: store?.language ?? '',
-        accentColor: content?.style?.accentColor ?? '',
-        brandName: content?.footer?.brandName ?? '',
-        termsUrl: content?.footer?.termsUrl ?? '',
-        privacyUrl: content?.footer?.privacyUrl ?? '',
-      },
+      presentation: purchasePresentation(content, store?.language),
     };
   },
 });

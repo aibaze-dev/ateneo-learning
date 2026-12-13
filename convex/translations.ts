@@ -40,7 +40,7 @@ export const status = query({
     if (!offer) return null;
     const stores = await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', offerId)).collect();
     const languages = [...new Set(stores.map(store => store.language))].filter(code => code !== offer.sourceLanguage);
-    const sources = await offerSources(ctx, offer);
+    const sources = offerSources(offer);
     return {
       sourceLanguage: offer.sourceLanguage,
       languages: await Promise.all(languages.map(async code => {
@@ -63,7 +63,7 @@ export const list = query({
     const row = await ctx.db.query('translations').withIndex('by_offer_language', q => q.eq('offerId', offerId).eq('language', target)).unique();
     const saved = new Map((row?.texts ?? []).map(entry => [entry.key, entry]));
     const media = (await translationOf(ctx, offer, target))?.media ?? new Map<string, string>();
-    const sources = await offerSources(ctx, offer);
+    const sources = offerSources(offer);
     return {
       // The products whose name or description this language still lacks: their texts are edited in each product.
       products: (await pendingFor(ctx, offer, target, sources)).products.map(({ productId, name, description }) => ({ productId, text: name ?? description ?? '' })),
@@ -80,7 +80,7 @@ export const saveText = mutation({
   handler: async (ctx, { offerId, language: target, key, text }) => {
     await requireAdmin(ctx);
     const offer = await loadOffer(ctx, offerId);
-    const source = (await offerSources(ctx, offer)).texts.get(key);
+    const source = (offerSources(offer)).texts.get(key);
     if (source === undefined) fail('Ese texto ya no está en la oferta. Recargá la página.');
     const value = cleanText(text, 'Traducción', 6000);
     if (value && !keepsMarkers(source, value)) fail('La traducción tiene que conservar los marcadores entre llaves del original, como {nombre}.');
@@ -97,7 +97,7 @@ export const setMedia = mutation({
   handler: async (ctx, { offerId, language: target, key, url }) => {
     await requireAdmin(ctx);
     const offer = await loadOffer(ctx, offerId);
-    const sources = await offerSources(ctx, offer);
+    const sources = offerSources(offer);
     const original = sources.media.get(key);
     if (!original) fail('Ese medio ya no está en la oferta. Recargá la página.');
     const value = cleanUrl(url, 'Medio');
@@ -119,7 +119,7 @@ export const pending = internalQuery({
     const offer = await loadOffer(ctx, offerId);
     const stores = await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', offerId)).collect();
     if (!stores.some(store => store.language === target)) fail('La oferta no tiene ningún mercado en ese idioma.');
-    const sources = await offerSources(ctx, offer, checkoutOnly);
+    const sources = offerSources(offer, checkoutOnly);
     const todo = await pendingFor(ctx, offer, target, sources);
     return { ...todo, postPurchase: todo.texts.filter(text => sources.postPurchase?.has(text)) };
   },
@@ -140,7 +140,7 @@ export const savePending = internalMutation({
     // The translation holds one entry per text the offer has now, draft or live: the ones of
     // texts that were rewritten or removed go, so it never outgrows the offer. What the seller
     // wrote in the meantime stays, and so does anything translated since this started.
-    const current = (await offerSources(ctx, offer)).texts;
+    const current = (offerSources(offer)).texts;
     const kept = row.texts.filter(entry => current.has(entry.key));
     const taken = new Set(kept.map(entry => entry.key));
     await ctx.db.patch(row._id, { texts: [...kept, ...texts.filter(entry => current.has(entry.key) && !taken.has(entry.key))] });

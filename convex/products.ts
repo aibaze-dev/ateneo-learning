@@ -6,6 +6,7 @@ import { cleanText, cleanUrl, fail } from './lib/validation';
 import { itemRole, productFiles, productTexts, storeLanguage } from './schema';
 import { cleanProductTexts, editedProductTexts, offeredIn, previousCopies, queueProducts } from './lib/product_texts';
 import { homeOf, offerRows } from './lib/landing_records';
+import { isOriginalMarket } from './lib/markets';
 import { isSelling, keepSelling, offerProducts, withRole } from './lib/sale';
 import { isStoreLanguage } from '../shared/languages.js';
 
@@ -84,7 +85,7 @@ export const list = query({
     if (!offer) return products;
     const markets = await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', offerId)).collect();
     return products.map(product => ({ ...product, pendingLanguages: markets.filter(market =>
-      market.language !== offer.sourceLanguage && offeredIn(product, market, offer)
+      !isOriginalMarket(market, offer) && offeredIn(product, market, offer)
       && pendingProductFields(product, market.language).length).map(market => market.language) }));
   },
 });
@@ -110,7 +111,7 @@ export const create = mutation({
       // Only a market that already had a public checkout can keep selling its old package.
       const rows = await offerRows(ctx, offerId);
       for (const market of await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', offerId)).collect()) {
-        if (market.language !== offer.sourceLanguage && market.subdomain && homeOf(rows, market)
+        if (!isOriginalMarket(market, offer) && market.subdomain && homeOf(rows, market)
           && await isSelling(ctx, market)) pendingBonusStores.push(market._id);
       }
     }

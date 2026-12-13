@@ -37,7 +37,7 @@ export function PurchaseLanding({ presentation = {}, storeName = '', eyebrow, ti
       </header>}
       {children}
     </main>
-    <footer {...edit('identity')} className="sales-footer"><div className="sales-container sales-slim">
+    <footer {...edit('checkoutLegal')} className="sales-footer"><div className="sales-container sales-slim">
       <p>© {new Date().getFullYear()} {presentation.brandName || storeName}. {labels.rights}</p>
       {(presentation.termsUrl || presentation.privacyUrl) && <nav aria-label={labels.legal}>{presentation.termsUrl && <a onClick={event => { if (preview) event.preventDefault(); }} href={presentation.termsUrl} target="_blank" rel="noreferrer">{labels.terms}</a>}{presentation.privacyUrl && <a onClick={event => { if (preview) event.preventDefault(); }} href={presentation.privacyUrl} target="_blank" rel="noreferrer">{labels.privacy}</a>}</nav>}
     </div></footer>

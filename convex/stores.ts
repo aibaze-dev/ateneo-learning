@@ -1,7 +1,7 @@
 import { queueProducts } from './lib/product_texts';
-import { homeOf, offerRows } from './lib/landing_records';
+import { homeOf, offerRows, removeMarketRows } from './lib/landing_records';
 import { setAddress } from './lib/address';
-import { cleanPrices, openStore } from './lib/markets';
+import { cleanPrices, isOriginalMarket, openStore } from './lib/markets';
 import { v } from 'convex/values';
 import { mutation, query, type Doc } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
@@ -19,7 +19,7 @@ export const list = query({
     const stores = await ctx.db.query('stores').order('desc').collect();
     return await Promise.all(stores.map(async store => {
       const main = withRole(await offerProducts(ctx, store.offerId), 'main')[0];
-      // What the store's address shows, among what its offer published.
+      // What the store's address shows, among what its market published.
       const shown = homeOf(await offerRows(ctx, store.offerId), store);
       return {
         _id: store._id,
@@ -128,15 +128,10 @@ export const remove = mutation({
     // while there are others.
     const offer = await ctx.db.get(store.offerId);
     const others = (await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', store.offerId)).collect()).filter(other => other._id !== id);
-    if (offer && store.language === offer.sourceLanguage && others.length > 0) {
+    if (offer && isOriginalMarket(store, offer) && others.length > 0) {
       fail('Este es el mercado original de la oferta: de él toman sus precios y su quiz los demás. Eliminá primero los otros mercados.');
     }
-    for (const row of (await offerRows(ctx, store.offerId)).filter(row => row.language === store.language)) {
-      for (const html of new Set([row.customDraftId, row.customPublicationId])) if (html) await ctx.db.delete(html);
-      const publications = await ctx.db.query('quizPublications').withIndex('by_offer', q => q.eq('offerId', store.offerId)).filter(q => q.eq(q.field('landingId'), row._id)).collect();
-      for (const publication of publications) await ctx.db.delete(publication._id);
-      await ctx.db.delete(row._id);
-    }
+    await removeMarketRows(ctx, store);
     for (const row of await ctx.db.query('adTotals').withIndex('by_store_campaign', q => q.eq('storeId', id)).collect()) await ctx.db.delete(row._id);
     for (const row of await ctx.db.query('checkoutPresence').withIndex('by_store_seen', q => q.eq('storeId', id)).collect()) await ctx.db.delete(row._id);
     await ctx.db.delete(id);

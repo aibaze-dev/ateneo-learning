@@ -32,10 +32,10 @@ export const finalize = mutation({
 type Found = { url: string; label: string };
 
 // Collects every video URL in a saved document: `videoUrl` fields anywhere and the post-purchase VSL.
-function collect(value: unknown, label: (section: string) => string, out: Found[], section = '', key = ''): void {
+function collect(value: unknown, label: string, out: Found[], section = '', key = ''): void {
   if (typeof value === 'string') {
     const url = value.trim();
-    if ((key === 'videoUrl' || (section === 'postPurchaseVideo' && key === 'url')) && /^https?:\/\//i.test(url)) out.push({ url, label: label(section) });
+    if ((key === 'videoUrl' || (section === 'postPurchaseVideo' && key === 'url')) && /^https?:\/\//i.test(url)) out.push({ url, label });
     return;
   }
   if (!value || typeof value !== 'object') return;
@@ -50,15 +50,15 @@ export const videoLibrary = query({
     const offers = await ctx.db.query('offers').order('desc').collect();
     const library = await Promise.all(offers.map(async offer => {
       const found: Found[] = [];
-      collect(offer.downsell?.videoUrl ? { videoUrl: offer.downsell.videoUrl } : null, () => 'VSL del downsell', found);
+      collect(offer.downsell?.videoUrl ? { videoUrl: offer.downsell.videoUrl } : null, 'VSL del downsell', found);
       const landings = await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offer._id)).collect();
       for (const landing of landings) {
         if (landing.kind !== 'quiz') continue;
-        collect(landing.quizDraft, () => 'Quiz · Video', found);
+        collect(landing.quizDraft, 'Quiz · Video', found);
         const publication = landing.publicationId ? await ctx.db.get(landing.publicationId) : null;
-        collect(publication?.content, () => 'Quiz · Video', found);
+        collect(publication?.content, 'Quiz · Video', found);
       }
-      const purchaseLabel = () => 'Página de compra · VSL post-compra';
+      const purchaseLabel = 'Página de compra · VSL post-compra';
       collect(offer.purchaseDraft, purchaseLabel, found);
       collect(offer.purchasePublished, purchaseLabel, found);
       const seen = new Set<string>();

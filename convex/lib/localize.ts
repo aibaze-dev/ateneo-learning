@@ -40,20 +40,19 @@ function offerDocuments(offer: Doc<'offers'>) {
 
 export type Sources = { postPurchase?: Set<string>; texts: Map<string, string>; media: Map<string, { url: string; kind: 'image' | 'video' | 'link' }> };
 // The texts of an offer a translation has to cover, each once, and its images, videos and links.
-export async function offerSources(ctx: QueryCtx, offer: Doc<'offers'>, checkoutOnly = false): Promise<Sources> {
+export function offerSources(offer: Doc<'offers'>, checkoutOnly = false): Sources {
   const contents = checkoutOnly ? [purchaseParts(offer.purchaseDraft)].filter(Boolean) : offerDocuments(offer);
   const skip = followsLanguage(offer.sourceLanguage);
   const sources: Sources = { texts: new Map(), media: new Map() };
-  const add = (document: unknown, filter?: typeof skip) => {
-    for (const { text, path } of sourceTexts(document, filter)) {
+  for (const document of contents) {
+    for (const { text, path } of sourceTexts(document, skip)) {
       sources.texts.set(sourceKey(text.trim()), text.trim());
       if (path[0] === 'postPurchaseBenefits' || path[0] === 'postPurchaseVideo') {
         (sources.postPurchase ??= new Set()).add(text.trim());
       }
     }
     for (const { url, kind } of collectMedia(document)) sources.media.set(sourceKey(url), { url, kind });
-  };
-  for (const content of contents) add(content, skip);
+  }
   return sources;
 }
 
@@ -64,7 +63,7 @@ export async function offerSources(ctx: QueryCtx, offer: Doc<'offers'>, checkout
 export async function pendingFor(ctx: QueryCtx, offer: Doc<'offers'>, language: Language, sources?: Sources, catalog?: { stores: Doc<'stores'>[]; products: Doc<'products'>[] }) {
   if (language === offer.sourceLanguage) return { texts: [] as string[], products: [] as PendingProduct[], total: 0 };
   const translation = await translationOf(ctx, offer, language);
-  const all = sources ?? await offerSources(ctx, offer);
+  const all = sources ?? offerSources(offer);
   const texts = [...all.texts].filter(([key]) => !translation?.texts.has(key)).map(([, text]) => text);
   const markets = catalog ? catalog.stores.filter(store => store.language === language) : await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', offer._id))
     .filter(q => q.eq(q.field('language'), language)).collect();

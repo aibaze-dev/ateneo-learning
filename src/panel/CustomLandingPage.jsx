@@ -11,7 +11,7 @@ import { ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
 import { StoreNotReady, useStoreWorkspace } from './StoreWorkspace.jsx';
 import { CustomFrame } from '@/storefront/CustomLanding.jsx';
 import { cleanCustomHtml, customAdjustPrompt, customLandingPrompt, customPriceValues, discountParts, validateCustomHtml } from '../../shared/custom-landing.js';
-import { offerPath, storePath } from '@/lib/panel-routes.js';
+import { offerCheckoutPath, storePath } from '@/lib/panel-routes.js';
 import { usePromptCopy } from './usePromptCopy.js';
 
 
@@ -25,11 +25,11 @@ export default function CustomLandingPage() {
   if (data === null) return <ErrorAlert>Esta tienda no está disponible.</ErrorAlert>;
   // The page fills the HTML with the store's prices: it needs a main product with a price first.
   if (!data.productName && store) return <StoreNotReady store={store} />;
-  return <CustomLandingEditor key={storeId} data={data} base={storePath(storeId)} checkoutPath={store ? `${offerPath(store.offerId)}/checkout?mercado=${storeId}#checkoutColor` : ''}
+  return <CustomLandingEditor key={storeId} data={data} base={storePath(storeId)} checkoutPath={store ? offerCheckoutPath(store.offerId, storeId, '#checkoutColor') : ''}
     onSave={html => save({ storeId, html })} onPublish={() => publish({ storeId })} />;
 }
 
-// The preview frame keeps the public widths (390 or 1040 px) and is scaled to fit, like LandingFrame.
+// The preview frame keeps the public widths (390 or 1040 px) and is scaled to fit, like CheckoutFrame.
 function CustomPreview({ mode, ...frame }) {
   const viewport = useRef(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -137,8 +137,8 @@ export function CustomLandingEditor({ data, base, checkoutPath = '', onSave, onP
           <li><code>{'{{price}}'}</code> es el precio de venta. Editá el campo «Precio» del producto principal en <Link className="underline" target="_blank" rel="noopener noreferrer" to={`${base}/precios`}>Precios</Link>.</li>
           <li><code>{'{{original_price}}'}</code> es el precio tachado. En esa misma pantalla, cargá el «Precio tachado» del producto principal.</li>
           <li><code>{'{{savings}}'}</code> se calcula automáticamente restando el precio de venta al precio normal.</li>
-          <li><code>{'{{currency}}'}</code> muestra el código de la moneda en que la página escribe sus precios: la de la tienda o, para quien visita desde otro país, la suya.</li>
-          <li><code>{'{{amount:17}}'}</code> es cualquier otro importe que mencione la página (el valor de un bono, lo que costaba algo): el número solo, en la moneda de la tienda. Así se convierte igual que los precios; un importe escrito a mano queda siempre como está.</li>
+          <li><code>{'{{currency}}'}</code> muestra el código de la moneda en que la página escribe sus precios: la moneda base o, para quien visita desde otro país, la suya.</li>
+          <li><code>{'{{amount:17}}'}</code> es cualquier otro importe que mencione la página (el valor de un bono, lo que costaba algo): el número solo, en la moneda base. Así se convierte igual que los precios; un importe escrito a mano queda siempre como está.</li>
         </ul>
         {!hasDiscount && !hidden.length && <p role="note" className="text-muted-foreground">Esta tienda no tiene un precio normal mayor al de venta. La landing oculta el precio tachado y el ahorro.</p>}
       </aside>

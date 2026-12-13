@@ -101,24 +101,17 @@ const TEXTS = byLanguage(locale => {
   return Object.fromEntries(Object.entries(ENGLISH_TEXTS).map(([part, texts]) => [part,
     Object.fromEntries(Object.entries(texts).map(([key, text]) => [key, typeof own[part]?.[key] === 'string' ? own[part][key] : text]))]));
 });
-// Defaults these fields had before. Content saved back then still holds them.
-const previousNotice = { purchaseText: ['{nombre} compró el e-book'], purchaseLocationText: ['desde {ciudad}'], noticeAge: ['hace {minutos} min'], noticeExample: ['Aviso de ejemplo'], noticeClose: ['Cerrar aviso de compra'] };
-const RETIRED = {
-  checkout: previousNotice,
-  postPurchase: { downsellTitle: ['Una oportunidad más'], downsellText: ['Sumá este producto con un descuento especial.'], downsellCtaText: ['Sí, lo quiero con descuento'] },
-};
-
 export const TEXT_PARTS = Object.keys(ENGLISH_TEXTS);
 const languageOf = code => Object.hasOwn(LOCALES, code ?? '') ? code : 'en';
 // The texts a part of the content starts with, in a language. English for an unknown one.
 export const defaultTexts = (part, language) => TEXTS[languageOf(language)][part];
-// A text nobody rewrote: the default of its field in English (what every store started with,
-// and what saved content is full of), in `language`, or one retired since. A text equal to the
+// A text nobody rewrote: the default of its field in English (what a saved checkout holds) or
+// in `language`. A text equal to the
 // default of some other language is the seller's: it was written or translated that way.
 export function isDefaultText(part, key, text, language) {
   if (typeof text !== 'string' || !Object.hasOwn(ENGLISH_TEXTS, part) || !Object.hasOwn(ENGLISH_TEXTS[part], key)) return false;
   const value = text.trim();
-  return value === ENGLISH_TEXTS[part][key].trim() || value === defaultTexts(part, language)[key].trim() || (RETIRED[part]?.[key]?.includes(value) ?? false);
+  return value === ENGLISH_TEXTS[part][key].trim() || value === defaultTexts(part, language)[key].trim();
 }
 // The rule every screen follows: a text that is still a default is shown in the store's
 // language; a text the seller wrote is shown as written.

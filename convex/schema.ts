@@ -9,6 +9,8 @@ export const deviceType = v.optional(v.union(v.literal('desktop'), v.literal('ta
 
 // Where a visit or a sale started: the quiz, the custom landing or the checkout alone.
 export const saleOrigin = v.union(v.literal('quiz'), v.literal('custom'), v.literal('direct'));
+// What leads to the checkout in a market: its quiz or its custom landing (pasted HTML).
+export const landingKind = v.union(v.literal('quiz'), v.literal('custom'));
 export const presencePage = v.union(v.literal('landing'), v.literal('checkout'), v.literal('offer'), v.literal('thanks'));
 
 // Campaign parameters of the ad link (UTM and Meta IDs). Always stored through cleanAttribution.
@@ -128,7 +130,8 @@ export default defineSchema({
   // pixels. Each store of the offer sells it in one language.
   offers: defineTable({
     name: v.string(),
-    // The language the landing, the quiz and the product texts are written in.
+    // The language the checkout, the downsell and the product texts are written in: the one of
+    // the offer's original market.
     sourceLanguage: storeLanguage,
     postPurchase: offerPostPurchase,
     downsell: v.optional(offerDownsell),
@@ -196,7 +199,7 @@ export default defineSchema({
   landings: defineTable({
     offerId: v.id('offers'),
     language: storeLanguage,
-    kind: v.union(v.literal('quiz'), v.literal('custom')),
+    kind: landingKind,
     publishedAt: v.optional(v.number()),
     quizDraft: v.optional(v.any()),
     publicationId: v.optional(v.id('quizPublications')),
@@ -223,8 +226,6 @@ export default defineSchema({
     storeId: v.id('stores'),
     // The store's offer: an app sold in several markets finds its buyer in any of them.
     offerId: v.id('offers'),
-    // The quiz or the custom landing the buyer came from; none for the checkout on its own.
-    landingId: v.optional(v.id('landings')),
     parentOrderId: v.optional(v.id('orders')),
     attemptId: v.string(),
     origin: v.optional(saleOrigin),
@@ -293,7 +294,7 @@ export default defineSchema({
     .index('by_seen', ['seenAt']),
 
   customLandingHtml: defineTable({ offerId: v.id('offers'), landingId: v.id('landings'), html: v.string() }).index('by_offer', ['offerId']),
-  quizPublications: defineTable({ offerId: v.id('offers'), landingId: v.id('landings'), content: v.any() }).index('by_offer', ['offerId']),
+  quizPublications: defineTable({ offerId: v.id('offers'), landingId: v.id('landings'), content: v.any() }).index('by_offer', ['offerId']).index('by_landing', ['landingId']),
   quizSessions: defineTable({
     storeId: v.id('stores'), landingId: v.id('landings'), publicationId: v.id('quizPublications'),
     ipHash:v.optional(v.string()), ip:v.optional(v.string()), attribution: v.optional(attribution), tokenHash: v.string(), revision: v.number(), lastCommand: v.string(), currentStep: v.union(v.string(), v.null()),

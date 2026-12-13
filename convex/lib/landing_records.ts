@@ -1,6 +1,7 @@
-import type { QueryCtx, Id, Doc } from './functions';
+import type { QueryCtx, MutationCtx, Id, Doc } from './functions';
 import { publicStore } from './address';
 import { liveSale } from './sale';
+import { isLive } from '../../shared/landing-rows.js';
 
 // What leads to an offer's checkout in each market: the quiz and the custom landing (pasted
 // HTML) of that market's language.
@@ -8,17 +9,17 @@ export type LandingKind = Doc<'landings'>['kind'];
 type Market = Pick<Doc<'stores'>, 'offerId' | 'language'>;
 
 export const offerRows = (ctx: QueryCtx, offerId: Id<'offers'>) => ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offerId)).collect();
-// The row of a kind a store shows: the one of its language.
-const pick = (rows: Doc<'landings'>[], kind: LandingKind, language: string) => rows.find(row => row.kind === kind && row.language === language) ?? null;
-export async function forOffer(ctx: QueryCtx, store: Market, kind: LandingKind) {
-  return pick(await offerRows(ctx, store.offerId), kind, store.language);
+// The rows of one market among those of its offer, and the one of a kind.
+export const marketRows = (rows: Doc<'landings'>[], language: string) => rows.filter(row => row.language === language);
+const pick = (rows: Doc<'landings'>[], kind: LandingKind, language: string) => marketRows(rows, language).find(row => row.kind === kind) ?? null;
+export async function marketRow(ctx: QueryCtx, market: Market, kind: LandingKind) {
+  return pick(await offerRows(ctx, market.offerId), kind, market.language);
 }
 export async function forStore(ctx: QueryCtx, storeId: Id<'stores'>, kind: LandingKind) {
   const store = await ctx.db.get(storeId);
-  return store ? await forOffer(ctx, store, kind) : null;
+  return store ? await marketRow(ctx, store, kind) : null;
 }
-// Whether buyers can open it.
-export const isLive = (row: Doc<'landings'>) => Boolean(row.kind === 'custom' ? row.customPublicationId : row.publicationId);
+export { isLive };
 
 // What a store's address shows, among what its market has published: its custom landing, its
 // quiz or, with neither, a checkout the seller opened on its own (which
@@ -30,8 +31,8 @@ export function homeOf(rows: Doc<'landings'>[], store: Pick<Doc<'stores'>, 'lang
   if (quiz && isLive(quiz)) return { landing: quiz, home: 'quiz' as const };
   return store.directCheckout ? { landing: null, home: 'checkout' as const } : null;
 }
-// A store that is selling (lib/sale.ts isSelling) does so through what its offer published; one
-// that is paused or still lacks something is not public.
+// A store that is selling (lib/sale.ts isSelling) does so through what its market published;
+// one that is paused or still lacks something is not public.
 // The active store at an address that has something to show, without resolving what it sells:
 // enough to count who is on it (visits, presence), which runs far more often than a sale.
 export async function liveStore(ctx: QueryCtx, subdomain: string) {
@@ -44,4 +45,23 @@ export async function checkoutRecord(ctx: QueryCtx, subdomain: string) {
   if (!store) return null;
   const shown = homeOf(await offerRows(ctx, store.offerId), store);
   return shown && { store, ...shown };
+}
+
+// The publications of a quiz row, newest first. One is added each time the quiz is published and
+// they stay for the sessions that started on them.
+export const quizPublications = (ctx: QueryCtx, landingId: Id<'landings'>) =>
+  ctx.db.query('quizPublications').withIndex('by_landing', q => q.eq('landingId', landingId)).order('desc');
+// Deletes the live HTML of a custom landing unless it is also its draft: what is published is
+// replaced or taken down, and the draft stays.
+export async function dropLiveHtml(ctx: MutationCtx, row: Doc<'landings'>) {
+  if (row.customPublicationId && row.customPublicationId !== row.customDraftId) await ctx.db.delete(row.customPublicationId);
+}
+// A market that is removed takes its quiz and its custom landing with it: the rows, the HTML
+// documents and the quiz publications.
+export async function removeMarketRows(ctx: MutationCtx, market: Market) {
+  for (const row of marketRows(await offerRows(ctx, market.offerId), market.language)) {
+    for (const html of new Set([row.customDraftId, row.customPublicationId])) if (html) await ctx.db.delete(html);
+    for (const publication of await quizPublications(ctx, row._id).collect()) await ctx.db.delete(publication._id);
+    await ctx.db.delete(row._id);
+  }
 }

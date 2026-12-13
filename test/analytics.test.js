@@ -80,12 +80,11 @@ describe('rolling store activity', () => {
     const end = Date.now() + 60_000;
     const start = end - 12 * hour;
     await t.run(async ctx => {
-      const landing = await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offerId)).first();
       for (let i = 0; i < 252; i++) {
         await ctx.db.insert('pageViews', { storeId: i === 251 ? other : storeId, deviceType: 'desktop', day: '2026-01-01', page: i < 42 ? 'checkout' : 'landing', eventId: String(i) });
       }
       const payment = async (paidAt, owner = storeId, status = 'paid', currency = 'USD') => {
-        const orderId = await ctx.db.insert('orders', { storeId: owner, offerId: (await ctx.db.get(owner)).offerId, landingId: landing._id, attemptId: crypto.randomUUID(), deviceType: 'tablet', currency: 'USD', status, total: 1900, items: [] });
+        const orderId = await ctx.db.insert('orders', { storeId: owner, offerId: (await ctx.db.get(owner)).offerId, attemptId: crypto.randomUUID(), deviceType: 'tablet', currency: 'USD', status, total: 1900, items: [] });
         await ctx.db.insert('transactions', { orderId, paidAt, status: 'paid', amount: 1900, currency, deliveries: [] });
       };
       for (const at of [start - 1, start, start + hour, end - 1, end]) await payment(at);
@@ -300,9 +299,8 @@ describe('paid purchases in visit reports', () => {
     const otherStoreId = await another();
     const paidAt = Date.parse('2026-01-02T12:00:00Z');
     await t.run(async ctx => {
-      const landing = await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offerId)).first();
       const insert = async (status, at = paidAt, owner = storeId, extra = {}) => {
-        const orderId = await ctx.db.insert('orders', { storeId: owner, offerId: (await ctx.db.get(owner)).offerId, landingId: landing._id, attemptId: crypto.randomUUID(), status, currency: 'USD', total: 1900, items: [], ...extra });
+        const orderId = await ctx.db.insert('orders', { storeId: owner, offerId: (await ctx.db.get(owner)).offerId, attemptId: crypto.randomUUID(), status, currency: 'USD', total: 1900, items: [], ...extra });
         await ctx.db.insert('transactions', { orderId, status, amount: 1900, currency: 'USD', paidAt: at, deliveries: [] });
         return orderId;
       };
@@ -314,7 +312,7 @@ describe('paid purchases in visit reports', () => {
       await insert('paid', Date.parse('2026-01-04T12:00:00Z'));
       await insert('paid', Date.now() + 60_000);
       await insert('paid', paidAt, otherStoreId);
-      const noDate = await ctx.db.insert('orders', { storeId, offerId: (await ctx.db.get(storeId)).offerId, landingId: landing._id, attemptId: 'no-payment-date', status: 'paid', currency: 'USD', total: 1900, items: [] });
+      const noDate = await ctx.db.insert('orders', { storeId, offerId: (await ctx.db.get(storeId)).offerId, attemptId: 'no-payment-date', status: 'paid', currency: 'USD', total: 1900, items: [] });
       await ctx.db.insert('transactions', { orderId: noDate, status: 'paid', amount: 1900, currency: 'USD', deliveries: [] });
     });
     await new Promise(resolve => setTimeout(resolve, 5));
@@ -385,14 +383,13 @@ describe('global analytics', () => {
     expect((await admin.action(api.analytics.globalReport, range)).total).toMatchObject({ views: 0, purchases: 0, revenue: {} });
 
     await t.run(async ctx => {
-      const landing = await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offerId)).first();
       for (let i = 0; i < 252; i++) {
         await ctx.db.insert('pageViews', { storeId: i < 250 ? storeId : secondStore, page: i < 250 ? 'landing' : 'checkout', deviceType: i < 250 ? 'mobile' : 'desktop', day: today, eventId: String(i),
           // 100 people in the first store; one in the second, who shares a hash with one of the first.
           ipHash: i < 250 ? 'p' + i % 100 : 'p0' });
       }
       const pay = async (owner, at, amount, currency, extra = {}, status = 'paid') => {
-        const orderId = await ctx.db.insert('orders', { landingId: landing._id, attemptId: crypto.randomUUID(), storeId: owner, offerId: (await ctx.db.get(owner)).offerId, status, total: amount, currency, items: [], ...extra });
+        const orderId = await ctx.db.insert('orders', { attemptId: crypto.randomUUID(), storeId: owner, offerId: (await ctx.db.get(owner)).offerId, status, total: amount, currency, items: [], ...extra });
         await ctx.db.insert('transactions', { orderId, paidAt: at, amount, currency, status: 'paid', deliveries: [] });
         return orderId;
       };

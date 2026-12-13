@@ -1,6 +1,8 @@
 import { checkoutOptions } from './checkout-copy.js';
 import { POST_PURCHASE_CONTENT } from './post-purchase.js';
 import { tieTexts } from './locales/index.js';
+import { CLASSIC_ACCENT } from './classic-design.js';
+import { NOTICE_REGION_BY_LANGUAGE } from './landing-copy.js';
 
 // The checkout of an offer: what its seller sets for /checkout, /oferta, /gracias, their popups
 // and the post-purchase offer. It is saved on the offer and every market shows it. The fixed
@@ -31,6 +33,23 @@ export const checkoutPending = (draft, published) => Boolean(draft) && comparabl
 
 // A color as the purchase pages take it: a six-digit hex.
 export const isHexColor = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+// The checkout as one market shows it: the document, the color that paints its pages (its own
+// or the default) and the region its example purchase notices come from.
+export const shownCheckout = (content, language) => ({
+  ...content,
+  style: { accentColor: isHexColor(content?.purchaseStyle?.accentColor) ? content.purchaseStyle.accentColor : CLASSIC_ACCENT },
+  activity: { noticeRegion: NOTICE_REGION_BY_LANGUAGE[language] },
+});
+// What every page and email around a purchase is dressed with: the store's language and the
+// checkout's color, brand and legal links. `content` is a shown checkout, or none.
+export const purchasePresentation = (content, language) => ({
+  language: language ?? '',
+  accentColor: content?.style?.accentColor ?? '',
+  brandName: content?.footer?.brandName ?? '',
+  termsUrl: content?.footer?.termsUrl ?? '',
+  privacyUrl: content?.footer?.privacyUrl ?? '',
+});
+
 // The color sent for the checkout: a six-digit hex in lower case, or '' to go back to the
 // default one. null: it is neither.
 export const CHECKOUT_COLOR_ERROR = 'El color tiene que ser un hex de seis dígitos, por ejemplo #7c3aed.';

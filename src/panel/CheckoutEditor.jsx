@@ -4,7 +4,6 @@ import { Tabs } from 'radix-ui';
 import { Check, ChevronDown, Copy, Eye, LoaderCircle, Map as MapIcon, Monitor, Plus, RotateCcw, Smartphone, Trash2 } from 'lucide-react';
 import { offerPath, productsPath, storePath } from '@/lib/panel-routes.js';
 import { errorText } from '@/lib/format.js';
-import { discountedPrice } from '@/storefront/downsell.js';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -13,12 +12,11 @@ import { Switch } from '@/components/ui/switch';
 import { ErrorAlert, Field } from '@/components/Field.jsx';
 import { storeProductCopy, storeProductCover } from '../../shared/product-copy.js';
 import { localizeContent } from '../../shared/localize.js';
-import { finalPostPurchasePercent, mainDiscountPrices } from '../../shared/post-purchase.js';
+import { discountedPrice, finalPostPurchasePercent, mainDiscountPrices } from '../../shared/post-purchase.js';
 import { RESULT_STATES, POST_OPTION_FIELDS, POPUP_OPTION_FIELDS, postOptions, popupOptions, PURCHASE_PREVIEW_STATES, POPUP_PREVIEW_TARGETS } from '../../shared/purchase-copy.js';
 import { CHECKOUT_FLAGS, checkoutConfig } from '../../shared/checkout-copy.js';
-import { checkoutColorPrompt, checkoutPending, isHexColor, normalizeCheckout } from '../../shared/checkout-content.js';
+import { checkoutColorPrompt, checkoutPending, cleanCheckoutColor, isHexColor, normalizeCheckout, shownCheckout } from '../../shared/checkout-content.js';
 import { CHECKOUT_SECTIONS as SECTIONS, CHECKOUT_TABS as TABS, checkoutSectionTab } from '../../shared/checkout-sections.js';
-import { NOTICE_REGION_BY_LANGUAGE } from '../../shared/landing-copy.js';
 import { CLASSIC_ACCENT } from '../../shared/classic-design.js';
 import { OptionFields } from './OptionFields.jsx';
 import PopupJourney from './PopupJourney.jsx';
@@ -81,7 +79,7 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
   // The color can arrive from outside the form: the seller's agent sends it to the draft. A form
   // whose color the seller did not touch follows it; one they changed keeps their choice.
-  const draftColor = checkout.draft.purchaseStyle?.accentColor ?? '';
+  const draftColor = cleanCheckoutColor(checkout.draft.purchaseStyle?.accentColor ?? '') ?? '';
   const [knownColor, setKnownColor] = useState(draftColor);
   useEffect(() => {
     if (draftColor === knownColor) return;
@@ -125,7 +123,7 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
     subdomain: store.subdomain,
     previewExtras: selections[storeId] ?? [],
     downsell: store.downsell?.enabled ? { ...store.downsell, ...mainDiscountPrices(store.offer.price, store.downsell.percent) } : null,
-    content: { ...previewContent, language, style: { accentColor: ownColor || CLASSIC_ACCENT }, activity: { noticeRegion: NOTICE_REGION_BY_LANGUAGE[language] } },
+    content: { ...shownCheckout(previewContent, language), language },
     store: { name: previewContent.footer?.brandName || mainProduct.name, currency: store.currency, language },
     offer: {
       main: { ...mainProduct, price: store.offer.price, compareAtPrice: above(store.offer.compareAtPrice, store.offer.price) },
@@ -167,10 +165,9 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
     const action = event.nativeEvent.submitter?.value || 'save';
     setBusy(action); setError(''); setNotice('');
     try {
-      // `note`: what the seller has to know about the publication (a language left untranslated).
-      const note = await onSave(form, action);
+      await onSave(form, action);
       setSaved(JSON.stringify(form));
-      setNotice(`${action === 'publish' ? 'Checkout publicado.' : 'Borrador guardado.'}${note ? ` ${note}` : ''}`);
+      setNotice(action === 'publish' ? 'Checkout publicado.' : 'Borrador guardado.');
     } catch (failure) { setError(errorText(failure, 'No se pudo guardar el checkout. Volvé a intentar.')); }
     finally { setBusy(''); }
   }
@@ -237,7 +234,7 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
         <Button type="button" variant="outline" onClick={() => selectTab('post')}>Configurar post-compra</Button>
       </Section>
     </>,
-    checkout: <CheckoutContentFields copy={content.checkout} onChange={patch => change('checkout', patch)} disabled={Boolean(busy)} pricesPath={`${storePath(storeId)}/precios`} onOpenPopups={() => openSection('popupCheckout')}>
+    checkout: <CheckoutContentFields copy={content.checkout} onChange={patch => change('checkout', patch)} disabled={Boolean(busy)} pricesPath={storeId ? `${storePath(storeId)}/precios` : undefined} onOpenPopups={() => openSection('popupCheckout')}>
       <section id="checkoutColor" className="dashboard-card space-y-4 p-5 sm:p-6">
         <h2 className="text-lg font-semibold">Color del checkout</h2>
         <Field label="Color" hint="Pinta el checkout, sus popups, /oferta, /gracias y los emails de compra, en todos los mercados. El texto de los botones ajusta su contraste solo.">{ids => <div className="flex flex-wrap items-center gap-3">
@@ -253,7 +250,7 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
           <ErrorAlert>{prompt.error}</ErrorAlert>
         </div>
       </section>
-      <details id="checkoutLegal" className="landing-form-section"><summary><span className="landing-section-number" aria-hidden="true">§</span><span><strong>Marca, enlaces legales y garantía</strong><small>Lo que ve el comprador al pagar</small></span><ChevronDown aria-hidden="true" /></summary><div className="landing-section-fields">
+      <details id="checkoutLegal" className="landing-form-section"><summary><span className="landing-section-number" aria-hidden="true">{SECTIONS.checkoutLegal[0]}</span><span><strong>{SECTIONS.checkoutLegal[1]}</strong><small>Lo que ve el comprador al pagar</small></span><ChevronDown aria-hidden="true" /></summary><div className="landing-section-fields">
         {field('footer', 'brandName', 'Marca', { maxLength: 120, hint: 'Si queda vacía, usamos el nombre del producto principal en el idioma del mercado.' })}
         {field('footer', 'privacyUrl', 'URL de privacidad', { type: 'url' })}
         {field('footer', 'termsUrl', 'URL de términos', { type: 'url' })}

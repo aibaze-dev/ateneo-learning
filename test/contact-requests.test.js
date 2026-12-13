@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { backend, signedIn, openStore, openCheckout, mockResend } from './helpers';
-import { communicationLabels as postLabels } from '../shared/purchase-copy.js';
+import { postLabels } from '../shared/purchase-copy.js';
 import { CLASSIC_ACCENT } from '../shared/classic-design.js';
 import { clientIp } from '../convex/lib/request_ip';
 

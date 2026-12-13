@@ -8,6 +8,10 @@ import { storeProductName } from '../../shared/product-copy.js';
 import { BASE_CURRENCY, maxCharge, overStripeLimit } from '../../shared/currencies.js';
 
 // A market of an offer is a store: the offer in one language, with its own address and prices.
+
+// The original market is the one in the offer's own language: the checkout and the products are
+// written in it, and the markets opened later take their prices and their quiz from it.
+export const isOriginalMarket = (store: Pick<Doc<'stores'>, 'language'>, offer: Pick<Doc<'offers'>, 'sourceLanguage'>) => store.language === offer.sourceLanguage;
 type Price = typeof storePrice.type;
 
 // One entry per product of the offer, each cleaned by its role. An extra or a post-purchase
@@ -52,7 +56,7 @@ export async function openStore(ctx: MutationCtx, offer: Doc<'offers'>, market: 
   const siblings = await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', offer._id)).collect();
   if (siblings.some(store => store.language === market.language)) fail('Esta oferta ya tiene un mercado en ese idioma.');
   const products = await offerProducts(ctx, offer._id);
-  const original = market.prices ? undefined : siblings.find(store => store.language === offer.sourceLanguage);
+  const original = market.prices ? undefined : siblings.find(store => isOriginalMarket(store, offer));
   // A product the offer no longer has is left out.
   const inherited = original?.prices.filter(entry => products.some(product => product._id === entry.productId)) ?? [];
   const prices = cleanPrices(market.prices ?? inherited, products);

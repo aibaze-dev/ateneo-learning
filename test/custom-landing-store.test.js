@@ -134,22 +134,25 @@ describe('the custom landing', () => {
     expect((await f.admin.query(api.stores.list, {}))[0].published).toBe(false);
   });
 
-  it('sells with origin custom only while it is published', async () => {
+  it('sells with origin custom, and keeps selling to a buyer who came from it after it is taken down', async () => {
     const f = await fixture();
     mockStripe();
     await saveCustom(f);
+    // A draft sells nothing: the store shows nothing yet.
     await expect(buy(f, 'custom')).rejects.toThrow();
     await publishCustom(f);
     await buy(f, 'custom');
-    const custom = (await f.admin.query(api.landings.list, { storeId: f.storeId })).find(row => row.kind === 'custom');
-    const orders = await f.t.run(ctx => ctx.db.query('orders').collect());
-    expect(orders).toHaveLength(1);
-    expect(orders[0]).toMatchObject({ origin: 'custom', landingId: custom._id, total: 1700 });
+    const orders = () => f.t.run(ctx => ctx.db.query('orders').collect());
+    expect(await orders()).toHaveLength(1);
+    expect((await orders())[0]).toMatchObject({ origin: 'custom', total: 1700 });
+    // Taken down with nothing else to show, the store stops selling.
     await unpublish(f, 'custom');
-    await expect(buy(f, 'custom')).rejects.toThrow();
-    // Not even with the checkout open on its own: nobody comes from a landing that is not there.
+    await expect(buy(f, 'custom')).rejects.toThrow('Esta oferta no está disponible.');
+    // While the store sells some other way, a buyer who had the checkout open from the landing
+    // still pays: the order says where they came from.
     await openCheckout(f.admin, f.storeId);
-    await expect(buy(f, 'custom')).rejects.toThrow('Landing no publicada');
+    await buy(f, 'custom');
+    expect((await orders()).map(order => order.origin)).toEqual(['custom', 'custom']);
   });
 
   it('counts its visits as custom', async () => {

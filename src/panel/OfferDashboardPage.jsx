@@ -5,14 +5,13 @@ import { ArrowRight, CircleCheck, CircleDashed, Languages, LoaderCircle, Plus } 
 import { api } from '@/lib/api.js';
 import { errorText } from '@/lib/format.js';
 import { offerPath, offersPath, productsPath, storePath } from '@/lib/panel-routes.js';
-import { STORE_LANGUAGES, findLanguage } from '../../shared/languages.js';
+import { STORE_LANGUAGES, languageLabel } from '../../shared/languages.js';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState, ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
 import { marketTasks, MarketChecklist, taskSummary } from './MarketChecklist.jsx';
 import { MarketLabel } from './StoreWorkspace.jsx';
 import { MarketFields, marketArgs } from './MarketFields.jsx';
-import { BASE_CURRENCY } from '../../shared/currencies.js';
 import { PRODUCT_ROLES } from './ProductsPage.jsx';
 import OpenMarketDialog from './OpenMarketDialog.jsx';
 
@@ -36,7 +35,7 @@ function OpenMarket({ offer, markets, products }) {
   </>;
   // The offer is already written in its own language: nothing is translated there.
   const known = form.language === offer.sourceLanguage;
-  const name = findLanguage(form.language)?.name.toLowerCase() ?? form.language;
+  const name = languageLabel(form.language);
   async function submit(event) {
     event.preventDefault();
     if (busy) return;
@@ -44,7 +43,7 @@ function OpenMarket({ offer, markets, products }) {
     try {
       const market = marketArgs(form);
       const storeId = await create({ offerId: offer._id, ...market });
-      setOpened({ storeId, language: market.language, currency: BASE_CURRENCY, known });
+      setOpened({ storeId, language: market.language, known });
       setForm(null);
     } catch (failure) { setError(errorText(failure, 'No se pudo abrir el mercado. Volvé a intentar.')); }
     finally { setBusy(false); }

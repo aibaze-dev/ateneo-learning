@@ -90,10 +90,11 @@ describe('editable popups and their preview map', () => {
     const content = normalizeCheckout(saved);
     expect(content.popupOptions).toEqual({ postOnExit: false });
     for (const key of ['postLabels', 'backPopup']) expect(content).not.toHaveProperty(key);
-    expect(postLabels(saved).linksSubtitle).toBe(postLabels().linksSubtitle);
+    // Labels an older checkout saved are not read: none of them changes what the page says.
+    expect(postLabels(saved)).toEqual(postLabels());
+    expect(postLabels(saved).paidTitle).not.toBe('Listo');
     expect(backPopupConfig({ content: saved }).modalSubtitle).toBe(backPopupConfig().modalSubtitle);
     expect(backPopupConfig({ content: saved }).modalTitle).toBe('Wait! We have a gift for you 🎁');
-    expect(postLabels({ postLabels: { open: '  ', close: '' } })).toMatchObject({ open: 'Open', close: 'Close' });
   });
 });
 
@@ -182,9 +183,11 @@ describe('thank-you texts in the store’s language', () => {
     expect(postLabels({}, 'es')).toMatchObject({ celebrationTitle: '¡Felicidades!', paidEyebrow: 'Compra confirmada', supportLink: 'Contactar a soporte' });
     expect(postLabels({ language: 'pt' }).paidTitle).toBe('Obrigado pela sua compra!');
     expect(postLabels({ language: 'lt' })).toMatchObject({ paidTitle: 'Ačiū, kad pirkote!', celebrationText: 'Ką tik įsigijote: {producto}' });
-    expect(postLabels({ language: 'es', postLabels: { paidTitle: 'Listo, ya es tuyo' } })).toMatchObject({ paidTitle: postLabels({}, 'es').paidTitle, celebrationTitle: '¡Felicidades!' });
-    // An emptied required text falls back to the store language, not to English.
-    expect(postLabels({ language: 'es', postLabels: { open: '  ' } }).open).toBe('Abrir');
+    // A label saved with the checkout is ignored, rewritten or emptied: the store's language has every one.
+    const overridden = postLabels({ language: 'es', postLabels: { paidTitle: 'Listo, ya es tuyo', open: '  ' } });
+    expect(overridden).toEqual(postLabels({}, 'es'));
+    expect(overridden.paidTitle).not.toBe('Listo, ya es tuyo');
+    expect(overridden.open).toBe('Abrir');
     expect(postLabels({}).celebrationTitle).toBe('Congratulations!');
     expect(postLabels({}, 'xx').celebrationTitle).toBe('Congratulations!');
     expect(spamNotice('', 'a@example.com')).toMatch(/^Can’t find your email\?/);

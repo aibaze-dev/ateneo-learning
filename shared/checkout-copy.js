@@ -2,7 +2,7 @@ import { formatLandingText } from './landing-copy.js';
 import { stripeLanguage } from './languages.js';
 import { defaultTexts, section, withValues } from './locales/index.js';
 
-// One catalog drives defaults, form controls and server validation.
+// The fixed texts of the checkout, by what each one is.
 // Their texts are `checkout` (and `notice`) in each language of shared/locales; `value` is the English one.
 const FIELDS = {
   secure: { group: 'header', label: 'Pago seguro' },
@@ -77,7 +77,6 @@ const FIELDS = {
   trustGuaranteeText: { group: 'boost', label: 'Sello de garantía · línea destacada' },
 };
 export const CHECKOUT_FIELDS = withValues(FIELDS, 'checkout');
-// The texts of the conversion pieces may be left empty: an empty one hides that line or seal.
 export const CHECKOUT_FLAGS = { showActivity: 'Mostrar barra de actividad simulada', showTimer: 'Mostrar contador (en el checkout, el vencimiento real de la sesión de pago)', notifications: 'Mostrar avisos de compra simulados', showTrust: 'Mostrar sellos de confianza', showGuarantee: 'Mostrar garantía configurada', showExit: 'Mostrar popup al salir' };
 // Optional conversion pieces: every one starts off, so a checkout only changes when its seller turns them on.
 export const CHECKOUT_BOOST_FLAGS = {
@@ -115,10 +114,6 @@ export const PAYMENT_PREVIEW_LABELS = section('paymentPreview');
 // in the language of the store.
 const FLAGS = Object.fromEntries(Object.keys(CHECKOUT_FLAGS).map(key => [key, true]));
 export const checkoutDefaults = language => ({ ...defaultTexts('checkout', language), ...FLAGS, ...BOOST_DEFAULTS, paymentLocale: stripeLanguage(language) });
-// Keep the old argument for callers with stored settings. A new session always follows the market.
-export function paymentLocale(_chosen, storeLanguage) {
-  return stripeLanguage(storeLanguage);
-}
 
 const optionKeys = new Set([...Object.keys(FLAGS), ...Object.keys(BOOST_DEFAULTS)]);
 export const checkoutOptions = settings => Object.fromEntries(

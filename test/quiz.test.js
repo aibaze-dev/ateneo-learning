@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { api } from './api';
+import { STORE_LANGUAGES } from '../shared/languages.js';
+import { quizCopy } from '../shared/quiz-copy.js';
 import { backend, signedIn, openStore, mockStripe, sendWebhook, stripeEvent, WEBHOOK_SECRET, claudeReply } from './helpers';
 import { createAdvancedQuizTemplate as createQuizTemplate, createQuizTemplate as createFunnelTemplate, feedbackFor, gaugeFor, statPercent, personalize, validateQuiz, assertQuiz, evaluate, contextFor, initialSession, advanceSession, validateAnswer, newStep, resultFor, applicableQuestions } from '../shared/quiz.js';
 vi.mock('../convex/lib/analytics_ip', async original => ({...await original(),requestIp:vi.fn(async()=> '192.0.2.1')}));
@@ -47,6 +49,36 @@ describe('simplified quiz authoring and shared presentation', () => {
   expect((await f.t.query(api.quizzes.publicConfig,{subdomain:'guide'})).steps).toEqual(q.steps);
   expect((await f.admin.query(api.quizzes.get,{storeId:f.storeId})).quiz.steps).toEqual(q.steps);
   output.steps.pop();await expect(f.admin.action(api.quiz_wizard.generate,args)).rejects.toThrow(/cantidad/);
+ });
+ it('writes in the language of the market it is called from',async()=>{
+  // An offer written in Spanish with a Portuguese market: the product has its own name there.
+  const f=await fixture({language:'es',languages:['es','pt']});
+  await f.admin.mutation(api.products.setTexts,{id:f.main,language:'pt',name:'Guia de bolso',description:'Um guia para começar'});
+  const pt=await f.admin.mutation(api.stores.create,{offerId:f.offerId,language:'pt',status:'active',subdomain:'guide-pt',prices:f.prices});
+  vi.stubEnv('ANTHROPIC_API_KEY','test');
+  const output={title:'Encontre o seu caminho',description:'Responda algumas perguntas',steps:Array.from({length:3},(_,i)=>({type:'single',title:`Pergunta ${i+1}`,description:'Escolha uma opção',options:[{label:'A',description:''},{label:'B',description:''}]})),results:[{id:'general',title:'A sua proposta',description:'Conheça o conteúdo'}]};
+  const fetch=vi.fn(async()=>claudeReply(JSON.stringify(output)));vi.stubGlobal('fetch',fetch);
+  const sent=()=>{const body=JSON.parse(fetch.mock.calls.at(-1)[1].body);return {system:body.system,context:JSON.parse(body.messages[0].content)};};
+  const variant=code=>STORE_LANGUAGES.find(language=>language.code===code).variant;
+  const generate=storeId=>f.admin.action(api.quiz_wizard.generate,{storeId,quiz:createQuizTemplate('Guía'),audience:'Principiantes',goal:'Conocer sus objetivos',tone:'Cercano',length:3,mode:'replace'});
+  const portuguese=await generate(pt);
+  expect(sent().system).toContain(`Escribí un quiz comercial en ${variant('pt')}`);
+  expect(sent().system).not.toContain(variant('es'));
+  expect(sent().context.product).toEqual({language:'pt',name:'Guia de bolso',description:'Um guia para começar'});
+  expect(JSON.stringify(sent().context.product)).not.toContain('Guía');
+  // What the wizard fills in on its own is in that language too.
+  expect(validateQuiz(portuguese,true)).toEqual([]);
+  expect(portuguese.identity.name).toBe('Guia de bolso');
+  expect(portuguese.identity).toMatchObject({backText:quizCopy({},'pt').back,skipText:quizCopy({},'pt').skip});
+  expect(portuguese.identity.backText).not.toBe('Atrás');
+  // The original market gets the same proposal in the offer's language, with the product as written.
+  const spanish=await generate(f.storeId);
+  expect(sent().system).toContain(`Escribí un quiz comercial en ${variant('es')}`);
+  expect(sent().system).not.toContain(variant('pt'));
+  expect(sent().context.product).toEqual({language:'es',name:'Guía',description:'Descripción de Guía'});
+  expect(spanish.identity.name).toBe('Guía');
+  expect(spanish.identity).toMatchObject({backText:'Atrás',skipText:'Omitir'});
+  expect(fetch).toHaveBeenCalledTimes(2);
  });
  it('reads the quiz and the custom landing of a store each by its kind',async()=>{
   const f=await fixture();await publish(f);

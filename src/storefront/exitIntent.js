@@ -1,4 +1,5 @@
 import { storefrontCopy } from '../../shared/storefront-copy.js';
+import { offerTotals } from './offer-totals.js';
 import { checkoutConfig, checkoutText } from '../../shared/checkout-copy.js';
 // Exit-intent popup of the checkout: copy and trigger rule.
 // Every sentence comes from the offer the visitor is looking at;
@@ -6,9 +7,7 @@ import { checkoutConfig, checkoutText } from '../../shared/checkout-copy.js';
 
 export function exitIntentCopy(view, money) {
   const { offer, content } = view;
-  const bonusValue = offer.bonuses.reduce((total, bonus) => total + (bonus.referenceValue || 0), 0);
-  const reference = Math.max(offer.main.price, offer.main.compareAtPrice || 0) + bonusValue;
-  const savings = reference - offer.main.price;
+  const { reference, savings } = offerTotals(offer);
   const guarantee = content.guarantee?.enabled !== false && Boolean(content.guarantee?.text);
   const copy = checkoutConfig(view);
   const t = (key, values) => checkoutText(copy, key, values);

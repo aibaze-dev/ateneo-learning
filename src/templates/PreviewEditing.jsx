@@ -20,7 +20,8 @@ export function usePreviewSection() {
     event.stopPropagation();
     onSelectSection(section.dataset.editorSection);
   }
-  return id => onSelectSection ? {
+  // A part that names no section of the editor stays as it is on the public page.
+  return id => onSelectSection && CHECKOUT_SECTIONS[id] ? {
     'data-editor-section': id,
     tabIndex: 0,
     role: 'button',

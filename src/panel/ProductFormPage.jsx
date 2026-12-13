@@ -255,8 +255,8 @@ function ProductForm({ offerId, productId }) {
       : 'Escrito a mano: no se vuelve a traducir.';
   };
   const descriptionHint = form.role === 'bonus'
-    ? 'Lo que lee el comprador. En la landing, una sola línea va como subtítulo del bono; con varias líneas, cada una es un ítem de su lista.'
-    : 'Lo que lee el comprador en la landing, el checkout y la post-compra. Las tarjetas muestran las primeras líneas.';
+    ? 'Lo que lee el comprador.'
+    : 'Lo que lee el comprador en el checkout y la post-compra. Las tarjetas muestran las primeras líneas.';
   const pendingIssues = languages.filter(issue).length;
   const status = code => issue(code) || (app || filesOf(code).length > 0 ? 'Listo' : 'Sin archivo todavía');
   const submitLabel = upload.pending ? 'Subiendo archivo…' : saving ? 'Guardando…' : productId ? 'Guardar cambios' : `Crear ${noun}`;
@@ -281,7 +281,7 @@ function ProductForm({ offerId, productId }) {
             <p className="text-xs leading-5 text-muted-foreground">{app ? 'Una web-app fuera de esta plataforma: el comprador recibe su link y la app valida el acceso.' : 'Documentos o enlaces que el comprador recibe después del pago.'}</p>
           </div>
           <RoleCards value={form.role} onChange={role => set({ role })} available={roles} disabled={busy} />
-          <ImageField label="Portada" value={form.coverUrl} onChange={coverUrl => set({ coverUrl })} disabled={busy} uploadOnly hint="Opcional. La misma en todos los idiomas: se muestra en la landing, el checkout y este panel." />
+          <ImageField label="Portada" value={form.coverUrl} onChange={coverUrl => set({ coverUrl })} disabled={busy} uploadOnly hint="Opcional. La misma en todos los idiomas: se muestra en el checkout y este panel." />
           {(form.role === 'upsell' || form.featured) && <div className="catalog-toggle">
             <Star className="size-5 shrink-0 text-primary" aria-hidden="true" />
             <div className="min-w-0 flex-1">

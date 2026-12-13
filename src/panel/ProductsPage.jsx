@@ -4,7 +4,7 @@ import { useMutation, useQuery } from 'convex/react';
 import { AppWindow, ArrowDown, ArrowLeft, ArrowUp, BookOpen, Gift, Pencil, Plus, Sparkles, Tag, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { errorText } from '@/lib/format.js';
-import { offerPath, productsPath } from '@/lib/panel-routes.js';
+import { offerPath, productsPath, offerLanguagesPath } from '@/lib/panel-routes.js';
 import { findLanguage } from '../../shared/languages.js';
 import { Button } from '@/components/ui/button';
 import { EmptyState, ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
@@ -81,7 +81,7 @@ export default function ProductsPage() {
               <p className="flex flex-wrap items-center gap-2 font-medium break-words">{product.name}{product.type === 'app' && <span className="catalog-chip"><AppWindow className="size-3.5" aria-hidden="true" />App</span>}</p>
               <Delivery product={product} languages={languages} />
               {product.pendingLanguages?.map(code =>
-                <Link className="block text-sm underline underline-offset-4" key={code} to={`${offerPath(offerId)}/idiomas?idioma=${code}`}>
+                <Link className="block text-sm underline underline-offset-4" key={code} to={offerLanguagesPath(offerId, code)}>
                   Traducción pendiente en {findLanguage(code)?.name.toLowerCase()} · Revisar o reintentar
                 </Link>)}
 

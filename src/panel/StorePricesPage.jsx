@@ -21,7 +21,7 @@ const ROLES = {
   post_purchase: { title: 'Oferta post-compra', price: 'Precio', note: 'Sin precio, esta tienda no muestra la oferta post-compra.' },
 };
 
-// The price table of one store: every product of its offer, in the store's currency.
+// The price table of one store: every product of its offer, in the base currency.
 export default function StorePricesPage() {
   const { storeId } = useParams();
   const store = useQuery(api.stores.get, { id: storeId });

@@ -4,8 +4,10 @@ import { useAction, useConvex, useMutation, useQuery } from 'convex/react';
 import { CircleAlert, CircleCheck, LoaderCircle } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { amountHint, errorText, fromMinor, typedAmount } from '@/lib/format.js';
-import { offerPath, productsPath, storePath } from '@/lib/panel-routes.js';
-import { findLanguage } from '../../shared/languages.js';
+import { offerLanguagesPath, productsPath, storePath } from '@/lib/panel-routes.js';
+import { languageLabel } from '../../shared/languages.js';
+import { BASE_CURRENCY } from '../../shared/currencies.js';
+import { quizCopyNote } from './quiz-copy-note.js';
 import AmountInput from '@/components/AmountInput.jsx';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,11 +20,11 @@ import { MarketLabel } from './StoreWorkspace.jsx';
 // `state`: 'running', 'done', 'failed', or 'known' for a language the offer already sells in.
 // `quiz`: what happened with the market's own quiz, said once the translation is done.
 function TranslationStatus({ state, language, error, offerId, onRetry, quiz = '' }) {
-  const name = findLanguage(language)?.name.toLowerCase() ?? language;
+  const name = languageLabel(language);
   const box = 'flex items-start gap-3 rounded-lg border p-4 text-sm leading-6';
   if (state === 'running') return <div className={box} role="status">
     <LoaderCircle className="mt-0.5 size-5 shrink-0 animate-spin text-primary" aria-hidden="true" />
-    <p><strong className="font-semibold">Traduciendo a {name}…</strong> El checkout y los productos de la oferta se están traduciendo, y el quiz del mercado original se copia traducido a este. Puede tardar uno o dos minutos: mientras tanto, completá lo de abajo.</p>
+    <p><strong className="font-semibold">Traduciendo a {name}…</strong> El checkout y los productos de la oferta se están traduciendo. Si el mercado original tiene quiz, también se copia traducido a este. Puede tardar uno o dos minutos: mientras tanto, completá lo de abajo.</p>
   </div>;
   if (state === 'failed') return <div className={`${box} border-destructive/40`} role="alert">
     <CircleAlert className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden="true" />
@@ -30,7 +32,7 @@ function TranslationStatus({ state, language, error, offerId, onRetry, quiz = ''
       <p><strong className="font-semibold">No se pudo traducir a {name}.</strong> {error} El mercado quedó creado. La venta espera la traducción del producto principal y de sus bonos.</p>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="button" size="sm" variant="outline" onClick={onRetry}>Reintentar la traducción</Button>
-        <Link className="underline underline-offset-4" to={`${offerPath(offerId)}/idiomas?idioma=${language}`}>Traducir después en Idiomas</Link>
+        <Link className="underline underline-offset-4" to={offerLanguagesPath(offerId, language)}>Traducir después en Idiomas</Link>
       </div>
     </div>
   </div>;
@@ -38,7 +40,7 @@ function TranslationStatus({ state, language, error, offerId, onRetry, quiz = ''
     <CircleCheck className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
     {state === 'known'
       ? <p><strong className="font-semibold">Nada que traducir.</strong> La oferta ya está en {name}: este mercado usa los mismos textos y archivos. Solo le falta su precio.</p>
-      : <p><strong className="font-semibold">Traducción lista.</strong> El checkout y los productos ya están en {name}: podés revisarlos en <Link className="underline underline-offset-4" to={`${offerPath(offerId)}/idiomas?idioma=${language}`}>Idiomas</Link>. {quiz}</p>}
+      : <p><strong className="font-semibold">Traducción lista.</strong> El checkout y los productos ya están en {name}: podés revisarlos en <Link className="underline underline-offset-4" to={offerLanguagesPath(offerId, language)}>Idiomas</Link>. {quiz}</p>}
   </div>;
 }
 
@@ -50,8 +52,8 @@ export function withMainPrice(prices, productId, { price, reference }) {
 
 // Right after a market is opened. It tells the seller the offer is being translated into the
 // market's language and, in the meantime, asks for what only they can give it: the price of the
-// main product in its currency and, in a language new to the offer, how that product is named
-// and described there. `market`: { storeId, language, currency, known }; `known` is a language
+// main product and, in a language new to the offer, how that product is named and described
+// there. `market`: { storeId, language, known }; `known` is a language
 // the offer already sold in, where nothing is translated and the texts are already written.
 // A market opened after the first one starts with that one's price table (stores.create): the
 // price shown is the copied one, to confirm or change, and the rest of the table is kept.
@@ -76,9 +78,10 @@ export default function OpenMarketDialog({ offer, market, products, onClose }) {
   const [typed, setTyped] = useState({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const { storeId, language, currency } = market;
+  const { storeId, language } = market;
+  const currency = BASE_CURRENCY;
   const main = products.find(product => product.role === 'main');
-  const name = findLanguage(language)?.name.toLowerCase() ?? language;
+  const name = languageLabel(language);
   const saved = main?.texts?.[language] ?? {};
   const text = field => typed[field] ?? saved[field] ?? '';
   const translating = translation === 'running';
@@ -91,9 +94,12 @@ export default function OpenMarketDialog({ offer, market, products, onClose }) {
     setTranslation('running'); setTranslationError('');
     try {
       await translate({ offerId: offer._id, language });
-      // The market's own quiz: the original market's, translated. A retry never replaces one it already made.
-      const quiz = await copyQuiz({ storeId: market.storeId });
-      if (quiz.created) setQuizNote(quiz.published ? 'Su quiz se creó traducido desde el del mercado original y ya está publicado: es de este mercado y se edita en Landings.' : 'Su quiz se creó traducido desde el del mercado original y quedó en borrador: revisalo y publicalo en Landings.');
+      // The market's own quiz: the original market's, translated. A retry never replaces one it
+      // already made, and a copy that fails does not undo the translation of the offer.
+      try {
+        const quiz = await copyQuiz({ storeId: market.storeId });
+        if (quiz.created) setQuizNote(`${quizCopyNote(quiz)} Es de este mercado y se edita en Landings.`);
+      } catch { setQuizNote('No se pudo copiar el quiz del mercado original: podés crearlo después desde Landings, en el quiz de este mercado.'); }
       const status = await convex.query(api.translations.status, { offerId: offer._id });
       if (status?.languages.some(row => row.language === language && row.pendingProducts)) {
         setTranslationError('Quedaron fichas pendientes.');
@@ -154,7 +160,7 @@ export default function OpenMarketDialog({ offer, market, products, onClose }) {
           </div>
           {!market.known && <>
             <Field label={`Nombre en ${name}`} hint={pendingHint}>{props => <Input {...props} value={text('name')} placeholder={main.name} onChange={event => setTyped(current => ({ ...current, name: event.target.value }))} maxLength={120} />}</Field>
-            <Field label={`Descripción en ${name}`} hint="Es lo que lee el comprador en la landing, el checkout y la post-compra de este mercado.">{props => <Textarea {...props} value={text('description')} placeholder={main.description} onChange={event => setTyped(current => ({ ...current, description: event.target.value }))} maxLength={2000} />}</Field>
+            <Field label={`Descripción en ${name}`} hint="Es lo que lee el comprador en el checkout y la post-compra de este mercado.">{props => <Textarea {...props} value={text('description')} placeholder={main.description} onChange={event => setTyped(current => ({ ...current, description: event.target.value }))} maxLength={2000} />}</Field>
           </>}
           {products.length > 1 && <p className="text-xs leading-5 text-muted-foreground">{hasInherited
             ? 'Los precios de los bonos, los extras y la post-compra también vienen del mercado original, así que el checkout ofrece lo mismo. Se cambian en Precios del mercado.'

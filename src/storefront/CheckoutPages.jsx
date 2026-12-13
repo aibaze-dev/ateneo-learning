@@ -38,8 +38,8 @@ import { attributionArgs } from './attribution.js';
 import { detectDeviceType } from './deviceType.js';
 import { backPath } from './store-paths.js';
 
-// Everything after the landing: checkout, downsell offer and thank-you page. Storefront.jsx
-// loads this file on demand, so a landing visit does not download the payment screens.
+// The purchase pages: checkout, downsell offer and thank-you page. Storefront.jsx loads this
+// file on demand, so a visit to the custom landing or the quiz does not download them.
 
 // One checkout attempt per selection: retrying the same selection reuses the same order.
 // `failed` asks the server for a fresh Stripe key, since Stripe replays a cached failure.
@@ -99,20 +99,18 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, onPrevi
   // Folded on phones when the seller asks for it; always open from the desktop layout up.
   const [summaryOpen, setSummaryOpen] = useState(false);
   const folded = copy.compactSummary && !summaryOpen;
-  // Extras ticked in the landing's order builder arrive already selected.
-  const [selected, setSelected] = useState(() => offer.upsells.filter(upsell => (preview ? view.previewExtras : location.state?.selected)?.includes(upsell.productId)).map(upsell => upsell.productId));
+  // The editor's preview keeps the extras ticked in it.
+  const [selected, setSelected] = useState(() => offer.upsells.filter(upsell => (preview ? view.previewExtras : null)?.includes(upsell.productId)).map(upsell => upsell.productId));
   const [busy, setBusy] = useState(false);
   const content = { ...view.content, ...normalizeCheckout(view.content, viewLanguage(view)) };
   // A buyer elsewhere reads and pays every price in their own currency (visitorPrices.js).
   const { money, totalLabel, charge, settled } = useVisitorPrices(view, { enabled: !preview });
   const navigate = useNavigate();
-  const focusHeading = !preview && location.state?.focusHeading;
   const headingRef = useRef(null);
   const payRef = useRef(null);
   useLayoutEffect(() => {
     const viewport = headingRef.current.ownerDocument.defaultView;
     const scrollToTop = () => viewport.scrollTo({ top: 0, behavior: 'instant' });
-    if (focusHeading) headingRef.current.focus({ preventScroll: true });
     scrollToTop();
     // History navigation can restore the old offset after React commits.
     let frame = viewport.requestAnimationFrame(scrollToTop);
@@ -125,7 +123,7 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, onPrevi
       viewport.cancelAnimationFrame(frame);
       viewport.removeEventListener('pageshow', onPageShow);
     };
-  }, [location.key, view.subdomain, focusHeading]);
+  }, [location.key, view.subdomain]);
   // Sends the visitor back to the step they were on; it never starts the payment.
   const exitIntent = copy.showExit && <ExitIntentModal view={view} money={money} disabled={busy} onOffer={view.downsell && popupOptions(view.content).backCheckout ? () => navigate('../oferta', { state: { origin } }) : undefined} onCta={() => {
     const target = payRef.current && !payRef.current.disabled ? payRef.current : headingRef.current;
@@ -382,8 +380,8 @@ export function DownsellOfferView({ view, origin = 'direct', payment, busy = fal
   </div>;
 }
 
-// The celebration plays once per purchase in this browser: a reload of /gracias, or coming
-// back from the landing's reminder, goes straight to the page.
+// The celebration plays once per purchase in this browser: a reload of /gracias goes straight
+// to the page.
 const celebratedKey = sessionId => `purchase-celebrated:${sessionId}`;
 function readCelebrated(sessionId) {
   if (!sessionId) return false;

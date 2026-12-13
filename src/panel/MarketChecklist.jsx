@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { ArrowUpRight, ChevronDown, CircleCheck, CircleDashed, Languages, Tag } from 'lucide-react';
-import { offerPath, productsPath, storePath, storeSwitchPath } from '@/lib/panel-routes.js';
+import { productsPath, storePath, storeSwitchPath, offerLanguagesPath } from '@/lib/panel-routes.js';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { findLanguage } from '../../shared/languages.js';
@@ -13,7 +13,7 @@ const roleName = { main: 'producto principal', bonus: 'bono', upsell: 'extra', p
 // blocker, so it must not be listed a second time under translations.
 export function marketTasks(market, offerId) {
   const base = storePath(market.storeId);
-  const languages = `${offerPath(offerId)}/idiomas?idioma=${market.language}`;
+  const languages = offerLanguagesPath(offerId, market.language);
   const required = [];
   const blocked = new Set();
   for (const issue of market.issues) {
@@ -96,7 +96,7 @@ export function MarketNavigation({ store, market, pathname, selected, onNavigate
     </div>
     <div id={id} hidden={!expanded} className="mb-3 ml-3 space-y-3 border-l-2 py-2 pl-1">
       {expanded && tasks && <>
-        <p className="px-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">{market.subdomain || 'Sin dirección'} · {BASE_CURRENCY}</p>
+        <p className="px-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">{market.subdomain || 'Sin dirección'}</p>
         <MarketChecklist tasks={tasks} compact onNavigate={onNavigate} />
       </>}
     </div>

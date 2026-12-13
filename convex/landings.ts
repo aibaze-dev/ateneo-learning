@@ -1,11 +1,11 @@
 import { v } from 'convex/values';
 import { mutation, query } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
-import { forStore, offerRows } from './lib/landing_records';
+import { dropLiveHtml, forStore, marketRows, offerRows } from './lib/landing_records';
+import { landingKind as kind } from './schema';
 
 // The quiz and the custom landing of a store, as the panel lists them. Each one is edited and
 // published from its own module (quizzes.ts, custom_landings.ts).
-const kind = v.union(v.literal('quiz'), v.literal('custom'));
 
 export const getForStore = query({
   args: { storeId: v.id('stores'), kind },
@@ -22,7 +22,7 @@ export const list = query({
     await requireAdmin(ctx);
     const store = await ctx.db.get(storeId);
     if (!store) return [];
-    return (await offerRows(ctx, store.offerId)).filter(row => row.language === store.language);
+    return marketRows(await offerRows(ctx, store.offerId), store.language);
   },
 });
 
@@ -36,7 +36,7 @@ export const unpublish = mutation({
     const row = await forStore(ctx, storeId, kind);
     if (!row) return;
     if (kind === 'custom') {
-      if (row.customPublicationId && row.customPublicationId !== row.customDraftId) await ctx.db.delete(row.customPublicationId);
+      await dropLiveHtml(ctx, row);
       await ctx.db.patch(row._id, { customPublicationId: undefined, publishedAt: undefined });
     } else await ctx.db.patch(row._id, { publicationId: undefined, publishedAt: undefined });
   },

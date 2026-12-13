@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { api } from './api';
+import { api, internal } from './api';
 import { backend, signedIn, openStore, claudeReply } from './helpers';
 import { createAdvancedQuizTemplate, createQuizTemplate, newStep, validateQuiz } from '../shared/quiz.js';
 import { STORE_LANGUAGES } from '../shared/languages.js';
@@ -125,6 +125,25 @@ describe('each market has its own quiz', () => {
     expect((await editor(f, pt)).landing).toBeNull();
     await expect(f.t.mutation(api.quizzes.start, { subdomain: 'tienda-pt', token: crypto.randomUUID() + crypto.randomUUID() })).rejects.toThrow(/not published/);
     await expect(publish(f, pt)).rejects.toThrow(/Guardá el quiz/);
+  });
+});
+
+describe('a market without a quiz of its own', () => {
+  it('a market without a quiz starts from the template named as that market reads the product', async () => {
+    const f = await fixture();
+    await f.admin.mutation(api.products.setTexts, { id: f.ids.main, language: 'pt', name: 'Guia de bolso', description: 'Um guia para começar' });
+    const pt = await openPortuguese(f);
+    const portuguese = await editor(f, pt);
+    expect(portuguese.landing).toBeNull();
+    expect(portuguese.quiz).toEqual(createQuizTemplate('Guia de bolso'));
+    expect(portuguese.quiz.steps[0].title).toBe('Tu plan personalizado con Guia de bolso');
+    expect(JSON.stringify(portuguese.quiz)).not.toContain('Ebook');
+    // The original market reads the product as the offer wrote it.
+    expect((await editor(f, f.storeId)).quiz).toEqual(createQuizTemplate('Ebook'));
+    // Nothing is saved by opening the editor, and the template follows the name as it changes.
+    expect(await rows(f, pt)).toEqual([]);
+    await f.admin.mutation(api.products.setTexts, { id: f.ids.main, language: 'pt', name: 'Guia completo', description: 'Um guia para começar' });
+    expect((await editor(f, pt)).quiz.steps[0].title).toBe('Tu plan personalizado con Guia completo');
   });
 });
 
@@ -257,6 +276,48 @@ describe('a market starts from the quiz of the original market', () => {
     expect(await checkout(f, 'tienda-pt')).toBeNull();
   });
 
+  it('keeps a text whose translation no longer fits where it goes, and saves the copy as a draft', async () => {
+    const f = await fixture();
+    const spanish = spanishQuiz();
+    // Badges of the result: each one takes up to 80 characters.
+    spanish.results[0].trust = ['Pago seguro', 'Acceso inmediato'];
+    await publish(f, f.storeId, spanish);
+    const pt = await openPortuguese(f);
+    const long = `PT ${'pagamento protegido '.repeat(5)}`.trim();
+    expect(long.length).toBeGreaterThan(80);
+    mockClaude({ translate: text => text === 'Pago seguro' ? long : `PT ${text}` });
+    expect(await copy(f, pt)).toEqual({ created: true, published: false, kept: 1 });
+    // Only that badge stays as written: the copy is a quiz that can be saved and published.
+    const { quiz, landing } = await editor(f, pt);
+    expect(quiz.results[0].trust).toEqual(['Pago seguro', 'PT Acceso inmediato']);
+    expect(quiz.results[0].title).toBe(`PT ${RESULT}`);
+    expect(quiz.steps[0].title).toBe('PT Elegí tu objetivo');
+    expect(validateQuiz(quiz, true)).toEqual([]);
+    expect(unprefixed(quiz)).toEqual(spanish);
+    expect(landing).toMatchObject({ kind: 'quiz', language: 'pt' });
+    expect(landing.publicationId).toBeUndefined();
+    expect(await quizOf(f, 'tienda-pt')).toBeNull();
+    expect(await checkout(f, 'tienda-pt')).toBeNull();
+    // The seller finishes it and publishes it.
+    await publish(f, pt, { ...quiz, results: [{ ...quiz.results[0], trust: ['Pagamento seguro', 'PT Acceso inmediato'] }] });
+    expect((await quizOf(f, 'tienda-pt')).results[0].trust[0]).toBe('Pagamento seguro');
+  });
+
+  it('counts every text that does not fit, and one that lost its markers, together', async () => {
+    const f = await fixture();
+    const spanish = spanishQuiz();
+    spanish.results[0].trust = ['Pago seguro', 'Acceso inmediato'];
+    await publish(f, f.storeId, spanish);
+    const pt = await openPortuguese(f);
+    const long = text => `PT ${`${text} `.repeat(8)}`.trim();
+    mockClaude({ translate: text => spanish.results[0].trust.includes(text) ? long(text) : text === RESULT ? 'PT sem marcadores' : `PT ${text}` });
+    expect(await copy(f, pt)).toEqual({ created: true, published: false, kept: 3 });
+    const { quiz } = await editor(f, pt);
+    expect(quiz.results[0]).toMatchObject({ title: RESULT, trust: ['Pago seguro', 'Acceso inmediato'] });
+    expect(quiz.steps[0].title).toBe('PT Elegí tu objetivo');
+    expect(await quizOf(f, 'tienda-pt')).toBeNull();
+  });
+
   it('creates nothing when the translation fails', async () => {
     const f = await fixture();
     await publish(f, f.storeId, spanishQuiz());
@@ -304,8 +365,58 @@ describe('the copy never overwrites a quiz of the market', () => {
     expect(calls).toHaveLength(0);
     expect((await editor(f, pt)).quiz).toEqual(portuguese);
     expect(await quizOf(f, 'tienda-pt')).toBeNull();
+    // Replacing a quiz the market had not published leaves the copy a draft: it is never put on
+    // the air for the seller.
+    expect(await copy(f, pt, true)).toEqual({ created: true, published: false, kept: 0 });
+    expect((await editor(f, pt)).quiz.steps[0].title).toBe('PT Elegí tu objetivo');
+    expect(await quizOf(f, 'tienda-pt')).toBeNull();
+    // Once the market shows its quiz, a new copy replaces what is live.
+    await publish(f, pt, portuguese);
     expect(await copy(f, pt, true)).toEqual({ created: true, published: true, kept: 0 });
     expect((await quizOf(f, 'tienda-pt')).steps[0].title).toBe('PT Elegí tu objetivo');
+  });
+
+  it('leaves a quiz the market got while the copy was being translated', async () => {
+    const f = await fixture();
+    await publish(f, f.storeId, spanishQuiz());
+    const pt = await openPortuguese(f);
+    const portuguese = spanishQuiz('Escolha o seu objetivo');
+    // The market had no quiz when the copy started; its seller saves one before the translation is back.
+    const calls = mockClaude();
+    const translator = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url, init) => { await save(f, pt, portuguese); return translator(url, init); });
+    expect(await copy(f, pt)).toEqual(NOTHING);
+    expect(calls).toHaveLength(1);
+    expect((await editor(f, pt)).quiz).toEqual(portuguese);
+    expect((await editor(f, pt)).landing.publicationId).toBeUndefined();
+    expect(await quizOf(f, 'tienda-pt')).toBeNull();
+    expect(await rows(f, pt)).toHaveLength(1);
+  });
+
+  it('saves a translated copy over a quiz of the market only when told to replace it', async () => {
+    const f = await fixture();
+    await publish(f, f.storeId, spanishQuiz());
+    const pt = await openPortuguese(f);
+    const portuguese = spanishQuiz('Escolha o seu objetivo');
+    await save(f, pt, portuguese);
+    const translated = spanishQuiz('PT Elegí tu objetivo');
+    const saveCopy = (as, args) => as.mutation(internal.quizzes.saveCopy, { storeId: pt, quiz: translated, publish: true, replace: false, ...args });
+    expect(await saveCopy(f.admin)).toEqual({ created: false, published: false });
+    expect(await saveCopy(f.admin, { publish: false })).toEqual({ created: false, published: false });
+    expect((await editor(f, pt)).quiz).toEqual(portuguese);
+    expect(await quizOf(f, 'tienda-pt')).toBeNull();
+    // A live quiz of the market is not overwritten either, nor taken off its address.
+    await publish(f, pt);
+    expect(await saveCopy(f.admin)).toEqual({ created: false, published: false });
+    expect(await market(f, pt, 'tienda-pt')).toMatchObject({ quiz: portuguese, live: portuguese });
+    await expect(saveCopy(f.t, { replace: true })).rejects.toThrow();
+    expect((await editor(f, pt)).quiz).toEqual(portuguese);
+    // Told to replace, the copy is saved; it goes live only when asked to.
+    expect(await saveCopy(f.admin, { replace: true, publish: false })).toEqual({ created: true, published: false });
+    expect(await market(f, pt, 'tienda-pt')).toMatchObject({ quiz: translated, live: portuguese });
+    expect(await saveCopy(f.admin, { replace: true })).toEqual({ created: true, published: true });
+    expect(await quizOf(f, 'tienda-pt')).toEqual(translated);
+    expect(await rows(f, pt)).toHaveLength(1);
   });
 });
 

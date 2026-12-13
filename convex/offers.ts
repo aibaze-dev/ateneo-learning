@@ -4,7 +4,7 @@ import { mutation, query, type Doc } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { cleanPercent, cleanText, fail } from './lib/validation';
 import { homeOf, offerRows } from './lib/landing_records';
-import { openStore } from './lib/markets';
+import { isOriginalMarket, openStore } from './lib/markets';
 import { offerSources, pendingFor } from './lib/localize';
 import { offerDownsell, offerPostPurchase, storeLanguage } from './schema';
 import { keepSelling, offerProducts, saleIssues, withRole } from './lib/sale';
@@ -94,7 +94,7 @@ export const create = mutation({
   },
 });
 
-// An offer with its first market: the store where its quiz and its checkout are written.
+// An offer with its first market, the original one (lib/markets.ts isOriginalMarket).
 // That store's language is the offer's own; opening a store in another one translates them.
 export const open = mutation({
   args: { name: v.string(), language: storeLanguage, subdomain: v.optional(v.string()) },
@@ -119,7 +119,7 @@ export const checklist = query({
     const rows = await offerRows(ctx, id);
     const products = await offerProducts(ctx, id);
     const main = withRole(products, 'main')[0];
-    const sources = await offerSources(ctx, offer);
+    const sources = offerSources(offer);
     // One catalog read for the whole sidebar. Never send files or translation bodies to it.
     const pending = new Map<string, Awaited<ReturnType<typeof pendingFor>>>();
     for (const code of new Set(stores.map(store => store.language))) {
@@ -135,7 +135,7 @@ export const checklist = query({
       });
       return {
         storeId: store._id, language: store.language, status: store.status, subdomain: store.subdomain ?? '',
-        source: store.language === offer.sourceLanguage,
+        source: isOriginalMarket(store, offer),
         priced: Boolean(main && priced.has(main._id)),
         published: Boolean(homeOf(rows, store)),
         problems: issues.map(issue => issue.message), issues,

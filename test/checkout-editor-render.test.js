@@ -1,10 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { content, product } from './helpers';
 import { CLASSIC_ACCENT } from '../shared/classic-design.js';
-import { EMPTY_CHECKOUT } from '../shared/checkout-content.js';
+import { EMPTY_CHECKOUT, shownCheckout } from '../shared/checkout-content.js';
+import { CHECKOUT_SECTIONS } from '../shared/checkout-sections.js';
+import { PreviewEditing } from '../src/templates/PreviewEditing.jsx';
+import { PostPurchasePreview } from '../src/templates/PostPurchaseContent.jsx';
 
 // The editor only needs its form here: nothing is sent to a backend.
 vi.mock('convex/react', () => ({ useAction: () => async () => ({}), useMutation: () => async () => ({}), useQuery: () => undefined, useConvex: () => ({ query: async () => null }), useConvexAuth: () => ({ isAuthenticated: true, isLoading: false }) }));
@@ -111,5 +115,52 @@ describe('the checkout editor', () => {
     const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(DirectCheckout, { store: { ...store, offerId: 'o1' } })));
     expect(html).toContain('/panel/ofertas/o1/checkout?mercado=s1');
     expect(html).toContain('Abrir el checkout sin landing ni quiz');
+  });
+});
+
+// What the editor hands its preview (CheckoutEditor builds it from the market it shows): the
+// checkout as that market reads it, what it sells and its post-purchase offer.
+const view = {
+  subdomain: store.subdomain, previewExtras: [], downsell: null,
+  content: { ...shownCheckout({ ...content, footer: { brandName: 'Marca', termsUrl: 'https://example.com/terms', privacyUrl: 'https://example.com/privacy' }, postPurchaseBenefits: { enabled: true, items: [{ title: 'Plantillas', description: 'Listas para usar' }] } }, 'es'), language: 'es' },
+  store: { name: 'Marca', currency: 'usd', language: 'es' },
+  offer: { main: { productId: 'p1', name: 'Guía', description: 'Descripción de Guía', coverUrl: '', price: 2700 }, bonuses: [{ productId: 'p2', name: 'Bono', description: '', coverUrl: '' }], upsells: [{ productId: 'p3', name: 'Extra', description: '', coverUrl: '', price: 900 }] },
+  postPurchaseOffer: { productId: 'p4', name: 'Curso', description: 'Descripción de Curso', coverUrl: '', price: 4700, downsellPercent: 20, downsellPrice: 3760, finalPercent: 30, finalPrice: 3290 },
+};
+const previewOf = props => renderToStaticMarkup(createElement(MemoryRouter, null,
+  createElement(PreviewEditing, { onSelectSection: () => {} }, createElement(PostPurchasePreview, { view, ...props }))));
+const sectionsOf = html => [...html.matchAll(/data-editor-section="([^"]+)"/g)].map(match => match[1]);
+
+describe('the parts of the preview that open a section of the editor', () => {
+  it('name a section the editor has, in every page a buyer sees', () => {
+    const found = pattern => ['templates', 'storefront'].flatMap(folder => readdirSync(new URL(`../src/${folder}/`, import.meta.url))
+      .filter(name => name.endsWith('.jsx'))
+      .flatMap(name => [...readFileSync(new URL(`../src/${folder}/${name}`, import.meta.url), 'utf8').matchAll(pattern)].map(match => [`${folder}/${name}`, match[1]])));
+    // A part names its section in the call, or a page passes it down as a prop.
+    const called = found(/edit\('([^']+)'\)/g);
+    const passed = found(/\b(?:editKey|editorSection) ?= ?['"]([^'"]+)['"]/g);
+    expect(called.length).toBeGreaterThan(0);
+    expect(called.map(([file]) => file)).toContain('templates/PostPurchaseContent.jsx');
+    expect(passed.length).toBeGreaterThan(0);
+    const ids = [...called, ...passed];
+    expect(ids.filter(([, id]) => !Object.hasOwn(CHECKOUT_SECTIONS, id))).toEqual([]);
+  });
+
+  it('are drawn in the thank-you page and every step of its offer without breaking the preview', () => {
+    const steps = { offer: 'postPurchase', downsell: 'postPurchaseDownsell', final: 'postPurchaseFinal' };
+    for (const [stage, section] of Object.entries(steps)) {
+      const html = previewOf({ stage });
+      expect(html, stage).toMatch(/<footer[^>]*data-editor-section="checkoutLegal"/);
+      expect(sectionsOf(html), stage).toEqual(expect.arrayContaining([section, 'postPurchaseBenefits']));
+      expect(html, stage).toContain('Curso');
+    }
+    // The page after the payment, with no offer over it.
+    const paid = previewOf({ state: 'paid' });
+    expect(paid).toMatch(/<footer[^>]*data-editor-section="checkoutLegal"/);
+    expect(paid).toContain('© ' + new Date().getFullYear() + ' Marca.');
+    expect(paid).not.toContain('role="dialog"');
+    // Every part drawn names a section of the editor, and outside the editor none is marked.
+    for (const id of sectionsOf(previewOf({ stage: 'final' }) + paid)) expect(CHECKOUT_SECTIONS).toHaveProperty(id);
+    expect(renderToStaticMarkup(createElement(MemoryRouter, null, createElement(PostPurchasePreview, { view })))).not.toContain('data-editor-section');
   });
 });

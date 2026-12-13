@@ -1,10 +1,8 @@
-import type { Doc, Id, MutationCtx, QueryCtx } from './functions';
+import type { Doc, MutationCtx, QueryCtx } from './functions';
 import { cleanText, cleanUrl, fail } from './validation';
 import { localized, translationOf } from './localize';
-import { CHECKOUT_BOOST_COLORS, CHECKOUT_BOOST_NUMBERS, checkoutOptions, isBoostColor } from '../../shared/checkout-copy.js';
-import { EMPTY_CHECKOUT, cleanCheckoutColor, isHexColor } from '../../shared/checkout-content.js';
-import { CLASSIC_ACCENT } from '../../shared/classic-design.js';
-import { NOTICE_REGION_BY_LANGUAGE } from '../../shared/landing-copy.js';
+import { CHECKOUT_BOOST_COLORS, CHECKOUT_BOOST_NUMBERS, checkoutOptions } from '../../shared/checkout-copy.js';
+import { EMPTY_CHECKOUT, cleanCheckoutColor, shownCheckout } from '../../shared/checkout-content.js';
 import { moveContent } from '../../shared/locales/index.js';
 import { postPurchaseContent, videoSource } from '../../shared/post-purchase.js';
 
@@ -24,9 +22,9 @@ export function cleanCheckout(content: Checkout, language: string): Checkout {
   }
   for (const [key, field] of Object.entries(CHECKOUT_BOOST_COLORS)) {
     if (options[key] === undefined) continue;
-    const value = String(options[key]).trim();
-    if (!isBoostColor(value)) fail(`Checkout · ${field.label}: elegí un color válido (#RRGGBB).`);
-    options[key] = value.toLowerCase();
+    const color = cleanCheckoutColor(options[key]);
+    if (color === null) fail(`Checkout · ${field.label}: elegí un color válido (#RRGGBB).`);
+    options[key] = color;
   }
   // Saved in lower case, as the color sent by the seller's agent is (cleanCheckoutColor).
   const accentColor = cleanCheckoutColor(content.purchaseStyle?.accentColor ?? '');
@@ -69,29 +67,21 @@ export function cleanCheckout(content: Checkout, language: string): Checkout {
 
 // The checkout as saved, in the offer's language: the draft being edited, or what buyers see.
 // An offer that never saved one has the default checkout.
-export async function storedCheckout(ctx: QueryCtx, offerId: Id<'offers'>, draft = false): Promise<Checkout> {
-  const offer = await ctx.db.get(offerId);
+export function storedCheckout(offer: Doc<'offers'> | null, draft = false): Checkout {
   return (draft ? offer?.purchaseDraft ?? offer?.purchasePublished : offer?.purchasePublished) ?? EMPTY_CHECKOUT as Checkout;
 }
 
-// What the purchase pages of a store show: the offer's checkout in the store's language, painted
-// with its color (the default one while it has none). The example purchase notices come from where
-// the store's language is spoken.
+// What the purchase pages of a store show: the offer's checkout in the store's language, with
+// its color and the region of its example purchase notices (shownCheckout).
 export async function purchaseContent(ctx: QueryCtx, store: Store, draft = false) {
   const offer = await ctx.db.get(store.offerId);
-  const saved = await storedCheckout(ctx, store.offerId, draft);
+  const saved = storedCheckout(offer, draft);
   const content = offer ? localized(saved, await translationOf(ctx, offer, store.language)) : saved;
-  const accentColor = content.purchaseStyle?.accentColor;
-  return {
-    ...content,
-    style: { accentColor: isHexColor(accentColor) ? accentColor! : CLASSIC_ACCENT },
-    activity: { noticeRegion: NOTICE_REGION_BY_LANGUAGE[store.language] },
-  };
+  return shownCheckout(content, store.language) as Checkout & { style: { accentColor: string }; activity: { noticeRegion: string } };
 }
 export type PurchaseContent = Awaited<ReturnType<typeof purchaseContent>>;
 
 // The saved draft becomes what the buyers of every market see.
-export async function publishCheckout(ctx: MutationCtx, offerId: Id<'offers'>) {
-  const offer = await ctx.db.get(offerId);
-  if (offer?.purchaseDraft) await ctx.db.patch(offerId, { purchasePublished: offer.purchaseDraft });
+export async function publishCheckout(ctx: MutationCtx, offer: Doc<'offers'>) {
+  if (offer.purchaseDraft) await ctx.db.patch(offer._id, { purchasePublished: offer.purchaseDraft });
 }

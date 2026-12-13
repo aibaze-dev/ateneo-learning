@@ -9,7 +9,7 @@ import type { PurchaseContent } from './purchase';
 // What a store sells, as its public pages receive it. `content` is the offer's checkout as that
 // store shows it (lib/purchase.ts purchaseContent).
 
-// Shared by authenticated previews and the paid delivery response. No deliverable URLs.
+// The post-purchase offer of a store, for the page of a paid order. No deliverable URLs.
 export async function buildPostPurchaseView(ctx: QueryCtx, store: Sale, content?: PurchaseContent) {
   const config = store.postPurchase;
   if (!config.enabled || !config.productId) return null;
@@ -36,7 +36,7 @@ export function compareAtPrice(price?: number, reference?: number) {
   return price !== undefined && reference !== undefined && reference > price ? reference : undefined;
 }
 
-// The store's main product with its price and regular price, as every landing shows it.
+// The store's main product with its price and regular price, as its custom landing shows it.
 export async function mainOffer(ctx: QueryCtx, store: Sale) {
   const product = await ctx.db.get(store.offer.mainProductId);
   if (!product) return null;

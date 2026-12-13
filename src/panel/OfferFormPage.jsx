@@ -129,7 +129,7 @@ export default function OfferFormPage({ section = 'settings' }) {
       <Card>
         <CardHeader>
           <CardTitle>Configurá tu mercado base</CardTitle>
-          <CardDescription>Este es el primer mercado de tu oferta. Cada vez que abrís otro, se copian los precios iniciales. El checkout se comparte entre todos los mercados. Los textos de los productos, el quiz y el checkout se traducen al nuevo idioma.</CardDescription>
+          <CardDescription>Este es el primer mercado de tu oferta. Cada vez que abrís otro, se copian los precios iniciales y su quiz, traducido. El checkout se comparte entre todos los mercados. Los textos de los productos y del checkout se traducen al nuevo idioma.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-5 sm:grid-cols-2">
           <MarketFields baseMarket market={form} onChange={set} disabled={busy} />
@@ -141,7 +141,7 @@ export default function OfferFormPage({ section = 'settings' }) {
       <CardHeader><CardTitle>Oferta</CardTitle><CardDescription>Lo que vendés, armado una sola vez. Cada mercado la vende en su idioma.</CardDescription></CardHeader>
       <CardContent className="grid gap-5">
         <Field label="Nombre interno" hint="Usalo para identificar la oferta en el panel. Tus compradores no lo verán.">{props => <Input {...props} value={form.name} onChange={event => set({ name: event.target.value })} maxLength={120} required disabled={busy} />}</Field>
-        <p className="text-sm leading-6 text-muted-foreground">Idioma original: <span className="font-medium text-foreground">{original?.flag} {original?.name}</span>. Es el de su primer mercado: en él se escriben la landing y el quiz, y no se cambia.</p>
+        <p className="text-sm leading-6 text-muted-foreground">Idioma original: <span className="font-medium text-foreground">{original?.flag} {original?.name}</span>. Es el de su primer mercado: en él se escriben los productos y el checkout, y no se cambia.</p>
       </CardContent>
     </Card>}
 

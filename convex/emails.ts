@@ -10,13 +10,14 @@ import { emailStatus } from './schema';
 import type { RecoveryCopy } from './lib/recovery_ai';
 import { purchaseContent } from './lib/purchase';
 import brand from '../src/config/brandData.json';
-import { classicTheme } from '../shared/classic-design.js';
-import { communicationLabels as postLabels, purchaseText, recoveryCopy, RECOVERY_COPY, supportReplyCopy, SUPPORT_REPLY_COPY } from '../shared/purchase-copy.js';
+import { classicTheme, CLASSIC_ACCENT } from '../shared/classic-design.js';
+import { postLabels, purchaseText, recoveryCopy, RECOVERY_COPY, supportReplyCopy, SUPPORT_REPLY_COPY } from '../shared/purchase-copy.js';
 import { groupDeliveries } from '../src/storefront/delivery-groups.js';
 import { isDownloadable } from '../src/storefront/download.js';
 import { storefrontMoney } from '../src/lib/storefront-money.js';
 import { formatCurrency, paidTotal } from '../shared/currencies.js';
 import { STORE_LANGUAGE_CODES } from '../shared/languages.js';
+import { isHexColor, purchasePresentation } from '../shared/checkout-content.js';
 
 // Transactional emails sent after a verified Stripe event:
 // - paid: the buyer receives their delivery links.
@@ -51,13 +52,7 @@ export const context = internalQuery({
       storeName: transaction.status === 'needs_review'
         ? await offerName(ctx, store)
         : await publicStoreName(ctx, store, content?.footer?.brandName, order.items),
-      presentation: {
-        language: store?.language ?? '',
-        accentColor: content?.style?.accentColor ?? '',
-        brandName: content?.footer?.brandName ?? '',
-        termsUrl: content?.footer?.termsUrl ?? '',
-        privacyUrl: content?.footer?.privacyUrl ?? '',
-      },
+      presentation: purchasePresentation(content, store?.language),
       buyer: order.buyer ?? null,
       currency: order.currency,
       total: order.total,
@@ -71,7 +66,7 @@ export const context = internalQuery({
 });
 
 // The store's public support form. Built from SITE_URL on the server; the /l/<subdomain>
-// address works with or without the landing's own subdomain.
+// address works with or without the store's own subdomain.
 export function supportUrl(subdomain: string, siteUrl = process.env.SITE_URL) {
   if (!subdomain || !siteUrl) return '';
   try { return `${new URL(siteUrl).origin}/l/${encodeURIComponent(subdomain)}/soporte`; } catch { return ''; }
@@ -125,7 +120,7 @@ export function money(amount: number, currency: string) {
   return formatCurrency(amount, currency, { code: true });
 }
 
-// Use the existing brand color and the landing's contrast-aware action palette.
+// Use the existing brand color and the checkout's contrast-aware action palette.
 // Inline styles and presentation tables also work when mail clients strip CSS.
 const theme = classicTheme(brand.primaryColor);
 const colors = {
@@ -152,7 +147,7 @@ const layout = (title: string, body: string, label: string, preheader: string) =
 // buyer's library (main product, free bonuses, added products) and a receipt. Tables and
 // inline styles only; gradients and rounded corners degrade to solid colors in Outlook.
 
-const hex = (value: string) => (/^#[0-9a-f]{6}$/i.test(value) ? value : '#f56b20');
+const hex = (value: string) => (isHexColor(value) ? value : CLASSIC_ACCENT);
 // Mixes `color` toward `other`: amount 0 keeps the color, 1 gives `other`.
 function mix(color: string, other: string, amount: number) {
   const a = hex(color); const b = hex(other);
@@ -160,7 +155,7 @@ function mix(color: string, other: string, amount: number) {
 }
 
 function palette(accentColor = '') {
-  // Same rule as the page: the store's accent, or the landing's default when it has none.
+  // Same rule as the page: the checkout's color, or the default when it has none.
   const theme = classicTheme(accentColor);
   const accent = theme['--sales-accent'];
   return {
@@ -343,7 +338,7 @@ ${legal ? `<p style="margin:6px 0 0">${legal}</p>` : ''}
 
 // ---------------------------------------------------------------------------------------
 // Support reply: what an admin answered in the panel's inbox, followed by the buyer's own
-// message. Same palette as the delivery email (the store's accent, or the landing default).
+// message. Same palette as the delivery email (the checkout's color, or the default).
 // The buyer is asked not to answer the email: the button opens the store's support form,
 // the same page as "Contact support" in the delivery email, so the answer lands in the inbox.
 // Its own texts are not editable: they follow the store's language (supportReplyCopy).

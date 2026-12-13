@@ -1,11 +1,11 @@
 import { makeFunctionReference } from 'convex/server';
 import { hashIp, normalizeIp, requestIp } from './lib/analytics_ip';
-import { originalQuiz, publicQuiz, saveQuizDraft, publishQuiz } from './lib/quiz_records';
+import { isValidQuiz, originalQuiz, saveQuizDraft, publishQuiz } from './lib/quiz_records';
 import { translateTexts } from './lib/translator';
 import { v } from 'convex/values';
 import { action, internalMutation, internalQuery, mutation, query, type QueryCtx, type Id } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
-import { forStore } from './lib/landing_records';
+import { forStore, quizPublications } from './lib/landing_records';
 import { publicStore } from './lib/address';
 import { purchaseContent } from './lib/purchase';
 import { buildSaleView } from './lib/sale_view';
@@ -13,6 +13,7 @@ import { isSelling, offerProducts, resolveSale } from './lib/sale';
 import { fail } from './lib/validation';
 import { createQuizTemplate, initialSession, advanceSession, moveSession } from '../shared/quiz.js';
 import { cleanAttribution } from '../shared/attribution.js';
+import { storeProductName } from '../shared/product-copy.js';
 import { sourceTexts } from '../shared/localize.js';
 import { applyTexts } from '../shared/translate.js';
 import { attribution as attributionArg } from './schema';
@@ -36,18 +37,19 @@ async function response(ctx: QueryCtx, session: any) {
  const store=await ctx.db.get(session.storeId as Id<'stores'>);
  if(!store)fail('This quiz is not available.');
  const language=store.language;
- return {quiz:publicQuiz(publication!.content),...(language?{language}:{}),session:{revision:session.revision,lastCommand:session.lastCommand,currentStep:session.currentStep,history:session.history,answers:session.answers,calculations:session.calculations,...(session.resultId?{resultId:session.resultId}:{}),...(session.completedAt?{completedAt:session.completedAt}:{})}};
+ return {quiz:publication!.content,...(language?{language}:{}),session:{revision:session.revision,lastCommand:session.lastCommand,currentStep:session.currentStep,history:session.history,answers:session.answers,calculations:session.calculations,...(session.resultId?{resultId:session.resultId}:{}),...(session.completedAt?{completedAt:session.completedAt}:{})}};
 }
 export const get = query({args:{storeId:v.id('stores')},handler:async(ctx,{storeId})=>{
  await requireAdmin(ctx); const store=await ctx.db.get(storeId); if(!store)return null;
  const landing=await forStore(ctx,storeId,'quiz'); const product=(await offerProducts(ctx,store.offerId)).find(item=>item.role==='main');
  // The preview needs what the store sells: null while it has no main product or no price for it.
  const sale=await resolveSale(ctx,store);
- const draft=landing?.quizDraft ?? createQuizTemplate(product?.name);
- // `quiz` is the draft, for the editor; `preview`, the same quiz as the store shows it. `original`:
- // the language of the offer's original market, when that market has a quiz this one can start from.
+ // A market without a quiz starts from the template, named after its product as this market reads it.
+ const draft=landing?.quizDraft ?? createQuizTemplate(product && (storeProductName(product,store.language) ?? product.name));
+ // `quiz` is the draft the editor and the preview show. `original`: the language of the offer's
+ // original market, when that market has a quiz this one can start from.
  const offer=await ctx.db.get(store.offerId);
- return {landing,quiz:draft,preview:publicQuiz(draft),original:offer && await originalQuiz(ctx,store) ? offer.sourceLanguage : null,subdomain:store.subdomain ?? '',view:sale && await buildSaleView(ctx,sale,await purchaseContent(ctx,store,true))};
+ return {landing,quiz:draft,original:offer && await originalQuiz(ctx,store) ? offer.sourceLanguage : null,subdomain:store.subdomain ?? '',view:sale && await buildSaleView(ctx,sale,await purchaseContent(ctx,store,true))};
 }});
 // The quiz of this store's market, saved as its draft.
 export const save = mutation({args:{storeId:v.id('stores'),quiz:v.any()},handler:async(ctx,args)=>{
@@ -69,6 +71,7 @@ export const publish = mutation({args:{storeId:v.id('stores')},handler:async(ctx
 }});
 // A market opened after the original one starts with the original's quiz in its own language.
 // `quiz`: what the original market shows (its live quiz, or its draft while it has none live).
+// `exists` and `live`: whether this market already has a quiz of its own, and shows it.
 export const copySource = internalQuery({
   args: { storeId: v.id('stores') },
   handler: async (ctx, { storeId }) => {
@@ -78,43 +81,52 @@ export const copySource = internalQuery({
     if (!store || !original) return null;
     const live = original.publicationId ? await ctx.db.get(original.publicationId) : null;
     const own = await forStore(ctx, storeId, 'quiz');
-    return { language: store.language, quiz: live?.content ?? original.quizDraft, published: Boolean(live), exists: Boolean(own?.quizDraft) };
+    return { target: store.language, quiz: live?.content ?? original.quizDraft, published: Boolean(live), exists: Boolean(own?.quizDraft), live: Boolean(own?.publicationId) };
   },
 });
-// The translated copy becomes this market's draft and, when asked, goes live. A copy that is
-// not ready to publish stays a draft for the seller to finish.
+// The translated copy becomes this market's draft and, when asked, goes live. A quiz the market
+// got while the copy was being translated is only replaced when `replace` says so. A copy that
+// is not ready to publish stays a draft for the seller to finish.
 export const saveCopy = internalMutation({
-  args: { storeId: v.id('stores'), quiz: v.any(), publish: v.boolean() },
-  handler: async (ctx, { storeId, quiz, publish }) => {
+  args: { storeId: v.id('stores'), quiz: v.any(), publish: v.boolean(), replace: v.boolean() },
+  handler: async (ctx, { storeId, quiz, publish, replace }) => {
     await requireAdmin(ctx);
+    if (!replace && (await forStore(ctx, storeId, 'quiz'))?.quizDraft) return { created: false, published: false };
     await saveQuizDraft(ctx, storeId, quiz);
-    if (!publish) return false;
-    try { await publishQuiz(ctx, storeId); return true; } catch { return false; }
+    if (!publish) return { created: true, published: false };
+    try { await publishQuiz(ctx, storeId); return { created: true, published: true }; } catch { return { created: true, published: false }; }
   },
 });
 // Gives a market its own quiz: the original market's, translated. From then on it is this
-// market's and is edited here; later changes to the original do not reach it. It goes live at
-// once when the original is live and every text came back translated, so a new market sells as
-// soon as it is opened. Nothing is created while the original market has no quiz, or when this
-// one already has its own, unless `replace` says so (that quiz is lost).
-// `kept`: texts left as written because the translation dropped them or changed their markers.
+// market's and is edited here; later changes to the original do not reach it. Nothing is created
+// while the original market has no quiz, or when this one already has its own, unless `replace`
+// says so (that quiz is lost).
+// It goes live at once when the original is live and every text came back translated: a new
+// market sells as soon as it is opened. A copy that replaces a quiz goes live only if that quiz
+// was: it never puts on the air what the seller had taken off or not published yet.
+// `kept`: texts left as written, because the translation dropped them, changed their markers or
+// no longer fits where it goes (a badge that got too long).
 export const createFromOriginal = action({
   args: { storeId: v.id('stores'), replace: v.optional(v.boolean()) },
-  handler: async (ctx, { storeId, replace }): Promise<{ created: boolean; published: boolean; kept: number }> => {
+  handler: async (ctx, { storeId, replace = false }): Promise<{ created: boolean; published: boolean; kept: number }> => {
     await requireAdmin(ctx);
-    const source: { language: Parameters<typeof translateTexts>[1]; quiz: unknown; published: boolean; exists: boolean } | null = await ctx.runQuery(makeFunctionReference<'query'>('quizzes:copySource'), { storeId });
+    const source: { target: Parameters<typeof translateTexts>[1]; quiz: unknown; published: boolean; exists: boolean; live: boolean } | null = await ctx.runQuery(makeFunctionReference<'query'>('quizzes:copySource'), { storeId });
     if (!source || (source.exists && !replace)) return { created: false, published: false, kept: 0 };
     const found = sourceTexts(source.quiz);
-    const translated = found.length ? await translateTexts(found.map((item: { text: string }) => item.text), source.language, new Set()) : [];
-    const { document, kept } = applyTexts(source.quiz, found, translated);
-    const published: boolean = await ctx.runMutation(makeFunctionReference<'mutation'>('quizzes:saveCopy'), { storeId, quiz: document, publish: source.published && kept === 0 });
-    return { created: true, published, kept };
+    const translated = found.length ? await translateTexts(found.map((item: { text: string }) => item.text), source.target, new Set()) : [];
+    let { document, kept } = applyTexts(source.quiz, found, translated);
+    // A translation can break a limit of the quiz its original respected: only then each text is
+    // checked on its own, and the ones that do not fit stay as written.
+    if (!isValidQuiz(document)) ({ document, kept } = applyTexts(source.quiz, found, translated, isValidQuiz));
+    const publish = source.published && kept === 0 && (!source.exists || source.live);
+    const saved: { created: boolean; published: boolean } = await ctx.runMutation(makeFunctionReference<'mutation'>('quizzes:saveCopy'), { storeId, quiz: document, publish, replace });
+    return { ...saved, kept: saved.created ? kept : 0 };
   },
 });
 export const publicConfig = query({args:{subdomain:v.string()},handler:async(ctx,{subdomain})=>{
  const store=await publicStore(ctx,subdomain);if(!store || !(await isSelling(ctx,store)))return null;
  const landing=await forStore(ctx,store._id,'quiz');if(!landing?.publicationId)return null;
- return publicQuiz((await ctx.db.get(landing.publicationId))!.content);
+ return (await ctx.db.get(landing.publicationId))!.content;
 }});
 export const start = mutation({args:{subdomain:v.string(),token:v.string(),attribution:v.optional(attributionArg)},handler:async(ctx,{subdomain,token,attribution})=>{
  const hash=await tokenHash(token);const store=await publicStore(ctx,subdomain);
@@ -146,7 +158,7 @@ export const saveAnswer = mutation({args:{token:v.string(),revision:v.number(),c
  const state=advanceSession(publication.content,session,args);
  const step=publication.content.steps.find((s:any)=>s.id===session.currentStep);
  const contactStep=args.direction==='next' && step?.type==='contact';
- const consent=contactStep?{accepted:Boolean(state.contact?.consent),at:Date.now(),text:(contactStep?publicQuiz(publication.content).steps.find((s:any)=>s.id===step.id)?.consentText:undefined)??step.consentText??'',publicationId:publication._id}:session.consent;
+ const consent=contactStep?{accepted:Boolean(state.contact?.consent),at:Date.now(),text:step.consentText??'',publicationId:publication._id}:session.consent;
  await ctx.db.patch(session._id,{...state,resultId:state.resultId,completedAt:state.completedAt,consent:Object.keys(state.contact??{}).length?consent:undefined,
   stepEvents:args.direction==='next'&&!(session.stepEvents??[]).some(e=>e.stepId===step.id)?[...(session.stepEvents??[]),{stepId:step.id,at:Date.now()}]:session.stepEvents,
   firstCompletedAt:session.firstCompletedAt??state.completedAt, contactCapturedAt:session.contactCapturedAt??((state.contact?.name||state.contact?.email)?Date.now():undefined),updatedAt:Date.now()});
@@ -198,8 +210,7 @@ export const funnelPublication = internalQuery({
     await requireAdmin(ctx);
     // This market's quiz: the one live, or its last publication once it is unpublished.
     const landing = await forStore(ctx, storeId, 'quiz');
-    const version = landing && (landing.publicationId ? await ctx.db.get(landing.publicationId)
-      : await ctx.db.query('quizPublications').withIndex('by_offer', q => q.eq('offerId', landing.offerId)).order('desc').filter(q => q.eq(q.field('landingId'), landing._id)).first());
+    const version = landing && (landing.publicationId ? await ctx.db.get(landing.publicationId) : await quizPublications(ctx, landing._id).first());
     if (!version) return null;
     const screens: Screen[] = version.content.steps
       .filter((step: { enabled?: boolean }) => step.enabled !== false)

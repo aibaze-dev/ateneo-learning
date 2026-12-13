@@ -114,7 +114,7 @@ describe('failed checkouts', () => {
           calculations: {}, resultId: 'general', completedAt: Date.now(), updatedAt: Date.now(),
         });
         return ctx.db.insert('orders', {
-          storeId: mine.storeId, offerId: mine.offerId, landingId, attemptId: crypto.randomUUID(), status: 'expired', recoveryStartedAt: 1, currency: 'USD', total: 1000, origin: 'quiz', quizSessionId: sessionId,
+          storeId: mine.storeId, offerId: mine.offerId, attemptId: crypto.randomUUID(), status: 'expired', recoveryStartedAt: 1, currency: 'USD', total: 1000, origin: 'quiz', quizSessionId: sessionId,
           items: [{ productId: mine.productId, name: 'Libro principal', role: 'main', price: 1000 }], buyer, buyerEmailKey: buyer.email,
         });
       });

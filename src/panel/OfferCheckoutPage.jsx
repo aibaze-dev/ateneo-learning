@@ -1,11 +1,10 @@
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { useMutation, useQuery } from 'convex/react';
-import { findLanguage } from '../../shared/languages.js';
-import { BASE_CURRENCY } from '../../shared/currencies.js';
+import { useAction, useConvex, useMutation, useQuery } from 'convex/react';
+import { findLanguage, languageLabel } from '../../shared/languages.js';
 import { api } from '@/lib/api.js';
 import { EmptyState, Field, PageSkeleton } from '@/components/Field.jsx';
 import { NativeSelect } from '@/components/ui/native-select';
-import { useStoreWorkspace, useTranslatePending } from './StoreWorkspace.jsx';
+import { useStoreWorkspace } from './StoreWorkspace.jsx';
 import { offerPath, productsPath, storePath } from '@/lib/panel-routes.js';
 import { CheckoutEditor } from './CheckoutEditor.jsx';
 import { UploadContext, useMediaUpload } from './ImageField.jsx';
@@ -25,7 +24,8 @@ export default function OfferCheckoutPage() {
   const preview = useQuery(api.offerCheckout.preview, market ? { offerId, storeId: market._id } : 'skip');
   const saveDraft = useMutation(api.offerCheckout.saveDraft);
   const publish = useMutation(api.offerCheckout.publish);
-  const translatePending = useTranslatePending(offerId);
+  const convex = useConvex();
+  const translate = useAction(api.translations.translatePending);
   const upload = useMediaUpload();
   const navigate = useNavigate();
   if (checkout === undefined || products === undefined) return <PageSkeleton label="Cargando checkout" />;
@@ -33,14 +33,19 @@ export default function OfferCheckoutPage() {
   async function save(content, action) {
     await saveDraft({ offerId, content });
     if (action !== 'publish') return;
-    // The other languages of the offer get what is new translated before it goes live.
-    const note = await translatePending(true);
-    if (note) throw new Error('Se guardó el borrador. Revisá las traducciones pendientes en Idiomas y volvé a publicar.');
+    // Every other language of the offer gets what is new in the draft translated before it goes
+    // live. One that could not be translated stops the publication: the draft stays saved.
+    const status = await convex.query(api.translations.status, { offerId });
+    for (const row of status?.languages ?? []) {
+      if (!row.pending) continue;
+      try { await translate({ offerId, language: row.language, checkoutOnly: true }); }
+      catch { throw new Error(`Se guardó el borrador, pero no se pudo traducir a ${languageLabel(row.language)}. Revisá los pendientes en Idiomas y volvé a publicar.`); }
+    }
     await publish({ offerId });
   }
   // The market the preview shows, with what it sells (nothing until it has a product and a price).
   const store = {
-    ...market, ...preview?.sale, currency: BASE_CURRENCY,
+    ...market, ...preview?.sale,
     language: market?.language ?? checkout.sourceLanguage,
     offer: preview?.sale?.offer ?? { bonuses: [], upsells: [] }, postPurchase: preview?.sale?.postPurchase ?? {},
   };

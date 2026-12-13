@@ -2,11 +2,6 @@
 // purchase emails. It is built from one color: the checkout's own, or this default.
 export const CLASSIC_ACCENT = '#f56b20';
 
-export function classicAccent(value) {
-  // Replace only the previous template default; retain personalized brand colors.
-  return !value || value.toLowerCase() === '#f59e0b' ? CLASSIC_ACCENT : value;
-}
-
 export function readableOn(hex) {
   const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
     .map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
@@ -29,7 +24,7 @@ function tones(color) {
 }
 // Every surface, ink and shadow is a mix of the chosen color, so no page keeps the default orange.
 export function classicTheme(value) {
-  const accent = HEX.test(value || '') ? classicAccent(value) : CLASSIC_ACCENT;
+  const accent = HEX.test(value || '') ? value : CLASSIC_ACCENT;
   const standard = accent.toLowerCase() === CLASSIC_ACCENT;
   const { shade, tint } = tones(accent);
   const mix = (percent, base, color = accent) => `color-mix(in srgb, ${color} ${percent}%, ${base})`;
