@@ -2,21 +2,20 @@ import { v } from 'convex/values';
 import { mutation, query, type Doc, type Id, type MutationCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { cleanText, cleanUrl, fail } from './lib/validation';
-import { itemRole, productFiles, productTexts } from './schema';
+import { itemRole, productFiles, productTexts, storeLanguage } from './schema';
 import { cleanProductTexts } from './lib/product_texts';
-import { offerProducts, withRole } from './lib/sale';
-import { assertStoresSellable } from './stores';
+import { keepSelling, offerProducts, withRole } from './lib/sale';
 import { isStoreLanguage } from '../shared/languages.js';
 
 const fields = {
   type: v.union(v.literal('e-book'), v.literal('app')),
   role: itemRole,
+  // In the offer's language.
   name: v.string(),
   description: v.string(),
-  shortDescription: v.optional(v.string()),
   coverUrl: v.string(),
   featured: v.optional(v.boolean()),
-  // Name and purchase description per store language; omitted keeps the saved ones.
+  // Name and description in the other store languages; omitted keeps the saved ones.
   texts: v.optional(productTexts),
   // E-book: its files, one list per language. Omitted keeps the saved ones.
   files: v.optional(productFiles),
@@ -50,17 +49,18 @@ function cleanFiles(files: typeof productFiles.type) {
   });
 }
 
-function clean(args: { type: 'e-book' | 'app'; role: Role; name: string; description: string; shortDescription?: string; coverUrl: string; featured?: boolean; texts?: typeof productTexts.type; files?: typeof productFiles.type; appUrl?: string }, saved?: typeof productTexts.type) {
+function clean(args: { type: 'e-book' | 'app'; role: Role; name: string; description: string; coverUrl: string; featured?: boolean; texts?: typeof productTexts.type; files?: typeof productFiles.type; appUrl?: string }, original: Doc<'offers'>['sourceLanguage'], saved?: typeof productTexts.type) {
   const app = args.type === 'app';
   return {
     type: args.type,
     role: args.role,
     name: cleanText(args.name, 'Nombre', 120, true),
     description: cleanText(args.description, 'Descripción', 2000),
+    // A product has one description per language; the short one it once had goes on save.
+    shortDescription: undefined,
     coverUrl: cleanUrl(args.coverUrl, 'Portada'),
-    ...(args.shortDescription !== undefined ? { shortDescription: cleanText(args.shortDescription, 'Descripción corta', 180) } : {}),
     ...(args.featured !== undefined ? { featured: args.featured } : {}),
-    ...(args.texts !== undefined ? { texts: cleanProductTexts(args.texts, saved) } : {}),
+    ...(args.texts !== undefined ? { texts: cleanProductTexts(args.texts, saved, original) } : {}),
     // An app delivers exactly one thing: the link to it. An e-book delivers its files.
     ...(app ? { appUrl: cleanUrl(args.appUrl ?? '', 'Link de la app', true), files: undefined }
       : { appUrl: undefined, ...(args.files !== undefined ? { files: cleanFiles(args.files) } : {}) }),
@@ -93,11 +93,13 @@ export const create = mutation({
   args: { offerId: v.id('offers'), ...fields },
   handler: async (ctx, { offerId, ...args }) => {
     await requireAdmin(ctx);
-    if (!(await ctx.db.get(offerId))) fail('La oferta ya no existe.');
+    const offer = await ctx.db.get(offerId);
+    if (!offer) fail('La oferta ya no existe.');
     const position = await checkRoom(ctx, offerId, args.role);
-    const id = await ctx.db.insert('products', { offerId, position, ...clean(args) });
+    const stillSelling = await keepSelling(ctx, offerId);
+    const id = await ctx.db.insert('products', { offerId, position, ...clean(args, offer.sourceLanguage) });
     // A new bonus is sold by every store at once: it needs its file in each of their languages.
-    await assertStoresSellable(ctx, offerId);
+    await stillSelling();
     return id;
   },
 });
@@ -115,11 +117,31 @@ export const update = mutation({
     await requireAdmin(ctx);
     const existing = await ctx.db.get(id);
     if (!existing) fail('El producto ya no existe.');
+    const offer = await ctx.db.get(existing.offerId);
+    if (!offer) fail('La oferta ya no existe.');
     // A product that changes role goes to the end of its new group.
     const position = args.role === existing.role ? existing.position : await checkRoom(ctx, existing.offerId, args.role, id);
-    await ctx.db.patch(id, { position, ...clean(args, existing.texts) });
+    const stillSelling = await keepSelling(ctx, existing.offerId);
+    await ctx.db.patch(id, { position, ...clean(args, offer.sourceLanguage, existing.texts) });
     if (existing.role === 'post_purchase' && args.role !== 'post_purchase') await hidePostPurchase(ctx, existing.offerId);
-    await assertStoresSellable(ctx, existing.offerId);
+    await stillSelling();
+    return id;
+  },
+});
+
+// The name and the description of a product in one language the offer sells in besides its
+// own, as the seller writes them when opening a market. It follows the product form: a text sent
+// back unchanged stays tied to its original, a rewritten one becomes the seller's and is never
+// translated again, and an empty one is removed and counts as pending.
+export const setTexts = mutation({
+  args: { id: v.id('products'), language: storeLanguage, name: v.string(), description: v.string() },
+  handler: async (ctx, { id, language, name, description }) => {
+    await requireAdmin(ctx);
+    const product = await ctx.db.get(id);
+    if (!product) fail('El producto ya no existe.');
+    const offer = await ctx.db.get(product.offerId);
+    if (language === offer?.sourceLanguage) fail('Ese es el idioma original de la oferta: sus textos se editan en el producto.');
+    await ctx.db.patch(id, { texts: cleanProductTexts({ ...product.texts, [language]: { name, description } }, product.texts, offer?.sourceLanguage) });
     return id;
   },
 });
@@ -144,14 +166,15 @@ export const remove = mutation({
     await requireAdmin(ctx);
     const product = await ctx.db.get(id);
     if (!product) return null;
+    const stillSelling = await keepSelling(ctx, product.offerId);
     const stores = await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', product.offerId)).collect();
     for (const store of stores) {
       if (store.prices.some(entry => entry.productId === id)) await ctx.db.patch(store._id, { prices: store.prices.filter(entry => entry.productId !== id) });
     }
     if (product.role === 'post_purchase') await hidePostPurchase(ctx, product.offerId);
     await ctx.db.delete(id);
-    // Without its main product an active store has nothing to sell.
-    await assertStoresSellable(ctx, product.offerId);
+    // Without its main product a store that was selling has nothing to sell.
+    await stillSelling();
     return null;
   },
 });

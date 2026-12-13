@@ -3,12 +3,9 @@ import { v } from 'convex/values';
 import { mutation, query, type Doc, type QueryCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { checkNewCurrency, cleanAmount, cleanCurrency, fail } from './lib/validation';
-import { maxCharge, offerName } from './lib/sale';
 import { storeLanguage, storePrice } from './schema';
-import { marketName, offerProducts, overStripeLimit, resolveSale, withRole } from './lib/sale';
-import { productDeliverables } from './lib/deliveries';
+import { isSelling, marketName, maxCharge, offerName, offerProducts, overStripeLimit, resolveSale, storeProblems, withRole } from './lib/sale';
 import { storeProductName } from '../shared/product-copy.js';
-import { findLanguage } from '../shared/languages.js';
 
 type Price = typeof storePrice.type;
 
@@ -41,37 +38,6 @@ function cleanPrices(prices: Price[], products: Doc<'products'>[], currency: str
     fail('El total con extras o la oferta post-compra supera el máximo de cobro en ' + currency + '.');
   }
   return cleaned;
-}
-
-// What a store still needs before it can sell, in the order the seller fixes it. Empty: ready.
-export async function storeProblems(ctx: QueryCtx, store: Pick<Doc<'stores'>, 'offerId' | 'language' | 'prices'>) {
-  const products = await offerProducts(ctx, store.offerId);
-  const offer = await ctx.db.get(store.offerId);
-  const main = withRole(products, 'main')[0];
-  if (!main) return ['Agregá el producto principal de la oferta.'];
-  const priced = new Set(store.prices.filter(entry => entry.price).map(entry => entry.productId as string));
-  const problems: string[] = [];
-  if (!priced.has(main._id)) problems.push('Cargá el precio del producto principal en esta tienda.');
-  const language = findLanguage(store.language)?.name ?? store.language;
-  // Everything a buyer of this store can receive, as resolveSale sells it: the main product and
-  // the bonuses always, an extra when it has a price here, and the post-purchase product when it
-  // has one and the offer shows it.
-  for (const product of products) {
-    const sold = product.role === 'main' || product.role === 'bonus' || (priced.has(product._id) && (product.role !== 'post_purchase' || offer?.postPurchase.enabled));
-    if (!sold) continue;
-    if (productDeliverables(product, store.language).length === 0) problems.push(`«${storeProductName(product, store.language)}» no tiene archivo en ${language}.`);
-  }
-  return problems;
-}
-
-// Editing the offer's products never leaves a store that is selling without something to sell,
-// or selling something it cannot deliver: the change is refused with what that store would lack.
-export async function assertStoresSellable(ctx: QueryCtx, offerId: Doc<'offers'>['_id']) {
-  for (const store of await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', offerId)).collect()) {
-    if (store.status !== 'active') continue;
-    const [problem] = await storeProblems(ctx, store);
-    if (problem) fail(`${await marketName(ctx, store)} está activa y quedaría sin poder vender: ${problem} Corregilo o pasala a borrador antes de este cambio.`);
-  }
 }
 
 const mainPrice = (store: Doc<'stores'>, main?: Doc<'products'>) => (main && store.prices.find(entry => entry.productId === main._id)?.price) ?? null;
@@ -129,11 +95,8 @@ export const create = mutation({
     const siblings = await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', args.offerId)).collect();
     if (siblings.some(store => store.language === args.language && store.currency === currency)) fail('Esta oferta ya tiene una tienda en ese idioma y esa moneda.');
     const prices = cleanPrices(args.prices ?? [], await offerProducts(ctx, args.offerId), currency);
-    const store = { offerId: args.offerId, language: args.language, currency, status: args.status ?? 'draft' as const, prices };
-    if (store.status === 'active') {
-      const [problem] = await storeProblems(ctx, store);
-      if (problem) fail(problem);
-    }
+    // Born active: it starts selling on its own once it lacks nothing (lib/sale.ts isSelling).
+    const store = { offerId: args.offerId, language: args.language, currency, status: args.status ?? 'active' as const, prices };
     const id = await ctx.db.insert('stores', store);
     if (args.subdomain?.trim()) await setAddress(ctx, id, args.subdomain);
     return id;
@@ -156,10 +119,8 @@ export const setStatus = mutation({
     await requireAdmin(ctx);
     const store = await ctx.db.get(id);
     if (!store) fail('La tienda ya no existe.');
-    if (status === 'active') {
-      const [problem] = await storeProblems(ctx, store);
-      if (problem) fail(problem);
-    }
+    // The seller's switch: 'draft' takes the store off the air, 'active' puts it back. What it
+    // still lacks is shown next to it and keeps it from selling, not from being switched on.
     await ctx.db.patch(id, { status });
     return id;
   },
@@ -173,7 +134,8 @@ export const setPrices = mutation({
     const store = await ctx.db.get(id);
     if (!store) fail('La tienda ya no existe.');
     const cleaned = cleanPrices(prices, await offerProducts(ctx, store.offerId), store.currency);
-    if (store.status === 'active') {
+    // A store that is selling is not left, by its own price table, without something to sell.
+    if (await isSelling(ctx, store)) {
       const [problem] = await storeProblems(ctx, { ...store, prices: cleaned });
       if (problem) fail(problem);
     }

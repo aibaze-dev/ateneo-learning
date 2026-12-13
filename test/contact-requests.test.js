@@ -20,7 +20,7 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers();
 async function store(subdomain = 'soporte-test', status = 'active') {
   const t = backend();
   const admin = await signedIn(t, ADMIN);
-  const { offerId, storeId } = await openStore(admin, { name: 'Ateneo', status, main: { key: 'main', name: 'Libro', price: 1000 } });
+  const { offerId, storeId } = await openStore(admin, { name: 'Ateneo', status, languages: ['en', 'pt'], main: { key: 'main', name: 'Libro', price: 1000 } });
   await publishLanding(admin, storeId, subdomain);
   return { t, admin, offerId, storeId, subdomain };
 }

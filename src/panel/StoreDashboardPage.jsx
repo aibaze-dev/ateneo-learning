@@ -58,12 +58,14 @@ export function StoreDashboardView({ store, summary, landing, custom = null, qui
   const quizPublished = Boolean(quiz?.publicationId);
   // The store sells through its landing, its custom landing, its quiz or a checkout opened on its own.
   const selling = published || customPublished || quizPublished || Boolean(store.directCheckout && (landing || quiz));
-  // Without an address nobody reaches the store, whatever it has published.
-  const available = selling && active && Boolean(address);
+  // Without an address nobody reaches the store, and one that still lacks something (a price,
+  // a file) is not public, whatever it has published.
+  const complete = (store.problems ?? []).length === 0;
+  const available = selling && active && complete && Boolean(address);
   // The classic and the custom landing share the store's address: one link, whichever is live.
-  const landingAvailable = (published || customPublished) && active;
+  const landingAvailable = (published || customPublished) && active && complete;
   const quizUrl = publicUrl ? `${publicUrl}/quiz` : '';
-  const quizAvailable = quizPublished && active;
+  const quizAvailable = quizPublished && active && complete;
   const pendingChanges = (published && JSON.stringify(landing.draft) !== JSON.stringify(landing.published)) || (customPublished && custom.customDraftId !== custom.customPublicationId);
   const live = customPublished ? 'Tu landing custom ya está publicada.' : published ? 'Tu landing ya está publicada.' : quizPublished ? 'Tu quiz ya está publicado.' : 'Tu checkout ya está abierto.';
   const edit = customPublished ? ['custom', 'Editar landing custom'] : published ? ['landing', 'Editar landing'] : quizPublished ? ['quiz', 'Editar quiz'] : ['landings', 'Preparar landing o quiz'];

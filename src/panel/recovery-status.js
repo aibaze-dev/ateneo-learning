@@ -1,5 +1,5 @@
 import { EMAIL_ERRORS } from '@/lib/format.js';
-import { isRecoveryError } from '../../shared/recovery.js';
+import { isRecoveryError, RECOVERY_DELAYS_MS } from '../../shared/recovery.js';
 
 // An email still without a result this long after its time did not go out, and one still being
 // sent this long is stuck (the server's retries end within 20 minutes).
@@ -20,6 +20,7 @@ const REASONS = {
   ...EMAIL_ERRORS,
   store_inactive: 'la tienda no estaba activa',
   recent_email: 'ya le había llegado otro email hacía poco',
+  not_planned: 'su checkout venció antes de que existiera este email',
   late: 'pasó la hora y no salió',
   stuck: 'quedó a medio enviar',
   network: 'no se pudo conectar con Resend',
@@ -50,10 +51,10 @@ export const hasError = (row, now) => row.emails.some(email => emailState(email,
 
 // Every person falls in exactly one state per email, so each email's counts add up to `total`.
 export function summarize(rows, now) {
-  const emails = [0, 1].map(index => {
+  const emails = RECOVERY_DELAYS_MS.map((_, index) => {
     const counts = Object.fromEntries(Object.keys(EMAIL_STATES).map(id => [id, 0]));
     for (const row of rows) counts[emailState(row.emails[index], row, now).id] += 1;
     return counts;
   });
-  return { total: rows.length, emails, errors: emails[0].error + emails[1].error };
+  return { total: rows.length, emails, errors: emails.reduce((sum, counts) => sum + counts.error, 0) };
 }

@@ -57,49 +57,69 @@ const product = (f, id = f.main) => f.t.run(ctx => ctx.db.get(id));
 const savedRow = (f, language = 'pt') => f.t.run(async ctx => (await ctx.db.query('translations').collect()).find(entry => entry.offerId === f.offerId && entry.language === language));
 // The product form sends every field back; `change` is what the seller edits in it.
 async function edit(f, id, change) {
-  const { _id, _creationTime, offerId, position, ...saved } = await f.admin.query(api.products.get, { id });
+  const { _id, _creationTime, offerId, position, shortDescription, ...saved } = await f.admin.query(api.products.get, { id });
   await f.admin.mutation(api.products.update, { id, ...saved, ...change });
 }
 
 const PAY = 'Comprar por {importe}';
-const SHORT = 'La guía en una línea', LONG = 'La guía completa, capítulo por capítulo.';
+const DESCRIPTION = 'Descripción de Ebook';
 
-describe('the long description of a product', () => {
-  it('is translated next to the short one, asked for again alone when it changes, and kept by the product form', async () => {
-    const f = await fixture({ main: { key: 'main', name: 'Ebook', price: 2700, shortDescription: SHORT, description: LONG } });
+describe('the description of a product', () => {
+  it('is translated once per language, asked for again alone when it changes, and kept by the product form', async () => {
+    const f = await fixture();
     await publish(f);
     await open(f, 'pt');
-    expect(await pendingProducts(f)).toEqual([{ productId: f.main, name: 'Ebook', description: SHORT, details: LONG }]);
+    expect(await pendingProducts(f)).toEqual([{ productId: f.main, name: 'Ebook', description: DESCRIPTION }]);
     const calls = mockClaude();
     await translate(f);
-    expect(sentTexts(calls)).toEqual(expect.arrayContaining(['Ebook', SHORT, LONG]));
-    const translated = { name: 'PT Ebook', description: `PT ${SHORT}`, details: `PT ${LONG}`, source: { name: 'Ebook', description: SHORT, details: LONG } };
+    expect(sentTexts(calls)).toEqual(expect.arrayContaining(['Ebook', DESCRIPTION]));
+    const translated = { name: 'PT Ebook', description: `PT ${DESCRIPTION}`, source: { name: 'Ebook', description: DESCRIPTION } };
     expect((await product(f)).texts).toEqual({ pt: translated });
     expect((await status(f)).pending).toBe(0);
-    // The checkout and the landing show each description in its place.
+    // The checkout and the landing show the one description of their language.
     for (const view of [await checkout(f, 'tienda-pt'), await home(f, 'tienda-pt')]) {
-      expect(view.offer.main).toMatchObject({ name: 'PT Ebook', shortDescription: `PT ${SHORT}`, description: `PT ${LONG}` });
+      expect(view.offer.main).toMatchObject({ name: 'PT Ebook', description: `PT ${DESCRIPTION}` });
+      expect(view.offer.main).not.toHaveProperty('shortDescription');
     }
-    expect((await checkout(f, 'tienda')).offer.main).toMatchObject({ name: 'Ebook', shortDescription: SHORT, description: LONG });
+    expect((await checkout(f, 'tienda')).offer.main).toMatchObject({ name: 'Ebook', description: DESCRIPTION });
 
-    // The product form has the name and the purchase text of each language, not the long one.
+    // The product form sends the texts of each language back: untouched, they stay a translation.
     await edit(f, f.main, { featured: true, texts: { pt: { name: translated.name, description: translated.description } } });
     expect((await product(f)).texts).toEqual({ pt: translated });
     expect((await status(f)).pending).toBe(0);
 
-    // A new long description: only that one is pending.
+    // A new description in the offer's language: only that one is pending.
     const longer = 'La guía completa, ahora con ejercicios.';
     await edit(f, f.main, { description: longer });
-    expect(await pendingProducts(f)).toEqual([{ productId: f.main, details: longer }]);
+    expect(await pendingProducts(f)).toEqual([{ productId: f.main, description: longer }]);
     expect(await status(f)).toMatchObject({ pending: 1, pendingProducts: 1 });
     calls.length = 0;
     expect(await translate(f)).toEqual({ translated: 1, kept: 0 });
     expect(sent(calls)).toEqual([{ index: 0, text: longer }]);
-    expect((await product(f)).texts.pt).toEqual({ ...translated, details: `PT ${longer}`, source: { ...translated.source, details: longer } });
-    expect((await checkout(f, 'tienda-pt')).offer.main).toMatchObject({ shortDescription: `PT ${SHORT}`, description: `PT ${longer}` });
+    expect((await product(f)).texts.pt).toEqual({ ...translated, description: `PT ${longer}`, source: { ...translated.source, description: longer } });
+    expect((await checkout(f, 'tienda-pt')).offer.main).toMatchObject({ description: `PT ${longer}` });
   });
 
-  it('is not asked for when the product has only a description', async () => {
+  // A product once had a short and a long description, each with its translation.
+  it('ignores the short description and the long translation a product was saved with, and drops them on save', async () => {
+    const f = await fixture();
+    await publish(f);
+    await open(f, 'pt');
+    const old = { name: 'PT Ebook', description: 'PT corta', details: 'PT larga', source: { name: 'Ebook', description: 'Corta', details: DESCRIPTION } };
+    await f.t.run(ctx => ctx.db.patch(f.main, { shortDescription: 'Corta', texts: { pt: old } }));
+    expect((await checkout(f, 'tienda')).offer.main).toMatchObject({ description: DESCRIPTION });
+    // The translation of the short one is not the translation of the description: it is pending.
+    expect(await pendingProducts(f)).toEqual([{ productId: f.main, description: DESCRIPTION }]);
+
+    // The offer's own language is the product's name and description, never an entry of `texts`.
+    await edit(f, f.main, { texts: { es: { name: 'Otro nombre' }, pt: { name: old.name, description: old.description } } });
+    const saved = await product(f);
+    expect(saved).not.toHaveProperty('shortDescription');
+    expect(saved.texts).toEqual({ pt: { name: old.name, description: old.description, source: { name: 'Ebook', description: 'Corta' } } });
+    expect((await checkout(f, 'tienda')).offer.main).toMatchObject({ name: 'Ebook', description: DESCRIPTION });
+  });
+
+  it('is saved with the original it was translated from', async () => {
     const f = await fixture();
     await publish(f);
     await open(f, 'pt');
@@ -107,7 +127,49 @@ describe('the long description of a product', () => {
     mockClaude();
     await translate(f);
     expect((await product(f)).texts.pt).toEqual({ name: 'PT Ebook', description: 'PT Descripción de Ebook', source: { name: 'Ebook', description: 'Descripción de Ebook' } });
-    expect((await checkout(f, 'tienda-pt')).offer.main).toMatchObject({ shortDescription: '', description: 'PT Descripción de Ebook' });
+    expect((await checkout(f, 'tienda-pt')).offer.main).toMatchObject({ description: 'PT Descripción de Ebook' });
+  });
+
+  // The dialog of a market just opened: the seller names and describes the main product there.
+  describe('written while the market opens', () => {
+    const setTexts = (f, texts, language = 'pt') => f.admin.mutation(api.products.setTexts, { id: f.main, language, ...texts });
+
+    it('keeps what the seller wrote as theirs and leaves the untouched translation tied to its original', async () => {
+      const f = await fixture();
+      await publish(f);
+      await open(f, 'pt');
+      mockClaude();
+      await translate(f);
+      await setTexts(f, { name: 'Guia do vendedor', description: 'PT Descripción de Ebook' });
+      expect((await product(f)).texts.pt).toEqual({ name: 'Guia do vendedor', description: 'PT Descripción de Ebook', source: { description: 'Descripción de Ebook' } });
+      expect(await pendingProducts(f)).toEqual([]);
+      expect((await checkout(f, 'tienda-pt')).offer.main).toMatchObject({ name: 'Guia do vendedor' });
+    });
+
+    it('is not replaced by a translation that ends after the seller saved', async () => {
+      const f = await fixture();
+      await publish(f);
+      await open(f, 'pt');
+      await setTexts(f, { name: 'Guia do vendedor', description: '' });
+      // Only the description is left for the translator.
+      expect(await pendingProducts(f)).toEqual([{ productId: f.main, description: 'Descripción de Ebook' }]);
+      mockClaude();
+      await translate(f);
+      expect((await product(f)).texts.pt).toEqual({ name: 'Guia do vendedor', description: 'PT Descripción de Ebook', source: { description: 'Descripción de Ebook' } });
+    });
+
+    it('leaves the texts of the other languages as they were and refuses the language of the offer', async () => {
+      const f = await fixture();
+      await publish(f);
+      await open(f, 'pt');
+      await open(f, 'pl');
+      mockClaude();
+      await translate(f, 'pl');
+      const polish = (await product(f)).texts.pl;
+      await setTexts(f, { name: 'Guia', description: 'Descrição' });
+      expect((await product(f)).texts).toEqual({ pl: polish, pt: { name: 'Guia', description: 'Descrição' } });
+      await expect(setTexts(f, { name: 'Guía', description: '' }, 'es')).rejects.toThrow('idioma original');
+    });
   });
 });
 

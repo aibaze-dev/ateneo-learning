@@ -162,7 +162,7 @@ export function offerProductText(product, content) {
   const override = content?.offerProducts?.[product.productId];
   return {
     name: override?.name ?? product.name,
-    description: override?.description ?? (product.shortDescription || product.description || ''),
+    description: override?.description ?? (product.description || ''),
   };
 }
 

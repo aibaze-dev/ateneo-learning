@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/button';
 import ErrorBoundary from '@/components/ErrorBoundary.jsx';
 import { InternalTheme, ThemeToggle } from '@/components/InternalTheme.jsx';
 import { EmptyState, ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
-import { StoreWorkspaceContext, sourceStoreOf } from './StoreWorkspace.jsx';
+import { StoreWorkspaceContext } from './StoreWorkspace.jsx';
 import OfferLanguagesPage from './OfferLanguagesPage.jsx';
 import GlobalResourcesPage, { globalResources } from './GlobalResourcesPage.jsx';
 import ProductsPage from './ProductsPage.jsx';
@@ -38,13 +38,11 @@ const StoreAnalyticsPage = lazy(() => import('./StoreAnalyticsPage.jsx'));
 const SupportInboxPage = lazy(() => import('./SupportInboxPage.jsx'));
 const FailedCheckoutsPage = lazy(() => import('./FailedCheckoutsPage.jsx'));
 
-// The offer: what is sold, once. Its sections live under /panel/ofertas/:offerId.
-// `original`: the section opens in the store the offer is written in, where its content is edited.
+// The offer: what is sold, once. Its sections live under /panel/ofertas/:offerId. The landing,
+// the quiz and the checkout are not here: they belong to each market, under its own sections.
 const OFFER_NAV = { id: 'offer', label: 'Oferta', items: [
   { path: '', label: 'Inicio y mercados', icon: LayoutDashboard },
   { path: 'productos', label: 'Productos', icon: BookOpen },
-  { original: 'landings', label: 'Landing y quiz', icon: PanelTop },
-  { original: 'checkout', label: 'Checkout', icon: CreditCard },
   { path: 'idiomas', label: 'Idiomas', icon: Languages, badge: 'languages' },
   { path: 'post-compra', label: 'Oferta post-compra', icon: Sparkles },
   { path: 'downsell', label: 'Downsell', icon: BadgePercent },
@@ -147,6 +145,17 @@ const StoreMeta = ({ store, fallback }) => <span className="workspace-store-meta
   <span className="truncate">{store?.subdomain || fallback}</span>
 </span>;
 
+// The market the seller is working in, always in sight in the header: every screen of a store
+// looks the same in every market, and only this tells them apart.
+function CurrentMarket({ store }) {
+  const language = findLanguage(store.language);
+  const name = language?.name ?? store.language;
+  return <p className="workspace-market" aria-label={`Estás en el mercado ${name}, ${store.currency}`}>
+    <span className="workspace-market-flag" aria-hidden="true">{language?.flag ?? '🏳️'}</span>
+    <span className="min-w-0"><span className="workspace-market-name">{name}</span><span className="workspace-market-currency">{store.currency}</span></span>
+  </p>;
+}
+
 // Picks the offer; the stores of the selected one are listed right below it.
 function OfferSwitcher({ offers, offer, onNavigate, onCloseAutoFocus }) {
   const navigate = useNavigate();
@@ -187,13 +196,12 @@ export function WorkspaceLayout({ user, offers = [], offer = null, stores, selec
   // Texts the other languages of the offer still show untranslated.
   const translations = useQuery(api.translations.status, offer ? { offerId: offer._id } : 'skip');
   const untranslated = translations?.languages.reduce((sum, row) => sum + row.pending, 0) ?? 0;
-  const original = sourceStoreOf(offer);
   const badges = {
     support: support?.open ? (support.open > support.limit ? `${support.limit}+` : String(support.open)) : '',
     languages: untranslated ? (untranslated > 99 ? '99+' : String(untranslated)) : '',
   };
   const section = selected ? SECTIONS.find(item => location.pathname === `${basePath}${item.path ? `/${item.path}` : ''}`)
-    : offer ? OFFER_NAV.items.find(item => item.path !== undefined && location.pathname === `${offerBase}${item.path ? `/${item.path}` : ''}`) : null;
+    : offer ? OFFER_NAV.items.find(item => location.pathname === `${offerBase}${item.path ? `/${item.path}` : ''}`) : null;
   const globalSection = globalResources.find(({ path }) => matchPath(`${path}/*`, location.pathname));
   const title = selected ? section?.label || 'Tu tienda' : offer ? section?.label || 'Tu oferta'
     : matchPath(`${offersPath}/nueva`, location.pathname) ? 'Nueva oferta' : globalSection?.label || 'Recursos globales';
@@ -219,7 +227,7 @@ export function WorkspaceLayout({ user, offers = [], offer = null, stores, selec
           {offer ? <nav className="mt-3" aria-label="Secciones de la oferta y sus tiendas">
             <section className="workspace-nav-group" aria-labelledby="nav-offer">
               <h2 id="nav-offer" className="workspace-nav-label">{OFFER_NAV.label}</h2>
-              {OFFER_NAV.items.map(({ path, original: section, label, icon: Icon, badge }) => section && !original ? null : <NavLink key={label} end to={section ? `${storePath(original._id)}/${section}` : `${offerBase}${path ? `/${path}` : ''}`} onClick={closeMenu} className={({ isActive }) => cn('workspace-nav-link', isActive && 'is-active')}><Icon className="size-[18px] shrink-0" aria-hidden="true" />{label}{badge && badges[badge] && <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground" aria-label={`${badges[badge]} ${BADGE_LABELS[badge]}`}>{badges[badge]}</span>}</NavLink>)}
+              {OFFER_NAV.items.map(({ path, label, icon: Icon, badge }) => <NavLink key={path} end to={`${offerBase}${path ? `/${path}` : ''}`} onClick={closeMenu} className={({ isActive }) => cn('workspace-nav-link', isActive && 'is-active')}><Icon className="size-[18px] shrink-0" aria-hidden="true" />{label}{badge && badges[badge] && <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground" aria-label={`${badges[badge]} ${BADGE_LABELS[badge]}`}>{badges[badge]}</span>}</NavLink>)}
             </section>
             <section className="workspace-nav-group" aria-labelledby="nav-stores">
               <h2 id="nav-stores" className="workspace-nav-label">Mercados</h2>
@@ -248,6 +256,7 @@ export function WorkspaceLayout({ user, offers = [], offer = null, stores, selec
             <Link to={selected ? basePath : offer ? offerBase : '/panel/global'} className="hidden shrink-0 text-lg font-semibold tracking-tight sm:block">{brand.shortName}<span className="text-primary">.</span></Link>
             <span className="hidden h-5 w-px bg-border sm:block" />
             <div className="min-w-0"><p className="truncate text-sm font-medium">{title}</p><p className={cn('truncate text-xs text-muted-foreground', offer && 'lg:hidden')}>{offer?.name || 'Espacio global'}</p></div>
+            {selected && <CurrentMarket store={selected} />}
           </div>
           <div className="flex shrink-0 items-center gap-1 sm:gap-2"><NotificationsBell /><ThemeToggle /><SignOutButton /></div>
         </header>

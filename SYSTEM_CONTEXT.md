@@ -38,7 +38,7 @@ flowchart LR
 
 Las mismas rutas funcionan con el prefijo `/l/:subdomain`. Las rutas anteriores del editor clásico siguen disponibles. La dirección pública pertenece a la tienda y se comparte entre ambas landings.
 
-Una oferta tiene una landing de cada tipo, `classic` y `quiz`, que muestran todas sus tiendas, y una `custom` (HTML pegado) por idioma. Publicar únicamente el quiz habilita el checkout. Despublicar un tipo no despublica el otro. Despublicar el quiz bloquea nuevas sesiones y la continuación pública, conservando publicaciones históricas, respuestas y compras.
+Una oferta tiene una landing de cada tipo, `classic` y `quiz`, que muestran todas sus tiendas, y una `custom` (HTML subido por el agente o pegado) por idioma. Publicar únicamente el quiz habilita el checkout. Despublicar un tipo no despublica el otro. Despublicar el quiz bloquea nuevas sesiones y la continuación pública, conservando publicaciones históricas, respuestas y compras.
 
 El contenido se escribe en el idioma original de la oferta y se guarda desde una tienda en ese idioma (`sourceStore` en `convex/lib/landing_records.ts` rechaza las demás). Una tienda en otro idioma muestra la misma landing y el mismo quiz con cada texto reemplazado por su traducción (tabla `translations`): pantallas, opciones, reglas e IDs salen siempre del original. Los textos fijos del quiz y los textos por defecto siguen el idioma de la tienda. Lo que todavía no tiene traducción se muestra en el idioma original.
 

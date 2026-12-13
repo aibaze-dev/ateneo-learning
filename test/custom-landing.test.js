@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { CUSTOM_VARIABLES, cleanCustomHtml, customDocument, customLandingPrompt, customPriceValues, fillCustomVariables, removeDiscountParts, resolveCustomHtml, validateCustomHtml } from '../shared/custom-landing.js';
+import { CUSTOM_VARIABLES, cleanCustomHtml, customAdjustPrompt, customDocument, customLandingPrompt, customPriceValues, customStorePage, discountParts, fillCustomVariables, removeDiscountParts, resolveCustomHtml, validateCustomHtml } from '../shared/custom-landing.js';
 
 const BIBLIA = readFileSync(new URL('../shared/custom-landing-reference.html', import.meta.url), 'utf8');
 const MINIMAL = '<div class="x"><p>{{price}}</p><a href="/checkout">Comprar</a></div>';
@@ -64,6 +64,23 @@ describe('the pasted HTML contract', () => {
     expect(page).toBe('<div class="b"><style>.b::after{content:""}</style><script>var was="";startCarousel();</script><a href="/checkout">x</a></div>');
   });
 
+  it('names what a store without a regular price hides, and never lets a buy button go with it', () => {
+    const banner = '<div class="bar" data-if="has_discount"><style>.bar{color:red}</style>🔥 -70% OFF &nbsp; Oferta por tiempo limitado</div>';
+    const html = `${banner}<p>Precio normal: <s>{{original_price}}</s></p><span>Ahorrás {{savings}}</span><div data-if="has_discount"><img src="x.png"></div><a href="/checkout">{{price}}</a>`;
+    expect(discountParts(html)).toEqual(['🔥 -70% OFF Oferta por tiempo limitado', 'Precio normal: {{original_price}}', 'Ahorrás {{savings}}', '<div>']);
+    expect(discountParts('<p>' + 'a'.repeat(200) + ' {{savings}}</p><a href="/checkout">x</a>')[0]).toHaveLength(91);
+    expect(discountParts(MINIMAL)).toEqual([]);
+    expect(validateCustomHtml(html)).toEqual([]);
+    // The variable loose in a block, the button itself, or a marked block that holds the button.
+    for (const eaten of [
+      '<section>Antes {{original_price}}<h1>Guía</h1><a href="/checkout">Comprar</a></section>',
+      '<a href="/checkout">Comprar y ahorrar {{savings}}</a>',
+      '<div data-if="has_discount"><a href="/checkout">Comprar con descuento</a></div><a href="/checkout">Comprar</a>',
+    ]) expect(validateCustomHtml(eaten).join(' ')).toContain('Un botón de compra desaparece');
+    expect(validateCustomHtml('<a href="/checkout">Comprar <span>y ahorrar {{savings}}</span></a>')).toEqual([]);
+    expect(validateCustomHtml(BIBLIA)).toEqual([]);
+  });
+
   it('escapes the values and builds a document whose buy links talk to the store', () => {
     expect(fillCustomVariables('{{price}} {{ currency }}', { price: '<b>', currency: 'USD' })).toBe('&lt;b&gt; USD');
     const page = customDocument({ html: MINIMAL, language: 'es', values: customPriceValues({ price: 1700, currency: 'USD' }) });
@@ -78,7 +95,7 @@ describe('the pasted HTML contract', () => {
   it('asks the agent for the landing it already built, design untouched, under the store rules', () => {
     const images = [{ label: 'Portada de Biblia Clara', url: 'https://img.example/cover.webp' }];
     const upload = { url: 'https://example.convex.site/api/landings/assets', token: 'token-for-test' };
-    const prompt = customLandingPrompt({ productName: 'Biblia Clara', images, upload });
+    const prompt = customLandingPrompt({ productName: 'Biblia Clara', images, upload, storeId: 'store123' });
     expect(prompt).toContain(`POST por archivo a ${upload.url}`);
     expect(prompt).toContain(`Authorization: Bearer ${upload.token}`);
     expect(prompt).toContain('tipo MIME real');
@@ -93,21 +110,77 @@ describe('the pasted HTML contract', () => {
     expect(prompt).toContain('<a href="/checkout">');
     for (const name of CUSTOM_VARIABLES) expect(prompt).toContain(`{{${name}}}`);
     expect(prompt).toContain('data-if="has_discount"');
+    // Only what states a discount is marked: the promotional parts always show.
+    expect(prompt).toContain('NO marques nada más: los banners y barras promocionales');
+    expect(prompt).toContain('Ningún botón de compra va dentro de un elemento que se borra');
+    expect(prompt).toContain('"hidden"');
     // What breaks once pasted: other checkouts, local images, the sandbox and duplicated pixels.
     expect(prompt).toContain('Hotmart');
     expect(prompt).toContain('rutas locales');
     expect(prompt).toContain('localStorage');
     expect(prompt).toContain('Meta Pixel');
-    expect(prompt).toContain('sin bloque de código Markdown');
+    // The landing travels as a file to the store's own address, never through the chat.
+    expect(prompt).toContain('curl -sS -X POST "https://example.convex.site/api/landings/custom/store123" -H "Authorization: Bearer token-for-test"');
+    expect(prompt).toContain('--data-binary @ateneo-landing.html');
+    expect(prompt).toContain('no pegues el HTML en el chat');
+    // Where detail used to get lost: the file is built from the real page and compared with it.
+    expect(prompt).toContain('CÓMO ARMAR EL ARCHIVO');
+    expect(prompt).toContain('Nunca vuelvas a escribir el archivo ni una sección entera');
+    expect(prompt).toContain('no recortes ni simplifiques');
+    expect(prompt).toContain('Lo comparaste con el original');
+    expect(prompt.indexOf('CÓMO ARMAR EL ARCHIVO')).toBeLessThan(prompt.indexOf('REGLAS'));
+    expect(prompt).toContain('no se publica sola');
+    // After the upload it looks at the page the store shows, not only at its own file.
+    expect(prompt).toContain('curl -sS -f "https://example.convex.site/api/landings/custom/store123?view=store" -H "Authorization: Bearer token-for-test" -o ateneo-vista.html');
+    expect(prompt.indexOf('CÓMO SUBIR LA LANDING')).toBeLessThan(prompt.indexOf('MIRALA COMO LA MUESTRA LA TIENDA'));
+    expect(prompt).not.toContain('solo el HTML completo');
     // No reference page, no translation and no report on the offer.
     expect(prompt).not.toContain('LANDING DE REFERENCIA');
     expect(prompt).not.toContain(BIBLIA.trim().slice(0, 200));
     expect(prompt).not.toMatch(/traduc|idioma|no coinciden/i);
     // Without images in the store, no images section.
-    const bare = customLandingPrompt({ upload });
+    const bare = customLandingPrompt({ upload, storeId: 'store123' });
     expect(() => customLandingPrompt({})).toThrow('Faltan los datos de subida');
+    expect(() => customLandingPrompt({ upload })).toThrow('Faltan los datos de subida');
     expect(bare).not.toContain('IMÁGENES DE LA TIENDA');
     expect(bare).not.toContain('(la de');
+  });
+
+  it('asks for the next changes on the draft the store has, and for nothing else', () => {
+    const upload = { url: 'https://example.convex.site/api/landings/assets', token: 'token-for-test' };
+    const prompt = customAdjustPrompt({ productName: 'Biblia Clara', upload, storeId: 'store123' });
+    expect(prompt).toContain('«Biblia Clara»');
+    expect(prompt).toContain('Hacé SOLO los cambios que te pido');
+    // It starts from the store's file and keeps a copy to prove what changed.
+    expect(prompt).toContain('curl -sS -f "https://example.convex.site/api/landings/custom/store123" -H "Authorization: Bearer token-for-test" -o ateneo-landing.html && cp ateneo-landing.html ateneo-landing.base.html');
+    expect(prompt).toContain('no vuelvas a exportar la landing desde el proyecto');
+    expect(prompt).toContain('diff ateneo-landing.base.html ateneo-landing.html');
+    expect(prompt).toContain('?view=store"');
+    // Nothing is uploaded twice, and nobody rewrites a section.
+    expect(prompt).toContain('no los vuelvas a subir ni cambies esas URLs');
+    expect(prompt).toContain('No reescribas el archivo ni una sección entera');
+    // The same rules and the same way back to the store as the first prompt.
+    const first = customLandingPrompt({ productName: 'Biblia Clara', upload, storeId: 'store123' });
+    for (const line of first.split('\n').filter(line => /^[1-7]\. |^curl -sS -X POST/.test(line))) expect(prompt).toContain(line);
+    expect(prompt).not.toContain('Exportá la landing');
+    // The seller writes the changes right after the last line.
+    expect(prompt.endsWith('CAMBIOS QUE TE PIDO\n- ')).toBe(true);
+    expect(() => customAdjustPrompt({ upload })).toThrow('Faltan los datos de subida');
+  });
+
+  it('shows the draft as the storefront does, in a page that opens from a file', () => {
+    const html = '<h1 title="a &amp; b">Guía</h1><s>{{original_price}}</s><a href="/checkout">Comprar por {{price}}</a>';
+    const page = customStorePage({ html, language: 'es', title: 'Guía "clara"', values: customPriceValues({ price: 1700, compareAtPrice: null, currency: 'USD' }) });
+    expect(page.startsWith('<!doctype html>')).toBe(true);
+    expect(page).toContain('sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"');
+    expect(page).toContain('<title>Guía &quot;clara&quot;</title>');
+    // The frame holds the very document the store builds, as an attribute.
+    const inner = customDocument({ html, language: 'es', values: customPriceValues({ price: 1700, compareAtPrice: null, currency: 'USD' }) });
+    const srcdoc = /srcdoc="([^"]*)"/.exec(page)[1];
+    expect(srcdoc.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')).toBe(inner);
+    expect(inner).toContain('$17');
+    expect(inner).not.toContain('<s>');
+    expect(page).toContain('ateneo:checkout');
   });
 
   it('takes the HTML out of a Markdown code fence and leaves any other text as it is', () => {

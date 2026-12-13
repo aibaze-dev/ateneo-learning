@@ -215,7 +215,7 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, preview
               <div className="min-w-0 flex-1 space-y-1">
                 <h3 className="text-sm leading-snug font-semibold">{upsell.name}</h3>
                 <LinePrices price={upsell.price} reference={upsell.compareAtPrice} money={money} discountLabel={discountLabel} prefix="+ " />
-                {(upsell.shortDescription || upsell.description) && <p className="line-clamp-2 text-xs leading-4 text-muted-foreground">{upsell.shortDescription || upsell.description}</p>}
+                {upsell.description && <p className="line-clamp-2 text-xs leading-4 text-muted-foreground">{upsell.description}</p>}
                 <button type="button" className="checkout-extra-button inline-flex items-center gap-1 text-left text-xs font-semibold" aria-label={`${on ? copy.added : copy.add} · ${upsell.name}`} aria-pressed={on} disabled={locked}
                   onClick={() => setSelected(on ? selected.filter(id => id !== upsell.productId) : [...selected, upsell.productId])}>
                   {on ? <Check className="size-4" aria-hidden="true" /> : <Plus className="size-4" aria-hidden="true" />}{on ? copy.added : copy.add}

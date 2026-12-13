@@ -7,6 +7,7 @@ import { httpAction } from './lib/functions';
 import { timingSafeEqual } from './lib/stripe';
 import { FILE_ROUTE, MEDIA_ROUTE, storageUrl } from './lib/email_media';
 import { MEDIA } from '../shared/media.js';
+import { CUSTOM_MAX_BYTES, CUSTOM_STORE_VIEW, CUSTOM_TOO_BIG, CUSTOM_UPLOAD_PATH, cleanCustomHtml, customPriceValues, customStorePage, validateCustomHtml } from '../shared/custom-landing.js';
 
 const http = httpRouter();
 authComponent.registerRoutes(http, createAuth, { cors: true });
@@ -15,17 +16,62 @@ http.route({
   path: '/api/landings/assets',
   method: 'POST',
   handler: httpAction(async (ctx, request) => {
-    const expected = process.env.UPLOAD_TOKEN;
-    const token = /^Bearer (.+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
-    if (!expected || !token || !timingSafeEqual(token, expected)) {
-      return json({ error: 'unauthorized' }, 401);
-    }
+    if (!uploadAllowed(request)) return json({ error: 'unauthorized' }, 401);
     const file = await request.blob();
     if (!file.size) return json({ error: 'empty_file' }, 400);
     const storageId = await ctx.storage.store(file);
     const url = await ctx.storage.getUrl(storageId);
     if (!url) return json({ error: 'url_unavailable' }, 500);
     return json({ storageId, url });
+  }),
+});
+
+// The custom landing itself, sent as a file by the agent that built it (same token as its assets),
+// so the HTML reaches the store byte for byte instead of being retyped in a chat. The store id is
+// the last part of the path. It saves the draft only: an admin reviews and publishes it in the panel.
+http.route({
+  pathPrefix: CUSTOM_UPLOAD_PATH,
+  method: 'POST',
+  handler: httpAction(async (ctx, request) => {
+    if (!uploadAllowed(request)) return json({ error: 'unauthorized' }, 401);
+    const storeId = customStoreId(request);
+    if (!storeId) return json({ error: 'store_not_found' }, 404);
+    const file = await request.arrayBuffer();
+    if (file.byteLength > CUSTOM_MAX_BYTES) return json({ error: 'invalid_html', errors: [CUSTOM_TOO_BIG] }, 413);
+    let text: string;
+    // Bytes that are not UTF-8 would be stored as something else than the file.
+    try { text = new TextDecoder('utf-8', { fatal: true }).decode(file); } catch { return json({ error: 'invalid_html', errors: ['El archivo no está en UTF-8.'] }, 422); }
+    const html = cleanCustomHtml(text);
+    const errors = validateCustomHtml(html);
+    if (errors.length) return json({ error: 'invalid_html', errors }, 422);
+    const saved = await ctx.runMutation(internal.custom_landings.upload, { storeId, html });
+    if (!saved) return json({ error: 'store_not_found' }, 404);
+    // What was stored, for the sender to compare with its file.
+    const stored = new TextEncoder().encode(html);
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', stored));
+    const sha256 = [...digest].map(byte => byte.toString(16).padStart(2, '0')).join('');
+    return json({ ok: true, status: 'draft', bytes: stored.length, sha256, ...saved });
+  }),
+});
+
+// The same address read back, with the same token. As it is, the draft's file byte for byte: the
+// next round of changes starts from what the store has, with no new export and no asset uploaded
+// twice. With ?view=store, the page the buyer would see (prices, discount, sandboxed frame), to
+// compare with the original. Sent as a download: it is the seller's HTML, never a page of this site.
+http.route({
+  pathPrefix: CUSTOM_UPLOAD_PATH,
+  method: 'GET',
+  handler: httpAction(async (ctx, request) => {
+    if (!uploadAllowed(request)) return json({ error: 'unauthorized' }, 401);
+    const storeId = customStoreId(request);
+    const draft = storeId ? await ctx.runQuery(internal.custom_landings.draft, { storeId }) : null;
+    if (!draft) return json({ error: 'store_not_found' }, 404);
+    if (draft.html === null) return json({ error: 'no_draft' }, 404);
+    const { html, language, title, ...prices } = draft;
+    const asStore = new URL(request.url).searchParams.get('view') === CUSTOM_STORE_VIEW;
+    return new Response(asStore ? customStorePage({ html, language, title, values: customPriceValues(prices) }) : html, {
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Disposition': 'attachment', 'X-Content-Type-Options': 'nosniff' },
+    });
   }),
 });
 
@@ -150,6 +196,19 @@ http.route({
     return new Response(null, { status: 302, headers: { Location: source, 'Cache-Control': 'no-store' } });
   }),
 });
+
+// The deployment's upload token as a bearer; without one configured, nothing is accepted.
+// The store id is the last part of the custom landing's address.
+function customStoreId(request: Request) {
+  const storeId = new URL(request.url).pathname.slice(CUSTOM_UPLOAD_PATH.length);
+  return storeId && !storeId.includes('/') ? storeId : null;
+}
+
+function uploadAllowed(request: Request) {
+  const expected = process.env.UPLOAD_TOKEN;
+  const token = /^Bearer (.+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
+  return Boolean(expected && token && timingSafeEqual(token, expected));
+}
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });

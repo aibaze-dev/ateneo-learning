@@ -5,7 +5,7 @@ import { presencePage } from './schema';
 import { mutation, query, type QueryCtx } from './lib/functions';
 import { buildLandingView, buildPostPurchaseView, mainOffer } from './lib/landing_view';
 import { liveDeliveries, productDeliverables } from './lib/deliveries';
-import { resolveSale, type Sale, offerName } from './lib/sale';
+import { liveSale, offerName, resolveSale, type Sale } from './lib/sale';
 import { requireAdmin } from './lib/permissions';
 import { storeProductName } from '../shared/product-copy.js';
 
@@ -43,11 +43,8 @@ async function customView(ctx: QueryCtx, store: Sale) {
   };
 }
 
-// The store with what it sells. One that is not active, or has nothing to sell yet, is not public.
-async function activeStore(ctx: QueryCtx, subdomain: string) {
-  const store = await publicStore(ctx, subdomain);
-  return store?.status === 'active' ? await resolveSale(ctx, store) : null;
-}
+// The store with what it sells. One that is paused, or still lacks something, is not public.
+const activeStore = async (ctx: QueryCtx, subdomain: string) => liveSale(ctx, await publicStore(ctx, subdomain));
 
 // What the store's address shows: its one published landing, classic or custom, under the same
 // URL whichever it is. null: no landing is live, and the address opens the quiz, the checkout
@@ -116,7 +113,7 @@ export const getDelivery = query({
     const store = await ctx.db.get(order.storeId);
     // What the store sells today, for the post-purchase offer. The delivery itself never depends
     // on it: a store that stopped selling still hands over what was bought.
-    const sale = store && await resolveSale(ctx, store);
+    const sale = await liveSale(ctx, store);
     const offer = store && await ctx.db.get(store.offerId);
     const paid = transaction.status === 'paid';
     // Same published palette and brand as the landing, so the thank-you page matches it.
@@ -131,7 +128,7 @@ export const getDelivery = query({
     }
 
     let postPurchaseOffer = null;
-    if (paid && !order.parentOrderId && sale?.status === 'active' && sale.postPurchase.enabled && sale.postPurchase.productId) {
+    if (paid && !order.parentOrderId && sale?.postPurchase.enabled && sale.postPurchase.productId) {
       const children = await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', order._id)).collect();
       if (!children.some(child => child.status === 'paid' || child.status === 'refunded' || child.status === 'needs_review')) {
         postPurchaseOffer = await buildPostPurchaseView(ctx, sale, content ?? undefined);

@@ -6,7 +6,7 @@ import { action, internalQuery, mutation, query, type QueryCtx, type Id } from '
 import { requireAdmin } from './lib/permissions';
 import { forStore, publicStore, purchaseContent } from './lib/landing_records';
 import { buildLandingView } from './lib/landing_view';
-import { offerProducts, resolveSale, offerName } from './lib/sale';
+import { isSelling, offerName, offerProducts, resolveSale } from './lib/sale';
 import { fail } from './lib/validation';
 import { createQuizTemplate, initialSession, advanceSession, moveSession } from '../shared/quiz.js';
 import { cleanAttribution } from '../shared/attribution.js';
@@ -22,7 +22,7 @@ export async function authorizedSession(ctx: QueryCtx, token: string) {
  const session=await ctx.db.query('quizSessions').withIndex('by_token',q=>q.eq('tokenHash',hash)).unique();
  if(!session) fail('Quiz session not found.');
  const landing=await ctx.db.get(session.landingId),store=await ctx.db.get(session.storeId);
- if(!landing?.publicationId || store?.status!=='active') fail('This quiz is not published.');
+ if(!landing?.publicationId || !(await isSelling(ctx,store))) fail('This quiz is not published.');
  return session;
 }
 async function response(ctx: QueryCtx, session: any) {
@@ -60,13 +60,13 @@ export const publish = mutation({args:{storeId:v.id('stores')},handler:async(ctx
  await requireAdmin(ctx);return publishQuiz(ctx,storeId);
 }});
 export const publicConfig = query({args:{subdomain:v.string()},handler:async(ctx,{subdomain})=>{
- const store=await publicStore(ctx,subdomain);if(!store || store.status!=='active')return null;
+ const store=await publicStore(ctx,subdomain);if(!store || !(await isSelling(ctx,store)))return null;
  const landing=await forStore(ctx,store._id,'quiz');if(!landing?.publicationId)return null;
  return await storeQuiz(ctx,(await ctx.db.get(landing.publicationId))!.content,store);
 }});
 export const start = mutation({args:{subdomain:v.string(),token:v.string(),attribution:v.optional(attributionArg)},handler:async(ctx,{subdomain,token,attribution})=>{
  const hash=await tokenHash(token);const store=await publicStore(ctx,subdomain);
- if(!store || store.status!=='active')fail('This quiz is not available.');
+ if(!store || !(await isSelling(ctx,store)))fail('This quiz is not available.');
  const landing=await forStore(ctx,store._id,'quiz');if(!landing?.publicationId)fail('This quiz is not published.');
  const existing=await ctx.db.query('quizSessions').withIndex('by_token',q=>q.eq('tokenHash',hash)).unique();
  if(existing){if(existing.storeId!==store._id)fail('This session belongs to another store.');
@@ -118,7 +118,7 @@ export const remove = mutation({args:{sessionId:v.id('quizSessions')},handler:as
 // Name and email the visitor typed in this store's quiz, to prefill its checkout. Only the
 // holder of the session token sees them; anything else returns null instead of failing.
 export const checkoutContact = query({args:{subdomain:v.string(),token:v.string()},handler:async(ctx,{subdomain,token})=>{
- const store=await publicStore(ctx,subdomain);if(!store || store.status!=='active')return null;
+ const store=await publicStore(ctx,subdomain);if(!store || !(await isSelling(ctx,store)))return null;
  const hash=await tokenHash(token);
  const session=await ctx.db.query('quizSessions').withIndex('by_token',q=>q.eq('tokenHash',hash)).unique();
  if(!session || session.storeId!==store._id)return null;

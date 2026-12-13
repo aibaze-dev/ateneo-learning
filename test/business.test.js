@@ -869,7 +869,7 @@ describe('product deliverables', () => {
 });
 
 describe('store validation', () => {
-  it('rejects invalid prices, repeated products and activation without deliverables', async () => {
+  it('rejects invalid prices and repeated products, and tells what an active store still lacks', async () => {
     const { admin, ids, offerId, prices } = await campaign();
     // Another market of the same offer, so only the change under test can fail.
     const create = change => admin.mutation(api.stores.create, { offerId, language: 'en', currency: 'eur', status: 'active', prices, ...change });
@@ -878,13 +878,13 @@ describe('store validation', () => {
     await expect(create({ prices: [...prices, { productId: ids.main, price: 2700 }] })).rejects.toThrow('una sola vez');
     await expect(create({ currency: 'dolar' })).rejects.toThrow('Moneda');
     await expect(admin.mutation(api.offers.update, { id: offerId, tracking: { metaPixelIds: ['<script>'] } })).rejects.toThrow('Meta Pixel');
-    // An offer whose main product has nothing to deliver: no post-purchase offer, no active store.
+    // An offer whose main product has nothing to deliver: no post-purchase offer, and its store,
+    // born active, says what it lacks before it sells.
     const emptyOffer = await admin.mutation(api.offers.create, { name: 'Sin links', sourceLanguage: 'en' });
     const empty = await admin.mutation(api.products.create, { offerId: emptyOffer, ...product('Sin links', 'x', 'main', []) });
     await expect(admin.mutation(api.offers.update, { id: emptyOffer, postPurchase: { enabled: true } })).rejects.toThrow('post-compra');
-    const open = status => admin.mutation(api.stores.create, { offerId: emptyOffer, language: 'en', currency: 'usd', status, prices: [{ productId: empty, price: 2700 }] });
-    await expect(open('active')).rejects.toThrow('no tiene archivo');
-    await expect(open('draft')).resolves.toBeDefined();
+    const opened = await admin.mutation(api.stores.create, { offerId: emptyOffer, language: 'en', currency: 'usd', prices: [{ productId: empty, price: 2700 }] });
+    expect(await admin.query(api.stores.get, { id: opened })).toMatchObject({ status: 'active', problems: ['«Sin links» no tiene archivo en Inglés.'] });
     await expect(admin.mutation(api.products.create, { offerId, ...product('Link malo', 'x', 'bonus'), files: [{ language: 'en', deliverables: [{ title: 'PDF', url: 'javascript:alert(1)' }] }] })).rejects.toThrow('Entregable 1');
   });
 
@@ -1608,21 +1608,21 @@ describe('classic editorial content', () => {
 describe('product presentation shared by the purchase cards', () => {
   it('reuses product copy and reference prices in landing and checkout without changing charges', async () => {
     const { t, admin, ids, storeId, prices } = await campaign();
-    const data = { ...product('Audiolibro', 'upsellA', 'upsell'), shortDescription: ' Resumen para escuchar ', featured: true };
+    const data = { ...product('Audiolibro', 'upsellA', 'upsell'), description: ' Resumen para escuchar ', featured: true };
     await admin.mutation(api.products.update, { id: ids.upsellA, ...data });
     await admin.mutation(api.stores.setPrices, { id: storeId, prices: repriced(repriced(prices, ids.upsellA, { reference: 2400 }), ids.main, { reference: 5400 }) });
     for (const query of [api.storefront.getLanding, api.storefront.getCheckout]) {
       const view = await t.query(query, { subdomain: 'inversion' });
       expect(view.offer.main.compareAtPrice).toBe(5400);
-      expect(view.offer.upsells[0]).toMatchObject({ shortDescription: 'Resumen para escuchar', featured: true, compareAtPrice: 2400, price: 900 });
+      expect(view.offer.upsells[0]).toMatchObject({ description: 'Resumen para escuchar', featured: true, compareAtPrice: 2400, price: 900 });
       expect(JSON.stringify(view)).not.toContain('deliverables');
     }
     mockStripe();
     await start(t, [ids.upsellA]);
     expect((await rows(t, 'orders'))[0].total).toBe(3600);
-    // Editing the general data leaves the presentation fields and the store's reference as they were.
+    // A save that does not say whether the product is featured leaves that and the store's reference as they were.
     await admin.mutation(api.products.update, { id: ids.upsellA, ...product('Audio actualizado', 'upsellA', 'upsell') });
-    expect(await admin.query(api.products.get, { id: ids.upsellA })).toMatchObject({ name: 'Audio actualizado', shortDescription: 'Resumen para escuchar', featured: true });
+    expect(await admin.query(api.products.get, { id: ids.upsellA })).toMatchObject({ name: 'Audio actualizado', description: 'Descripción de Audio actualizado', featured: true });
     expect((await t.query(api.storefront.getLanding, { subdomain: 'inversion' })).offer.upsells[0]).toMatchObject({ name: 'Audio actualizado', compareAtPrice: 2400 });
   });
 
@@ -1647,15 +1647,17 @@ describe('product presentation shared by the purchase cards', () => {
 
   it('validates and protects product presentation fields on the server', async () => {
     const { t, admin, ids } = await campaign();
-    const data = { id: ids.main, ...product('Ebook', 'main'), shortDescription: 'Resumen', featured: true };
+    const data = { id: ids.main, ...product('Ebook', 'main'), description: 'Resumen', featured: true };
     await expect(t.mutation(api.products.update, data)).rejects.toThrow();
     const stranger = await signedIn(t, 'stranger@example.com');
     await expect(stranger.mutation(api.products.update, data)).rejects.toThrow();
-    await expect(admin.mutation(api.products.update, { ...data, shortDescription: 'x'.repeat(181) })).rejects.toThrow('Descripción corta');
+    await expect(admin.mutation(api.products.update, { ...data, description: 'x'.repeat(2001) })).rejects.toThrow('Descripción');
+    // A product has one description per language: there is no short one to send.
+    await expect(admin.mutation(api.products.update, { ...data, shortDescription: 'Resumen' })).rejects.toThrow();
     await admin.mutation(api.products.update, data);
-    expect(await admin.query(api.products.get, { id: ids.main })).toMatchObject({ shortDescription: 'Resumen', featured: true });
-    await admin.mutation(api.products.update, { ...data, shortDescription: '', featured: false });
-    expect(await admin.query(api.products.get, { id: ids.main })).toMatchObject({ shortDescription: '', featured: false });
+    expect(await admin.query(api.products.get, { id: ids.main })).toMatchObject({ description: 'Resumen', featured: true });
+    await admin.mutation(api.products.update, { ...data, description: '', featured: false });
+    expect(await admin.query(api.products.get, { id: ids.main })).toMatchObject({ description: '', featured: false });
   });
 });
 
@@ -1677,7 +1679,7 @@ describe('sale alerts on Discord and Pushover', () => {
     return messages;
   }
 
-  it.each([true, false])('posts the store and the total once per paid sale (Discord enabled: %s)', async discordEnabled => {
+  it.each([true, false])('posts the offer, the market and the price once per paid sale (Discord enabled: %s)', async discordEnabled => {
     vi.stubEnv('DISCORD_SALE_BOT_URL', discordEnabled ? HOOK : '');
     const { t, ids } = await campaign();
     mockStripe();
@@ -1692,14 +1694,31 @@ describe('sale alerts on Discord and Pushover', () => {
 
     expect(pushes).toEqual([{
       method: 'POST', token: 'test-app', user: 'test-user', title: '💸 Nueva venta',
-      message: expect.stringMatching(/^Campaña inversión · USD\s36\.00$/), sound: 'cashregister',
+      message: expect.stringMatching(/^Campaña inversión · 🇺🇸 Inglés · USD\s36\.00$/), sound: 'cashregister',
     }]);
     expect(discord.messages).toHaveLength(discordEnabled ? 1 : 0);
     if (!discordEnabled) return;
     const order = await t.run(async ctx => (await ctx.db.query('orders').collect())[0]);
-    expect(discord.messages[0].content).toMatch(/^🔥 NUEVA VENTA 🔥 - Campaña inversión - \D*36[.,]00$/);
+    expect(discord.messages[0].content).toMatch(/^🔥 NUEVA VENTA 🔥 - Campaña inversión - 🇺🇸 Inglés - USD\s36\.00$/);
     for (const item of order.items) expect(discord.messages[0].content).not.toContain(item.name);
     expect(discord.messages[0].allowed_mentions).toEqual({ parse: [] });
+  });
+
+  it('names the market the sale came from: its language, and the price in its currency', async () => {
+    vi.stubEnv('DISCORD_SALE_BOT_URL', HOOK);
+    const { t, admin, offerId } = await campaign({ language: 'pt', currency: 'BRL', verified: ['BRL'] });
+    mockStripe();
+    vi.useFakeTimers();
+    const discord = mockDiscord(HOOK);
+    const pushes = mockPushover();
+    await start(t);
+    await sendWebhook(t, paidSession('cs_test_1', 2700, { currency: 'brl' }));
+    // The alert reads the offer as it is called when it goes out.
+    await admin.mutation(api.offers.update, { id: offerId, name: 'Horta em casa' });
+    await settle(t);
+
+    expect(discord.messages.map(message => message.content)).toEqual([expect.stringMatching(/^🔥 NUEVA VENTA 🔥 - Horta em casa - 🇧🇷 Portugués - BRL\s27,00$/)]);
+    expect(pushes.map(push => push.message)).toEqual([expect.stringMatching(/^Horta em casa · 🇧🇷 Portugués · BRL\s27,00$/)]);
   });
 
   it('stays silent for held charges, failed alerts do not break the payment, and it is optional', async () => {

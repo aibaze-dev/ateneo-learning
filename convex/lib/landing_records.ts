@@ -1,6 +1,6 @@
 import type { QueryCtx, MutationCtx, Id, Doc } from './functions';
 import { cleanSubdomain, fail } from './validation';
-import { resolveSale } from './sale';
+import { liveSale } from './sale';
 import { localized, translationOf } from './localize';
 import { EMPTY_CONTENT } from '../../src/templates/content.js';
 import { createQuizTemplate } from '../../shared/quiz.js';
@@ -51,7 +51,8 @@ export function homeOf(rows: Doc<'landings'>[], store: Pick<Doc<'stores'>, 'lang
   const draft = store.directCheckout ? classic ?? quiz : null;
   return draft ? { landing: draft, home: 'checkout' as const } : null;
 }
-// An active store sells through what its offer published; one with nothing to sell is not public.
+// A store that is selling (lib/sale.ts isSelling) does so through what its offer published; one
+// that is paused or still lacks something is not public.
 // The active store at an address that has something to show, without resolving what it sells:
 // enough to count who is on it (visits, presence), which runs far more often than a sale.
 export async function liveStore(ctx: QueryCtx, subdomain: string) {
@@ -60,9 +61,7 @@ export async function liveStore(ctx: QueryCtx, subdomain: string) {
   return homeOf(await offerRows(ctx, store.offerId), store) ? store : null;
 }
 export async function checkoutRecord(ctx: QueryCtx, subdomain: string) {
-  const found = await publicStore(ctx, subdomain);
-  if (!found || found.status !== 'active') return null;
-  const store = await resolveSale(ctx, found);
+  const store = await liveSale(ctx, await publicStore(ctx, subdomain));
   if (!store) return null;
   const shown = homeOf(await offerRows(ctx, store.offerId), store);
   return shown && { store, ...shown };

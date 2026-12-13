@@ -4,12 +4,12 @@
 
 Una oferta se arma una sola vez, en el idioma de su primer mercado: ese es su idioma original. Para venderla en otro idioma o cobrarla en otra moneda no se clona nada ni se cambia la tienda que ya existe: se abre otro mercado desde la oferta. Un mercado es una tienda de esa oferta, con un idioma, una moneda, una dirección y sus precios. El idioma y la moneda de una tienda no se cambian después.
 
-1. **Abrí el mercado.** En el inicio de la oferta, «Abrir un mercado»: elegí el idioma, la moneda y, si querés, el subdominio. La tienda nace en borrador.
-2. **Esperá la traducción.** Si el idioma es nuevo para la oferta, se traduce sola al abrirlo. Puede tardar uno o dos minutos; no cierres la página.
-3. **Cargá los precios** de esa tienda, en su moneda.
+1. **Abrí el mercado.** En el inicio de la oferta, «Abrir un mercado»: elegí el idioma, la moneda y, si querés, el subdominio. La tienda nace activa, pero no vende hasta que no le falte nada: empieza sola cuando tiene precio, archivos, dirección y algo publicado.
+2. **Completá la ventana que se abre.** Apenas se crea el mercado aparece una ventana. Si el idioma es nuevo para la oferta, avisa que se está traduciendo (puede tardar uno o dos minutos; no la cierres) y, mientras tanto, pide el precio del producto principal en la moneda del mercado y su nombre y su descripción en ese idioma. Los textos que no toques los completa la traducción; los que escribas quedan como los dejaste. Si el idioma ya estaba en la oferta, solo pide el precio.
+3. **Cargá los demás precios** de esa tienda (bonos, extras y post-compra), en su moneda.
 4. **Cargá el archivo de cada ebook en ese idioma**, en Productos.
 5. **Revisá la traducción** en Idiomas y en la vista previa de la tienda.
-6. **Definí la dirección y activá la tienda** desde su Configuración. El inicio de la oferta lista lo que le falta a cada mercado.
+6. **Definí la dirección** desde su Configuración. El inicio de la oferta lista lo que le falta a cada mercado; cuando no le falta nada, vende. Si querés revisarla con calma antes, pasala a borrador mientras tanto y activala al terminar.
 7. **Probá.** Hacé un pago de prueba por moneda y medio previsto, incluidos los casos de descuento y postcompra. Verificá que el importe coincida con la orden, que lleguen los correos en el idioma de la tienda con el archivo de ese idioma, y que se pueda volver a la compra y responder desde soporte.
 
 Una oferta no admite dos mercados con el mismo idioma y la misma moneda. Sí admite varios en el mismo idioma con monedas distintas (por ejemplo, español en USD y español en MXN) y varios idiomas en la misma moneda.
@@ -19,7 +19,7 @@ Una oferta no admite dos mercados con el mismo idioma y la misma moneda. Sí adm
 Al abrir un mercado en un idioma que la oferta todavía no tiene, se traducen con Claude:
 
 - los textos que escribiste en la landing clásica, el quiz, el checkout, los pop-ups, `/oferta`, `/gracias`, la post-compra y el downsell;
-- el nombre y la descripción de compra de cada producto.
+- el nombre y la descripción de cada producto.
 
 No hace falta traducir los textos por defecto que nadie reescribió (botones, etiquetas, avisos de compra, emails, soporte): ya existen en los 42 idiomas y siguen solos el idioma de cada tienda. Los campos de Stripe también siguen el idioma de la tienda, o inglés si Stripe no lo admite.
 
@@ -27,7 +27,7 @@ Si la oferta ya vende en ese idioma, abrir otro mercado no traduce nada: usa los
 
 No se traducen:
 
-- **La landing custom.** Es HTML pegado: hay una por idioma y se pega desde una tienda de ese idioma. Mientras un idioma no tenga la suya, sus tiendas muestran la landing clásica.
+- **La landing custom.** Es HTML subido por el agente o pegado: hay una por idioma y se carga desde una tienda de ese idioma. Mientras un idioma no tenga la suya, sus tiendas muestran la landing clásica.
 - **Los archivos y las apps.** Cada ebook necesita su archivo en cada idioma; una app usa el mismo link en todos.
 - **Las imágenes y los videos.** Se muestran los originales, salvo que cargues una versión para ese idioma en Idiomas.
 - **Marcas y nombres propios**, y los marcadores entre llaves como `{nombre}`. Si la traducción automática cambia un marcador, ese texto queda como en el original.
@@ -49,9 +49,9 @@ Todos los mercados de un mismo idioma comparten la traducción.
 
 ## Archivos por idioma
 
-En **Productos → Editar**, cada ebook muestra un bloque de archivos por cada idioma en que la oferta vende, con documentos o enlaces (hasta 30 por idioma). También podés preparar el archivo de otro idioma antes de abrir su mercado. El comprador recibe los archivos del idioma de la tienda donde compró. Una app no tiene archivos: entrega su link, el mismo en todos los idiomas.
+En **Productos → Editar**, la ficha tiene una pestaña por cada idioma en que la oferta vende. Cada pestaña reúne lo de ese idioma: el nombre, la descripción y, en un ebook, sus archivos (documentos o enlaces, hasta 30). No hay textos generales aparte: el idioma original de la oferta es la primera pestaña, y de ahí salen las traducciones. Un punto rojo en la pestaña avisa que a ese idioma le falta algo. Con «Preparar otro idioma» podés dejar listos los textos y el archivo de un idioma antes de abrir su mercado. El comprador recibe los archivos del idioma de la tienda donde compró. Una app no tiene archivos: entrega su link, el mismo en todos los idiomas.
 
-Una tienda no se puede activar mientras algún producto que entrega (el principal, los bonos y los que tienen precio en esa tienda) no tenga archivo en su idioma.
+Una tienda no vende mientras algún producto que entrega (el principal, los bonos y los que tienen precio en esa tienda) no tenga archivo en su idioma: aunque esté activa, no es pública hasta completarlo.
 
 ## Precios por mercado
 

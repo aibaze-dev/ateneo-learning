@@ -105,6 +105,10 @@
 .workspace-sidebar[data-mode="global"] .workspace-store-switch { color: var(--foreground); }
 .workspace-main { min-width: 0; display: flex; flex-direction: column; }
 .workspace-header { position: sticky; top: 0; z-index: 30; display: flex; min-height: 80px; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 32px; border-bottom: 1px solid var(--border); background: var(--card); }
+.workspace-market { display: flex; flex: 0 1 auto; align-items: center; gap: 10px; min-width: 0; padding: 6px 14px 6px 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--accent); color: var(--accent-foreground); }
+.workspace-market-flag { flex: none; font-size: 30px; line-height: 1; }
+.workspace-market-name { display: block; overflow: hidden; font-size: 15px; font-weight: 700; line-height: 1.2; white-space: nowrap; text-overflow: ellipsis; }
+.workspace-market-currency { display: block; margin-top: 1px; font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .workspace-content { flex: 1; width: 100%; max-width: 1640px; margin: 0 auto; padding: 32px; }
 .workspace-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; padding: 20px 32px; font-size: 10px; color: var(--muted-foreground); }
 .dashboard-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
@@ -140,6 +144,9 @@
 @media (max-width: 639px) {
   .workspace-content { padding: 24px 16px; }
   .workspace-header { padding-inline: 12px; }
+  .workspace-market { gap: 8px; padding: 5px 10px 5px 8px; }
+  .workspace-market-flag { font-size: 26px; }
+  .workspace-market-name { font-size: 13px; }
   .workspace-footer { padding: 20px 16px; }
   .dashboard-welcome { padding: 24px 20px; }
   .dashboard-share-row { padding: 14px; }
@@ -663,9 +670,38 @@
 .catalog-preview-cover .catalog-cover-fallback span { display: none; }
 .catalog-preview-cover .catalog-cover-fallback svg { width: 22px; height: 22px; }
 .is-book.catalog-preview-cover > .catalog-cover-fallback { border-left-width: 4px; }
+/* Product form: the place in the offer as cards, and one tab per language. */
+.catalog-roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 10px; }
+.catalog-role { display: flex; align-items: flex-start; gap: 12px; min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--background); cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s; }
+.catalog-role:hover { border-color: var(--ring); }
+.catalog-role.is-active { border-color: var(--primary); background: var(--accent); box-shadow: 0 0 0 1px var(--primary); }
+.catalog-role.is-active :is(.text-muted-foreground) { color: var(--accent-foreground); }
+.catalog-role.is-full { cursor: not-allowed; opacity: .6; }
+.catalog-role.is-full:hover { border-color: var(--border); }
+.catalog-role:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+.catalog-role-icon { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--primary); }
+.catalog-role-icon svg { width: 18px; height: 18px; }
+.catalog-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.catalog-tab { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 16px; border: 1px solid var(--border); border-radius: 999px; background: var(--background); color: var(--muted-foreground); font-size: 14px; font-weight: 500; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
+.catalog-tab:hover { border-color: var(--ring); color: var(--foreground); }
+.catalog-tab.is-active { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
+.catalog-tab:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.catalog-tab-tag { padding: 1px 8px; border-radius: 999px; background: var(--accent); color: var(--accent-foreground); font-size: 11px; font-weight: 600; }
+.catalog-tab-dot { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: var(--destructive); }
+.catalog-tab.is-active .catalog-tab-dot { box-shadow: 0 0 0 2px var(--primary-foreground); }
+.catalog-tabpanel { display: flex; flex-direction: column; gap: 20px; min-width: 0; padding-top: 20px; border-top: 1px solid var(--border); animation: catalog-tab-in .18s ease-out; }
+@keyframes catalog-tab-in { from { opacity: 0; transform: translateY(4px); } }
+.catalog-checklist { display: grid; gap: 2px; }
+.catalog-checklist button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 10px; border-radius: 10px; font-size: 13px; text-align: left; cursor: pointer; transition: background .15s; }
+.catalog-checklist button:hover { background: var(--secondary); }
+.catalog-checklist button[aria-current="true"] { background: var(--accent); }
+.catalog-checklist button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+/* Below the width where the aside sticks, saving stays at hand while the form scrolls. */
+.catalog-savebar { position: sticky; bottom: 12px; z-index: 20; display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); box-shadow: 0 10px 30px -12px #0000004d; }
 @media (min-width: 1280px) {
   .catalog-detail { grid-template-columns: minmax(0, 1fr) 320px; }
-  .catalog-aside { position: sticky; top: 104px; }
+  .catalog-aside { position: sticky; top: 104px; max-height: calc(100dvh - 128px); overflow-y: auto; }
+  .catalog-savebar { display: none; }
 }
 @media (max-width: 639px) {
   .catalog-hero { padding: 22px 20px; }
@@ -673,7 +709,8 @@
   .catalog-hero > div > a { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .catalog-card, .catalog-card-arrow, .catalog-cover img { transition: none; }
+  .catalog-card, .catalog-card-arrow, .catalog-cover img, .catalog-role, .catalog-tab, .catalog-checklist button { transition: none; }
+  .catalog-tabpanel { animation: none; }
   .catalog-card:hover .catalog-cover.is-book img { transform: none; }
 }
 .catalog-viewer { display: flex; flex-direction: column; height: min(88dvh, 880px); overflow: hidden; }

@@ -7,7 +7,7 @@ import { PRODUCT_TEXT_FIELDS, productOriginals } from '../../shared/product-copy
 
 type Language = Doc<'stores'>['language'];
 export type Translation = { texts: Map<string, string>; media: Map<string, string>; source: Language };
-export type ProductField = 'name' | 'description' | 'details';
+export type ProductField = 'name' | 'description';
 export type PendingProduct = { productId: Id<'products'> } & Partial<Record<ProductField, string>>;
 const DOWNSELL_KEYS = DOWNSELL_TEXT_KEYS as (keyof NonNullable<Doc<'offers'>['downsell']>)[];
 

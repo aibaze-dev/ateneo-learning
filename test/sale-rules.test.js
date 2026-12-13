@@ -87,7 +87,7 @@ describe('editing the products of an offer with an active store', () => {
     await admin.mutation(api.products.update, { id: ids.main, ...product('Ebook principal', 'main', 'main', ['en']) });
   });
 
-  it('allows the same edits while the store is a draft, which then cannot be activated', async () => {
+  it('allows the same edits while the store is in draft, and after it is switched on without being ready', async () => {
     const { t, admin, offerId, storeId, ids } = await setup({ status: 'draft', bonuses });
     await admin.mutation(api.products.update, { id: ids.bonus, ...product('Recetario', 'bonus', 'bonus', ['es']) });
     await admin.mutation(api.products.create, { offerId, ...product('Lista de compras', 'lista', 'bonus', ['es']) });
@@ -95,11 +95,13 @@ describe('editing the products of an offer with an active store', () => {
     expect((await admin.query(api.stores.get, { id: storeId })).problems).toEqual([
       '«Ebook principal» no tiene archivo en Inglés.', '«Recetario» no tiene archivo en Inglés.', '«Lista de compras» no tiene archivo en Inglés.',
     ]);
-    await expect(admin.mutation(api.stores.setStatus, { id: storeId, status: 'active' })).rejects.toThrow('«Ebook principal» no tiene archivo en Inglés.');
+    // The switch is the seller's: on, the store still sells nothing until it lacks nothing, so
+    // it stays free to edit.
+    await admin.mutation(api.stores.setStatus, { id: storeId, status: 'active' });
     await admin.mutation(api.products.remove, { id: ids.main });
     expect(await get(t, ids.main)).toBeNull();
-    expect(await get(t, storeId)).toMatchObject({ status: 'draft', prices: [] });
-    await expect(admin.mutation(api.stores.setStatus, { id: storeId, status: 'active' })).rejects.toThrow('Agregá el producto principal de la oferta.');
+    expect(await get(t, storeId)).toMatchObject({ status: 'active', prices: [] });
+    expect((await admin.query(api.stores.get, { id: storeId })).problems).toEqual(['Agregá el producto principal de la oferta.']);
   });
 
   it('turns the post-purchase offer off when its product is removed', async () => {
@@ -149,16 +151,44 @@ describe('activating a store with a post-purchase product', () => {
     expect((await admin.query(api.stores.get, { id: storeId })).status).toBe('active');
   });
 
-  it('refuses to activate once the offer shows it, unless the store has no price for it', async () => {
-    const { admin, storeId, ids } = await setup({ status: 'draft', post });
-    expect((await admin.query(api.stores.get, { id: storeId })).problems).toEqual([MISSING]);
-    await expect(admin.mutation(api.stores.setStatus, { id: storeId, status: 'active' })).rejects.toThrow(MISSING);
-    expect((await admin.query(api.stores.get, { id: storeId })).status).toBe('draft');
-    // Without a price the store does not offer it, so there is nothing to deliver.
+  it('does not sell while the offer shows it and its file is missing, unless the store has no price for it', async () => {
+    const { t, admin, storeId, ids } = await setup({ subdomain: 'post-en', post });
+    await publishLanding(admin, storeId, 'post-en');
+    const live = () => t.query(api.storefront.getCheckout, { subdomain: 'post-en' });
+    expect((await admin.query(api.stores.get, { id: storeId }))).toMatchObject({ status: 'active', problems: [MISSING] });
+    expect(await live()).toBeNull();
+    // Without a price the store does not offer it, so there is nothing to deliver: it sells.
     await admin.mutation(api.stores.setPrices, { id: storeId, prices: [{ productId: ids.main, price: 2700 }] });
-    await admin.mutation(api.stores.setStatus, { id: storeId, status: 'active' });
-    // Active, it does not take the price back while the file is missing.
+    expect((await live()).offer.main.name).toBe('Ebook principal');
+    // Selling, it does not take the price back while the file is missing.
     await expect(admin.mutation(api.stores.setPrices, { id: storeId, prices: [{ productId: ids.main, price: 2700 }, { productId: ids.post, price: 4700 }] })).rejects.toThrow(MISSING);
+  });
+});
+
+describe('a store is born active', () => {
+  it('sells on its own once it lacks nothing, and goes off the air in draft', async () => {
+    const t = backend();
+    const admin = await signedIn(t, ADMIN);
+    const { offerId, storeId } = await admin.mutation(api.offers.open, { name: 'Curso', language: 'en', currency: 'usd', subdomain: 'curso' });
+    expect(await get(t, storeId)).toMatchObject({ status: 'active', prices: [] });
+    const live = () => t.query(api.storefront.getCheckout, { subdomain: 'curso' });
+    // Building the offer is free: nothing is selling yet, whatever order it is built in.
+    await admin.mutation(api.products.create, { offerId, ...product('Recetario', 'bonus', 'bonus', ['en']) });
+    const main = await admin.mutation(api.products.create, { offerId, ...product('Ebook', 'main', 'main', []) });
+    await admin.mutation(api.stores.setPrices, { id: storeId, prices: [{ productId: main, price: 2700 }] });
+    await publishLanding(admin, storeId, 'curso');
+    // Priced and published, but the e-book has no file: nobody can buy what cannot be delivered.
+    expect((await admin.query(api.stores.get, { id: storeId })).problems).toEqual(['«Ebook» no tiene archivo en Inglés.']);
+    expect(await live()).toBeNull();
+    await admin.mutation(api.products.update, { id: main, ...product('Ebook', 'main', 'main', ['en']) });
+    expect((await live()).offer.main.name).toBe('Ebook');
+    // Now it sells: the edit that would break it is refused.
+    await expect(admin.mutation(api.products.update, { id: main, ...product('Ebook', 'main', 'main', []) })).rejects.toThrow('está activa y quedaría sin poder vender');
+    // The seller's switch takes it off the air, and puts it back.
+    await admin.mutation(api.stores.setStatus, { id: storeId, status: 'draft' });
+    expect(await live()).toBeNull();
+    await admin.mutation(api.stores.setStatus, { id: storeId, status: 'active' });
+    expect(await live()).not.toBeNull();
   });
 });
 
@@ -403,10 +433,10 @@ describe('recovery emails and the other stores of the offer', () => {
     const second = await abandon(ana, 'checkout.session.expired', b);
     expect((await get(t, first)).recoveryStartedAt).toBeGreaterThan(0);
     expect((await get(t, second)).recoveryStartedAt).toBeUndefined();
-    expect(await planned()).toHaveLength(2);
+    expect(await planned()).toHaveLength(3);
     // Another offer is another thing to buy: it has its own.
     await abandon(ana, 'checkout.session.expired', other);
-    expect(await planned()).toHaveLength(4);
+    expect(await planned()).toHaveLength(6);
   });
 
   it('also counts a sibling order that is held for review or refunded as having bought', async () => {
@@ -421,20 +451,20 @@ describe('recovery emails and the other stores of the offer', () => {
     await order(t, other, 'paid', ana);
     const orderId = await abandon();
     expect((await get(t, orderId)).recoveryStartedAt).toBeGreaterThan(0);
-    expect(await planned()).toHaveLength(2);
+    expect(await planned()).toHaveLength(3);
     await pass(41 * MINUTE);
     expect(resend.emails.map(email => email.body.to)).toEqual([['ana@example.com']]);
     expect(resend.emails[0].body.html).toContain('https://shop.example.com/l/curso-a/checkout');
-    expect((await automation()).rows).toMatchObject([{ email: 'ana@example.com', bought: false, emails: [{ status: 'sent' }, { status: null }] }]);
+    expect((await automation()).rows).toMatchObject([{ email: 'ana@example.com', bought: false, emails: [{ status: 'sent' }, { status: null }, { status: null }] }]);
   });
 
   it('skips the emails already planned once the person pays in a sibling store', async () => {
     await abandon();
-    expect(await planned()).toHaveLength(2);
+    expect(await planned()).toHaveLength(3);
     await order(t, b, 'paid', ana);
     await pass(25 * 60 * MINUTE);
     expect(resend.emails).toHaveLength(0);
-    expect((await automation()).rows).toMatchObject([{ bought: true, emails: [{ status: 'skipped', error: 'status_changed' }, { status: 'skipped', error: 'status_changed' }] }]);
+    expect((await automation()).rows).toMatchObject([{ bought: true, emails: [{ status: 'skipped', error: 'status_changed' }, { status: 'skipped', error: 'status_changed' }, { status: null }] }]);
   });
 
   it('skips an email on its way when the person pays in a sibling store, not when they pay in another offer', async () => {

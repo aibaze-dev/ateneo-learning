@@ -3,12 +3,11 @@ import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery } from 'convex/react';
 import { ArrowLeft, Check, LoaderCircle } from 'lucide-react';
 import { api } from '@/lib/api.js';
-import { amountHint, errorText, fromMinor, toMinor } from '@/lib/format.js';
+import { errorText, fromMinor, typedAmount } from '@/lib/format.js';
 import { productsPath, storePath } from '@/lib/panel-routes.js';
 import { storeProductName } from '../../shared/product-copy.js';
-import { currencyDigits } from '../../shared/currencies.js';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import AmountInput from '@/components/AmountInput.jsx';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
 import { MarketLabel } from './StoreWorkspace.jsx';
@@ -49,7 +48,7 @@ export default function StorePricesPage() {
 
   const currency = store.currency;
   const set = (id, change) => { setSaved(false); setForm(current => ({ ...current, [id]: { ...current[id], ...change } })); };
-  const input = (props, value, onChange) => <Input {...props} inputMode="decimal" placeholder={currencyDigits(currency) ? '0.00' : '0'} title={amountHint(currency)} value={value ?? ''} onChange={event => onChange(event.target.value)} disabled={busy} />;
+  const input = (props, value, onChange) => <AmountInput {...props} currency={currency} value={value} onChange={onChange} disabled={busy} />;
 
   async function submit(event) {
     event.preventDefault();
@@ -60,12 +59,7 @@ export default function StorePricesPage() {
       prices = products.flatMap(product => {
         const row = form[product._id] ?? {};
         const name = storeProductName(product, store.language);
-        const amount = (text, label, min = 1) => {
-          if (!String(text ?? '').trim()) return undefined;
-          const value = toMinor(text, currency);
-          if (!Number.isInteger(value) || value < min) throw new Error(`${label} de «${name}»: ingresá un importe válido. ${amountHint(currency)}.`);
-          return value;
-        };
+        const amount = (text, label, min = 1) => typedAmount(text, currency, `${label} de «${name}»`, min);
         const price = ROLES[product.role].price ? amount(row.price, 'Precio') : undefined;
         const reference = ROLES[product.role].reference ? amount(row.reference, product.role === 'bonus' ? 'Valor' : 'Precio tachado', product.role === 'bonus' ? 0 : 1) : undefined;
         if (product.role === 'main' && price === undefined) throw new Error('Cargá el precio del producto principal.');

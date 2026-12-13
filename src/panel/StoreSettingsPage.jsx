@@ -67,14 +67,14 @@ export default function StoreSettingsPage() {
       </CardContent>
     </Card>
     <Card>
-      <CardHeader><CardTitle>Dirección y estado</CardTitle><CardDescription>Solo las tiendas activas reciben visitas y ventas: con la landing o el quiz publicados, o con el checkout abierto por separado.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>Dirección y estado</CardTitle><CardDescription>La tienda nace activa y empieza a vender sola cuando no le falta nada: su producto principal con precio, sus archivos, su dirección y la landing o el quiz publicados (o el checkout abierto por separado). Pasala a borrador para sacarla del aire.</CardDescription></CardHeader>
       <CardContent className="grid gap-5 sm:grid-cols-2">
         <Field label="Subdominio" hint="Letras sin acentos, números y guiones: el espacio escribe un guion y los acentos se quitan solos. Es la dirección pública de la tienda; guardar un cambio lo aplica de inmediato." className="sm:col-span-2">{props => <Input {...props} value={form.subdomain} onChange={event => set({ subdomain: typedSubdomain(event.target.value) })} maxLength={63} autoCapitalize="none" spellCheck={false} disabled={busy} />}</Field>
         <Field label="Estado">{props => <NativeSelect {...props} value={form.status} onChange={event => set({ status: event.target.value })} disabled={busy}>
           <option value="draft">Borrador</option><option value="active">Activa</option>
         </NativeSelect>}</Field>
         {store.problems.length > 0 && <div className="space-y-2 sm:col-span-2">
-          <p className="text-sm font-medium">Para activarla falta:</p>
+          <p className="text-sm font-medium">Para empezar a vender le falta:</p>
           <ul className="space-y-1 text-sm text-muted-foreground">{store.problems.map(problem => <li key={problem} className="flex items-start gap-2"><CircleDashed className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{problem}</li>)}</ul>
           <p className="text-sm"><Link className="underline underline-offset-4" to={`${storePath(storeId)}/precios`}>Precios de esta tienda</Link> · <Link className="underline underline-offset-4" to={`${offerPath(store.offerId)}/productos`}>Productos de la oferta</Link></p>
         </div>}

@@ -1,5 +1,5 @@
 import { v } from 'convex/values';
-import { mutation, query } from './lib/functions';
+import { internalMutation, internalQuery, mutation, query, type Doc, type Id, type MutationCtx, type QueryCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { forStore, isLiveSales, publishPurchase, resolveAddress } from './lib/landing_records';
 import { mainOffer } from './lib/landing_view';
@@ -7,7 +7,7 @@ import { resolveSale, offerName } from './lib/sale';
 import { fail } from './lib/validation';
 import { EMPTY_CONTENT } from '../src/templates/content.js';
 import { storeProductName } from '../shared/product-copy.js';
-import { cleanCustomHtml, validateCustomHtml } from '../shared/custom-landing.js';
+import { cleanCustomHtml, customPriceValues, discountParts, validateCustomHtml } from '../shared/custom-landing.js';
 
 // Custom landing: HTML pasted by the seller (shared/custom-landing.js holds its contract).
 // The row keeps template 'custom' and an empty classic `draft`, as the quiz's does. The HTML
@@ -22,6 +22,13 @@ const checked = (pasted: string) => {
   return html;
 };
 
+// The prices the page is filled with. `sale` is null while the store has no main product or no price for it.
+async function storePrices(ctx: QueryCtx, store: Doc<'stores'>) {
+  const sale = await resolveSale(ctx, store);
+  const offer = sale && await mainOffer(ctx, sale);
+  return { sale, offer, price: sale?.offer.price ?? 0, compareAtPrice: offer?.compareAtPrice ?? null };
+}
+
 // Everything the editor needs: the row, the address and the store's data for the prompt and the preview.
 export const get = query({
   args: { storeId: v.id('stores') },
@@ -30,9 +37,7 @@ export const get = query({
     const store = await ctx.db.get(storeId);
     if (!store) return null;
     const landing = await forStore(ctx, storeId, 'custom');
-    // null while the store has no main product or no price for it.
-    const sale = await resolveSale(ctx, store);
-    const offer = sale && await mainOffer(ctx, sale);
+    const { sale, offer, price, compareAtPrice } = await storePrices(ctx, store);
     const bonuses = [];
     // Images the store already has, for the prompt: the agent uses them instead of leaving gaps.
     const images: { label: string; url: string }[] = [];
@@ -60,37 +65,90 @@ export const get = query({
       productName: offer ? storeProductName(offer.product, store.language) ?? offer.product.name : '',
       bonuses,
       images,
-      price: sale?.offer.price ?? 0,
-      compareAtPrice: offer?.compareAtPrice ?? null,
+      price,
+      compareAtPrice,
     };
   },
 });
 
+// Saves the HTML as the store's draft. What buyers see only changes on publish.
+async function saveDraft(ctx: MutationCtx, storeId: Id<'stores'>, pasted: string, requested?: string) {
+  const html = checked(pasted);
+  await resolveAddress(ctx, storeId, requested);
+  const store = (await ctx.db.get(storeId))!;
+  // Pasted HTML is not translated: each language of the offer has its own block.
+  const landing = await forStore(ctx, storeId, 'custom');
+  const landingId = landing?._id ?? await ctx.db.insert('landings', { offerId: store.offerId, language: store.language, template: 'custom', draft: EMPTY_CONTENT });
+  const draft = landing?.customDraftId ? await ctx.db.get(landing.customDraftId) : null;
+  if (draft?.html === html) return landingId;
+  const live = landing?.customPublicationId ? await ctx.db.get(landing.customPublicationId) : null;
+  const ownDraft = draft && draft._id !== live?._id ? draft : null;
+  if (live?.html === html) {
+    // Back to what is live: nothing is left to publish.
+    if (ownDraft) await ctx.db.delete(ownDraft._id);
+    await ctx.db.patch(landingId, { customDraftId: live._id });
+  } else if (ownDraft) {
+    await ctx.db.patch(ownDraft._id, { html });
+  } else {
+    // The live HTML is never edited in place: a new draft sits next to it until it is published.
+    await ctx.db.patch(landingId, { customDraftId: await ctx.db.insert('customLandingHtml', { offerId: store.offerId, landingId, html }) });
+  }
+  return landingId;
+}
+
 export const save = mutation({
   args: { storeId: v.id('stores'), html: v.string(), subdomain: v.optional(v.string()) },
-  handler: async (ctx, { storeId, html: pasted, subdomain: requested }) => {
+  handler: async (ctx, { storeId, html, subdomain }) => {
     await requireAdmin(ctx);
-    const html = checked(pasted);
-    await resolveAddress(ctx, storeId, requested);
-    const store = (await ctx.db.get(storeId))!;
-    // Pasted HTML is not translated: each language of the offer has its own block.
-    const landing = await forStore(ctx, storeId, 'custom');
-    const landingId = landing?._id ?? await ctx.db.insert('landings', { offerId: store.offerId, language: store.language, template: 'custom', draft: EMPTY_CONTENT });
-    const draft = landing?.customDraftId ? await ctx.db.get(landing.customDraftId) : null;
-    if (draft?.html === html) return landingId;
-    const live = landing?.customPublicationId ? await ctx.db.get(landing.customPublicationId) : null;
-    const ownDraft = draft && draft._id !== live?._id ? draft : null;
-    if (live?.html === html) {
-      // Back to what is live: nothing is left to publish.
-      if (ownDraft) await ctx.db.delete(ownDraft._id);
-      await ctx.db.patch(landingId, { customDraftId: live._id });
-    } else if (ownDraft) {
-      await ctx.db.patch(ownDraft._id, { html });
-    } else {
-      // The live HTML is never edited in place: a new draft sits next to it until it is published.
-      await ctx.db.patch(landingId, { customDraftId: await ctx.db.insert('customLandingHtml', { offerId: store.offerId, landingId, html }) });
-    }
-    return landingId;
+    return saveDraft(ctx, storeId, html, subdomain);
+  },
+});
+
+// The store an upload's address names. The id comes from a URL: null when it is not a store.
+async function storeAt(ctx: QueryCtx, storeId: string) {
+  const id = ctx.db.normalizeId('stores', storeId);
+  return id ? ctx.db.get(id) : null;
+}
+
+// Direct upload (POST CUSTOM_UPLOAD_PATH<storeId> in http.ts, which checks the upload token): the
+// agent that built the landing sends its file, so the HTML is never retyped. It only saves the
+// draft; publishing stays in the panel.
+// `hidden`: what this store does not show today for lack of a regular price, so a missing
+// banner is explained to the sender instead of looking like lost content.
+export const upload = internalMutation({
+  args: { storeId: v.string(), html: v.string() },
+  handler: async (ctx, { storeId, html }) => {
+    const store = await storeAt(ctx, storeId);
+    if (!store) return null;
+    const landing = await ctx.db.get(await saveDraft(ctx, store._id, html));
+    const { hasDiscount } = customPriceValues({ ...await storePrices(ctx, store), currency: store.currency });
+    return {
+      live: Boolean(landing?.customPublicationId),
+      pending: Boolean(landing?.customPublicationId && landing.customPublicationId !== landing.customDraftId),
+      hidden: hasDiscount ? [] : discountParts(cleanCustomHtml(html)),
+    };
+  },
+});
+
+// The draft read back by whoever uploads (GET on the same address): the file itself, to keep
+// polishing from what the store has, and what the store fills it with, to see it as the buyer
+// would. `html` is null while the store has no custom draft.
+export const draft = internalQuery({
+  args: { storeId: v.string() },
+  handler: async (ctx, { storeId }) => {
+    const store = await storeAt(ctx, storeId);
+    if (!store) return null;
+    const landing = await forStore(ctx, store._id, 'custom');
+    const saved = landing?.customDraftId ? await ctx.db.get(landing.customDraftId) : null;
+    const { offer, price, compareAtPrice } = await storePrices(ctx, store);
+    return {
+      html: saved?.html ?? null,
+      language: store.language,
+      currency: store.currency,
+      price,
+      compareAtPrice,
+      title: offer ? storeProductName(offer.product, store.language) ?? offer.product.name : '',
+    };
   },
 });
 

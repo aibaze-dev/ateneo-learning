@@ -4,9 +4,8 @@ import { requireAdmin } from './lib/permissions';
 import { checkNewCurrency, cleanCurrency, cleanPercent, cleanText, fail } from './lib/validation';
 import { homeOf, offerRows, setAddress } from './lib/landing_records';
 import { offerSources, pendingFor } from './lib/localize';
-import { assertStoresSellable, storeProblems } from './stores';
 import { offerDownsell, offerPostPurchase, storeLanguage } from './schema';
-import { offerProducts, withRole } from './lib/sale';
+import { keepSelling, offerProducts, storeProblems, withRole } from './lib/sale';
 import { storeProductName } from '../shared/product-copy.js';
 import { videoSource } from '../shared/post-purchase.js';
 import { MAX_PIXELS } from '../shared/pixels.js';
@@ -103,7 +102,7 @@ export const open = mutation({
     const currency = cleanCurrency(args.currency);
     await checkNewCurrency(ctx, currency);
     const offerId = await ctx.db.insert('offers', { name, sourceLanguage: args.language, postPurchase: { enabled: false }, tracking: { metaPixelIds: [] } });
-    const storeId = await ctx.db.insert('stores', { offerId, language: args.language, currency, status: 'draft', prices: [] });
+    const storeId = await ctx.db.insert('stores', { offerId, language: args.language, currency, status: 'active', prices: [] });
     if (args.subdomain?.trim()) await setAddress(ctx, storeId, args.subdomain);
     return { offerId, storeId };
   },
@@ -170,9 +169,10 @@ export const update = mutation({
       };
     }
     if (args.downsell !== undefined) patch.downsell = cleanDownsell(args.downsell, offer.sourceLanguage);
-    await ctx.db.patch(id, patch);
     // Showing the post-purchase offer makes every store with a price for it sell that product.
-    if (patch.postPurchase?.enabled && !offer.postPurchase.enabled) await assertStoresSellable(ctx, id);
+    const stillSelling = await keepSelling(ctx, id);
+    await ctx.db.patch(id, patch);
+    await stillSelling();
     return id;
   },
 });

@@ -219,9 +219,7 @@ export function LandingConfigurator({ scope = 'landing', landing, store, product
     // Unsaved product texts (edited, translated or imported) show across the whole preview.
     const own = formContent.offerProducts?.[id];
     const copy = storeProductCopy(product, language);
-    const description = own?.description;
-    return { ...product, productId: product._id, ...copy, ...(own?.name !== undefined && { name: own.name }),
-      ...(description !== undefined && (product.shortDescription ? { shortDescription: description } : { description })) };
+    return { ...product, productId: product._id, ...copy, ...(own?.name !== undefined && { name: own.name }), ...(own?.description !== undefined && { description: own.description }) };
   };
   // The preview paints the checkout as the public one will be: its own color, or the automatic one.
   const shownAccent = purchaseAccent({ own: content.purchaseStyle?.accentColor, quizColor: autoAccent?.quizColor, landingAccent: autoAccent?.landingAccent ?? content.style.accentColor });
@@ -412,7 +410,7 @@ export function LandingConfigurator({ scope = 'landing', landing, store, product
           {heading('bonusCards')}
           {button('bonusCards')}
           {field('bonusCards', 'note', 'Nota debajo del botón (opcional)', { maxLength: 240 })}
-          <p className="text-xs leading-6 text-muted-foreground">Cada tarjeta usa la portada, el nombre, la descripción corta y la descripción del producto bono: cada línea de la descripción es una viñeta (hasta 6). Si el bono tiene valor de referencia en la oferta, se muestra tachado junto a la etiqueta de gratis. Podés usarla junto con el carrusel de bonos o en su lugar. <Link to={productsPath(store.offerId)} target="_blank" rel="noreferrer" className="underline">Editar productos</Link></p>
+          <p className="text-xs leading-6 text-muted-foreground">Cada tarjeta usa la portada, el nombre y la descripción del producto bono: una descripción de una sola línea va como subtítulo; con varias líneas, cada una es una viñeta (hasta 6). Si el bono tiene valor de referencia en la oferta, se muestra tachado junto a la etiqueta de gratis. Podés usarla junto con el carrusel de bonos o en su lugar. <Link to={productsPath(store.offerId)} target="_blank" rel="noreferrer" className="underline">Editar productos</Link></p>
           {labels('bonusCards')}
         </Section>
         <Section id="steps" attention={checks.steps} description="Los pasos numerados del recorrido" hidden={off('steps')}>

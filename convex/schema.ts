@@ -29,14 +29,15 @@ const storyImage = { imageUrl: v.optional(v.string()), imageAlt: v.optional(v.st
 const optionalTexts = (fields: Record<string, unknown>) => v.optional(v.object(Object.fromEntries(Object.keys(fields).map(key => [key, v.optional(v.string())]))));
 const optionalFlags = (fields: Record<string, unknown>) => v.optional(v.object(Object.fromEntries(Object.keys(fields).map(key => [key, v.optional(v.boolean())]))));
 export const storeLanguage = v.union(...STORE_LANGUAGE_CODES.map(code => v.literal(code)));
-// Purchase texts of a product per store language. They belong to the product, so every store
-// selling it in that language shows them. description replaces the text shown at purchase.
+// The name and the description of a product in one store language. They belong to the product,
+// so every store selling it in that language shows them.
 const productText = v.object({ name: v.optional(v.string()), description: v.optional(v.string()) });
 const perStoreLanguage = <T>(value: T) => Object.fromEntries(STORE_LANGUAGE_CODES.map(code => [code, value])) as Record<(typeof STORE_LANGUAGE_CODES)[number], T>;
 // As saved on the product. `source`: the original a text was translated from, kept only for
 // the texts the translator wrote. While it matches the product's original the translation is
 // current; once the original changes it is pending again. A text without it is the seller's.
-// `details`: the long description of a product that also has a short one (shared/product-copy.js).
+// `details` is retired: a product had a short and a long description, and it held the long one
+// in each language. A product saved then may still carry it; nothing reads it and saves drop it.
 const translatedFields = { name: v.optional(v.string()), description: v.optional(v.string()), details: v.optional(v.string()) };
 const savedProductText = v.object({ ...translatedFields, source: v.optional(v.object(translatedFields)) });
 export const productTexts = v.object(perStoreLanguage(v.optional(savedProductText)));
@@ -143,6 +144,7 @@ export const paymentStatus = v.union(
   v.literal('failed'), v.literal('needs_review'),
 );
 
+export const recoveryStep = v.union(v.literal(1), v.literal(2), v.literal(3));
 export const recoveryCopy = v.object({ subject: v.string(), title: v.string(), intro: v.string(), focusTitle: v.string(), focus: v.array(v.string()), ps: v.string() });
 
 export const emailStatus = v.union(v.literal('pending'), v.literal('sent'), v.literal('failed'), v.literal('skipped'));
@@ -195,11 +197,13 @@ export default defineSchema({
     role: itemRole,
     // Order inside its role (bonuses and extras).
     position: v.number(),
-    texts: v.optional(productTexts),
-    shortDescription: v.optional(v.string()),
-    featured: v.optional(v.boolean()),
+    // Name and description in the offer's language; `texts` holds them in the other languages.
     name: v.string(),
     description: v.string(),
+    texts: v.optional(productTexts),
+    // Retired with `details`: nothing reads it and saving the product drops it.
+    shortDescription: v.optional(v.string()),
+    featured: v.optional(v.boolean()),
     coverUrl: v.string(),
     // E-book: what the buyer receives, one list per language the offer sells in.
     files: v.optional(productFiles),
@@ -285,6 +289,8 @@ export default defineSchema({
     ip: v.optional(v.string()),
     // When this failed checkout started the person's automatic recovery emails (recovery.ts).
     recoveryStartedAt: v.optional(v.number()),
+    // How many emails were planned then. Absent: two, from before the third one existed.
+    recoverySteps: v.optional(v.number()),
     status: paymentStatus,
     currency: v.string(),
     total: v.number(),
@@ -378,13 +384,17 @@ export default defineSchema({
     // Admin who sent it by hand, when the panel allowed it; absent on automatic emails.
     authorEmail: v.optional(v.string()),
     // Automatic emails: the order that started them (`orders.recoveryStartedAt`) and whether this
-    // is the first or the second. Also saved when it was left out, with the reason in `delivery`.
-    sequence: v.optional(v.object({ orderId: v.id('orders'), step: v.union(v.literal(1), v.literal(2)) })),
+    // is the first, the second or the third. Also saved when it was left out, with the reason in `delivery`.
+    sequence: v.optional(v.object({ orderId: v.id('orders'), step: recoveryStep })),
     delivery: v.object({ status: emailStatus, attempts: v.number(), updatedAt: v.number(), error: v.optional(v.string()) }),
     // Personal texts Claude wrote for this email (lib/recovery_ai.ts), saved before the first
     // attempt so retries send the same email. `fixed`: Claude was not available or its text did
     // not pass validation, and the store's fixed texts went out. Absent on emails sent before.
     copy: v.optional(v.union(v.literal('fixed'), recoveryCopy)),
+    // Claude writes the texts of every email in one call. The email that asked keeps them here,
+    // in the order of the emails, and the later ones about the same order (`orderId`) take theirs
+    // instead of asking again. null: that text did not pass validation and the fixed one goes out.
+    copies: v.optional(v.array(v.union(recoveryCopy, v.null()))),
   }).index('by_store_email', ['storeId', 'emailKey']).index('by_store_delivery', ['storeId', 'delivery.status']),
   webhookEvents: defineTable({
     stripeEventId: v.string(),

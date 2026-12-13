@@ -10,7 +10,7 @@ import { scheduleRecovery } from './recovery';
 import { queueSaleAlert } from './discord';
 import { queuePushoverAlert } from './pushover';
 import { fail } from './lib/validation';
-import { resolveSale, type Sale } from './lib/sale';
+import { liveSale, type Sale } from './lib/sale';
 import { buyerFields } from './lib/buyer_email';
 import { clientIp } from './lib/request_ip';
 import { fromStripeAmount, stripeAmount } from '../shared/currencies.js';
@@ -180,9 +180,9 @@ export const createPostPurchaseOrder = internalMutation({
     const parent = parentTransaction && await ctx.db.get(parentTransaction.orderId);
     if (!parentTransaction || !parent || parentTransaction.status !== 'paid' || parent.parentOrderId) fail('Esta oferta ya no está disponible.');
     const found = await ctx.db.get(parent.storeId);
-    const store = found && await resolveSale(ctx, found);
+    const store = await liveSale(ctx, found);
     const landing = await ctx.db.get(parent.landingId);
-    if (!store || !landing || store.status !== 'active') fail('Esta oferta ya no está disponible.');
+    if (!store || !landing) fail('Esta oferta ya no está disponible.');
     const children = await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', parent._id)).collect();
     if (children.some(child => child.status === 'paid' || child.status === 'refunded' || child.status === 'needs_review')) fail('Ya compraste esta oferta.');
     // Another tab (or a reload) that already opened this offer shares its order, and with it

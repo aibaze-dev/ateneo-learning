@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { LandingsView } from '../src/panel/LandingsPage.jsx';
-import { CustomLandingEditor } from '../src/panel/CustomLandingPage.jsx';
+import { CustomLandingEditor, draftArrival } from '../src/panel/CustomLandingPage.jsx';
 import { StoreDashboardView } from '../src/panel/StoreDashboardPage.jsx';
 import { hiddenBy, replacedBy } from '../src/panel/landing-replace.js';
 
@@ -41,13 +41,35 @@ describe('the custom landing in the panel', () => {
     const data = { landing: row, html: '<p>{{originalPrice}}</p>', live: false, pending: false, language: 'es', subdomain: 'guide', store: { language: 'es', currency: 'USD' }, productName: 'Guía', bonuses: [], price: 1700, compareAtPrice: null };
     const page = inRouter(createElement(CustomLandingEditor, { data, base: '/panel/tiendas/s', onSave: async () => {}, onPublish: async () => {} }));
     expect(page).toContain('Copiar prompt');
+    expect(page).toContain('subir el archivo directo');
+    // The second prompt needs a draft in the store to start from.
+    expect(page).toContain('Copiar prompt de ajustes</button>');
+    expect(inRouter(createElement(CustomLandingEditor, { data: { ...data, landing: null, html: '' }, base: '/panel/tiendas/s', onSave: async () => {}, onPublish: async () => {} }))).not.toContain('Copiar prompt de ajustes</button>');
     expect(page).toContain('no tiene un precio normal');
     expect(page).toContain('{{originalPrice}}');
     expect(page).toContain('/checkout');
+    // Without a regular price, the editor lists what the store is not showing.
+    const promo = '<div data-if="has_discount">🔥 -70% OFF hoy</div><span>Ahorrás {{savings}}</span><a href="/checkout">Comprar</a>';
+    const hiding = inRouter(createElement(CustomLandingEditor, { data: { ...data, html: promo }, base: '/panel/tiendas/s', onSave: async () => {}, onPublish: async () => {} }));
+    expect(hiding).toContain('no tiene precio tachado, así que no muestra lo siguiente');
+    expect(hiding).toContain('🔥 -70% OFF hoy');
+    expect(hiding).toContain('Ahorrás {{savings}}');
     const discounted = inRouter(createElement(CustomLandingEditor, { data: { ...data, compareAtPrice: 4700, html: HTML }, base: '/panel/tiendas/s', onSave: async () => {}, onPublish: async () => {} }));
     expect(discounted).not.toContain('no tiene un precio normal');
+    expect(inRouter(createElement(CustomLandingEditor, { data: { ...data, compareAtPrice: 4700, html: promo }, base: '/panel/tiendas/s', onSave: async () => {}, onPublish: async () => {} }))).not.toContain('no muestra lo siguiente');
     expect(discounted).toContain('<iframe');
     expect(discounted).toContain('sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"');
+  });
+
+  it('follows a draft uploaded from outside, but never drops unsaved changes', () => {
+    // Nothing new, or the seller's own save coming back.
+    expect(draftArrival({ html: 'a', known: 'a', saved: 'a' })).toBeNull();
+    expect(draftArrival({ html: 'mine', known: 'a', saved: 'a' })).toBeNull();
+    expect(draftArrival({ html: 'mine', known: 'a', saved: 'mine' })).toBeNull();
+    // The agent uploaded a file: an untouched field takes it, an edited one keeps its text.
+    expect(draftArrival({ html: 'a', known: 'a', saved: 'b' })).toBe('follow');
+    expect(draftArrival({ html: '', known: '', saved: 'b' })).toBe('follow');
+    expect(draftArrival({ html: 'mine', known: 'a', saved: 'b' })).toBe('conflict');
   });
 
   it('says before the click that a custom landing takes the place of the classic one in its language, and never the other way', () => {

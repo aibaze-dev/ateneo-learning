@@ -26,6 +26,15 @@ export function amountHint(currency) {
   return places ? `Sin separador de miles, hasta ${places} decimales. Ejemplo: 1999.90` : `Sin decimales ni separador de miles. Ejemplo: 19990`;
 }
 
+// An amount as typed in a form, in minor units: undefined when left empty. Anything that is not
+// an amount of at least `min` throws an error written for the seller, named after `label`.
+export function typedAmount(text, currency, label, min = 1) {
+  if (!String(text ?? '').trim()) return undefined;
+  const value = toMinor(text, currency);
+  if (!Number.isInteger(value) || value < min) throw new Error(`${label}: ingresá un importe válido. ${amountHint(currency)}.`);
+  return value;
+}
+
 export function fromMinor(amount, currency) {
   return amount ? (amount / 10 ** digits(currency)).toFixed(digits(currency)) : '';
 }
