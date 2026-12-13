@@ -362,7 +362,7 @@ export function DownsellOfferView({ view, origin = 'direct', payment, busy = fal
           </dl>
         </div>
       </section>
-      {preview && accepted ? <CheckoutPaymentPreview copy={checkout} totalLabel={money(price)} /> : payment ? <SessionPayment copy={checkout} key={payment.clientSecret} clientSecret={payment.clientSecret} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={() => onPay(useFinal, true)} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} askContact initialBuyer={initialBuyer} /> : <div className="space-y-3">
+      {preview && accepted ? <CheckoutPaymentPreview copy={checkout} totalLabel={money(price)} /> : payment ? <SessionPayment copy={checkout} accentColor={view.content?.style?.accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={() => onPay(useFinal, true)} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} askContact initialBuyer={initialBuyer} /> : <div className="space-y-3">
         {!preview && !stripeKey && <Alert><AlertDescription>{checkout.unavailable}</AlertDescription></Alert>}
         <ErrorAlert>{error}</ErrorAlert>
         <Button size="lg" className="h-auto min-h-14 w-full whitespace-normal py-3 text-base" onClick={() => accept(useFinal)} disabled={busy || (!preview && !stripeKey)}>

@@ -113,7 +113,7 @@ export default function PostPurchaseModal({ offer, sessionId, via, accentColor, 
     <DialogContent closeLabel={labels.close} className="classic-offer-dialog post-offer-dialog max-w-lg" style={classicTheme(accentColor)} onInteractOutside={guard} onEscapeKeyDown={guard}>
       <PostPurchaseOfferCard offer={offer} currency={currency} money={money} stage={stage} deadline={deadline} busy={busy} error={error} canPurchase={Boolean(stripeKey)}
         onAccept={accept} onDecline={decline} Title={DialogTitle} Description={DialogDescription}
-        payment={payment?.stage === stage ? <SessionPayment copy={checkoutConfig({ content: offer.content, store: { language: offer.content?.language || undefined } })} key={payment.clientSecret} clientSecret={payment.clientSecret} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={renew} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} onPayingChange={setPaying} /> : null} />
+        payment={payment?.stage === stage ? <SessionPayment copy={checkoutConfig({ content: offer.content, store: { language: offer.content?.language || undefined } })} accentColor={accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={renew} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} onPayingChange={setPaying} /> : null} />
     </DialogContent>
   </Dialog>;
 }

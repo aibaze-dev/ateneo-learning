@@ -120,9 +120,9 @@ export function money(amount: number, currency: string) {
   return formatCurrency(amount, currency, { code: true });
 }
 
-// Use the existing brand color and the checkout's contrast-aware action palette.
+// The checkout's default color and its contrast-aware action palette.
 // Inline styles and presentation tables also work when mail clients strip CSS.
-const theme = classicTheme(brand.primaryColor);
+const theme = classicTheme();
 const colors = {
   accent: theme['--sales-accent'], action: theme['--classic-action'], onAction: theme['--classic-on-action'],
   canvas: '#f6f1eb', paper: '#ffffff', soft: '#fcf6ef', ink: '#30251f', muted: '#746359', line: '#e9ddd1',

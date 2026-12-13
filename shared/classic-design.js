@@ -1,6 +1,10 @@
+import brand from '../src/config/brandData.json';
+
 // The palette of the purchase pages (checkout, /oferta, /gracias, their popups) and of the
-// purchase emails. It is built from one color: the checkout's own, or this default.
-export const CLASSIC_ACCENT = '#f56b20';
+// purchase emails. It is built from one color: the checkout's own, or the default of the brand
+// config (`checkoutColor`), the only place that names it.
+const TUNED_ACCENT = '#f56b20';
+export const CLASSIC_ACCENT = /^#[0-9a-f]{6}$/i.test(brand.checkoutColor ?? '') ? brand.checkoutColor.toLowerCase() : TUNED_ACCENT;
 
 export function readableOn(hex) {
   const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
@@ -25,7 +29,8 @@ function tones(color) {
 // Every surface, ink and shadow is a mix of the chosen color, so no page keeps the default orange.
 export function classicTheme(value) {
   const accent = HEX.test(value || '') ? value : CLASSIC_ACCENT;
-  const standard = accent.toLowerCase() === CLASSIC_ACCENT;
+  // The hand-tuned tones below belong to this exact orange: another default is mixed like any color.
+  const standard = accent.toLowerCase() === TUNED_ACCENT;
   const { shade, tint } = tones(accent);
   const mix = (percent, base, color = accent) => `color-mix(in srgb, ${color} ${percent}%, ${base})`;
   // Text and edges in the accent; a light accent is darkened until it reads on white.

@@ -226,13 +226,12 @@
   --muted-foreground: #667085;
   --border: #e1e5eb;
   --input: #ccd2dc;
-  --primary: var(--classic-action, #aa4b05);
-  --primary-foreground: var(--classic-on-action, #ffffff);
-  --accent: var(--classic-cream, #fff9e7);
+  /* The page carries classicTheme() inline: every accent comes from the checkout's color. */
+  --primary: var(--classic-action);
+  --primary-foreground: var(--classic-on-action);
+  --accent: var(--classic-cream);
   --destructive: #d91e28;
-  --ring: #075bd8;
-  --checkout-blue: #075bd8;
+  --ring: var(--classic-action);
   --checkout-green: #07803b;
-  --checkout-selected: #08a879;
-  --checkout-amber: var(--sales-accent, #f59e0b);
+  --checkout-amber: var(--sales-accent);
 }
