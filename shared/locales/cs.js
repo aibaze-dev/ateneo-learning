@@ -164,13 +164,6 @@ export default {
     "messageMin": "Minimálně {minimo} znaků",
     "messageShort": "Vaše poselství potřebuje nejméně {minimo} znaků. {faltan} více jít."
   },
-  "returnPurchase": {
-    "title": "Vaše objednávka je připravená!",
-    "text": "Už jste si zde zakoupili, vaše odkazy jsou připraveny.",
-    "button": "Podívejte se na nákup",
-    "dismiss": "Zůstaňte na této stránce",
-    "close": "Zavřít"
-  },
   "supportReply": {
     "subject": "Re: Vaše poselství · {tienda}",
     "quote": "Vaše poselství",
@@ -339,11 +332,6 @@ export default {
     "trustGuaranteeLabel": "{dias} dní",
     "trustGuaranteeText": "záruka"
   },
-  "landingExit": {
-    "exitTitle": "Držte se na druhou",
-    "exitIntro": "Než jdete, podívejte se, co získáte s {producto}.",
-    "exitButton": "Koupit nyní"
-  },
   "backPopup": {
     "modalTitle": "Máme pro vás dárek 🎁",
     "modalSubtitle": "Před odjezdem se podívejte na tuto výhradní slevu na omezenou dobu.",
@@ -364,34 +352,6 @@ export default {
     "discount": "Sleva",
     "cta": "Získejte slevovou nabídku"
   },
-  "landingLabels": {
-    "savings": "Úspora · {importe}",
-    "access": "Okamžitý přístup",
-    "payment": "Bezpečná platba",
-    "guarantee": "{dias}-denní záruka",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Zdarma",
-    "bonusNumber": "Bonusy {numero}",
-    "bonusIncluded": "Včetně vašeho nákupu",
-    "bonusValue": "Hodnoty :",
-    "included": "zahrnují",
-    "listen": "Připojte se k aktivování zvuku",
-    "reference": "Celková hodnota :",
-    "today": "Dnešní cena:",
-    "customers": "Zákazníci",
-    "rating": "Hodnocení",
-    "satisfaction": "spokojenost",
-    "verified": "ověřené nákupy",
-    "allAdded": "Všechny položky přidány",
-    "comboSavings": "Úspora · {importe}",
-    "total": "Celkem",
-    "rights": "Všechna práva vyhrazena.",
-    "terms": "Obchodní podmínky",
-    "privacy": "Politika soukromí"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Speciální nabídka pro vás",
@@ -410,94 +370,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Prozkoumejte tuto nabídku"
     },
-    "introduction": {
-      "eyebrow": "Nový způsob, jak začít"
-    },
-    "transformation": {
-      "eyebrow": "Před a po"
-    },
-    "about": {
-      "eyebrow": "O nás"
-    },
-    "showcase": {
-      "eyebrow": "Co je zahrnuto"
-    },
-    "comparison": {
-      "eyebrow": "Vyberte si, jak začít"
-    },
-    "highlights": {
-      "eyebrow": "Co dostáváte",
-      "title": "Vyrobeno tak, aby bylo snadné používat"
-    },
-    "offerTimer": {
-      "eyebrow": "Limitovaná nabídka",
-      "title": "Získejte kompletní balíček dnes",
-      "priceNote": "Jedno platby, žádná předplatná"
-    },
-    "bonusCards": {
-      "eyebrow": "Včetně vašeho nákupu",
-      "title": "Bonusy, které s ním přijdou, zdarma"
-    },
-    "valueStack": {
-      "eyebrow": "Všechno, co dostanete",
-      "title": "To vše za jedinou platbu"
-    },
-    "riskFree": {
-      "title": "Zero riziko pro vás"
-    },
-    "combo": {
-      "eyebrow": "Vytvořte si svůj balíček",
-      "title": "Vaše objednávka",
-      "upsellText": "Přidejte extra na slevu s touto objednávkou",
-      "allText": "Přidejte všechny extra",
-      "ctaText": "Přejít k platbě",
-      "note": "Bezpečná platba"
-    },
-    "hero": {
-      "ctaText": "Získejte kopii knihy"
-    },
     "promotion": {
-      "timerLabel": "Nabídka končí za",
-      "spotsText": "{cantidad} položek zůstanou za tuto cenu",
-      "message": "Limitovaná nabídka"
-    },
-    "benefits": {
-      "eyebrow": "Váš kompletní kit",
-      "title": "Co je zahrnuto?",
-      "subtitle": "Vše, co potřebujete na jednom místě"
-    },
-    "painPoints": {
-      "eyebrow": "Pro koho je to",
-      "title": "Zní to tak známé?"
-    },
-    "socialProof": {
-      "eyebrow": "Čtenářské svědectví",
-      "title": "Co čtenáři říkají"
-    },
-    "bonuses": {
-      "eyebrow": "zdarma dárek",
-      "title": "Bezplatné bonusy zahrnuty",
-      "subtitle": "Tyto bonusy přicházejí s vaší e-knihou"
-    },
-    "summary": {
-      "title": "Co vaše objednávka obsahuje"
-    },
-    "steps": {
-      "eyebrow": "Metoda, krok za krokem",
-      "title": "Jak to dát do praxe"
-    },
-    "faq": {
-      "title": "Často kladené otázky"
-    },
-    "guarantee": {
-      "title": "Vaše nákupní záruka"
-    },
-    "closing": {
-      "ctaText": "Koupit nyní"
-    },
-    "activity": {
-      "viewersText": "{cantidad} uživatelů sleduje tento produkt nyní",
-      "salesText": "{cantidad} potvrzených nákupů"
+      "timerLabel": "Nabídka končí za"
     }
   }
 };

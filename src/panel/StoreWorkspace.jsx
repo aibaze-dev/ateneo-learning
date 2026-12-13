@@ -4,7 +4,7 @@ import { useAction, useConvex } from 'convex/react';
 import { api } from '@/lib/api.js';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/Field.jsx';
-import { offerPath, productsPath, storePath } from '@/lib/panel-routes.js';
+import { productsPath, storePath } from '@/lib/panel-routes.js';
 import { findLanguage } from '../../shared/languages.js';
 
 export const StoreWorkspaceContext = createContext({ store: null, offer: null, basePath: '/panel' });

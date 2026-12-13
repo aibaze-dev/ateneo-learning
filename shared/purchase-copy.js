@@ -87,8 +87,6 @@ export const spamNotice = (language, email) => formatLandingText(SPAM_NOTICE_COP
 export const SUPPORT_CHAT_COPY = section('supportChat');
 export const supportChatCopy = language => SUPPORT_CHAT_COPY[language] ?? SUPPORT_CHAT_COPY.en;
 // Fixed texts of the landing's floating notice for someone who already bought in this browser.
-export const RETURN_PURCHASE_COPY = section('returnPurchase');
-export const returnPurchaseCopy = language => RETURN_PURCHASE_COPY[language] ?? RETURN_PURCHASE_COPY.en;
 // Fixed texts of the email that answers a support message, in the store's language
 // (shared/languages.js: STORE_LANGUAGE_CODES). A store without a language uses English,
 // like every other default text.
@@ -122,8 +120,6 @@ const BACK_FIELDS = {
   cta: { label: 'Botón para comprar con descuento' },
 };
 export const BACK_POPUP_FIELDS = withValues(BACK_FIELDS, 'backPopup');
-export const POST_LABEL_DEFAULTS = Object.fromEntries(Object.entries(POST_LABEL_FIELDS).map(([key, field]) => [key, field.value]));
-export const POST_LABEL_GROUPS = { confirmation: 'Confirmación de compra', access: 'Links y entrega', offer: 'Textos adicionales de la oferta', video: 'Video', states: 'Estados de la compra', footer: 'Pie y enlaces legales', email: 'Email de compra', support: 'Soporte' };
 export const POST_OPTION_FIELDS = { showCover: 'Mostrar portada de la oferta', showDiscount: 'Mostrar etiqueta de ahorro', showTrust: 'Mostrar sellos de confianza', showPaymentNote: 'Mostrar aclaración de cobro separado' };
 export const POPUP_OPTION_FIELDS = { backCheckout: 'Mostrar oferta al volver atrás en el checkout', postEnabled: 'Mostrar ofertas post-compra', postOnLoad: 'Abrir post-compra al confirmar la compra', postOnReturn: 'Reabrir post-compra al volver a la pestaña', postOnExit: 'Reabrir post-compra al salir con el mouse', postDownsell: 'Mostrar segunda oferta con descuento', postFinal: 'Mostrar última oportunidad' };
 export const POST_OPTION_DEFAULTS = Object.fromEntries(Object.keys(POST_OPTION_FIELDS).map(key => [key, true]));
@@ -133,7 +129,6 @@ export const DOWNSELL_TEXT_KEYS = ['modalTitle', 'modalSubtitle', 'acceptText', 
 export const DOWNSELL_DEFAULTS = Object.fromEntries(Object.entries(BACK_POPUP_FIELDS).filter(([key]) => ['modalTitle', 'modalSubtitle', 'acceptText', 'declineText', 'pageTitle', 'pageSubtitle'].includes(key)).map(([key, field]) => [key, field.value]));
 // Descriptive texts may be left empty; titles, actions and accessible names fall back to their default.
 export const POST_OPTIONAL_FIELDS = ['linksEyebrow', 'linksSubtitle', 'emailedText', 'savedText', 'paymentNote', 'rights'];
-export const BACK_POPUP_OPTIONAL_FIELDS = ['modalSubtitle', 'pageSubtitle', 'finalDiscountText'];
 // The fixed texts of /gracias, the purchase emails and the support page: they follow the store's
 // language. `content.language` carries it from the server.
 export const postLabels = (content = {}, language = content?.language) => defaultTexts('postLabels', language);

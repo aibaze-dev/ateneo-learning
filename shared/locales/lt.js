@@ -142,13 +142,6 @@ export default {
     messageMin: 'Bent {minimo} simbolių',
     messageShort: 'Žinutėje turi būti bent {minimo} simbolių. Dar trūksta: {faltan}.',
   },
-  returnPurchase: {
-    title: 'Jūsų pirkinys paruoštas!',
-    text: 'Šioje parduotuvėje jau pirkote. Jūsų prieigos nuorodos jūsų laukia.',
-    button: 'Peržiūrėti pirkinį',
-    dismiss: 'Toliau naršyti',
-    close: 'Uždaryti',
-  },
   supportReply: {
     subject: 'Re: jūsų žinutė – {tienda}',
     quote: 'Jūsų žinutė',
@@ -308,11 +301,6 @@ export default {
     trustGuaranteeLabel: '{dias} d.',
     trustGuaranteeText: 'Garantija',
   },
-  landingExit: {
-    exitTitle: 'Palaukite akimirką',
-    exitIntro: 'Prieš išeidami pažiūrėkite, ką gaunate įsigiję: {producto}.',
-    exitButton: 'Pirkti dabar',
-  },
   backPopup: {
     modalTitle: 'Palaukite! Turime jums dovaną 🎁',
     modalSubtitle: 'Prieš išeidami pažiūrėkite šią išskirtinę riboto laiko nuolaidą.',
@@ -333,34 +321,6 @@ export default {
     discount: 'Nuolaida',
     cta: 'Gauti pasiūlymą su nuolaida',
   },
-  landingLabels: {
-    savings: 'Sutaupote {importe}',
-    access: 'Prieiga iš karto',
-    payment: 'Saugus mokėjimas',
-    guarantee: '{dias} d. garantija',
-    discount: '{porcentaje} % nuolaida',
-    hours: 'val.',
-    minutes: 'min.',
-    seconds: 'sek.',
-    free: 'Nemokamai',
-    bonusNumber: 'Dovana Nr. {numero}',
-    bonusIncluded: 'Įeina į jūsų pirkinį',
-    bonusValue: 'Vertė:',
-    included: 'Įeina',
-    listen: 'Palieskite, kad įjungtumėte garsą',
-    reference: 'Bendra vertė:',
-    today: 'Šiandienos kaina:',
-    customers: 'Klientai',
-    rating: 'Įvertinimas',
-    satisfaction: 'Pasitenkinimas',
-    verified: 'Patvirtintas pirkimas',
-    allAdded: 'Viskas pridėta',
-    comboSavings: 'Sutaupote {importe}',
-    total: 'Iš viso',
-    rights: 'Visos teisės saugomos.',
-    terms: 'Taisyklės ir sąlygos',
-    privacy: 'Privatumo politika',
-  },
   sections: {
     postPurchase: {
       eyebrow: 'Specialus pasiūlymas jums',
@@ -379,94 +339,8 @@ export default {
     postPurchaseVideo: {
       title: 'Susipažinkite su pasiūlymu',
     },
-    introduction: {
-      eyebrow: 'Naujas būdas pradėti',
-    },
-    transformation: {
-      eyebrow: 'Prieš ir po',
-    },
-    about: {
-      eyebrow: 'Apie mus',
-    },
-    showcase: {
-      eyebrow: 'Kas viduje',
-    },
-    comparison: {
-      eyebrow: 'Pasirinkite, kaip pradėti',
-    },
-    highlights: {
-      eyebrow: 'Ką gaunate',
-      title: 'Sukurta taip, kad būtų paprasta naudoti',
-    },
-    offerTimer: {
-      eyebrow: 'Riboto laiko pasiūlymas',
-      title: 'Įsigykite visą rinkinį šiandien',
-      priceNote: 'Vienkartinis mokėjimas · be prenumeratos',
-    },
-    bonusCards: {
-      eyebrow: 'Įeina į jūsų pirkinį',
-      title: 'Dovanos, kurias gaunate nemokamai',
-    },
-    valueStack: {
-      eyebrow: 'Viskas, ką gaunate',
-      title: 'Visa tai už vieną mokėjimą',
-    },
-    riskFree: {
-      title: 'Jokios rizikos jums',
-    },
-    combo: {
-      eyebrow: 'Susidėliokite savo rinkinį',
-      title: 'Jūsų užsakymas',
-      upsellText: 'Pridėkite priedų su nuolaida prie šio užsakymo',
-      allText: 'Pridėti visus priedus',
-      ctaText: 'Pereiti prie atsiskaitymo',
-      note: 'Saugus mokėjimas',
-    },
-    hero: {
-      ctaText: 'Noriu savo egzemplioriaus',
-    },
     promotion: {
       timerLabel: 'Pasiūlymas baigsis po',
-      spotsText: 'Liko vietų už šią kainą: {cantidad}',
-      message: 'Riboto laiko pasiūlymas',
-    },
-    benefits: {
-      eyebrow: 'Visas jūsų rinkinys',
-      title: 'Kas viduje?',
-      subtitle: 'Viskas, ko reikia, vienoje vietoje',
-    },
-    painPoints: {
-      eyebrow: 'Kam tai skirta',
-      title: 'Ar tai jums pažįstama?',
-    },
-    socialProof: {
-      eyebrow: 'Skaitytojų atsiliepimai',
-      title: 'Ką sako skaitytojai',
-    },
-    bonuses: {
-      eyebrow: 'Nemokama dovana',
-      title: 'Nemokamos dovanos įskaičiuotos',
-      subtitle: 'Šios dovanos pridedamos prie jūsų el. knygos',
-    },
-    summary: {
-      title: 'Kas įeina į jūsų užsakymą',
-    },
-    steps: {
-      eyebrow: 'Metodas žingsnis po žingsnio',
-      title: 'Kaip tai pritaikyti praktiškai',
-    },
-    faq: {
-      title: 'Dažniausiai užduodami klausimai',
-    },
-    guarantee: {
-      title: 'Jūsų pirkimo garantija',
-    },
-    closing: {
-      ctaText: 'Pirkite dabar ir pradėkite',
-    },
-    activity: {
-      viewersText: 'Šį produktą dabar žiūri: {cantidad}',
-      salesText: 'Patvirtintų pirkimų: {cantidad}',
     },
   },
 };

@@ -164,13 +164,6 @@ export default {
     "messageMin": "Almenys {minimo} personatges",
     "messageShort": "El teu missatge necessita un mínim de {minimo} caràcters. {faltan} més per anar."
   },
-  "returnPurchase": {
-    "title": "La teva comanda està preparada!",
-    "text": "Ja has fet una compra aquí. Els teus enllaços estan preparats.",
-    "button": "Veure la seva compra",
-    "dismiss": "Mantenir-se en aquesta pàgina",
-    "close": "Tanca"
-  },
   "supportReply": {
     "subject": "Re: El teu missatge · {tienda}",
     "quote": "El teu missatge",
@@ -339,11 +332,6 @@ export default {
     "trustGuaranteeLabel": "{dias} dies",
     "trustGuaranteeText": "Garantia"
   },
-  "landingExit": {
-    "exitTitle": "Mantenir un segon",
-    "exitIntro": "Abans d'anar, veure què es pot obtenir amb {producto}.",
-    "exitButton": "Compra ara"
-  },
   "backPopup": {
     "modalTitle": "Esperem! tenim un regal per a vostè 🎁",
     "modalSubtitle": "Abans d'anar, feu un cop d'ull a aquest descompte de temps limitat exclusiva.",
@@ -364,34 +352,6 @@ export default {
     "discount": "Descompte",
     "cta": "Obtenir l'oferta disminuïda"
   },
-  "landingLabels": {
-    "savings": "Estalvi · {importe}",
-    "access": "Accés immediat",
-    "payment": "Pagament segur",
-    "guarantee": "Garantia de {dias} dies",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Gratuït",
-    "bonusNumber": "Bonificació {numero}",
-    "bonusIncluded": "Inclòs amb la seva compra",
-    "bonusValue": "El valor:",
-    "included": "inclòs",
-    "listen": "Fes clic per activar el so",
-    "reference": "El valor total:",
-    "today": "El preu d’avui:",
-    "customers": "Clients",
-    "rating": "Valoració",
-    "satisfaction": "Satisfacció",
-    "verified": "Compra verificada",
-    "allAdded": "Tots els articles afegits",
-    "comboSavings": "Estalvi · {importe}",
-    "total": "Total",
-    "rights": "Tots els drets reservats.",
-    "terms": "Termes i condicions",
-    "privacy": "Política de privacitat"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Una oferta especial per a tu",
@@ -410,94 +370,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Explora aquesta oferta"
     },
-    "introduction": {
-      "eyebrow": "Una nova manera de començar"
-    },
-    "transformation": {
-      "eyebrow": "Abans i després"
-    },
-    "about": {
-      "eyebrow": "Sobre nosaltres"
-    },
-    "showcase": {
-      "eyebrow": "El que està inclòs"
-    },
-    "comparison": {
-      "eyebrow": "Seleccionar com començar"
-    },
-    "highlights": {
-      "eyebrow": "El que reben",
-      "title": "Fes per ser fàcil d'utilitzar"
-    },
-    "offerTimer": {
-      "eyebrow": "Oferta de temps limitat",
-      "title": "Obtenir el paquet complet avui",
-      "priceNote": "Un pagament, no hi ha subscripció"
-    },
-    "bonusCards": {
-      "eyebrow": "Inclòs amb la seva compra",
-      "title": "Bonificacions que vénen amb ella, gratuïtes"
-    },
-    "valueStack": {
-      "eyebrow": "Tot el que obtenim",
-      "title": "Tot això per un sol pagament"
-    },
-    "riskFree": {
-      "title": "Risc zero per a tu"
-    },
-    "combo": {
-      "eyebrow": "Construeix el teu paquet",
-      "title": "La teva comanda",
-      "upsellText": "Afegir extra a un descompte amb aquesta comanda",
-      "allText": "Afegir tots els extra",
-      "ctaText": "Continua al pagament",
-      "note": "Pagament segur"
-    },
-    "hero": {
-      "ctaText": "Obtenir la meva còpia del llibre"
-    },
     "promotion": {
-      "timerLabel": "L’oferta acaba d’aquí a",
-      "spotsText": "{cantidad} punts deixats a aquest preu",
-      "message": "Oferta de temps limitat"
-    },
-    "benefits": {
-      "eyebrow": "El teu kit complet",
-      "title": "Què està inclòs?",
-      "subtitle": "Tot el que necessites en un mateix lloc"
-    },
-    "painPoints": {
-      "eyebrow": "Per qui és aquest",
-      "title": "És familiar aquest so?"
-    },
-    "socialProof": {
-      "eyebrow": "Testimonis del lector",
-      "title": "Què diuen els lectors"
-    },
-    "bonuses": {
-      "eyebrow": "Lliure regal",
-      "title": "Bonificacions gratuïtes incloses",
-      "subtitle": "Aquests bonificacions vénen amb el teu e-book"
-    },
-    "summary": {
-      "title": "Què inclou la teva comanda"
-    },
-    "steps": {
-      "eyebrow": "El mètode, pas per pas",
-      "title": "Com posar-ho en pràctica"
-    },
-    "faq": {
-      "title": "Preguntes freqüents"
-    },
-    "guarantee": {
-      "title": "La teva garantia de compra"
-    },
-    "closing": {
-      "ctaText": "Compra ara"
-    },
-    "activity": {
-      "viewersText": "{cantidad} persones estan mirant aquest producte ara",
-      "salesText": "{cantidad} Compres confirmades"
+      "timerLabel": "L’oferta acaba d’aquí a"
     }
   }
 };

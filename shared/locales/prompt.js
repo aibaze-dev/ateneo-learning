@@ -11,7 +11,6 @@ const SECTION_NOTES = {
   post: '/gracias, email de compra y formulario de soporte',
   spamNotice: 'aviso de revisar spam en /gracias',
   supportChat: 'chat de soporte del comprador',
-  returnPurchase: 'aviso para quien ya compró y vuelve a la landing',
   supportReply: 'email que responde un mensaje de soporte',
   recovery: 'email de recuperación de un checkout sin terminar',
   finalDiscount: 'texto del descuento final',
@@ -19,10 +18,8 @@ const SECTION_NOTES = {
   notice: 'aviso de compra de ejemplo',
   paymentPreview: 'vista previa del pago en el editor: tarjeta, número, vencimiento, código y cómo se escribe el vencimiento',
   checkout: 'checkout y su pop-up de salida',
-  landingExit: 'pop-up de salida de la landing',
   backPopup: 'pop-ups de descuento y página /oferta',
-  landingLabels: 'etiquetas de la landing',
-  sections: 'títulos con los que nace cada sección de la landing y la oferta post-compra',
+  sections: 'títulos con los que nace la oferta post-compra y etiqueta del contador del checkout',
 };
 const count = value => typeof value === 'string' ? 1 : value && typeof value === 'object' ? Object.values(value).reduce((total, item) => total + count(item), 0) : 0;
 // Every section a language has to write, with how many texts it holds.

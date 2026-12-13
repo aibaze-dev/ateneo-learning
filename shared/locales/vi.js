@@ -164,13 +164,6 @@ export default {
     "messageMin": "Ít nhất {minimo} nhân vật",
     "messageShort": "Thông điệp của bạn cần ít nhất {minimo} ký tự. {faltan} thêm để đi."
   },
-  "returnPurchase": {
-    "title": "Lệnh của bạn đã sẵn sàng!",
-    "text": "Bạn đã mua hàng ở đây, liên kết của bạn đã sẵn sàng.",
-    "button": "Xem mua hàng của bạn",
-    "dismiss": "Hãy ở lại trang này",
-    "close": "Đóng"
-  },
   "supportReply": {
     "subject": "Re: Thông điệp của bạn · {tienda}",
     "quote": "Thông điệp của bạn",
@@ -339,11 +332,6 @@ export default {
     "trustGuaranteeLabel": "{dias} ngày",
     "trustGuaranteeText": "Bảo hành"
   },
-  "landingExit": {
-    "exitTitle": "Giữ một giây",
-    "exitIntro": "Trước khi bạn đi, xem những gì bạn nhận được với {producto}.",
-    "exitButton": "Mua ngay"
-  },
   "backPopup": {
     "modalTitle": "Chờ! chúng tôi có một món quà cho bạn 🎁",
     "modalSubtitle": "Trước khi bạn đi, hãy nhìn vào giảm giá thời gian giới hạn này.",
@@ -364,34 +352,6 @@ export default {
     "discount": "Giảm giá",
     "cta": "Nhận ưu đãi giảm giá"
   },
-  "landingLabels": {
-    "savings": "Tiết kiệm · {importe}",
-    "access": "Truy cập ngay",
-    "payment": "Thanh toán an toàn",
-    "guarantee": "Bảo hành {dias} ngày",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Miễn phí",
-    "bonusNumber": "Bonus {numero}",
-    "bonusIncluded": "bao gồm trong việc mua hàng của bạn",
-    "bonusValue": "Giá trị :",
-    "included": "bao gồm",
-    "listen": "Nhấn để kích hoạt âm thanh",
-    "reference": "Tổng giá trị:",
-    "today": "Giá ngày hôm nay:",
-    "customers": "Khách hàng",
-    "rating": "Đánh giá",
-    "satisfaction": "hài lòng",
-    "verified": "Mua sắm xác minh",
-    "allAdded": "Tất cả các mục Added",
-    "comboSavings": "Tiết kiệm · {importe}",
-    "total": "Tổng cộng",
-    "rights": "Tất cả các quyền được bảo lưu.",
-    "terms": "Điều khoản và điều kiện",
-    "privacy": "Chính sách riêng tư"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Ưu đãi đặc biệt cho bạn",
@@ -410,94 +370,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Khám phá đề nghị này"
     },
-    "introduction": {
-      "eyebrow": "Một cách mới để bắt đầu"
-    },
-    "transformation": {
-      "eyebrow": "Trước và sau"
-    },
-    "about": {
-      "eyebrow": "Về chúng tôi"
-    },
-    "showcase": {
-      "eyebrow": "Những gì được bao gồm"
-    },
-    "comparison": {
-      "eyebrow": "Chọn cách bắt đầu"
-    },
-    "highlights": {
-      "eyebrow": "Những gì bạn nhận được",
-      "title": "Được làm cho dễ sử dụng"
-    },
-    "offerTimer": {
-      "eyebrow": "Ưu đãi thời gian giới hạn",
-      "title": "Nhận gói đầy đủ hôm nay",
-      "priceNote": "1 thanh toán, không đăng ký."
-    },
-    "bonusCards": {
-      "eyebrow": "bao gồm trong việc mua hàng của bạn",
-      "title": "Bonus mà đi kèm với nó, miễn phí"
-    },
-    "valueStack": {
-      "eyebrow": "Tất cả những gì bạn nhận được",
-      "title": "Tất cả điều này cho một khoản thanh toán duy nhất"
-    },
-    "riskFree": {
-      "title": "0 Rủi ro cho bạn"
-    },
-    "combo": {
-      "eyebrow": "Xây dựng bundle của bạn",
-      "title": "Đơn hàng của bạn",
-      "upsellText": "Thêm chi tiết tại một giảm giá với đơn đặt hàng này",
-      "allText": "Thêm tất cả Extra",
-      "ctaText": "Tiếp tục thanh toán",
-      "note": "Thanh toán an toàn"
-    },
-    "hero": {
-      "ctaText": "Nhận bản sao của cuốn sách"
-    },
     "promotion": {
-      "timerLabel": "Ưu đãi kết thúc sau",
-      "spotsText": "{cantidad} điểm còn lại với giá này",
-      "message": "Ưu đãi thời gian giới hạn"
-    },
-    "benefits": {
-      "eyebrow": "Kit hoàn chỉnh của bạn",
-      "title": "Điều gì được bao gồm?",
-      "subtitle": "Tất cả những gì bạn cần ở một nơi"
-    },
-    "painPoints": {
-      "eyebrow": "Đây là cho ai",
-      "title": "Liệu âm thanh này có quen thuộc không?"
-    },
-    "socialProof": {
-      "eyebrow": "Đọc Tuyên Ngôn",
-      "title": "Những gì người đọc nói"
-    },
-    "bonuses": {
-      "eyebrow": "Quà tặng miễn phí",
-      "title": "Bonus miễn phí bao gồm",
-      "subtitle": "Những tiền thưởng này đến với ebook của bạn"
-    },
-    "summary": {
-      "title": "Lệnh của bạn bao gồm"
-    },
-    "steps": {
-      "eyebrow": "Phương pháp, từng bước",
-      "title": "Làm thế nào để thực hiện nó"
-    },
-    "faq": {
-      "title": "Câu hỏi thường xuyên"
-    },
-    "guarantee": {
-      "title": "Bảo hành mua hàng của bạn"
-    },
-    "closing": {
-      "ctaText": "Mua ngay"
-    },
-    "activity": {
-      "viewersText": "{cantidad} người đang xem sản phẩm này hiện tại",
-      "salesText": "{cantidad} Mua sắm được xác nhận"
+      "timerLabel": "Ưu đãi kết thúc sau"
     }
   }
 };

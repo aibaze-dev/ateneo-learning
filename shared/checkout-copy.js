@@ -78,9 +78,6 @@ const FIELDS = {
 };
 export const CHECKOUT_FIELDS = withValues(FIELDS, 'checkout');
 // The texts of the conversion pieces may be left empty: an empty one hides that line or seal.
-const BOOST_TEXTS = Object.keys(FIELDS).filter(key => FIELDS[key].group === 'boost');
-export const CHECKOUT_OPTIONAL_FIELDS = [...BOOST_TEXTS, 'guaranteeFallback', 'emailHint', 'purchaseText', 'purchaseLocationText', 'noticeAge', 'noticeExample', 'exitEmoji', 'exitClosing', 'exitGuarantee', 'exitGuaranteeDays'];
-export const CHECKOUT_GROUPS = { header: 'Encabezado y confianza', personal: 'Datos personales', payment: 'Pago', summary: 'Resumen de compra', extras: 'Extras', activity: 'Actividad y avisos', legal: 'Enlaces legales', errors: 'Carga, errores y validación', boost: 'Urgencia, cupos y sellos', exit: 'Popup al salir' };
 export const CHECKOUT_FLAGS = { showActivity: 'Mostrar barra de actividad simulada', showTimer: 'Mostrar contador (en el checkout, el vencimiento real de la sesión de pago)', notifications: 'Mostrar avisos de compra simulados', showTrust: 'Mostrar sellos de confianza', showGuarantee: 'Mostrar garantía configurada', showExit: 'Mostrar popup al salir' };
 // Optional conversion pieces: every one starts off, so a checkout only changes when its seller turns them on.
 export const CHECKOUT_BOOST_FLAGS = {

@@ -164,13 +164,6 @@ export default {
     "messageMin": "Најмалку {minimo} знаци",
     "messageShort": "Вашата порака треба најмалку {minimo} знаци. {faltan} повеќе да одат."
   },
-  "returnPurchase": {
-    "title": "Вашата нарачка е подготвена!",
-    "text": "Веќе сте направиле купување тука. Вашите линкови се подготвени.",
-    "button": "Погледнете ја вашата куповина",
-    "dismiss": "Останете на оваа страница",
-    "close": "Затвори"
-  },
   "supportReply": {
     "subject": "Re: Вашата порака · {tienda}",
     "quote": "Вашата порака",
@@ -339,11 +332,6 @@ export default {
     "trustGuaranteeLabel": "{dias} дена",
     "trustGuaranteeText": "Гаранција"
   },
-  "landingExit": {
-    "exitTitle": "Држете се во секунда",
-    "exitIntro": "Пред да одите, видите што ќе добиете со {producto}.",
-    "exitButton": "Купи веднаш"
-  },
   "backPopup": {
     "modalTitle": "Имаме поклон за вас 🎁",
     "modalSubtitle": "Пред да одите, погледнете ја оваа ексклузивна ограничена временска попуст.",
@@ -364,34 +352,6 @@ export default {
     "discount": "Попуст",
     "cta": "Добивајте ја попуштената понуда"
   },
-  "landingLabels": {
-    "savings": "Заштеда · {importe}",
-    "access": "Веднаш достапно",
-    "payment": "Безбедно плаќање",
-    "guarantee": "{dias}-дневна гаранција",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Бесплатно",
-    "bonusNumber": "Бонус {numero}",
-    "bonusIncluded": "Вклучено со вашата куповина",
-    "bonusValue": "Вредност на:",
-    "included": "Вклучени",
-    "listen": "Натиснете за активирање на звукот",
-    "reference": "Вкупна вредност :",
-    "today": "Денешната цена е:",
-    "customers": "Клиентите",
-    "rating": "Оцена",
-    "satisfaction": "задоволство",
-    "verified": "Проверена куповина",
-    "allAdded": "Сите додадени предмети",
-    "comboSavings": "Заштеда · {importe}",
-    "total": "Вкупно",
-    "rights": "Сите права се задржени.",
-    "terms": "Услови за користење",
-    "privacy": "Политика за приватност"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Специјална понуда за вас",
@@ -410,94 +370,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Пронајдете ја оваа понуда"
     },
-    "introduction": {
-      "eyebrow": "Нов начин да се започне"
-    },
-    "transformation": {
-      "eyebrow": "Пред и после"
-    },
-    "about": {
-      "eyebrow": "За нас"
-    },
-    "showcase": {
-      "eyebrow": "Што е вклучено"
-    },
-    "comparison": {
-      "eyebrow": "Изберете како да започнете"
-    },
-    "highlights": {
-      "eyebrow": "Што ќе добиете",
-      "title": "Направена за лесно да се користи"
-    },
-    "offerTimer": {
-      "eyebrow": "Ограничено време понуда",
-      "title": "Добивајте го комплетен пакет денес",
-      "priceNote": "Едно плаќање, без претплата"
-    },
-    "bonusCards": {
-      "eyebrow": "Вклучено со вашата куповина",
-      "title": "Бонуси кои доаѓаат со него, слободни"
-    },
-    "valueStack": {
-      "eyebrow": "Сè што ќе добиете",
-      "title": "Сето ова за едно плаќање"
-    },
-    "riskFree": {
-      "title": "Низ ризик за вас"
-    },
-    "combo": {
-      "eyebrow": "Изградете ја вашата кутија",
-      "title": "Вашата нарачка",
-      "upsellText": "Додавање на екстраси на попуст со оваа нарачка",
-      "allText": "Додадете ги сите екстра",
-      "ctaText": "Продолжи кон плаќање",
-      "note": "Безбедно плаќање"
-    },
-    "hero": {
-      "ctaText": "Добивајте ја мојата копија на книгата"
-    },
     "promotion": {
-      "timerLabel": "Понудата истекува за",
-      "spotsText": "{cantidad} места оставени на оваа цена",
-      "message": "Ограничено време понуда"
-    },
-    "benefits": {
-      "eyebrow": "Вашиот комплетен кит",
-      "title": "Што е вклучено?",
-      "subtitle": "Сè што ви е потребно на едно место"
-    },
-    "painPoints": {
-      "eyebrow": "За кого е ова",
-      "title": "Дали ова звучи познато?"
-    },
-    "socialProof": {
-      "eyebrow": "Свидетелства на читателите",
-      "title": "Што велат читателите"
-    },
-    "bonuses": {
-      "eyebrow": "Бесплатен подарок",
-      "title": "Бесплатни бонуси вклучени",
-      "subtitle": "Овие бонуси доаѓаат со вашата е-книга"
-    },
-    "summary": {
-      "title": "Што вашата нарачка вклучува"
-    },
-    "steps": {
-      "eyebrow": "Методот, чекор по чекор",
-      "title": "Како да го ставите во пракса"
-    },
-    "faq": {
-      "title": "Често поставувани прашања"
-    },
-    "guarantee": {
-      "title": "Вашата гаранција за купување"
-    },
-    "closing": {
-      "ctaText": "Купи веднаш"
-    },
-    "activity": {
-      "viewersText": "{cantidad} луѓе сега го гледаат овој производ",
-      "salesText": "{cantidad} Потврдени купувања"
+      "timerLabel": "Понудата истекува за"
     }
   }
 };

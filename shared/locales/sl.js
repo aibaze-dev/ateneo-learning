@@ -164,13 +164,6 @@ export default {
     "messageMin": "Najmanj {minimo} znakov",
     "messageShort": "Vaša sporočila potrebujejo najmanj {minimo} znakov. {faltan} več, da gredo."
   },
-  "returnPurchase": {
-    "title": "Vaša naročila so pripravljena!",
-    "text": "Kupili ste že tukaj, vaši povezavci so pripravljeni.",
-    "button": "Oglejte si nakup",
-    "dismiss": "ostanite na tej strani",
-    "close": "Zapri"
-  },
   "supportReply": {
     "subject": "Re: Vaša sporočila · {tienda}",
     "quote": "Vaša sporočila",
@@ -339,11 +332,6 @@ export default {
     "trustGuaranteeLabel": "{dias} dni",
     "trustGuaranteeText": "jamstvo"
   },
-  "landingExit": {
-    "exitTitle": "Držite se na drugi",
-    "exitIntro": "Preden odideš, poglej, kaj dobiš z {producto}.",
-    "exitButton": "Kupi zdaj"
-  },
   "backPopup": {
     "modalTitle": "Čakaj! imamo darilo za vas 🎁",
     "modalSubtitle": "Pred odhodom si oglejte to ekskluzivno omejeno časovno popust.",
@@ -364,34 +352,6 @@ export default {
     "discount": "Popust",
     "cta": "Pridobite popustno ponudbo"
   },
-  "landingLabels": {
-    "savings": "Prihranek · {importe}",
-    "access": "Takojšen dostop",
-    "payment": "Varno plačilo",
-    "guarantee": "{dias}-dnevna garancija",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Brezplačno",
-    "bonusNumber": "Bonus {numero}",
-    "bonusIncluded": "Vključena s svojo nakupom",
-    "bonusValue": "Vrednost je:",
-    "included": "Vključena",
-    "listen": "Kliknite za aktiviranje zvoka",
-    "reference": "Skupna vrednost :",
-    "today": "Danes je cena:",
-    "customers": "stranke",
-    "rating": "Ocena",
-    "satisfaction": "zadovoljstvo",
-    "verified": "Preverjeni nakup",
-    "allAdded": "Vsi elementi dodani",
-    "comboSavings": "Prihranek · {importe}",
-    "total": "Skupaj",
-    "rights": "Vse pravice pridržane.",
-    "terms": "Splošni pogoji",
-    "privacy": "Politika zasebnosti"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Posebna ponudba za vas",
@@ -410,94 +370,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Oglejte si to ponudbo"
     },
-    "introduction": {
-      "eyebrow": "Novi način za začetek"
-    },
-    "transformation": {
-      "eyebrow": "Pred in po"
-    },
-    "about": {
-      "eyebrow": "O nas"
-    },
-    "showcase": {
-      "eyebrow": "Kaj je vključeno"
-    },
-    "comparison": {
-      "eyebrow": "Izberite, kako začeti"
-    },
-    "highlights": {
-      "eyebrow": "Kaj prejmete",
-      "title": "Izdelana, da je enostavna za uporabo"
-    },
-    "offerTimer": {
-      "eyebrow": "Z omejenim časom ponudbe",
-      "title": "Pridobite celoten paket danes",
-      "priceNote": "1 plačilo, brez naročnine"
-    },
-    "bonusCards": {
-      "eyebrow": "Vključena s svojo nakupom",
-      "title": "Bonusi, ki prihajajo z njim, brezplačno"
-    },
-    "valueStack": {
-      "eyebrow": "Vse, kar dobite",
-      "title": "Vse to za eno plačilo"
-    },
-    "riskFree": {
-      "title": "Zero tveganje za vas"
-    },
-    "combo": {
-      "eyebrow": "Zgradite svoj paket",
-      "title": "Vaše naročilo",
-      "upsellText": "Dodajte dodatke na popust s to naročilo",
-      "allText": "Dodaj vse dodatke",
-      "ctaText": "Nadaljuj na plačilo",
-      "note": "Varno plačilo"
-    },
-    "hero": {
-      "ctaText": "Pridobite kopijo knjige"
-    },
     "promotion": {
-      "timerLabel": "Ponudba poteče čez",
-      "spotsText": "{cantidad} točk ostalo po tej ceni",
-      "message": "Z omejenim časom ponudbe"
-    },
-    "benefits": {
-      "eyebrow": "Vaš komplet kit",
-      "title": "Kaj je vključeno?",
-      "subtitle": "Vse, kar potrebujete na enem mestu"
-    },
-    "painPoints": {
-      "eyebrow": "Za koga je to",
-      "title": "Ali je to zvok znan?"
-    },
-    "socialProof": {
-      "eyebrow": "Čitalci pričevanja",
-      "title": "Kaj pravijo bralci"
-    },
-    "bonuses": {
-      "eyebrow": "Brezplačna darila",
-      "title": "Brezplačni bonusi vključeni",
-      "subtitle": "Ti bonusi prihajajo s svojo e-knjigo"
-    },
-    "summary": {
-      "title": "Kaj vaša naročila vključujejo"
-    },
-    "steps": {
-      "eyebrow": "Metoda, korak za korakom",
-      "title": "Kako ga vstaviti v prakso"
-    },
-    "faq": {
-      "title": "Pogosto postavljena vprašanja"
-    },
-    "guarantee": {
-      "title": "Vaša nakupna garancija"
-    },
-    "closing": {
-      "ctaText": "Kupi zdaj"
-    },
-    "activity": {
-      "viewersText": "{cantidad} ljudi trenutno pregleda ta izdelek",
-      "salesText": "{cantidad} Potrjene nakupe"
+      "timerLabel": "Ponudba poteče čez"
     }
   }
 };

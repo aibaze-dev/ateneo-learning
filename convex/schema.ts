@@ -42,7 +42,7 @@ export const checkoutContent = v.object({
   })),
   postOptions: optionalFlags(POST_OPTION_FIELDS),
   popupOptions: optionalFlags(POPUP_OPTION_FIELDS),
-  // A hex. Empty: the brand's color.
+  // A hex. Empty: the default color (shared/classic-design.js CLASSIC_ACCENT).
   purchaseStyle: v.optional(v.object({ accentColor: v.optional(v.string()) })),
   postPurchaseBenefits: v.optional(v.object({
     enabled: v.optional(v.boolean()), title: v.string(), subtitle: v.optional(v.string()),

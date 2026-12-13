@@ -164,13 +164,6 @@ export default {
     "messageMin": "Принаймні {minimo} персонажі",
     "messageShort": "Повідомлення потребує щонайменше {minimo} символів. {faltan} більше для переходу."
   },
-  "returnPurchase": {
-    "title": "Ваша замовлення готова!",
-    "text": "Ви вже зробили покупку тут. Ваші посилання готові.",
-    "button": "Дивіться Ваш покупка",
-    "dismiss": "Залишайтеся на цій сторінці",
-    "close": "Закрити"
-  },
   "supportReply": {
     "subject": "Re: Ваше послання · {tienda}",
     "quote": "Ваше послання",
@@ -339,11 +332,6 @@ export default {
     "trustGuaranteeLabel": "{dias} дн.",
     "trustGuaranteeText": "Гарантія"
   },
-  "landingExit": {
-    "exitTitle": "Залишайтеся на секунду",
-    "exitIntro": "Перед тим, як піти, подивіться, що ви отримуєте з {producto}.",
-    "exitButton": "Купити зараз"
-  },
   "backPopup": {
     "modalTitle": "Ми маємо подарунок для вас 🎁",
     "modalSubtitle": "Перед тим, як піти, подивіться на цей ексклюзивний обмежений час знижка.",
@@ -364,34 +352,6 @@ export default {
     "discount": "Знижка",
     "cta": "Отримайте знижкову пропозицію"
   },
-  "landingLabels": {
-    "savings": "Економія · {importe}",
-    "access": "Миттєвий доступ",
-    "payment": "Безпечна оплата",
-    "guarantee": "Гарантія на {dias} дні",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Безкоштовно",
-    "bonusNumber": "Бонус {numero}",
-    "bonusIncluded": "Включено з вашою покупкою",
-    "bonusValue": "цінності :",
-    "included": "Включено",
-    "listen": "Натисніть, щоб активувати звук",
-    "reference": "Загальна вартість:",
-    "today": "Ціна на сьогодні:",
-    "customers": "Клієнти",
-    "rating": "Оцінка",
-    "satisfaction": "Задоволення",
-    "verified": "Перевірка покупки",
-    "allAdded": "Всі елементи додано",
-    "comboSavings": "Економія · {importe}",
-    "total": "Разом",
-    "rights": "Всі права захищені.",
-    "terms": "Умови придбання",
-    "privacy": "Політика конфіденційності"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Особлива пропозиція для Вас",
@@ -410,94 +370,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Розглянемо цю пропозицію"
     },
-    "introduction": {
-      "eyebrow": "Новий спосіб почати"
-    },
-    "transformation": {
-      "eyebrow": "До і після"
-    },
-    "about": {
-      "eyebrow": "Про нас"
-    },
-    "showcase": {
-      "eyebrow": "Що включається"
-    },
-    "comparison": {
-      "eyebrow": "Вибирайте, як почати"
-    },
-    "highlights": {
-      "eyebrow": "Що ви отримуєте",
-      "title": "Зроблено для легкого використання"
-    },
-    "offerTimer": {
-      "eyebrow": "Ограничений час пропозиції",
-      "title": "Отримайте повний пакет сьогодні",
-      "priceNote": "1 платіж, без підписки"
-    },
-    "bonusCards": {
-      "eyebrow": "Включено з вашою покупкою",
-      "title": "Бонуси, які приходять з нею, безкоштовні"
-    },
-    "valueStack": {
-      "eyebrow": "Все, що ви отримуєте",
-      "title": "Все це за одну плату"
-    },
-    "riskFree": {
-      "title": "Неймовірний ризик для вас"
-    },
-    "combo": {
-      "eyebrow": "Створіть свою палубу",
-      "title": "Ваше замовлення",
-      "upsellText": "Додайте екстраси за знижкою за цією замовленням",
-      "allText": "Додайте всі додатки",
-      "ctaText": "Перейти до оплати",
-      "note": "Безпечна оплата"
-    },
-    "hero": {
-      "ctaText": "Отримайте копію книги"
-    },
     "promotion": {
-      "timerLabel": "До кінця пропозиції",
-      "spotsText": "{cantidad} місця залишилися за ціною",
-      "message": "Ограничений час пропозиції"
-    },
-    "benefits": {
-      "eyebrow": "Ваш повний кіт",
-      "title": "Що включається?",
-      "subtitle": "Все, що вам потрібно в одному місці"
-    },
-    "painPoints": {
-      "eyebrow": "Для кого це є",
-      "title": "Чи знайомий цей звук?"
-    },
-    "socialProof": {
-      "eyebrow": "Свідчення читачів",
-      "title": "Про що говорять читачі"
-    },
-    "bonuses": {
-      "eyebrow": "Безкоштовний подарунок",
-      "title": "Безкоштовні бонуси включені",
-      "subtitle": "Ці бонуси приходять з вашою електронною книгою"
-    },
-    "summary": {
-      "title": "Що включає ваш замовлення"
-    },
-    "steps": {
-      "eyebrow": "Метод, крок за кроком",
-      "title": "Як його ввести в практику"
-    },
-    "faq": {
-      "title": "Часто задавані запитання"
-    },
-    "guarantee": {
-      "title": "Ваша гарантія покупки"
-    },
-    "closing": {
-      "ctaText": "Купити зараз"
-    },
-    "activity": {
-      "viewersText": "{cantidad} людини зараз переглядають цей продукт",
-      "salesText": "{cantidad} Постанова про закупівлю"
+      "timerLabel": "До кінця пропозиції"
     }
   }
 };

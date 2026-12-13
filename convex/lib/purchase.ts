@@ -75,7 +75,7 @@ export async function storedCheckout(ctx: QueryCtx, offerId: Id<'offers'>, draft
 }
 
 // What the purchase pages of a store show: the offer's checkout in the store's language, painted
-// with its color (the brand's while it has none). The example purchase notices come from where
+// with its color (the default one while it has none). The example purchase notices come from where
 // the store's language is spoken.
 export async function purchaseContent(ctx: QueryCtx, store: Store, draft = false) {
   const offer = await ctx.db.get(store.offerId);

@@ -194,7 +194,7 @@ describe('a store is born active', () => {
 
 describe('removing a store', () => {
   const USED = 'Esta tienda ya tiene visitas, contactos o compras registradas: pasala a borrador en lugar de eliminarla.';
-  const SOURCE = 'Desde esta tienda se edita la oferta: es la de su idioma original. Eliminá primero los otros mercados.';
+  const SOURCE = 'Este es el mercado original de la oferta: de él toman sus precios y su quiz los demás. Eliminá primero los otros mercados.';
   const remove = (admin, id) => admin.mutation(api.stores.remove, { id });
   // What a store received, each inserted as the public flows leave it.
   const records = {

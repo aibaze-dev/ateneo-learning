@@ -164,13 +164,6 @@ export default {
     "messageMin": "მინიმუმ {minimo} სიმბოლო",
     "messageShort": "საჭიროა მინიმუმ {minimo} სიმბოლო. აკლია {faltan}."
   },
-  "returnPurchase": {
-    "title": "თქვენი შეკვეთა მზადაა!",
-    "text": "აქ უკვე შეიძინეთ პროდუქტი. ბმულები მზადაა.",
-    "button": "შენაძენის ნახვა",
-    "dismiss": "დათვალიერების გაგრძელება",
-    "close": "დახურვა"
-  },
   "supportReply": {
     "subject": "პასუხი თქვენს წერილზე · {tienda}",
     "quote": "თქვენი შეტყობინება",
@@ -339,11 +332,6 @@ export default {
     "trustGuaranteeLabel": "{dias} დღე",
     "trustGuaranteeText": "გარანტია"
   },
-  "landingExit": {
-    "exitTitle": "ერთი წუთით",
-    "exitIntro": "წასვლამდე ნახეთ, რას მოიცავს {producto}.",
-    "exitButton": "ყიდვა"
-  },
   "backPopup": {
     "modalTitle": "მოიცადეთ! საჩუქარი გვაქვს 🎁",
     "modalSubtitle": "წასვლამდე ნახეთ ეს დროებითი ფასდაკლება.",
@@ -364,34 +352,6 @@ export default {
     "discount": "ფასდაკლება",
     "cta": "შეძენა ფასდაკლებით"
   },
-  "landingLabels": {
-    "savings": "დანაზოგი · {importe}",
-    "access": "მყისიერი წვდომა",
-    "payment": "უსაფრთხო გადახდა",
-    "guarantee": "{dias} დღის გარანტია",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "უფასო",
-    "bonusNumber": "ბონუსი {numero}",
-    "bonusIncluded": "შენაძენში შედის",
-    "bonusValue": "ღირებულება",
-    "included": "შედის",
-    "listen": "ხმის ჩართვა",
-    "reference": "სრული ღირებულება",
-    "today": "დღევანდელი ფასი",
-    "customers": "მომხმარებლები",
-    "rating": "შეფასება",
-    "satisfaction": "კმაყოფილება",
-    "verified": "დადასტურებული შესყიდვა",
-    "allAdded": "ყველაფერი დამატებულია",
-    "comboSavings": "დანაზოგი · {importe}",
-    "total": "სულ",
-    "rights": "ყველა უფლება დაცულია.",
-    "terms": "წესები და პირობები",
-    "privacy": "კონფიდენციალურობის პოლიტიკა"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "სპეციალური შეთავაზება თქვენთვის",
@@ -410,94 +370,8 @@ export default {
     "postPurchaseVideo": {
       "title": "გაეცანით შეთავაზებას"
     },
-    "introduction": {
-      "eyebrow": "დაწყების ახალი გზა"
-    },
-    "transformation": {
-      "eyebrow": "მანამდე და შემდეგ"
-    },
-    "about": {
-      "eyebrow": "ჩვენ შესახებ"
-    },
-    "showcase": {
-      "eyebrow": "შიგთავსი"
-    },
-    "comparison": {
-      "eyebrow": "აირჩიეთ, როგორ დაიწყოთ"
-    },
-    "highlights": {
-      "eyebrow": "რას მიიღებთ",
-      "title": "მარტივად გამოსაყენებელი"
-    },
-    "offerTimer": {
-      "eyebrow": "დროებითი შეთავაზება",
-      "title": "მიიღეთ სრული ნაკრები დღეს",
-      "priceNote": "ერთჯერადი გადახდა · გამოწერის გარეშე"
-    },
-    "bonusCards": {
-      "eyebrow": "შენაძენში შედის",
-      "title": "უფასო ბონუსები"
-    },
-    "valueStack": {
-      "eyebrow": "ყველაფერი, რასაც მიიღებთ",
-      "title": "ყველაფერი ერთი გადახდით"
-    },
-    "riskFree": {
-      "title": "რისკის გარეშე"
-    },
-    "combo": {
-      "eyebrow": "შექმენით თქვენი ნაკრები",
-      "title": "თქვენი შეკვეთა",
-      "upsellText": "დაამატეთ შეთავაზებები ფასდაკლებით",
-      "allText": "ყველას დამატება",
-      "ctaText": "გადახდაზე გადასვლა",
-      "note": "უსაფრთხო გადახდა"
-    },
-    "hero": {
-      "ctaText": "ჩემი ასლის მიღება"
-    },
     "promotion": {
-      "timerLabel": "შეთავაზების დასრულებამდე",
-      "spotsText": "ამ ფასად დარჩა {cantidad} ადგილი",
-      "message": "დროებითი შეთავაზება"
-    },
-    "benefits": {
-      "eyebrow": "სრული ნაკრები",
-      "title": "რას მოიცავს?",
-      "subtitle": "ყველაფერი ერთ ადგილას"
-    },
-    "painPoints": {
-      "eyebrow": "ვისთვისაა განკუთვნილი",
-      "title": "ნაცნობი სიტუაციაა?"
-    },
-    "socialProof": {
-      "eyebrow": "მკითხველთა შეფასებები",
-      "title": "რას ამბობენ მკითხველები"
-    },
-    "bonuses": {
-      "eyebrow": "უფასო ბონუსი",
-      "title": "უფასო ბონუსები მოყვება",
-      "subtitle": "ეს ბონუსები მოყვება ელექტრონულ წიგნს"
-    },
-    "summary": {
-      "title": "რას მოიცავს შეკვეთა"
-    },
-    "steps": {
-      "eyebrow": "მეთოდი ეტაპობრივად",
-      "title": "როგორ გამოვიყენოთ პრაქტიკაში"
-    },
-    "faq": {
-      "title": "ხშირი კითხვები"
-    },
-    "guarantee": {
-      "title": "შენაძენის გარანტია"
-    },
-    "closing": {
-      "ctaText": "შეიძინეთ და დაიწყეთ"
-    },
-    "activity": {
-      "viewersText": "ახლა პროდუქტს ათვალიერებს {cantidad} ადამიანი",
-      "salesText": "დადასტურებული შესყიდვები · {cantidad}"
+      "timerLabel": "შეთავაზების დასრულებამდე"
     }
   }
 };

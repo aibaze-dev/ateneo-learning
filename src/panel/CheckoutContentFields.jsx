@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { ArrowRight, Flame, RotateCcw } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { OptionFields } from './PurchaseCopyFields.jsx';
+import { OptionFields } from './OptionFields.jsx';
 
 const { showExit, ...presentationFlags } = CHECKOUT_FLAGS;
 const FLAG_HINTS = {

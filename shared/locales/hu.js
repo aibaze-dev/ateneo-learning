@@ -164,13 +164,6 @@ export default {
     "messageMin": "Legalább {minimo} karakter",
     "messageShort": "Az üzenetnek legalább {minimo} karakterre van szüksége. {faltan} további lépésre."
   },
-  "returnPurchase": {
-    "title": "A megrendelés készen áll!",
-    "text": "Ön már megvásárolta itt. A linkek készen állnak.",
-    "button": "Lásd a vásárlást",
-    "dismiss": "maradjon ezen az oldalon",
-    "close": "Bezárás"
-  },
   "supportReply": {
     "subject": "Re: Az Ön üzenete · {tienda}",
     "quote": "Az Ön üzenete",
@@ -339,11 +332,6 @@ export default {
     "trustGuaranteeLabel": "{dias} nap",
     "trustGuaranteeText": "garancia"
   },
-  "landingExit": {
-    "exitTitle": "Tartsa egy másodpercben",
-    "exitIntro": "Mielőtt elindulna, nézd meg, mit kapsz a {producto}-vel.",
-    "exitButton": "Megveszem"
-  },
   "backPopup": {
     "modalTitle": "Várj! van egy ajándék neked 🎁",
     "modalSubtitle": "Mielőtt elindulna, nézd meg ezt az exkluzív korlátozott idejű kedvezményt.",
@@ -364,34 +352,6 @@ export default {
     "discount": "Kedvezmény",
     "cta": "Kapja meg a kedvezményes ajánlatot"
   },
-  "landingLabels": {
-    "savings": "Megtakarítás · {importe}",
-    "access": "Azonnali hozzáférés",
-    "payment": "Biztonságos fizetés",
-    "guarantee": "{dias} napos garancia",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Ingyenes",
-    "bonusNumber": "Bónusz {numero}",
-    "bonusIncluded": "Az Ön vásárlásával együtt",
-    "bonusValue": "Az érték:",
-    "included": "beleértve",
-    "listen": "Kattintson a hang aktiválására",
-    "reference": "A teljes érték:",
-    "today": "A mai árak:",
-    "customers": "ügyfelek",
-    "rating": "Értékelés",
-    "satisfaction": "elégedettség",
-    "verified": "Ellenőrzött vásárlás",
-    "allAdded": "Összes hozzáadott elem",
-    "comboSavings": "Megtakarítás · {importe}",
-    "total": "Összesen",
-    "rights": "Minden jog fenntartva.",
-    "terms": "Általános szerződési feltételek",
-    "privacy": "Adatvédelmi politika"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Különleges ajánlat Önnek",
@@ -410,94 +370,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Fedezze fel ezt az ajánlatot"
     },
-    "introduction": {
-      "eyebrow": "Új módja annak, hogy elkezdődjön"
-    },
-    "transformation": {
-      "eyebrow": "Mielőtt és miután"
-    },
-    "about": {
-      "eyebrow": "Rólunk"
-    },
-    "showcase": {
-      "eyebrow": "Amit beleértve"
-    },
-    "comparison": {
-      "eyebrow": "Válassza ki, hogyan kell elkezdeni"
-    },
-    "highlights": {
-      "eyebrow": "Amit kapsz",
-      "title": "Használathoz könnyen készült"
-    },
-    "offerTimer": {
-      "eyebrow": "Korlátozott idő ajánlat",
-      "title": "Szerezze meg a teljes csomagot ma",
-      "priceNote": "Egy fizetés, nincs előfizetés."
-    },
-    "bonusCards": {
-      "eyebrow": "Az Ön vásárlásával együtt",
-      "title": "Bónuszok, amelyek vele jönnek, ingyenes"
-    },
-    "valueStack": {
-      "eyebrow": "Minden, amit kapsz",
-      "title": "Mindez egy fizetésért"
-    },
-    "riskFree": {
-      "title": "Null kockázat az Ön számára"
-    },
-    "combo": {
-      "eyebrow": "Építsd meg a csomagodat",
-      "title": "Rendelésed",
-      "upsellText": "Add extra a kedvezményt ezzel a megrendeléssel",
-      "allText": "Hozzáadjuk az összes extra",
-      "ctaText": "Tovább a fizetéshez",
-      "note": "Biztonságos fizetés"
-    },
-    "hero": {
-      "ctaText": "Kapjon a könyv másolatát"
-    },
     "promotion": {
-      "timerLabel": "Az ajánlatból hátralévő idő",
-      "spotsText": "{cantidad} pont maradt ebben az áron",
-      "message": "Korlátozott idő ajánlat"
-    },
-    "benefits": {
-      "eyebrow": "A teljes kit",
-      "title": "Mit is tartalmaz?",
-      "subtitle": "Minden, amire szüksége van egy helyen"
-    },
-    "painPoints": {
-      "eyebrow": "Kinek ez a",
-      "title": "Ez a hang ismerős?"
-    },
-    "socialProof": {
-      "eyebrow": "olvasói tanúvallomások",
-      "title": "Mit mondanak az olvasók"
-    },
-    "bonuses": {
-      "eyebrow": "Ingyenes ajándék",
-      "title": "Ingyenes bónuszok beleértve",
-      "subtitle": "Ezek a bónuszok jönnek az e-könyv"
-    },
-    "summary": {
-      "title": "Amit a megrendelés tartalmaz"
-    },
-    "steps": {
-      "eyebrow": "A módszer, lépésről lépésre",
-      "title": "Hogyan lehet ezt a gyakorlatba hozni"
-    },
-    "faq": {
-      "title": "Gyakori kérdések"
-    },
-    "guarantee": {
-      "title": "Vásárlási garancia"
-    },
-    "closing": {
-      "ctaText": "Megveszem"
-    },
-    "activity": {
-      "viewersText": "{cantidad} ember jelenleg megtekintette ezt a terméket",
-      "salesText": "{cantidad} Megerősített vásárlás"
+      "timerLabel": "Az ajánlatból hátralévő idő"
     }
   }
 };

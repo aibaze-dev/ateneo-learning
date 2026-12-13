@@ -12,7 +12,7 @@ export const uploadUrl = mutation({ args: {}, handler: async ctx => {
 } });
 
 export const finalize = mutation({
-  args: { storageId: v.id('_storage'), kind: v.union(v.literal('image'), v.literal('loop'), v.literal('video'), v.literal('file')) },
+  args: { storageId: v.id('_storage'), kind: v.union(v.literal('image'), v.literal('video'), v.literal('file')) },
   handler: async (ctx, { storageId, kind }) => {
     await requireAdmin(ctx);
     const file = await ctx.db.system.get(storageId);

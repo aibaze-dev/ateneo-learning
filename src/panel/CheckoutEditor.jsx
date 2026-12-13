@@ -20,7 +20,7 @@ import { checkoutColorPrompt, checkoutPending, isHexColor, normalizeCheckout } f
 import { CHECKOUT_SECTIONS as SECTIONS, CHECKOUT_TABS as TABS, checkoutSectionTab } from '../../shared/checkout-sections.js';
 import { NOTICE_REGION_BY_LANGUAGE } from '../../shared/landing-copy.js';
 import { CLASSIC_ACCENT } from '../../shared/classic-design.js';
-import { OptionFields } from './PurchaseCopyFields.jsx';
+import { OptionFields } from './OptionFields.jsx';
 import PopupJourney from './PopupJourney.jsx';
 import CheckoutContentFields from './CheckoutContentFields.jsx';
 import CheckoutFrame from './CheckoutFrame.jsx';
@@ -242,8 +242,8 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
         <h2 className="text-lg font-semibold">Color del checkout</h2>
         <Field label="Color" hint="Pinta el checkout, sus popups, /oferta, /gracias y los emails de compra, en todos los mercados. El texto de los botones ajusta su contraste solo.">{ids => <div className="flex flex-wrap items-center gap-3">
           <input {...ids} type="color" className="h-11 w-14 cursor-pointer rounded border" value={ownColor || CLASSIC_ACCENT} onChange={event => change('purchaseStyle', { accentColor: event.target.value })} disabled={Boolean(busy)} />
-          <span className="text-sm text-muted-foreground">{ownColor ? `Color propio: ${ownColor}` : 'Color de la marca'}</span>
-          {ownColor && <Button type="button" variant="ghost" size="sm" disabled={Boolean(busy)} onClick={() => change('purchaseStyle', { accentColor: '' })}>Volver al color de la marca</Button>}
+          <span className="text-sm text-muted-foreground">{ownColor ? `Color propio: ${ownColor}` : 'Color por defecto'}</span>
+          {ownColor && <Button type="button" variant="ghost" size="sm" disabled={Boolean(busy)} onClick={() => change('purchaseStyle', { accentColor: '' })}>Volver al color por defecto</Button>}
         </div>}</Field>
         <div className="space-y-2">
           <Button type="button" variant="outline" disabled={Boolean(prompt.copying)} onClick={() => prompt.copy('color', upload => checkoutColorPrompt({ upload, offerId: offer._id, offerName: offer.name }))}>

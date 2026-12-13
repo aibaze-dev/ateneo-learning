@@ -7,17 +7,18 @@
 //                   translationNote (how the translation prompt names the language and a rule
 //                   of its own), noticeRegion (names and cities of the example purchase notices).
 //   storefront      loading and unavailable pages, and texts no seller edits.
-//   post            /gracias, the purchase email and the support form (editable in the panel).
-//   spamNotice, supportChat, returnPurchase, supportReply, recovery, finalDiscount
+//   post            /gracias, the purchase email and the support form.
+//   spamNotice, supportChat, supportReply, recovery, finalDiscount
 //                   fixed texts of the pages and emails after a purchase.
 //   quiz            fixed texts of the public quiz; `errors` follows the order of en.js.
 //   notice          the example purchase notice.
 //   paymentPreview  the editor's checkout preview: card, number, expiry and security code labels,
 //                   and how the expiry is written.
-//   checkout, landingExit, backPopup, landingLabels, sections
-//                   texts a store starts with and its seller may rewrite: the checkout, the exit
-//                   pop-up of the landing, the discount pop-ups, the labels of the landing and the
-//                   headings of each of its sections.
+//   checkout, backPopup
+//                   fixed texts of the checkout (its exit pop-up included), of the discount
+//                   pop-ups and of /oferta.
+//   sections        texts the checkout of an offer starts with and its seller may rewrite: the
+//                   headings of the post-purchase offer; and the label of the checkout's timer.
 import fr from './fr.js';
 import ja from './ja.js';
 import ca from './ca.js';
@@ -85,17 +86,13 @@ export const section = name => byLanguage(locale => locale[name]);
 export const translations = name => byLanguage(locale => locale[name], false);
 
 // ---- Default texts follow the store's language ----
-// A store's content names its parts (checkout, postLabels, labels, hero, benefits…). These are
-// the texts each part starts with, in every language, under those same names.
-const exitTexts = checkout => Object.fromEntries(Object.entries(checkout).filter(([key]) => key.startsWith('exit')));
+// The purchase pages name their parts (checkout, postLabels, backPopup, postPurchaseBenefits…).
+// These are the texts of each part, in every language, under those same names.
 const contentTexts = locale => ({
   checkout: { ...locale.checkout, ...locale.notice },
-  landingExit: { ...exitTexts(locale.checkout ?? {}), ...locale.landingExit },
   backPopup: { ...locale.backPopup, finalDiscountText: locale.finalDiscount },
   postLabels: locale.post,
-  labels: locale.landingLabels,
   ...locale.sections,
-  activity: { ...locale.sections?.activity, purchaseText: locale.notice?.purchaseText, purchaseLocationText: locale.notice?.purchaseLocationText },
 });
 const ENGLISH_TEXTS = contentTexts(en);
 // English fills in what a language has not written yet.
@@ -108,7 +105,6 @@ const TEXTS = byLanguage(locale => {
 const previousNotice = { purchaseText: ['{nombre} compró el e-book'], purchaseLocationText: ['desde {ciudad}'], noticeAge: ['hace {minutos} min'], noticeExample: ['Aviso de ejemplo'], noticeClose: ['Cerrar aviso de compra'] };
 const RETIRED = {
   checkout: previousNotice,
-  activity: previousNotice,
   postPurchase: { downsellTitle: ['Una oportunidad más'], downsellText: ['Sumá este producto con un descuento especial.'], downsellCtaText: ['Sí, lo quiero con descuento'] },
 };
 

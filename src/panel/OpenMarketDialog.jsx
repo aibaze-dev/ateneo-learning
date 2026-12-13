@@ -22,7 +22,7 @@ function TranslationStatus({ state, language, error, offerId, onRetry, quiz = ''
   const box = 'flex items-start gap-3 rounded-lg border p-4 text-sm leading-6';
   if (state === 'running') return <div className={box} role="status">
     <LoaderCircle className="mt-0.5 size-5 shrink-0 animate-spin text-primary" aria-hidden="true" />
-    <p><strong className="font-semibold">Traduciendo a {name}…</strong> El checkout, los productos y el quiz de la oferta se están traduciendo. Puede tardar uno o dos minutos: mientras tanto, completá lo de abajo.</p>
+    <p><strong className="font-semibold">Traduciendo a {name}…</strong> El checkout y los productos de la oferta se están traduciendo, y el quiz del mercado original se copia traducido a este. Puede tardar uno o dos minutos: mientras tanto, completá lo de abajo.</p>
   </div>;
   if (state === 'failed') return <div className={`${box} border-destructive/40`} role="alert">
     <CircleAlert className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden="true" />

@@ -5,7 +5,7 @@ import { requireAdmin } from './lib/permissions';
 import { generateJson, DEFAULT_MODEL } from './lib/claude';
 import { fail } from './lib/validation';
 import { assertQuiz, newStep, TONES } from '../shared/quiz.js';
-import { storeProductName } from '../shared/product-copy.js';
+import { storeProductDescription, storeProductName } from '../shared/product-copy.js';
 import { offerProducts } from './lib/sale';
 import { writingLanguage } from '../shared/languages.js';
 import { quizCopy } from '../shared/quiz-copy.js';
@@ -23,7 +23,7 @@ const finalPage=object({planName:string,now:side,after:side,metrics:{type:'array
  features:{type:'array',items:object({icon:string,title:string})},mockups:{type:'array',items:object(imageFields)}});
 const labels=object({start:string,contact:string,consent:string,loading:string,loadingItems:{type:'array',items:string},goals:string,features:string,recommended:string,level:string});
 const schema=object({labels,title:string,description:string,visualStyle:string,finalPage,...imageFields,steps:{type:'array',items:object({type:{type:'string',enum:['single','multiple','text','number','date','info']},title:string,description:string,...imageFields,options:{type:'array',items:object({label:string,description:string})}})},results:{type:'array',items:object({id:string,title:string,description:string,...imageFields})}});
-export const context = internalQuery({args:{storeId:v.id('stores')},handler:async(ctx,{storeId})=>{await requireAdmin(ctx);const store=await ctx.db.get(storeId);if(!store)fail('Tienda no disponible.');const product=(await offerProducts(ctx,store.offerId)).find(item=>item.role==='main');if(!product)fail('Agregá el producto principal de la oferta antes de usar el asistente.');const offer=await ctx.db.get(store.offerId);const language=offer?.sourceLanguage ?? store.language;return {language,name:storeProductName(product,language),description:product.description};}});
+export const context = internalQuery({args:{storeId:v.id('stores')},handler:async(ctx,{storeId})=>{await requireAdmin(ctx);const store=await ctx.db.get(storeId);if(!store)fail('Tienda no disponible.');const product=(await offerProducts(ctx,store.offerId)).find(item=>item.role==='main');if(!product)fail('Agregá el producto principal de la oferta antes de usar el asistente.');/* The quiz is this market's: it is written in the market's language. */const language=store.language;return {language,name:storeProductName(product,language),description:storeProductDescription(product,language)};}});
 export const generate = action({args:{storeId:v.id('stores'),quiz:v.any(),audience:v.string(),goal:v.string(),tone:v.string(),length:v.number(),mode:v.optional(v.union(v.literal('append'),v.literal('replace')))},handler:async(ctx,args)=>{
  const product=await ctx.runQuery(makeFunctionReference<'query'>('quiz_wizard:context'),{storeId:args.storeId});
  const quiz=assertQuiz(args.quiz);
@@ -67,7 +67,7 @@ export const generate = action({args:{storeId:v.id('stores'),quiz:v.any(),audien
   const steps=[intro,...inserted,loading,contact];
   const kept=new Set(steps.map((s:any)=>s.id));
   // Final-page blocks keep their design; references to replaced questions are dropped.
-  const commercial=['offer','benefits','faq','testimonials','guarantee','promotion','image','video','text','features','rating','beforeAfter','planSummary','goals'];
+  const commercial=['offer','benefits','faq','testimonials','guarantee','image','video','text','features','rating','beforeAfter','planSummary','goals'];
   const blocks=fallback.blocks.filter((b:any)=>commercial.includes(b.type)&&!b.when&&!/\{\{(?:answer|score|calc):/.test(JSON.stringify(b)))
    .map((b:any)=>b.type==='planSummary'?{...b,items:(b.items||[]).filter((i:any)=>kept.has(i.stepId))}:b.type==='goals'&&!kept.has(b.stepId)?{...b,stepId:undefined}:b)
    .filter((b:any)=>b.type!=='planSummary'||b.items.length>0);

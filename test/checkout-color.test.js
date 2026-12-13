@@ -63,7 +63,7 @@ describe('the color sent to an offer’s checkout', () => {
     expect(await f.draftColor()).toBe('#0055aa');
     const cleared = await f.sendColor({ color: '' });
     expect(cleared.status).toBe(200);
-    // Nothing is published yet, so the brand's color is what buyers already see.
+    // Nothing is published yet, so the default color is what buyers already see.
     expect(await cleared.json()).toEqual({ ok: true, status: 'draft', color: '', live: true });
     expect(await f.draftColor()).toBe('');
     expect((await f.checkout()).draft.guarantee).toEqual(content.guarantee);
@@ -120,7 +120,7 @@ describe('the color sent to an offer’s checkout', () => {
     expect([await f.accent(), await f.accent('guide-pt')]).toEqual([PURPLE, PURPLE]);
     await f.publish();
     expect([await f.accent(), await f.accent('guide-pt')]).toEqual(['#0055aa', '#0055aa']);
-    // Taken away and published, every market is back on the brand's color.
+    // Taken away and published, every market is back on the default color.
     expect(await (await f.sendColor({ color: '' })).json()).toMatchObject({ color: '', live: false });
     await f.publish();
     expect([await f.accent(), await f.accent('guide-pt')]).toEqual([CLASSIC_ACCENT, CLASSIC_ACCENT]);

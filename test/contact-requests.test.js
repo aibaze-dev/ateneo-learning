@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { backend, signedIn, openStore, openCheckout, mockResend } from './helpers';
-import { communicationLabels as postLabels, POST_LABEL_GROUPS } from '../shared/purchase-copy.js';
+import { communicationLabels as postLabels } from '../shared/purchase-copy.js';
 import { CLASSIC_ACCENT } from '../shared/classic-design.js';
 import { clientIp } from '../convex/lib/request_ip';
 
@@ -78,9 +78,8 @@ describe('public support form', () => {
     expect(await draft.t.query(api.contact_requests.page, { subdomain: 'draft-store' })).toBeNull();
   });
 
-  it('has default texts in their own group, the same whatever a checkout saved', () => {
+  it('has default texts, the same whatever a checkout saved', () => {
     const labels = postLabels({});
-    expect(POST_LABEL_GROUPS.support).toBe('Soporte');
     expect(labels.supportTitle).toBe('Need help?');
     expect(labels.supportLink).toBe('Contact support');
     expect(postLabels({ postLabels: { supportTitle: '¿Necesitás ayuda?' } }).supportTitle).toBe('Need help?');

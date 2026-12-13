@@ -164,13 +164,6 @@ export default {
     "messageMin": "Minimum {minimo} watak",
     "messageShort": "Mesej anda memerlukan sekurang-kurangnya {minimo} aksara. {faltan} lagi untuk pergi."
   },
-  "returnPurchase": {
-    "title": "Pesanan anda sudah siap!",
-    "text": "Anda telah membuat pembelian di sini. Pautan anda sudah siap.",
-    "button": "Lihat pembelian anda",
-    "dismiss": "Tetap di halaman ini",
-    "close": "Tutup"
-  },
   "supportReply": {
     "subject": "Re: mesej anda · {tienda}",
     "quote": "mesej anda",
@@ -339,11 +332,6 @@ export default {
     "trustGuaranteeLabel": "{dias} hari",
     "trustGuaranteeText": "Jaminan"
   },
-  "landingExit": {
-    "exitTitle": "Tahan pada satu saat",
-    "exitIntro": "Sebelum anda pergi, lihat apa yang anda dapatkan dengan {producto}.",
-    "exitButton": "Beli sekarang"
-  },
   "backPopup": {
     "modalTitle": "Kami mempunyai hadiah untuk anda 🎁",
     "modalSubtitle": "Sebelum anda pergi, lihat diskaun terhad ini.",
@@ -364,34 +352,6 @@ export default {
     "discount": "Diskaun",
     "cta": "Dapatkan tawaran diskaun"
   },
-  "landingLabels": {
-    "savings": "Penjimatan · {importe}",
-    "access": "Akses segera",
-    "payment": "Pembayaran selamat",
-    "guarantee": "Jaminan {dias} hari",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Percuma",
-    "bonusNumber": "Perkhidmatan Bonus {numero}",
-    "bonusIncluded": "Termasuk dengan pembelian anda",
-    "bonusValue": "Nilai yang :",
-    "included": "Termasuk",
-    "listen": "Tekan untuk mengaktifkan bunyi",
-    "reference": "Nilai Keseluruhan :",
-    "today": "Harga hari ini :",
-    "customers": "Pelanggan",
-    "rating": "Penilaian",
-    "satisfaction": "Kepuasan",
-    "verified": "Pembelian yang disahkan",
-    "allAdded": "Semua item ditambah",
-    "comboSavings": "Penjimatan · {importe}",
-    "total": "Jumlah",
-    "rights": "Semua hak dilindungi.",
-    "terms": "Terma dan syarat",
-    "privacy": "Kebijakan Privasi"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Tawaran istimewa untuk anda",
@@ -410,94 +370,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Lihat tawaran ini"
     },
-    "introduction": {
-      "eyebrow": "Cara baru untuk memulakan"
-    },
-    "transformation": {
-      "eyebrow": "sebelum dan selepas"
-    },
-    "about": {
-      "eyebrow": "Tentang Kami"
-    },
-    "showcase": {
-      "eyebrow": "Apa yang dimasukkan"
-    },
-    "comparison": {
-      "eyebrow": "Pilih cara untuk memulakan"
-    },
-    "highlights": {
-      "eyebrow": "Apa yang anda terima",
-      "title": "dibuat untuk mudah digunakan"
-    },
-    "offerTimer": {
-      "eyebrow": "Penawaran Tempoh Terhad",
-      "title": "Dapatkan paket lengkap hari ini",
-      "priceNote": "Pembayaran : Tiada langganan"
-    },
-    "bonusCards": {
-      "eyebrow": "Termasuk dengan pembelian anda",
-      "title": "Bonus yang datang dengan itu, percuma"
-    },
-    "valueStack": {
-      "eyebrow": "Apa sahaja yang anda dapatkan",
-      "title": "Semua ini untuk satu pembayaran"
-    },
-    "riskFree": {
-      "title": "0 risiko untuk anda"
-    },
-    "combo": {
-      "eyebrow": "Membina pakej anda",
-      "title": "Pesanan anda",
-      "upsellText": "Tambah tambahan pada diskaun dengan pesanan ini",
-      "allText": "Tambah semua tambahan",
-      "ctaText": "Teruskan ke pembayaran",
-      "note": "Pembayaran selamat"
-    },
-    "hero": {
-      "ctaText": "Dapatkan salinan buku saya"
-    },
     "promotion": {
-      "timerLabel": "Tawaran tamat dalam",
-      "spotsText": "{cantidad} titik yang ditinggalkan pada harga ini",
-      "message": "Penawaran Tempoh Terhad"
-    },
-    "benefits": {
-      "eyebrow": "Kit lengkap anda",
-      "title": "Apa yang dimasukkan?",
-      "subtitle": "Semua yang anda perlukan di satu tempat"
-    },
-    "painPoints": {
-      "eyebrow": "Siapakah yang ini untuk",
-      "title": "Adakah bunyi ini biasa?"
-    },
-    "socialProof": {
-      "eyebrow": "Pembaca Kesaksian",
-      "title": "Apa yang pembaca katakan"
-    },
-    "bonuses": {
-      "eyebrow": "Hadiah Percuma",
-      "title": "Bonus percuma termasuk",
-      "subtitle": "Bonus ini datang dengan e-book anda"
-    },
-    "summary": {
-      "title": "Apa yang pesanan anda termasuk"
-    },
-    "steps": {
-      "eyebrow": "Kaedah, langkah demi langkah",
-      "title": "Bagaimana untuk meletakkannya dalam amalan"
-    },
-    "faq": {
-      "title": "Soalan-soalan yang kerap ditanya"
-    },
-    "guarantee": {
-      "title": "Jaminan Pembelian Anda"
-    },
-    "closing": {
-      "ctaText": "Beli sekarang"
-    },
-    "activity": {
-      "viewersText": "{cantidad} orang sedang menonton produk ini sekarang",
-      "salesText": "{cantidad} pembelian yang disahkan"
+      "timerLabel": "Tawaran tamat dalam"
     }
   }
 };

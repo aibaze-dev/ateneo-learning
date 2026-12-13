@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { api } from './api';
 import { backend, signedIn, openStore, mockStripe, sendWebhook, stripeEvent, WEBHOOK_SECRET, claudeReply } from './helpers';
-import { createAdvancedQuizTemplate as createQuizTemplate, createQuizTemplate as createFunnelTemplate, feedbackFor, gaugeFor, statPercent, personalize, validateQuiz, assertQuiz, evaluate, contextFor, initialSession, advanceSession, validateAnswer, newStep, nextStep, resultFor, applicableQuestions } from '../shared/quiz.js';
+import { createAdvancedQuizTemplate as createQuizTemplate, createQuizTemplate as createFunnelTemplate, feedbackFor, gaugeFor, statPercent, personalize, validateQuiz, assertQuiz, evaluate, contextFor, initialSession, advanceSession, validateAnswer, newStep, resultFor, applicableQuestions } from '../shared/quiz.js';
 vi.mock('../convex/lib/analytics_ip', async original => ({...await original(),requestIp:vi.fn(async()=> '192.0.2.1')}));
 const token=()=>crypto.randomUUID()+crypto.randomUUID();
 const command=(session,value,direction='next')=>({revision:session.revision,commandId:crypto.randomUUID(),value,direction});

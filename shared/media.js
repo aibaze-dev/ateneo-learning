@@ -2,21 +2,18 @@
 //
 // Videos are served from Convex storage and every byte a visitor downloads counts as data egress,
 // so their limits are about what each visit costs, not what storage can hold:
-// - `loop`: landing section videos (content, kit). They autoplay for every visitor who reaches
-//   the section, so they must stay light: a 15–30 s 720p clip fits in 6 MB.
-// - `video`: VSLs (quiz, post-purchase, downsell offer). Fewer people see them, but they are
-//   longer: 40 MB is ~5 min at 720p and 1 Mbps, or ~9 min at 600 kbps.
+// `video` is a VSL (quiz, post-purchase, downsell offer): 40 MB is ~5 min at 720p and 1 Mbps, or
+// ~9 min at 600 kbps.
 const VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/ogg'];
 const COMPRESS_HINT = 'Comprimilo antes de subirlo (por ejemplo con HandBrake, preset “Fast 720p30”).';
 
 export const MEDIA = {
   image: { types: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'], maxBytes: 5 * 1024 * 1024, formats: 'JPG, PNG, WebP, GIF o AVIF', maxMB: 5 },
-  loop: { types: VIDEO_TYPES, maxBytes: 6 * 1024 * 1024, formats: 'MP4, WebM u OGV', maxMB: 6, sizeHint: COMPRESS_HINT },
   video: { types: VIDEO_TYPES, maxBytes: 40 * 1024 * 1024, formats: 'MP4, WebM u OGV', maxMB: 40, sizeHint: COMPRESS_HINT },
   file: { types: ['application/pdf', 'application/epub+zip', 'application/zip', 'application/x-zip-compressed'], maxBytes: 100 * 1024 * 1024, formats: 'PDF, EPUB o ZIP', maxMB: 100 },
 };
 
-export const isVideoKind = kind => kind === 'video' || kind === 'loop';
+export const isVideoKind = kind => kind === 'video';
 
 const megabytes = bytes => (bytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, '');
 

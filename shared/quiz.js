@@ -1,6 +1,6 @@
 // Shared, deterministic quiz language. Never evaluates user JavaScript.
 export const STEP_TYPES = ['intro', 'single', 'multiple', 'text', 'number', 'measure', 'date', 'info', 'contact', 'summary', 'transition', 'loading'];
-export const BLOCK_TYPES = ['text', 'image', 'video', 'answers', 'metric', 'scale', 'comparison', 'line', 'bar', 'benefits', 'offer', 'testimonials', 'faq', 'guarantee', 'promotion', 'planSummary', 'goals', 'features', 'rating', 'beforeAfter', 'nowAfter', 'gauge', 'stats'];
+export const BLOCK_TYPES = ['text', 'image', 'video', 'answers', 'metric', 'scale', 'comparison', 'line', 'bar', 'benefits', 'offer', 'testimonials', 'faq', 'guarantee', 'planSummary', 'goals', 'features', 'rating', 'beforeAfter', 'nowAfter', 'gauge', 'stats'];
 // Feedback tones shown inside a step: green, amber, red and neutral.
 export const TONES = ['good', 'warn', 'bad', 'info'];
 export const IMAGE_LAYOUTS = ['top', 'hero-bottom', 'side', 'none'];
@@ -528,7 +528,6 @@ export function createAdvancedQuizTemplate(productName = 'tu próximo objetivo')
       { id: 'image', type: 'image', enabled: false, title: 'Conocé el material', imageUrl: '' },
       { id: 'video', type: 'video', enabled: false, title: 'Presentación', videoUrl: '' },
       { id: 'testimonials', type: 'testimonials', enabled: false, title: 'Opiniones de lectores', items: [] },
-      { id: 'promotion', type: 'promotion', enabled: false, title: 'Propuesta disponible', text: '' },
       { id: 'offer', type: 'offer', title: 'Qué incluye tu compra' },
       { id: 'faq', type: 'faq', title: 'Preguntas frecuentes', items: [{ title: '¿Dónde accedo al material?', text: 'Los enlaces se muestran cuando se confirma el pago.' }] },
       { id: 'guarantee', type: 'guarantee', text: '', imageUrl: '' },

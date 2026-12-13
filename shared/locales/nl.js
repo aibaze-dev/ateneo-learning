@@ -164,13 +164,6 @@ export default {
     "messageMin": "Minimaal {minimo} tekens",
     "messageShort": "Uw bericht heeft minstens {minimo} tekens nodig. {faltan} meer te gaan."
   },
-  "returnPurchase": {
-    "title": "Uw bestelling is klaar!",
-    "text": "U hebt hier al een aankoop gedaan. Uw links zijn klaar.",
-    "button": "Zie uw aankoop",
-    "dismiss": "Blijf op deze pagina",
-    "close": "Sluiten"
-  },
   "supportReply": {
     "subject": "Re: Uw boodschap · {tienda}",
     "quote": "Uw boodschap",
@@ -339,11 +332,6 @@ export default {
     "trustGuaranteeLabel": "{dias} dagen",
     "trustGuaranteeText": "Garantie"
   },
-  "landingExit": {
-    "exitTitle": "Houd een tweede",
-    "exitIntro": "Voordat je gaat, zie wat je met {producto} krijgt.",
-    "exitButton": "Nu kopen"
-  },
   "backPopup": {
     "modalTitle": "Wacht! we hebben een cadeau voor u 🎁",
     "modalSubtitle": "Voordat je gaat, kijk dan eens naar deze exclusieve korting.",
@@ -364,34 +352,6 @@ export default {
     "discount": "Korting",
     "cta": "Krijg het korting aangeboden"
   },
-  "landingLabels": {
-    "savings": "Besparing · {importe}",
-    "access": "Direct toegang",
-    "payment": "Veilig betalen",
-    "guarantee": "{dias} dagen garantie",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Gratis",
-    "bonusNumber": "Bonus {numero}",
-    "bonusIncluded": "Inbegrepen met uw aankoop",
-    "bonusValue": "De waarde:",
-    "included": "Inbegrepen",
-    "listen": "Tap om geluid te activeren",
-    "reference": "Algemene waarde :",
-    "today": "De prijs van vandaag:",
-    "customers": "Klanten",
-    "rating": "Beoordeling",
-    "satisfaction": "tevredenheid",
-    "verified": "Gecertificeerde aankoop",
-    "allAdded": "Alle items toegevoegd",
-    "comboSavings": "Besparing · {importe}",
-    "total": "Totaal",
-    "rights": "Alle rechten bewaard.",
-    "terms": "Algemene voorwaarden",
-    "privacy": "Privacybeleid"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Een bijzondere aanbieding voor jou",
@@ -410,94 +370,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Ontdek dit aanbod"
     },
-    "introduction": {
-      "eyebrow": "Een nieuwe manier om te beginnen"
-    },
-    "transformation": {
-      "eyebrow": "Voordat en na"
-    },
-    "about": {
-      "eyebrow": "Over ons"
-    },
-    "showcase": {
-      "eyebrow": "Wat is opgenomen"
-    },
-    "comparison": {
-      "eyebrow": "Kies hoe je begint"
-    },
-    "highlights": {
-      "eyebrow": "Wat je ontvangt",
-      "title": "gemaakt om gemakkelijk te gebruiken te zijn"
-    },
-    "offerTimer": {
-      "eyebrow": "Beperkte tijd aanbieding",
-      "title": "Krijg vandaag het volledige pakket",
-      "priceNote": "Een abonnement, geen abonnement."
-    },
-    "bonusCards": {
-      "eyebrow": "Inbegrepen met uw aankoop",
-      "title": "Bonussen die ermee komen, gratis"
-    },
-    "valueStack": {
-      "eyebrow": "Alles wat je krijgt",
-      "title": "Dit alles voor een enkele betaling"
-    },
-    "riskFree": {
-      "title": "Zero risico voor jou"
-    },
-    "combo": {
-      "eyebrow": "Maak je bundel",
-      "title": "Je bestelling",
-      "upsellText": "Voeg extra's toe aan een korting met deze bestelling",
-      "allText": "Alle extra toevoegen",
-      "ctaText": "Naar betalen",
-      "note": "Veilig betalen"
-    },
-    "hero": {
-      "ctaText": "Krijg mijn kopie van het boek"
-    },
     "promotion": {
-      "timerLabel": "Aanbieding eindigt over",
-      "spotsText": "{cantidad} punten achtergelaten tegen deze prijs",
-      "message": "Beperkte tijd aanbieding"
-    },
-    "benefits": {
-      "eyebrow": "Uw volledige kit",
-      "title": "Wat is er inbegrepen?",
-      "subtitle": "Alles wat je nodig hebt op één plek"
-    },
-    "painPoints": {
-      "eyebrow": "Voor wie dit is",
-      "title": "Is dit geluid bekend?"
-    },
-    "socialProof": {
-      "eyebrow": "Leser getuigenissen",
-      "title": "Wat de lezers zeggen"
-    },
-    "bonuses": {
-      "eyebrow": "Gratis cadeautje",
-      "title": "Gratis bonussen inclusief",
-      "subtitle": "Deze bonussen komen met uw e-book"
-    },
-    "summary": {
-      "title": "Wat uw bestelling bevat"
-    },
-    "steps": {
-      "eyebrow": "De methode, stap voor stap",
-      "title": "Hoe het in de praktijk te zetten"
-    },
-    "faq": {
-      "title": "Vaak gestelde vragen"
-    },
-    "guarantee": {
-      "title": "Uw aankoopgarantie"
-    },
-    "closing": {
-      "ctaText": "Nu kopen"
-    },
-    "activity": {
-      "viewersText": "{cantidad} mensen kijken dit product nu",
-      "salesText": "{cantidad} bevestigde aankopen"
+      "timerLabel": "Aanbieding eindigt over"
     }
   }
 };

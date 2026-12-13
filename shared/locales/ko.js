@@ -164,13 +164,6 @@ export default {
     "messageMin": "적어도 {minimo} 개의 캐릭터",
     "messageShort": "메시지에는 최소 {minimo}자리가 필요합니다.{faltan} 더 가야합니다."
   },
-  "returnPurchase": {
-    "title": "당신의 주문은 준비되어 있습니다!",
-    "text": "당신은 이미 여기에서 구매했습니다.당신의 링크가 준비되어 있습니다.",
-    "button": "당신의 구매를 보세요",
-    "dismiss": "이 페이지에 머물러",
-    "close": "닫기"
-  },
   "supportReply": {
     "subject": "Re: 당신의 메시지 · {tienda}",
     "quote": "당신의 메시지",
@@ -339,11 +332,6 @@ export default {
     "trustGuaranteeLabel": "{dias}일",
     "trustGuaranteeText": "보증"
   },
-  "landingExit": {
-    "exitTitle": "1초를 지켜라",
-    "exitIntro": "당신이 떠나기 전에, {producto}로 무엇을 얻는지 확인하십시오.",
-    "exitButton": "지금 구매"
-  },
   "backPopup": {
     "modalTitle": "기다리세요!우리는 당신을 위해 선물을 가지고 있습니다 🎁",
     "modalSubtitle": "당신이 가기 전에, 이 독점적 인 제한 시간 할인을 살펴보십시오.",
@@ -364,34 +352,6 @@ export default {
     "discount": "할인",
     "cta": "할인된 제안을 받으세요."
   },
-  "landingLabels": {
-    "savings": "절약 금액 · {importe}",
-    "access": "즉시 이용 가능",
-    "payment": "안전한 결제",
-    "guarantee": "{dias}일 보증",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "무료",
-    "bonusNumber": "보너스 {numero}",
-    "bonusIncluded": "당신의 구매에 포함된",
-    "bonusValue": "가치 :",
-    "included": "포함된",
-    "listen": "소리를 활성화하려면 탭을 탭합니다.",
-    "reference": "전체 가치 :",
-    "today": "오늘의 가격 :",
-    "customers": "고객들",
-    "rating": "평점",
-    "satisfaction": "만족도",
-    "verified": "확인된 구매",
-    "allAdded": "모든 항목 추가",
-    "comboSavings": "절약 금액 · {importe}",
-    "total": "합계",
-    "rights": "모든 권리 보유.",
-    "terms": "이용 약관",
-    "privacy": "개인정보 정책"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "당신을 위한 특별한 제안",
@@ -410,94 +370,8 @@ export default {
     "postPurchaseVideo": {
       "title": "이 제안을 탐구하라"
     },
-    "introduction": {
-      "eyebrow": "시작하는 새로운 방법"
-    },
-    "transformation": {
-      "eyebrow": "이전 및 후"
-    },
-    "about": {
-      "eyebrow": "우리에 대해서"
-    },
-    "showcase": {
-      "eyebrow": "무엇이 포함되어 있는지"
-    },
-    "comparison": {
-      "eyebrow": "시작하는 방법을 선택하십시오"
-    },
-    "highlights": {
-      "eyebrow": "당신이 받은 것들",
-      "title": "사용하기 쉬운 것으로 만들어진"
-    },
-    "offerTimer": {
-      "eyebrow": "제한시간 제안",
-      "title": "오늘 완전한 패키지를 받으세요.",
-      "priceNote": "1회 지불, 가입 없음"
-    },
-    "bonusCards": {
-      "eyebrow": "당신의 구매에 포함된",
-      "title": "그것과 함께 오는 보너스, 무료"
-    },
-    "valueStack": {
-      "eyebrow": "당신이 얻는 모든 것",
-      "title": "이 모든 것은 단일 지불을 위해"
-    },
-    "riskFree": {
-      "title": "0 위험은 당신을 위해"
-    },
-    "combo": {
-      "eyebrow": "당신의 패널을 만들기",
-      "title": "주문 내역",
-      "upsellText": "이 주문으로 할인으로 추가 추가",
-      "allText": "모든 추가 추가",
-      "ctaText": "결제하러 가기",
-      "note": "안전한 결제"
-    },
-    "hero": {
-      "ctaText": "책의 내 복사본을 얻으십시오."
-    },
     "promotion": {
-      "timerLabel": "혜택 종료까지",
-      "spotsText": "이 가격에 남아있는 {cantidad} 점",
-      "message": "제한시간 제안"
-    },
-    "benefits": {
-      "eyebrow": "당신의 전체 키트",
-      "title": "무엇이 포함되어 있습니까?",
-      "subtitle": "한 곳에 필요한 모든 것"
-    },
-    "painPoints": {
-      "eyebrow": "이것이 누구를 위한 것인가",
-      "title": "이 소리가 익숙한가요?"
-    },
-    "socialProof": {
-      "eyebrow": "리더 증언",
-      "title": "독자들이 말하는 것"
-    },
-    "bonuses": {
-      "eyebrow": "무료 선물",
-      "title": "무료 보너스 포함",
-      "subtitle": "이 보너스는 귀하의 eBook과 함께 제공됩니다."
-    },
-    "summary": {
-      "title": "당신의 주문에 포함된"
-    },
-    "steps": {
-      "eyebrow": "방법, 단계별 단계",
-      "title": "어떻게 그것을 실천에 넣어"
-    },
-    "faq": {
-      "title": "자주 묻는 질문들"
-    },
-    "guarantee": {
-      "title": "당신의 구매 보증"
-    },
-    "closing": {
-      "ctaText": "지금 구매"
-    },
-    "activity": {
-      "viewersText": "{cantidad}명이 현재 이 제품을 보고 있습니다.",
-      "salesText": "{cantidad} 확인된 구매"
+      "timerLabel": "혜택 종료까지"
     }
   }
 };

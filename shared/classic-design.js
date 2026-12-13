@@ -1,5 +1,5 @@
 // The palette of the purchase pages (checkout, /oferta, /gracias, their popups) and of the
-// purchase emails. It is built from one color: the checkout's own, or the brand's.
+// purchase emails. It is built from one color: the checkout's own, or this default.
 export const CLASSIC_ACCENT = '#f56b20';
 
 export function classicAccent(value) {

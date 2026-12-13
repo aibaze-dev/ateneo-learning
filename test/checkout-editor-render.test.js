@@ -56,20 +56,20 @@ describe('the checkout editor', () => {
     expect(render({ checkout: { sourceLanguage: 'es', draft: EMPTY_CHECKOUT, published: null } })).toContain('Se usa el checkout predeterminado.');
   });
 
-  it('has the color of the checkout: the brand’s, or its own, and the prompt that sends it', () => {
+  it('has the color of the checkout: the default one, or its own, and the prompt that sends it', () => {
     const html = render();
     expect(html).toContain('Color del checkout');
-    expect(html).toContain('Color de la marca');
+    expect(html).toContain('Color por defecto');
     expect(html).toContain(`value="${CLASSIC_ACCENT}"`);
     expect(html).toContain('Copiar prompt de color');
-    expect(html).not.toContain('Volver al color de la marca');
+    expect(html).not.toContain('Volver al color por defecto');
     // No other color reaches it: not the quiz's, not a landing's.
     expect(html).not.toContain('color del quiz');
     expect(html).not.toContain('color automático');
     const own = render({ checkout: { ...checkout, draft: { ...checkout.draft, purchaseStyle: { accentColor: '#0055aa' } } } });
     expect(own).toContain('Color propio: #0055aa');
     expect(own).toContain('value="#0055aa"');
-    expect(own).toContain('Volver al color de la marca');
+    expect(own).toContain('Volver al color por defecto');
     expect(own).toContain('Copiar prompt de color');
   });
 

@@ -16,7 +16,7 @@ const view = (language, saved = {}) => ({ store: { language }, content: saved })
 
 describe('the texts a store starts with', () => {
   it('exist in every language for every part of its content', () => {
-    expect(TEXT_PARTS).toEqual(expect.arrayContaining(['checkout', 'backPopup', 'postLabels', 'labels', 'hero', 'benefits', 'promotion', 'activity', 'postPurchase', 'postPurchaseBenefits', 'postPurchaseVideo']));
+    expect([...TEXT_PARTS].sort()).toEqual(['backPopup', 'checkout', 'postLabels', 'postPurchase', 'postPurchaseBenefits', 'postPurchaseVideo', 'promotion']);
     for (const code of STORE_LANGUAGE_CODES) for (const part of TEXT_PARTS) {
       expect(Object.keys(defaultTexts(part, code)), `${code}.${part}`).toEqual(Object.keys(defaultTexts(part, 'en')));
     }
@@ -84,9 +84,9 @@ describe('a text nobody rewrote follows the store’s language', () => {
 
 describe('moving a content between languages', () => {
   it('ties, moves and filters whole contents part by part', () => {
-    const saved = { checkout: { secure: 'Pago seguro', pay: 'Paga {importe} ya', showTimer: false }, hero: { title: 'Mi título', ctaText: 'Quiero mi copia' }, faq: { items: [{ question: '¿?' }] }, offerProducts: { a: { name: 'x' } } };
+    const saved = { checkout: { secure: 'Pago seguro', pay: 'Paga {importe} ya', showTimer: false }, postPurchaseBenefits: { title: LOCALES.es.sections.postPurchaseBenefits.title, subtitle: 'Mi subtítulo' }, footer: { brandName: 'Mi marca' }, offerProducts: { a: { name: 'x' } } };
     // From Spanish to Polish: what was a Spanish default becomes the Polish one; the rest waits for the translation.
-    expect(moveContent(saved, 'es', 'pl')).toEqual({ ...saved, checkout: { ...saved.checkout, secure: LOCALES.pl.checkout.secure }, hero: { title: 'Mi título', ctaText: LOCALES.pl.sections.hero.ctaText } });
+    expect(moveContent(saved, 'es', 'pl')).toEqual({ ...saved, checkout: { ...saved.checkout, secure: LOCALES.pl.checkout.secure }, postPurchaseBenefits: { title: LOCALES.pl.sections.postPurchaseBenefits.title, subtitle: 'Mi subtítulo' } });
     // Saved content keeps unedited texts in English.
     expect(moveContent(saved, 'es', 'en').checkout.secure).toBe('Secure checkout');
     expect(tieContent(moveContent(saved, 'es', 'en'), 'lt').checkout).toEqual({ secure: LOCALES.lt.checkout.secure, pay: 'Paga {importe} ya', showTimer: false });

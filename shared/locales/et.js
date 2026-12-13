@@ -164,13 +164,6 @@ export default {
     "messageMin": "Vähemalt {minimo} märki",
     "messageShort": "Teie sõnum vajab vähemalt {minimo} tähte. {faltan} rohkem minna."
   },
-  "returnPurchase": {
-    "title": "Teie tellimus on valmis!",
-    "text": "Sa oled juba teinud ostu siin. Teie lingid on valmis.",
-    "button": "Vaata oma ostu",
-    "dismiss": "Jääge sellel lehel",
-    "close": "Sulge"
-  },
   "supportReply": {
     "subject": "Re: Teie sõnum · {tienda}",
     "quote": "Teie sõnum",
@@ -339,11 +332,6 @@ export default {
     "trustGuaranteeLabel": "{dias} päeva",
     "trustGuaranteeText": "Garantii"
   },
-  "landingExit": {
-    "exitTitle": "Hoidke üks teine",
-    "exitIntro": "Enne, kui sa lähed, vaadake, mida sa {producto}-ga saad.",
-    "exitButton": "Osta kohe"
-  },
   "backPopup": {
     "modalTitle": "Oodake! meil on teile kingitus 🎁",
     "modalSubtitle": "Enne lahkumist vaadake seda eksklusiivset piiratud aja allahindlust.",
@@ -364,34 +352,6 @@ export default {
     "discount": "Allahindlus",
     "cta": "Võtke allahindluspakkumine"
   },
-  "landingLabels": {
-    "savings": "Sääst · {importe}",
-    "access": "Kohe ligipääsetav",
-    "payment": "Turvaline makse",
-    "guarantee": "{dias} päeva garantii",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Tasuta",
-    "bonusNumber": "BONUS {numero}",
-    "bonusIncluded": "Sinu ostuga kaasatud",
-    "bonusValue": "Väärtus on:",
-    "included": "sisalduvad",
-    "listen": "Klõpsake, et aktiveerida heli",
-    "reference": "Kogu väärtus:",
-    "today": "Tänase hinnaga:",
-    "customers": "Kliendid",
-    "rating": "Hinnang",
-    "satisfaction": "rahulolu",
-    "verified": "Tõestatud ostu",
-    "allAdded": "Kõik esemed lisatud",
-    "comboSavings": "Sääst · {importe}",
-    "total": "Kokku",
-    "rights": "Kõik õigused on kaitstud.",
-    "terms": "Kasutustingimused",
-    "privacy": "privaatsuspoliitika"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Eriline pakkumine Sulle",
@@ -410,94 +370,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Uurige seda pakkumist"
     },
-    "introduction": {
-      "eyebrow": "Uus viis alustamiseks"
-    },
-    "transformation": {
-      "eyebrow": "Enne ja pärast"
-    },
-    "about": {
-      "eyebrow": "Meie kohta"
-    },
-    "showcase": {
-      "eyebrow": "Mis on kaasatud"
-    },
-    "comparison": {
-      "eyebrow": "Valige, kuidas alustada"
-    },
-    "highlights": {
-      "eyebrow": "Mida sa saad",
-      "title": "Tehakse kergesti kasutatavaks"
-    },
-    "offerTimer": {
-      "eyebrow": "Piiratud aja pakkumine",
-      "title": "Saada täielik pakett täna",
-      "priceNote": "Üks makse, ükski tellimus ei ole."
-    },
-    "bonusCards": {
-      "eyebrow": "Sinu ostuga kaasatud",
-      "title": "Boonused, mis sellega kaasnevad, tasuta"
-    },
-    "valueStack": {
-      "eyebrow": "Kõik, mida sa saad",
-      "title": "Kõik see ühe tasu eest"
-    },
-    "riskFree": {
-      "title": "Null risk teile"
-    },
-    "combo": {
-      "eyebrow": "Ehita oma pakett",
-      "title": "Sinu tellimus",
-      "upsellText": "Lisage lisandid allahindlusega selle tellimuse abil",
-      "allText": "Lisage kõik lisad",
-      "ctaText": "Jätka maksmist",
-      "note": "Turvaline makse"
-    },
-    "hero": {
-      "ctaText": "Saada minu koopia raamatust"
-    },
     "promotion": {
-      "timerLabel": "Pakkumise lõpuni",
-      "spotsText": "{cantidad} punkti jäänud sellel hinnal",
-      "message": "Piiratud aja pakkumine"
-    },
-    "benefits": {
-      "eyebrow": "Teie täielik kit",
-      "title": "Mis on kaasatud?",
-      "subtitle": "Kõik, mida vajate ühes kohas"
-    },
-    "painPoints": {
-      "eyebrow": "Kelle jaoks see on",
-      "title": "Kas see kõlab tuttavaks?"
-    },
-    "socialProof": {
-      "eyebrow": "Lugejate tunnistused",
-      "title": "Mida lugejad ütlevad"
-    },
-    "bonuses": {
-      "eyebrow": "Tasuta kingitus",
-      "title": "Tasuta boonused sisalduvad",
-      "subtitle": "Need boonused tulevad koos teie e-raamatuga"
-    },
-    "summary": {
-      "title": "Mida teie tellimus sisaldab"
-    },
-    "steps": {
-      "eyebrow": "Meetod, samm-sammult samm",
-      "title": "Kuidas seda praktikasse panna"
-    },
-    "faq": {
-      "title": "Sageli küsitud küsimused"
-    },
-    "guarantee": {
-      "title": "Teie ostu tagatis"
-    },
-    "closing": {
-      "ctaText": "Osta kohe"
-    },
-    "activity": {
-      "viewersText": "{cantidad} inimest vaatavad seda toodet praegu",
-      "salesText": "{cantidad} kinnitatud ostud"
+      "timerLabel": "Pakkumise lõpuni"
     }
   }
 };

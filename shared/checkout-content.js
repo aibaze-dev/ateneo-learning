@@ -8,7 +8,7 @@ import { tieTexts } from './locales/index.js';
 // (shared/locales). The list matches `checkoutContent` in convex/schema.ts.
 export const EMPTY_CHECKOUT = {
   checkout: {}, postOptions: {}, popupOptions: {},
-  // A hex, or empty for the brand's color.
+  // A hex, or empty for the default color (CLASSIC_ACCENT in classic-design.js).
   purchaseStyle: { accentColor: '' },
   postPurchaseBenefits: POST_PURCHASE_CONTENT.postPurchaseBenefits,
   postPurchaseVideo: POST_PURCHASE_CONTENT.postPurchaseVideo,
@@ -32,7 +32,7 @@ export const checkoutPending = (draft, published) => Boolean(draft) && comparabl
 // A color as the purchase pages take it: a six-digit hex.
 export const isHexColor = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 // The color sent for the checkout: a six-digit hex in lower case, or '' to go back to the
-// brand's. null: it is neither.
+// default one. null: it is neither.
 export const CHECKOUT_COLOR_ERROR = 'El color tiene que ser un hex de seis dígitos, por ejemplo #7c3aed.';
 export function cleanCheckoutColor(value) {
   if (typeof value !== 'string') return null;

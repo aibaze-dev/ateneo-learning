@@ -164,13 +164,6 @@ export default {
     "messageMin": "Të paktën {minimo} karaktere",
     "messageShort": "Mesazhi juaj ka nevojë për të paktën {minimo} karaktere. {faltan} më shumë për të shkuar."
   },
-  "returnPurchase": {
-    "title": "Porosia juaj është gati!",
-    "text": "Ju tashmë keni bërë një blerje këtu. Lidhjet tuaja janë gati.",
-    "button": "Shih blerjen tuaj",
-    "dismiss": "Qëndroni në këtë faqe",
-    "close": "Mbyll"
-  },
   "supportReply": {
     "subject": "Re: Mesazhi juaj · {tienda}",
     "quote": "Mesazhi juaj",
@@ -339,11 +332,6 @@ export default {
     "trustGuaranteeLabel": "{dias} ditë",
     "trustGuaranteeText": "garanci"
   },
-  "landingExit": {
-    "exitTitle": "Mbajeni një të dytë",
-    "exitIntro": "Para se të shkoni, shihni se çfarë merrni me {producto}.",
-    "exitButton": "Bli tani"
-  },
   "backPopup": {
     "modalTitle": "Ne kemi një dhuratë për ju 🎁",
     "modalSubtitle": "Para se të shkoni, shikoni këtë zbritje ekskluzive me kohë të kufizuar.",
@@ -364,34 +352,6 @@ export default {
     "discount": "Zbritja",
     "cta": "Merrni ofertën e zbritur"
   },
-  "landingLabels": {
-    "savings": "Kursimi · {importe}",
-    "access": "Qasje e menjëhershme",
-    "payment": "Pagesë e sigurt",
-    "guarantee": "garanci {dias} ditë",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Falas",
-    "bonusNumber": "Bonuset {numero}",
-    "bonusIncluded": "përfshirë në blerjen tuaj",
-    "bonusValue": "Vlerësimi i",
-    "included": "përfshirë",
-    "listen": "Filloni për të aktivizuar zërin",
-    "reference": "Vlera e përgjithshme:",
-    "today": "Çmimi i sotëm:",
-    "customers": "Klientët",
-    "rating": "Vlerësimi",
-    "satisfaction": "kënaqësi",
-    "verified": "blerje verifikuar",
-    "allAdded": "Të gjitha artikujt shtuar",
-    "comboSavings": "Kursimi · {importe}",
-    "total": "Gjithsej",
-    "rights": "Të gjitha të drejtat e rezervuara.",
-    "terms": "Kushtet e përdorimit",
-    "privacy": "Politika e privatësisë"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Një ofertë e veçantë për ju",
@@ -410,94 +370,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Shqyrto këtë ofertë"
     },
-    "introduction": {
-      "eyebrow": "Një mënyrë e re për të filluar"
-    },
-    "transformation": {
-      "eyebrow": "Para dhe pas"
-    },
-    "about": {
-      "eyebrow": "rreth nesh"
-    },
-    "showcase": {
-      "eyebrow": "Çfarë përfshin"
-    },
-    "comparison": {
-      "eyebrow": "Zgjidhni se si të filloni"
-    },
-    "highlights": {
-      "eyebrow": "Çfarë ju merrni",
-      "title": "bërë për t'u përdorur lehtë"
-    },
-    "offerTimer": {
-      "eyebrow": "Oferta me kohë të kufizuar",
-      "title": "Merrni paketën e plotë sot",
-      "priceNote": "Një pagesë, asnjë abonim"
-    },
-    "bonusCards": {
-      "eyebrow": "përfshirë në blerjen tuaj",
-      "title": "Bonuset që vijnë me të, falas"
-    },
-    "valueStack": {
-      "eyebrow": "Çdo gjë që merr",
-      "title": "Gjithçka për një pagesë të vetme"
-    },
-    "riskFree": {
-      "title": "Rreziku zero për ju"
-    },
-    "combo": {
-      "eyebrow": "Bëni paketën tuaj",
-      "title": "Porosia juaj",
-      "upsellText": "Shtoni shtojca me një zbritje me këtë urdhër",
-      "allText": "Shtoni të gjitha shtesa",
-      "ctaText": "Vazhdo te pagesa",
-      "note": "Pagesë e sigurt"
-    },
-    "hero": {
-      "ctaText": "Merrni një kopje të librit"
-    },
     "promotion": {
-      "timerLabel": "Oferta përfundon pas",
-      "spotsText": "{cantidad} pikë të mbetura në këtë çmim",
-      "message": "Oferta me kohë të kufizuar"
-    },
-    "benefits": {
-      "eyebrow": "Kiti juaj i plotë",
-      "title": "Çfarë është përfshirë?",
-      "subtitle": "Gjithçka që ju nevojitet në një vend"
-    },
-    "painPoints": {
-      "eyebrow": "Kush është kjo për",
-      "title": "A është kjo tingull i njohur?"
-    },
-    "socialProof": {
-      "eyebrow": "Dëshmia e lexuesit",
-      "title": "Çfarë thonë lexuesit"
-    },
-    "bonuses": {
-      "eyebrow": "dhuratë falas",
-      "title": "Bonuset falas të përfshira",
-      "subtitle": "Këto shpërblime vijnë me librin tuaj elektronik"
-    },
-    "summary": {
-      "title": "Çfarë përfshin porosia juaj"
-    },
-    "steps": {
-      "eyebrow": "Metoda, hap pas hapi",
-      "title": "Si ta vendosim në praktikë"
-    },
-    "faq": {
-      "title": "Pyetje të shpeshta"
-    },
-    "guarantee": {
-      "title": "Garancia juaj e blerjes"
-    },
-    "closing": {
-      "ctaText": "Bli tani"
-    },
-    "activity": {
-      "viewersText": "{cantidad} persona po e shikojnë këtë produkt tani",
-      "salesText": "{cantidad} Shitje të konfirmuara"
+      "timerLabel": "Oferta përfundon pas"
     }
   }
 };

@@ -77,7 +77,7 @@ http.route({
 });
 
 // The color of an offer's checkout, sent by the agent that built its landing: { "color":
-// "#rrggbb" }, or "" to go back to the brand's. Same token as the uploads; the offer id is the
+// "#rrggbb" }, or "" to go back to the default one. Same token as the uploads; the offer id is the
 // last part of the path. It is saved in the checkout's draft: an admin publishes it in the panel.
 http.route({
   pathPrefix: CHECKOUT_COLOR_PATH,

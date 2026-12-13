@@ -39,8 +39,6 @@ export function useMediaUpload() {
 
 export function ImageField(props) { return <MediaField {...props} kind="image" />; }
 export function VideoField(props) { return <MediaField {...props} kind="video" />; }
-// Landing section videos autoplay for every visitor, so they get the tighter `loop` limit.
-export function SectionVideoField(props) { return <MediaField {...props} kind="loop" />; }
 export function FileField(props) { return <MediaField {...props} kind="file" />; }
 
 // `library="logo"` offers the logos other stores' quizzes already use, like videos offer theirs.

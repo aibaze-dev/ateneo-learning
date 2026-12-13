@@ -151,13 +151,6 @@ export default {
     messageMin: 'Mínimo de {minimo} caracteres',
     messageShort: 'Sua mensagem precisa de pelo menos {minimo} caracteres. Faltam {faltan}.',
   },
-  returnPurchase: {
-    title: 'Sua compra está pronta!',
-    text: 'Você já comprou nesta loja. Seus acessos estão esperando por você.',
-    button: 'Ver sua compra',
-    dismiss: 'Continuar na página',
-    close: 'Fechar',
-  },
   supportReply: {
     subject: 'Re: sua mensagem para {tienda}',
     quote: 'Sua mensagem',
@@ -317,11 +310,6 @@ export default {
     trustGuaranteeLabel: '{dias} dias',
     trustGuaranteeText: 'Garantia',
   },
-  landingExit: {
-    exitTitle: 'Espere um segundo',
-    exitIntro: 'Antes de sair, veja o que você leva com {producto}.',
-    exitButton: 'Comprar agora',
-  },
   backPopup: {
     modalTitle: 'Espere! Temos um presente para você 🎁',
     modalSubtitle: 'Antes de sair, veja este desconto exclusivo por tempo limitado.',
@@ -342,34 +330,6 @@ export default {
     discount: 'Desconto',
     cta: 'Quero a oferta com desconto',
   },
-  landingLabels: {
-    savings: 'Você economiza {importe}',
-    access: 'Acesso imediato',
-    payment: 'Pagamento seguro',
-    guarantee: 'Garantia de {dias} dias',
-    discount: '{porcentaje}% OFF',
-    hours: 'h',
-    minutes: 'min',
-    seconds: 's',
-    free: 'Grátis',
-    bonusNumber: 'Bônus {numero}',
-    bonusIncluded: 'Incluído na sua compra',
-    bonusValue: 'Valor:',
-    included: 'Incluído',
-    listen: 'Toque para ativar o som',
-    reference: 'Valor total:',
-    today: 'Preço de hoje:',
-    customers: 'Clientes',
-    rating: 'Avaliação',
-    satisfaction: 'Satisfação',
-    verified: 'Compra verificada',
-    allAdded: 'Tudo adicionado',
-    comboSavings: 'Você economiza {importe}',
-    total: 'Total',
-    rights: 'Todos os direitos reservados.',
-    terms: 'Termos e condições',
-    privacy: 'Política de privacidade',
-  },
   sections: {
     postPurchase: {
       eyebrow: 'Uma oferta especial para você',
@@ -388,94 +348,8 @@ export default {
     postPurchaseVideo: {
       title: 'Conheça esta oferta',
     },
-    introduction: {
-      eyebrow: 'Um novo jeito de começar',
-    },
-    transformation: {
-      eyebrow: 'Antes e depois',
-    },
-    about: {
-      eyebrow: 'Quem somos',
-    },
-    showcase: {
-      eyebrow: 'O que tem dentro',
-    },
-    comparison: {
-      eyebrow: 'Escolha como começar',
-    },
-    highlights: {
-      eyebrow: 'O que você recebe',
-      title: 'Feito para ser fácil de usar',
-    },
-    offerTimer: {
-      eyebrow: 'Oferta por tempo limitado',
-      title: 'Garanta o pacote completo hoje',
-      priceNote: 'Pagamento único · sem assinatura',
-    },
-    bonusCards: {
-      eyebrow: 'Incluído na sua compra',
-      title: 'Bônus que vêm junto, de graça',
-    },
-    valueStack: {
-      eyebrow: 'Tudo o que você recebe',
-      title: 'Tudo isso por um único pagamento',
-    },
-    riskFree: {
-      title: 'Risco zero para você',
-    },
-    combo: {
-      eyebrow: 'Monte seu combo',
-      title: 'Seu pedido',
-      upsellText: 'Adicione extras com desconto neste pedido',
-      allText: 'Adicionar todos os extras',
-      ctaText: 'Ir para o pagamento',
-      note: 'Pagamento seguro',
-    },
-    hero: {
-      ctaText: 'Quero o meu',
-    },
     promotion: {
       timerLabel: 'A oferta termina em',
-      spotsText: 'Restam {cantidad} vagas por este preço',
-      message: 'Oferta por tempo limitado',
-    },
-    benefits: {
-      eyebrow: 'Seu kit completo',
-      title: 'O que tem dentro?',
-      subtitle: 'Tudo o que você precisa em um só lugar',
-    },
-    painPoints: {
-      eyebrow: 'Para quem é',
-      title: 'Isso parece familiar?',
-    },
-    socialProof: {
-      eyebrow: 'Depoimentos de leitores',
-      title: 'O que os leitores estão dizendo',
-    },
-    bonuses: {
-      eyebrow: 'Bônus grátis',
-      title: 'Bônus grátis incluídos',
-      subtitle: 'Estes bônus vêm com o seu e-book',
-    },
-    summary: {
-      title: 'O que seu pedido inclui',
-    },
-    steps: {
-      eyebrow: 'O método, passo a passo',
-      title: 'Como colocar em prática',
-    },
-    faq: {
-      title: 'Perguntas frequentes',
-    },
-    guarantee: {
-      title: 'Sua garantia de compra',
-    },
-    closing: {
-      ctaText: 'Compre agora e comece',
-    },
-    activity: {
-      viewersText: '{cantidad} pessoas estão vendo este produto agora',
-      salesText: '{cantidad} compras confirmadas',
     },
   },
 };

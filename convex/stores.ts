@@ -125,11 +125,12 @@ export const remove = mutation({
       ?? await ctx.db.query('contactRequests').withIndex('by_store', q => q.eq('storeId', id)).first()
       ?? await ctx.db.query('pageViews').withIndex('by_store', q => q.eq('storeId', id)).first();
     if (used) fail('Esta tienda ya tiene visitas, contactos o compras registradas: pasala a borrador en lugar de eliminarla.');
-    // The offer is edited from the store in its own language: it stays while other markets sell it.
+    // The original market is where the others take their prices and their quiz from: it stays
+    // while there are others.
     const offer = await ctx.db.get(store.offerId);
     const others = (await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', store.offerId)).collect()).filter(other => other._id !== id);
     if (offer && store.language === offer.sourceLanguage && others.length > 0) {
-      fail('Desde esta tienda se edita la oferta: es la de su idioma original. Eliminá primero los otros mercados.');
+      fail('Este es el mercado original de la oferta: de él toman sus precios y su quiz los demás. Eliminá primero los otros mercados.');
     }
     for (const row of (await offerRows(ctx, store.offerId)).filter(row => row.language === store.language)) {
       for (const html of new Set([row.customDraftId, row.customPublicationId])) if (html) await ctx.db.delete(html);

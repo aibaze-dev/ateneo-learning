@@ -314,7 +314,6 @@
 @keyframes quiz-glow { 50% { transform: translateY(18%) scale(1.1); opacity: .6; } }
 .quiz-offer p { margin: 0 !important; }
 .quiz-offer-ribbon { margin-bottom: 12px; padding: 6px 14px; border-radius: 999px; background: white; color: var(--deep); font-size: 12px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; box-shadow: 0 6px 16px rgb(0 0 0 / .15); animation: quiz-pop .45s .6s ease backwards; }
-.quiz-offer-promo { width: 100%; margin-bottom: 10px !important; padding: 8px 12px; border-radius: 12px; background: rgb(255 255 255 / .16); font-size: 14px; font-weight: 700; }
 .quiz-offer-label { font-size: 17px; font-weight: 700; opacity: .92; }
 .quiz-offer-was { display: flex; align-items: center; gap: 10px; margin-top: 10px !important; }
 .quiz-offer-was s { font-size: 22px; font-weight: 700; opacity: .75; text-decoration-thickness: 2.5px; text-decoration-color: #ffd84d; }
