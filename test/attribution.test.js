@@ -1,17 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, mockStripe, stripeEvent, sendWebhook, content, openStore, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, mockStripe, stripeEvent, sendWebhook, openStore, WEBHOOK_SECRET } from './helpers';
 import { ATTRIBUTION_MAX_LENGTH, MAX_SOURCE_ROWS, attributionMetadata, cleanAttribution, filterByCampaign, groupSources, parseAttribution, sortSources, topSource } from '../shared/attribution.js';
 import { createReport, dateKey } from '../shared/analytics.js';
 import { ATTRIBUTION_TTL_MS, attributionStorageKey, createAttributionStore } from '../src/storefront/attribution.js';
 import { createQuizTemplate, newStep } from '../shared/quiz.js';
 import business from '../src/config/businessData.json';
-
-// The store's classic landing, saved at `subdomain` and published.
-const publishLanding = async (admin, storeId, subdomain) => {
-  await admin.mutation(api.landings.saveDraft, { storeId, subdomain, template: 'classic', draft: content });
-  await admin.mutation(api.landings.publish, { storeId });
-};
 
 // convex-test does not implement the native request metadata syscall.
 vi.mock('../convex/lib/analytics_ip', async original => ({ ...await original(), requestIp: vi.fn(async () => '192.0.2.1') }));
@@ -221,14 +215,17 @@ describe('campaign stored with visits, quiz sessions and orders', () => {
   async function campaign() {
     const t = backend();
     const admin = await signedIn(t, ADMIN);
-    const { storeId } = await openStore(admin, { name: 'Campaña', main: { key: 'main', name: 'Ebook', price: 2700 }, post: { key: 'post', name: 'Curso', price: 4700 } });
-    await publishLanding(admin, storeId, 'inversion');
+    const { storeId } = await openStore(admin, { name: 'Campaña', subdomain: 'inversion', main: { key: 'main', name: 'Ebook', price: 2700 }, post: { key: 'post', name: 'Curso', price: 4700 } });
+    // Its landing is the quiz: the visits of a campaign land on it.
+    await admin.mutation(api.quizzes.save, { storeId, quiz: createQuizTemplate('Ebook') });
+    await admin.mutation(api.quizzes.publish, { storeId });
     return { t, admin, storeId };
   }
   const rows = (t, table) => t.run(ctx => ctx.db.query(table).collect());
   const start = (t, extra = {}) => t.action(api.checkout.start, { subdomain: 'inversion', upsellProductIds: [], attemptId: crypto.randomUUID(), via: 'path', ...extra });
   const paid = (sessionId, amount) => stripeEvent('checkout.session.completed', { id: sessionId, payment_status: 'paid', payment_intent: `pi_${sessionId}`, amount_total: amount, currency: 'usd', customer_details: { email: 'buyer@example.com', name: 'Ana' } });
-  const view = (t, page, extra = {}) => t.mutation(api.analytics.recordView, { subdomain: 'inversion', page, eventId: crypto.randomUUID(), ...extra });
+  // A view as each page sends it: the landing names itself.
+  const view = (t, page, extra = {}) => t.mutation(api.analytics.recordView, { subdomain: 'inversion', page, ...(page === 'landing' ? { origin: 'quiz' } : {}), eventId: crypto.randomUUID(), ...extra });
 
   it('stores a cleaned campaign on the visit and nothing when there is none', async () => {
     const { t } = await campaign();
@@ -299,7 +296,7 @@ describe('campaign stored with visits, quiz sessions and orders', () => {
     quiz.steps = [newStep('single', 'choice')];
     quiz.calculations = [];
     quiz.results = [{ id: 'general', default: true, title: 'Resultado', blocks: [{ id: 'offer', type: 'offer' }] }];
-    await admin.mutation(api.quizzes.save, { storeId, subdomain: 'inversion', quiz });
+    await admin.mutation(api.quizzes.save, { storeId, quiz });
     await admin.mutation(api.quizzes.publish, { storeId });
     const token = crypto.randomUUID() + crypto.randomUUID();
     let data = await t.mutation(api.quizzes.start, { subdomain: 'inversion', token, attribution: AD });

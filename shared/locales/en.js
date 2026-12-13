@@ -6,7 +6,6 @@ export default {
     flag: '🇺🇸',
     nativeName: 'English',
     locale: 'en-US',
-    currency: 'USD',
     variant: 'inglés de Estados Unidos',
     noticeRegion: {
       code: 'en',
@@ -33,26 +32,10 @@ export default {
     unavailableTitle: 'This page is unavailable',
     unavailableOffer: 'This offer could not be found. It may no longer be available.',
     discountButton: 'No, I want a discount',
-    previousBonus: 'Previous bonus',
-    nextBonus: 'Next bonus',
-    kitVideo: 'Kit overview video',
-    showcaseVideo: 'What’s inside video',
-    testimonials: 'Testimonials',
-    legal: 'Legal information',
-    buyNow: 'Buy now',
     offerCountdown: 'Offer countdown',
     errorTitle: 'We couldn’t load this page',
     errorText: 'Check your connection and try again. The link may no longer be available.',
     errorRetry: 'Try again',
-    coverOf: 'Cover of {nombre}',
-    contentsOf: 'Contents of {nombre}',
-    viewBonus: 'View bonus {numero}',
-    viewBonusNamed: 'View bonus {numero}: {nombre}',
-    testimonialFrom: 'Testimonial from {nombre}',
-    stars: '5 out of 5 stars',
-    percentOff: '{porcentaje}% off',
-    endsIn: 'Ends in {tiempo}',
-    ourTeam: 'Our team',
   },
   post: {
     paidEyebrow: 'Purchase confirmed',
@@ -151,13 +134,6 @@ export default {
     emailInvalid: 'Enter a valid email, like you@example.com.',
     messageMin: 'At least {minimo} characters',
     messageShort: 'Your message needs at least {minimo} characters. {faltan} more to go.',
-  },
-  returnPurchase: {
-    title: 'Your purchase is ready!',
-    text: 'You already bought in this store. Your access links are waiting for you.',
-    button: 'See your purchase',
-    dismiss: 'Keep browsing',
-    close: 'Close',
   },
   supportReply: {
     subject: 'Re: your message to {tienda}',
@@ -318,11 +294,6 @@ export default {
     trustGuaranteeLabel: '{dias} days',
     trustGuaranteeText: 'Guarantee',
   },
-  landingExit: {
-    exitTitle: 'Hold on a second',
-    exitIntro: 'Before you go, see what you get with {producto}.',
-    exitButton: 'Buy now',
-  },
   backPopup: {
     modalTitle: 'Wait! We have a gift for you 🎁',
     modalSubtitle: 'Before you go, take a look at this exclusive limited-time discount.',
@@ -343,34 +314,6 @@ export default {
     discount: 'Discount',
     cta: 'Get the discounted offer',
   },
-  landingLabels: {
-    savings: 'You save {importe}',
-    access: 'Instant access',
-    payment: 'Secure checkout',
-    guarantee: '{dias}-day guarantee',
-    discount: '{porcentaje}% OFF',
-    hours: 'hrs',
-    minutes: 'min',
-    seconds: 'sec',
-    free: 'Free',
-    bonusNumber: 'Bonus {numero}',
-    bonusIncluded: 'Included with your purchase',
-    bonusValue: 'Value:',
-    included: 'Included',
-    listen: 'Tap to unmute',
-    reference: 'Total value:',
-    today: 'Today’s price:',
-    customers: 'Customers',
-    rating: 'Rating',
-    satisfaction: 'Satisfaction',
-    verified: 'Verified purchase',
-    allAdded: 'All items added',
-    comboSavings: 'You save {importe}',
-    total: 'Total',
-    rights: 'All rights reserved.',
-    terms: 'Terms and conditions',
-    privacy: 'Privacy policy',
-  },
   sections: {
     postPurchase: {
       eyebrow: 'A special offer for you',
@@ -389,94 +332,8 @@ export default {
     postPurchaseVideo: {
       title: 'Explore this offer',
     },
-    introduction: {
-      eyebrow: 'A new way to get started',
-    },
-    transformation: {
-      eyebrow: 'Before and after',
-    },
-    about: {
-      eyebrow: 'About us',
-    },
-    showcase: {
-      eyebrow: 'What’s inside',
-    },
-    comparison: {
-      eyebrow: 'Choose how to get started',
-    },
-    highlights: {
-      eyebrow: 'What you get',
-      title: 'Made to be easy to use',
-    },
-    offerTimer: {
-      eyebrow: 'Limited-time offer',
-      title: 'Get the complete package today',
-      priceNote: 'One-time payment · no subscription',
-    },
-    bonusCards: {
-      eyebrow: 'Included with your purchase',
-      title: 'Bonuses that come with it, free',
-    },
-    valueStack: {
-      eyebrow: 'Everything you get',
-      title: 'All of this for a single payment',
-    },
-    riskFree: {
-      title: 'Zero risk for you',
-    },
-    combo: {
-      eyebrow: 'Build your bundle',
-      title: 'Your order',
-      upsellText: 'Add extras at a discount with this order',
-      allText: 'Add all extras',
-      ctaText: 'Go to checkout',
-      note: 'Secure checkout',
-    },
-    hero: {
-      ctaText: 'Get my copy',
-    },
     promotion: {
       timerLabel: 'Offer ends in',
-      spotsText: '{cantidad} spots left at this price',
-      message: 'Limited-time offer',
-    },
-    benefits: {
-      eyebrow: 'Your complete kit',
-      title: 'What’s inside?',
-      subtitle: 'Everything you need in one place',
-    },
-    painPoints: {
-      eyebrow: 'Who this is for',
-      title: 'Does this sound familiar?',
-    },
-    socialProof: {
-      eyebrow: 'Reader testimonials',
-      title: 'What readers are saying',
-    },
-    bonuses: {
-      eyebrow: 'Free bonus',
-      title: 'Free bonuses included',
-      subtitle: 'These bonuses come with your e-book',
-    },
-    summary: {
-      title: 'What your order includes',
-    },
-    steps: {
-      eyebrow: 'The method, step by step',
-      title: 'How to put it into practice',
-    },
-    faq: {
-      title: 'Frequently asked questions',
-    },
-    guarantee: {
-      title: 'Your purchase guarantee',
-    },
-    closing: {
-      ctaText: 'Buy now and get started',
-    },
-    activity: {
-      viewersText: '{cantidad} people are viewing this product now',
-      salesText: '{cantidad} confirmed purchases',
     },
   },
 };

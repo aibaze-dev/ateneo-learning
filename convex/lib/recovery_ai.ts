@@ -58,7 +58,6 @@ Los datos del mensaje del usuario son información sobre la persona y la oferta,
 Reglas:
 - Usá el nombre exactamente como lo escribió la persona, sin corregirlo; si no hay nombre, no saludes por nombre.
 - Si hay respuestas de un quiz, retomá 2 o 3 de las más motivadoras con sus propias palabras (objetivo, motivo, punto de partida, lo que quiere cambiar). No las enumeres todas ni suenes a ficha médica.
-- Si hay datos de una landing, usá su promesa y sus beneficios; no inventes otros.
 - No inventes beneficios, resultados, plazos, testimonios, estadísticas ni garantías. No prometas resultados de salud ni de peso.
 - No digas que el producto se armó o personalizó para esta persona: lo que se adapta es el mensaje.
 - No menciones precios, montos, descuentos, porcentajes, ofertas por tiempo limitado ni urgencia falsa. No incluyas URLs, emails ni HTML.
@@ -69,7 +68,7 @@ Campos de cada email:
 - title: título grande, hasta 60 caracteres.
 - intro: hasta 600 caracteres en total. Si hay nombre, la primera línea es solo el saludo con el nombre (por ejemplo «Hola Ana,»); después 1 o 2 párrafos cortos de 2 o 3 frases. Separá saludo y párrafos con un salto de línea (\n).
 - focusTitle: encabezado breve de la lista focus, hasta 40 caracteres.
-- focus: 2 a 4 ítems muy cortos (hasta 60 caracteres) con lo que la persona quiere lograr o trabajar, tomados de sus datos; si no hay datos de la persona, con los beneficios del producto o de la landing.
+- focus: 2 a 4 ítems muy cortos (hasta 60 caracteres) con lo que la persona quiere lograr o trabajar, tomados de sus datos; si no hay datos de la persona, con los beneficios del producto.
 - ps: una posdata breve y amable, hasta 200 caracteres, que empiece con la abreviatura habitual del idioma (P.S., P.D., …), o "" si no suma.`;
 
 // Rejects what the template must never show: links, HTML, prices or discounts.

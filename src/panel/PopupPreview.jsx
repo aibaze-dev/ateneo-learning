@@ -10,8 +10,7 @@ export default function PopupPreview({ view, target }) {
     return <DownsellOfferView view={view} preview previewFinal={current === 'popup-offer-final'} />;
   }
   if (current.startsWith('popup-exit')) {
-    const step = current.endsWith('checkout') ? 'checkout' : 'landing';
-    return <ExitIntentPreview view={view} step={step} onDiscount={step === 'checkout' && view.downsell ? () => setCurrent('popup-back-checkout') : undefined} />;
+    return <ExitIntentPreview view={view} onDiscount={view.downsell ? () => setCurrent('popup-back-checkout') : undefined} />;
   }
   if (!view.downsell) return <p className="p-6">Activá el descuento del producto principal para ver esta oferta.</p>;
   return <div className="fixed inset-0 grid place-items-center bg-black/60 p-4">

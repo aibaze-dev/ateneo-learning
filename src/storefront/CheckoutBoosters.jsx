@@ -2,7 +2,7 @@ import { checkoutText, isBoostColor } from '../../shared/checkout-copy.js';
 import { readableOn } from '../../shared/classic-design.js';
 import { useEffect, useState } from 'react';
 import { BadgeCheck, Clock, EyeOff, LockKeyhole, ShieldCheck } from 'lucide-react';
-import { productDiscount } from '@/templates/content.js';
+import { productDiscount } from './offer-totals.js';
 import { checkoutTimeLeft } from './checkoutSignals.js';
 
 // Optional conversion pieces of the checkout (CHECKOUT_BOOST_FLAGS). All of them are simulated

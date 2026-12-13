@@ -1,4 +1,4 @@
-import { offerName } from './lib/sale';
+import { offerName, publicStoreName } from './lib/sale';
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
 import { internalAction, internalMutation, internalQuery, type Id, type MutationCtx } from './lib/functions';
@@ -8,15 +8,16 @@ import { emailFileUrl, emailImageUrl } from './lib/email_media';
 import { escapeHtml, resendSettings, safeUrl, sendEmail, type EmailMessage } from './lib/resend';
 import { emailStatus } from './schema';
 import type { RecoveryCopy } from './lib/recovery_ai';
-import { purchaseContent } from './lib/landing_records';
+import { purchaseContent } from './lib/purchase';
 import brand from '../src/config/brandData.json';
-import { classicTheme } from '../shared/classic-design.js';
+import { classicTheme, CLASSIC_ACCENT } from '../shared/classic-design.js';
 import { postLabels, purchaseText, recoveryCopy, RECOVERY_COPY, supportReplyCopy, SUPPORT_REPLY_COPY } from '../shared/purchase-copy.js';
 import { groupDeliveries } from '../src/storefront/delivery-groups.js';
 import { isDownloadable } from '../src/storefront/download.js';
 import { storefrontMoney } from '../src/lib/storefront-money.js';
-import { formatCurrency } from '../shared/currencies.js';
+import { formatCurrency, paidTotal } from '../shared/currencies.js';
 import { STORE_LANGUAGE_CODES } from '../shared/languages.js';
+import { isHexColor, purchasePresentation } from '../shared/checkout-content.js';
 
 // Transactional emails sent after a verified Stripe event:
 // - paid: the buyer receives their delivery links.
@@ -48,14 +49,10 @@ export const context = internalQuery({
       supportUrl: supportUrl(store?.subdomain || ''),
       status: transaction.status,
       email: transaction.email ?? null,
-      storeName: await offerName(ctx, store),
-      presentation: {
-        postLabels: content?.postLabels ?? {}, language: store?.language ?? '',
-        accentColor: content?.style?.accentColor ?? '',
-        brandName: content?.footer?.brandName ?? '',
-        termsUrl: content?.footer?.termsUrl ?? '',
-        privacyUrl: content?.footer?.privacyUrl ?? '',
-      },
+      storeName: transaction.status === 'needs_review'
+        ? await offerName(ctx, store)
+        : await publicStoreName(ctx, store, content?.footer?.brandName, order.items),
+      presentation: purchasePresentation(content, store?.language),
       buyer: order.buyer ?? null,
       currency: order.currency,
       total: order.total,
@@ -69,7 +66,7 @@ export const context = internalQuery({
 });
 
 // The store's public support form. Built from SITE_URL on the server; the /l/<subdomain>
-// address works with or without the landing's own subdomain.
+// address works with or without the store's own subdomain.
 export function supportUrl(subdomain: string, siteUrl = process.env.SITE_URL) {
   if (!subdomain || !siteUrl) return '';
   try { return `${new URL(siteUrl).origin}/l/${encodeURIComponent(subdomain)}/soporte`; } catch { return ''; }
@@ -84,7 +81,7 @@ export const record = internalMutation({
 });
 
 type Delivery = { productName: string; title: string; url: string; kind?: 'file' | 'link'; coverUrl?: string; role?: string };
-type Presentation = { postLabels?: Record<string, string>; language?: string; accentColor?: string; brandName?: string; termsUrl?: string; privacyUrl?: string };
+type Presentation = { language?: string; accentColor?: string; brandName?: string; termsUrl?: string; privacyUrl?: string };
 type Context = {
   status: string; email: { status: string; attempts: number } | null; storeName: string; buyer: { email: string; name: string } | null;
   presentation?: Presentation; supportUrl?: string;
@@ -109,7 +106,7 @@ export const send = internalAction({
     if (message.to.length === 0) return await done('skipped', 'no_recipient');
 
     const result = await sendEmail(settings.apiKey, { ...message, from: settings.from, replyTo: settings.replyTo }, `${data.status}-${transactionId}`);
-    if (result.ok) return await done('sent');
+    if (result.ok === true) return await done('sent');
     console.error('Resend email failed', result.error, attempts);
     if (result.retryable && attempts < MAX_ATTEMPTS) {
       return await ctx.runMutation(internal.emails.record, { transactionId, status: 'pending', attempts, error: result.error, retryInMs: RETRY_BASE_MS * 2 ** (attempts - 1) });
@@ -123,7 +120,7 @@ export function money(amount: number, currency: string) {
   return formatCurrency(amount, currency, { code: true });
 }
 
-// Use the existing brand color and the landing's contrast-aware action palette.
+// Use the existing brand color and the checkout's contrast-aware action palette.
 // Inline styles and presentation tables also work when mail clients strip CSS.
 const theme = classicTheme(brand.primaryColor);
 const colors = {
@@ -150,7 +147,7 @@ const layout = (title: string, body: string, label: string, preheader: string) =
 // buyer's library (main product, free bonuses, added products) and a receipt. Tables and
 // inline styles only; gradients and rounded corners degrade to solid colors in Outlook.
 
-const hex = (value: string) => (/^#[0-9a-f]{6}$/i.test(value) ? value : '#f56b20');
+const hex = (value: string) => (isHexColor(value) ? value : CLASSIC_ACCENT);
 // Mixes `color` toward `other`: amount 0 keeps the color, 1 gives `other`.
 function mix(color: string, other: string, amount: number) {
   const a = hex(color); const b = hex(other);
@@ -158,7 +155,7 @@ function mix(color: string, other: string, amount: number) {
 }
 
 function palette(accentColor = '') {
-  // Same rule as the page: the store's accent, or the landing's default when it has none.
+  // Same rule as the page: the checkout's color, or the default when it has none.
   const theme = classicTheme(accentColor);
   const accent = theme['--sales-accent'];
   return {
@@ -236,17 +233,20 @@ function library(links: Delivery[], labels: Record<string, string>, c: ReturnTyp
 
 const ROLE_ORDER: Record<string, number> = { main: 0, bonus: 1, upsell: 2, post_purchase: 3 };
 
+// The order is in the currency the buyer paid in: the receipt reads like their card statement.
+const totalPaid = (data: Context) => paidTotal(data);
+const itemPrice = (data: Context, item: Context['items'][number]) => storefrontMoney(item.price, data.currency);
+
 function receipt(data: Context, labels: Record<string, string>, c: ReturnType<typeof palette>) {
-  const price = (amount: number) => escapeHtml(storefrontMoney(amount, data.currency));
   const items = [...data.items].sort((a, b) => (ROLE_ORDER[a.role ?? ''] ?? 9) - (ROLE_ORDER[b.role ?? ''] ?? 9));
   const rows = items.map(item => `<tr><td style="padding:7px 12px 7px 0;font-family:${FONT};font-size:14px;line-height:1.4;color:${c.ink};overflow-wrap:anywhere;word-wrap:break-word">${escapeHtml(item.name)}</td>
-<td align="right" style="padding:7px 0;font-family:${FONT};white-space:nowrap;${item.price > 0 ? `font-size:14px;font-weight:800;color:${c.ink}` : `font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:${c.action}`}">${item.price > 0 ? price(item.price) : escapeHtml(labels.free)}</td></tr>`).join('');
+<td align="right" style="padding:7px 0;font-family:${FONT};white-space:nowrap;${item.price > 0 ? `font-size:14px;font-weight:800;color:${c.ink}` : `font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:${c.action}`}">${escapeHtml(item.price > 0 ? itemPrice(data, item) : labels.free)}</td></tr>`).join('');
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:separate;margin-top:16px"><tr><td class="email-pad" bgcolor="${c.paper}" style="padding:28px 32px;border:1px solid ${c.line};border-radius:24px">
 <div style="margin:0 0 14px;font-family:${FONT};font-size:18px;line-height:1.3;font-weight:800;color:${c.ink}">&#129534;&nbsp; ${escapeHtml(labels.summaryTitle)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed"><col><col width="110">${rows}</table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin-top:16px;border-top:2px dashed ${c.line}"><tr>
 <td style="padding-top:18px;font-family:${FONT};font-size:14px;font-weight:700;color:${c.muted}">${escapeHtml(labels.summaryTotal)}</td>
-<td align="right" style="padding-top:14px;font-family:${FONT};font-size:28px;line-height:1;font-weight:900;letter-spacing:-.5px;color:${c.ink};white-space:nowrap">${price(data.total)}</td></tr></table>
+<td align="right" style="padding-top:14px;font-family:${FONT};font-size:28px;line-height:1;font-weight:900;letter-spacing:-.5px;color:${c.ink};white-space:nowrap">${escapeHtml(totalPaid(data))}</td></tr></table>
 </td></tr></table>`;
 }
 
@@ -328,8 +328,8 @@ ${legal ? `<p style="margin:6px 0 0">${legal}</p>` : ''}
       ...group.links.map(link => `- ${link.productName}${link.title && link.title !== link.productName ? ` · ${link.title}` : ''}${group.key === 'bonus' ? ` (${labels.free})` : ''}${isDownloadable(link) ? '' : ` [${labels.webBadge}]`}: ${link.url}`),
     ]),
     '', labels.summaryTitle.toUpperCase(),
-    ...[...data.items].sort((a, b) => (ROLE_ORDER[a.role ?? ''] ?? 9) - (ROLE_ORDER[b.role ?? ''] ?? 9)).map(item => `${item.name}: ${item.price > 0 ? storefrontMoney(item.price, data.currency) : labels.free}`),
-    `${labels.summaryTotal}: ${storefrontMoney(data.total, data.currency)}`, '',
+    ...[...data.items].sort((a, b) => (ROLE_ORDER[a.role ?? ''] ?? 9) - (ROLE_ORDER[b.role ?? ''] ?? 9)).map(item => [item.name, item.price > 0 ? itemPrice(data, item) : labels.free].filter(Boolean).join(': ')),
+    `${labels.summaryTotal}: ${totalPaid(data)}`, '',
     ...(data.supportUrl && safeUrl(data.supportUrl) ? [`${labels.supportTitle} ${labels.supportText}`.trim(), `${labels.supportLink}: ${data.supportUrl}`, ''] : []),
     labels.emailKeep,
   ].join('\n');
@@ -338,7 +338,7 @@ ${legal ? `<p style="margin:6px 0 0">${legal}</p>` : ''}
 
 // ---------------------------------------------------------------------------------------
 // Support reply: what an admin answered in the panel's inbox, followed by the buyer's own
-// message. Same palette as the delivery email (the store's accent, or the landing default).
+// message. Same palette as the delivery email (the checkout's color, or the default).
 // The buyer is asked not to answer the email: the button opens the store's support form,
 // the same page as "Contact support" in the delivery email, so the answer lands in the inbox.
 // Its own texts are not editable: they follow the store's language (supportReplyCopy).
@@ -347,6 +347,10 @@ export type SupportReply = { to: string; reply: string; question: string; storeN
 
 const paragraphs = (value: string) => escapeHtml(value).replace(/\r?\n/g, '<br>');
 
+export function supportReplySubject(language: string, store: string) {
+  return purchaseText(supportReplyCopy(language), 'subject', { tienda: store }).trim();
+}
+
 export function supportReplyEmail(data: SupportReply): Omit<EmailMessage, 'from'> {
   const presentation = data.presentation ?? {};
   const labels = postLabels(presentation) as Record<string, string>;
@@ -354,7 +358,7 @@ export function supportReplyEmail(data: SupportReply): Omit<EmailMessage, 'from'
   const store = presentation.brandName || data.storeName || '';
   const lang = data.language && Object.hasOwn(SUPPORT_REPLY_COPY, data.language) ? data.language : 'en';
   const copy = supportReplyCopy(lang);
-  const subject = purchaseText(copy, 'subject', { tienda: store }).trim();
+  const subject = supportReplySubject(lang, store);
   const preheader = data.reply.replace(/\s+/g, ' ').slice(0, 140);
   const help = data.supportUrl && safeUrl(data.supportUrl) ? data.supportUrl : '';
   const year = new Date().getFullYear();

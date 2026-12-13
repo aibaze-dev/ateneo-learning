@@ -1,17 +1,20 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { trackPageView } from '@/lib/pixel.js';
 import { CUSTOM_CHECKOUT_MESSAGE, CUSTOM_SANDBOX, customDocument, customPriceValues } from '../../shared/custom-landing.js';
 import { useStorePresence } from './useStorePresence.js';
 import { useViewTracking } from './useViewTracking.js';
 import { CHECKOUT_PATH } from './store-paths.js';
+import { useVisitorPrices } from './visitorPrices.js';
+import { COUNTRY_WAIT_MS } from './visitorCountry.js';
 
 // The pasted HTML runs in a sandboxed frame: its scripts work, but without Ateneo's origin they
 // reach no session, cookie or checkout, and no CSS crosses in either direction. Its links to
 // /checkout only ask this page, by message, to open the checkout.
-export function CustomFrame({ html, language, price, compareAtPrice, currency, title, onCheckout, className = '', style }) {
+// `money` writes its prices for a visitor who reads another currency; the panel passes none.
+export function CustomFrame({ html, language, price, compareAtPrice, currency, money, title, onCheckout, className = '', style }) {
   const frame = useRef(null);
-  const page = useMemo(() => customDocument({ html, language, values: customPriceValues({ price, compareAtPrice: compareAtPrice ?? undefined, currency }) }), [html, language, price, compareAtPrice, currency]);
+  const page = useMemo(() => customDocument({ html, language, values: customPriceValues({ price, compareAtPrice: compareAtPrice ?? undefined, currency, money }) }), [html, language, price, compareAtPrice, currency, money]);
   useEffect(() => {
     const listen = event => {
       if (event.source !== frame.current?.contentWindow || event.data?.type !== CUSTOM_CHECKOUT_MESSAGE) return;
@@ -23,15 +26,33 @@ export function CustomFrame({ html, language, price, compareAtPrice, currency, t
   return <iframe ref={frame} title={title} srcDoc={page} sandbox={CUSTOM_SANDBOX} className={className} style={{ display: 'block', width: '100%', border: 0, ...style }} />;
 }
 
-// Rendered at the store's root, like the classic landing: it receives the view getHome sent.
-export default function CustomPage({ view }) {
+// The prices the page is written with, decided once. Its HTML is filled before the frame loads,
+// and new prices would load it again (the scroll, a video and its scripts start over): so it
+// waits for the visitor's currency, up to three seconds, and without an answer keeps the store's.
+function useFramePrices(view) {
+  const { money, settled } = useVisitorPrices(view);
+  const [late, setLate] = useState(false);
+  const decided = useRef(null);
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), COUNTRY_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!decided.current && (settled || late)) decided.current = { money: settled ? money : undefined };
+  return decided.current;
+}
+
+// Rendered at the store's root: it receives the view getHome sent.
+// `waiting` is what the store shows while a page loads: it stays until the prices are decided.
+export default function CustomPage({ view, waiting = null }) {
   const navigate = useNavigate();
+  const prices = useFramePrices(view);
   useStorePresence(view.subdomain, 'landing');
   useViewTracking(view.subdomain, 'landing', view.store.id, 'custom');
   useEffect(() => { document.title = view.productName || view.store.name; }, [view.productName, view.store.name]);
   useEffect(() => { trackPageView(view.store.metaPixelIds); }, [view.store.metaPixelIds]);
+  if (!prices) return waiting;
   return <div style={{ position: 'fixed', inset: 0 }}>
-    <CustomFrame html={view.html} language={view.store.language} price={view.price} compareAtPrice={view.compareAtPrice} currency={view.store.currency}
+    <CustomFrame html={view.html} language={view.store.language} price={view.price} compareAtPrice={view.compareAtPrice} currency={view.store.currency} money={prices.money}
       title={view.productName || view.store.name} style={{ height: '100dvh' }}
       onCheckout={() => navigate(CHECKOUT_PATH, { state: { origin: 'custom' } })} />
   </div>;

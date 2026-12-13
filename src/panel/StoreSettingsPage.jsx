@@ -5,7 +5,7 @@ import { useMutation, useQuery } from 'convex/react';
 import { ArrowLeft, Check, CircleDashed, LoaderCircle } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { errorText } from '@/lib/format.js';
-import { offerPath, storePath } from '@/lib/panel-routes.js';
+import { offerPath, offersPath, storePath, productsPath } from '@/lib/panel-routes.js';
 import { stripeLanguage } from '../../shared/languages.js';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,8 +14,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
 import { MarketLabel } from './StoreWorkspace.jsx';
 
-// A store's own settings: its address and whether it sells. Its language and currency are the
-// market it was opened for; the name, the products and the pixel belong to the offer.
+// A store's own settings: its address and whether it sells. Its language is the market it was
+// opened for; the name, the products and the pixel belong to the offer.
 export default function StoreSettingsPage() {
   const { storeId } = useParams();
   const navigate = useNavigate();
@@ -28,7 +28,7 @@ export default function StoreSettingsPage() {
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   useEffect(() => { if (store && !form) setForm({ subdomain: store.subdomain ?? '', status: store.status }); }, [store, form]);
-  if (store === null) return <EmptyState title="Esta tienda ya no existe"><Button asChild variant="outline"><Link to="/panel/ofertas">Ver ofertas</Link></Button></EmptyState>;
+  if (store === null) return <EmptyState title="Esta tienda ya no existe"><Button asChild variant="outline"><Link to={offersPath}>Ver ofertas</Link></Button></EmptyState>;
   if (!store || !form) return <PageSkeleton label="Cargando tienda" />;
   const set = change => { setSaved(false); setForm(current => ({ ...current, ...change })); };
 
@@ -48,7 +48,7 @@ export default function StoreSettingsPage() {
     finally { setBusy(false); }
   }
   async function removeStore() {
-    if (busy || !window.confirm('¿Eliminar esta tienda? Se borran su dirección y sus precios. La landing, el quiz y el checkout son de la oferta y quedan. No se puede deshacer.')) return;
+    if (busy || !window.confirm('¿Eliminar esta tienda? Se borran su dirección, sus precios, su quiz y su landing custom. Los productos y el checkout son de la oferta y quedan. No se puede deshacer.')) return;
     setBusy(true); setError('');
     try { await remove({ id: storeId }); navigate(offerPath(store.offerId)); }
     catch (failure) { setError(errorText(failure, 'No se pudo eliminar la tienda.')); setBusy(false); }
@@ -60,7 +60,7 @@ export default function StoreSettingsPage() {
       <h1 className="text-3xl font-semibold tracking-tight">Configuración de la tienda</h1>
     </div>
     <Card>
-      <CardHeader><CardTitle>Mercado</CardTitle><CardDescription>Esta tienda vende la oferta <Link className="underline underline-offset-4" to={offerPath(store.offerId)}>{store.name}</Link> en un idioma y una moneda. Para vender en otro mercado, abrí otra tienda desde la oferta.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>Mercado</CardTitle><CardDescription>Esta tienda vende la oferta <Link className="underline underline-offset-4" to={offerPath(store.offerId)}>{store.name}</Link> en un idioma. Para venderla en otro, abrí otro mercado desde la oferta.</CardDescription></CardHeader>
       <CardContent className="space-y-2 text-sm">
         <p className="font-medium"><MarketLabel store={store} /></p>
         {stripeLanguage(store.language) !== store.language && <p className="text-muted-foreground">Los campos de Stripe se muestran en inglés. El resto del checkout sigue el idioma de la tienda.</p>}
@@ -76,7 +76,7 @@ export default function StoreSettingsPage() {
         {store.problems.length > 0 && <div className="space-y-2 sm:col-span-2">
           <p className="text-sm font-medium">Para empezar a vender le falta:</p>
           <ul className="space-y-1 text-sm text-muted-foreground">{store.problems.map(problem => <li key={problem} className="flex items-start gap-2"><CircleDashed className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{problem}</li>)}</ul>
-          <p className="text-sm"><Link className="underline underline-offset-4" to={`${storePath(storeId)}/precios`}>Precios de esta tienda</Link> · <Link className="underline underline-offset-4" to={`${offerPath(store.offerId)}/productos`}>Productos de la oferta</Link></p>
+          <p className="text-sm"><Link className="underline underline-offset-4" to={`${storePath(storeId)}/precios`}>Precios de esta tienda</Link> · <Link className="underline underline-offset-4" to={productsPath(store.offerId)}>Productos de la oferta</Link></p>
         </div>}
       </CardContent>
     </Card>

@@ -1,53 +1,43 @@
 import type { MutationCtx, QueryCtx, Id, Doc } from './functions';
-import { forOffer, inStoreLanguage, publishPurchase, resolveAddress, sourceStore, storedPurchase } from './landing_records';
+import { marketRow } from './landing_records';
 import { fail } from './validation';
 import { assertQuiz } from '../../shared/quiz.js';
 
-// A crossed-out price typed in the quiz is in the currency of the store it was typed in: saving
-// tags the amounts that came without one. The other stores of the offer ignore it and show
-// their own reference price (quizReferencePrice).
-function quizWithCurrency(quiz: any, currency: string) {
-  if (!quiz) return quiz;
-  const tag = (value: any) => value.compareAtPrice != null && !value.compareAtCurrency
-    ? { ...value, compareAtCurrency: currency.toUpperCase() } : value;
-  const page = (value: any) => value.blocks
-    ? { ...tag(value), blocks: value.blocks.map((block: any) => block.type === 'offer' ? tag(block) : block) }
-    : tag(value);
-  return { ...quiz, steps: quiz.steps.map(page), results: quiz.results.map(page) };
-}
-
-// The offer's quiz as a store shows it: in the store's language, fixed texts included. Its own
-// crossed-out prices only count in the currency they were typed in (quizReferencePrice).
-export async function storeQuiz(ctx: QueryCtx, quiz: any, store: Pick<Doc<'stores'>, '_id' | 'offerId' | 'language'>) {
-  if (!quiz) return quiz;
-  const shown = await inStoreLanguage(ctx, store, quiz, true);
-  const { language: _own, ...identity } = shown.identity ?? {};
-  return { ...shown, identity };
-}
+// Each market has its own quiz, written in its language and edited from it. A market opened
+// later starts with a translated copy of the original market's (quizzes.ts createFromOriginal);
+// from then on the two are independent.
 
 // assertQuiz throws a plain Error; ConvexError keeps its message visible in the panel.
 const checkedQuiz=(value:unknown,publishing=false)=>{try{return assertQuiz(value,publishing);}catch(e){fail(e instanceof Error?e.message:'Quiz inválido.');}};
-// The quiz belongs to the offer and is written in its language, from a store that sells in it.
-export async function saveQuizDraft(ctx:MutationCtx,storeId:Id<'stores'>,address:string|undefined,value:unknown){
- const {store,offer}=await sourceStore(ctx,storeId);
- const checked=checkedQuiz(value);
- // The fixed texts follow each store's language: the quiz names none of its own.
- const {language:_own,...identity}=checked.identity ?? {};
- const quiz=quizWithCurrency({...checked,identity},store.currency);await resolveAddress(ctx,storeId,address);
- const landing=await forOffer(ctx,store,'quiz');
- if(landing){await ctx.db.patch(landing._id,{quizDraft:quiz});return landing._id;}
- return ctx.db.insert('landings',{offerId:offer._id,template:'quiz',draft:await storedPurchase(ctx,store,true),quizDraft:quiz});
+// Whether a quiz can be saved as a draft as it is.
+export const isValidQuiz=(value:unknown)=>{try{assertQuiz(value);return true;}catch{return false;}};
+
+// The quiz row of the offer's original market, for a store of another market: what its own quiz
+// can be copied from. null in the original market itself, or while that market has no quiz.
+export async function originalQuiz(ctx: QueryCtx, store: Pick<Doc<'stores'>, 'offerId' | 'language'>) {
+  const offer = await ctx.db.get(store.offerId);
+  if (!offer || offer.sourceLanguage === store.language) return null;
+  const row = await marketRow(ctx, { offerId: store.offerId, language: offer.sourceLanguage }, 'quiz');
+  return row?.quizDraft ? row : null;
 }
-// Publishing the quiz publishes it for every store of the offer.
+
+export async function saveQuizDraft(ctx:MutationCtx,storeId:Id<'stores'>,value:unknown){
+ const store=await ctx.db.get(storeId);if(!store)fail('La tienda ya no existe.');
+ const checked=checkedQuiz(value);
+ // A quiz names no language of its own: its fixed texts (default buttons, contact fields,
+ // errors) follow the language of its store.
+ const {language:_own,...identity}=checked.identity ?? {};
+ const quiz={...checked,identity};
+ const landing=await marketRow(ctx,store,'quiz');
+ if(landing){await ctx.db.patch(landing._id,{quizDraft:quiz});return landing._id;}
+ return ctx.db.insert('landings',{offerId:store.offerId,language:store.language,kind:'quiz',quizDraft:quiz});
+}
+// Publishing shows the draft at this market's address; the other markets keep theirs.
 export async function publishQuiz(ctx:MutationCtx,storeId:Id<'stores'>){
  const store=await ctx.db.get(storeId);if(!store)fail('Tienda no disponible.');
- const landing=await forOffer(ctx,store,'quiz');if(!landing?.quizDraft)fail('Guardá el quiz antes de publicar.');
- const offer=(await ctx.db.get(store.offerId))!;
+ const landing=await marketRow(ctx,store,'quiz');if(!landing?.quizDraft)fail('Guardá el quiz antes de publicar.');
  const content=checkedQuiz(landing.quizDraft,true);
- const publicationId=await ctx.db.insert('quizPublications',{offerId:offer._id,landingId:landing._id,content});
+ const publicationId=await ctx.db.insert('quizPublications',{offerId:store.offerId,landingId:landing._id,content});
  await ctx.db.patch(landing._id,{publicationId,publishedAt:Date.now()});
- // Without a published landing the quiz is what sells: its publication carries the checkout texts too.
- // With one, those texts keep going live when the landing is published.
- if(!offer.purchasePublished || !(await forOffer(ctx,store))?.published)await publishPurchase(ctx,store);
  return publicationId;
 }

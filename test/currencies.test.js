@@ -59,8 +59,10 @@ describe('price formatting', () => {
     expect(storefrontMoney(1699050, 'ARS')).toBe('$ 16.990,50');
     expect(storefrontMoney(1999, 'BRL')).toBe('R$ 19,99');
     expect(storefrontMoney(1999, 'EUR')).toBe('19,99 €');
-    expect(storefrontMoney(2700, 'PLN')).toBe('27,00 zł');
-    expect(storefrontMoney(1234500, 'PLN')).toBe('12 345,00 zł');
+    // A buyer elsewhere pays whole amounts of their currency: those read without decimals.
+    expect(storefrontMoney(2700, 'PLN')).toBe('27 zł');
+    expect(storefrontMoney(1234500, 'PLN')).toBe('12 345 zł');
+    expect(storefrontMoney(1234550, 'PLN')).toBe('12 345,50 zł');
     expect(storefrontMoney(19990, 'CLP')).toBe('$19.990');
     expect(storefrontMoney(2700, 'USD')).toBe('$27.00');
   });

@@ -5,7 +5,6 @@ export default {
     "flag": "🇧🇬",
     "nativeName": "Български",
     "locale": "bg-BG",
-    "currency": "EUR",
     "variant": "búlgaro de Bulgaria, con trato cordial y natural",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
     "noticeRegion": {
@@ -46,26 +45,10 @@ export default {
     "unavailableTitle": "Тази страница е недостъпна",
     "unavailableOffer": "Тази оферта не може да бъде намерена. Тя може да не е на разположение.",
     "discountButton": "Не, искам отстъпка",
-    "previousBonus": "Предишен бонус",
-    "nextBonus": "Следващ бонус",
-    "kitVideo": "Видео презентация",
-    "showcaseVideo": "Видео за съдържанието",
-    "testimonials": "Свидетели",
-    "legal": "Правна информация",
-    "buyNow": "Купи сега",
     "offerCountdown": "Офертата изтича след",
     "errorTitle": "Тази страница не може да се показва",
     "errorText": "Проверете връзката си и опитайте отново. Връзките може да не са на разположение.",
-    "errorRetry": "Опитай отново",
-    "coverOf": "Закриване на {nombre}",
-    "contentsOf": "Съдържание на {nombre}",
-    "viewBonus": "Виж бонус {numero}",
-    "viewBonusNamed": "Виж бонус {numero} · {nombre}",
-    "testimonialFrom": "Свидетелства от {nombre}",
-    "stars": "5 от 5 звезди",
-    "percentOff": "−{porcentaje}%",
-    "endsIn": "Офертата изтича след {tiempo}",
-    "ourTeam": "Нашият екип"
+    "errorRetry": "Опитай отново"
   },
   "post": {
     "paidEyebrow": "Вашата покупка е потвърдена",
@@ -164,13 +147,6 @@ export default {
     "emailInvalid": "Въведете валиден имейл, като например you@example.com.",
     "messageMin": "Най-малко {minimo} символа",
     "messageShort": "Вашето съобщение се нуждае от най-малко {minimo} знака. {faltan} повече да отидете."
-  },
-  "returnPurchase": {
-    "title": "Поръчката ви е готова!",
-    "text": "Вие вече сте направили покупка тук. Вашите връзки са готови.",
-    "button": "Вижте покупката си",
-    "dismiss": "Останете на тази страница",
-    "close": "Затвори"
   },
   "supportReply": {
     "subject": "Re: Вашето послание · {tienda}",
@@ -340,11 +316,6 @@ export default {
     "trustGuaranteeLabel": "{dias} дни",
     "trustGuaranteeText": "Гаранция"
   },
-  "landingExit": {
-    "exitTitle": "Дръжте на секунда",
-    "exitIntro": "Преди да отидете, вижте какво получавате с {producto}.",
-    "exitButton": "Купи сега"
-  },
   "backPopup": {
     "modalTitle": "Очаквайте! имаме подарък за вас 🎁",
     "modalSubtitle": "Преди да отидете, разгледайте този изключителен ограничен час отстъпка.",
@@ -365,34 +336,6 @@ export default {
     "discount": "Отстъпка",
     "cta": "Получете отстъпката на офертата"
   },
-  "landingLabels": {
-    "savings": "Спестявате · {importe}",
-    "access": "Незабавен достъп",
-    "payment": "Сигурно плащане",
-    "guarantee": "{dias}-дневна гаранция",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Безплатно",
-    "bonusNumber": "Бонус {numero}",
-    "bonusIncluded": "Включено с покупката ви",
-    "bonusValue": "Стойност :",
-    "included": "включени",
-    "listen": "Натиснете, за да активирате звука",
-    "reference": "Обща стойност :",
-    "today": "Днешната цена е:",
-    "customers": "клиенти",
-    "rating": "Оценка",
-    "satisfaction": "Задоволствие",
-    "verified": "Проверявана покупка",
-    "allAdded": "Всички добавени елементи",
-    "comboSavings": "Спестявате · {importe}",
-    "total": "Общо",
-    "rights": "Всички права запазени.",
-    "terms": "Общи условия",
-    "privacy": "Политика за поверителност"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Специална оферта за Вас",
@@ -411,94 +354,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Разгледайте тази оферта"
     },
-    "introduction": {
-      "eyebrow": "Нов начин да започнем"
-    },
-    "transformation": {
-      "eyebrow": "Преди и след"
-    },
-    "about": {
-      "eyebrow": "За нас"
-    },
-    "showcase": {
-      "eyebrow": "Какво е включено"
-    },
-    "comparison": {
-      "eyebrow": "Изберете как да започнете"
-    },
-    "highlights": {
-      "eyebrow": "Какво получавате",
-      "title": "Направена да бъде лесна за използване"
-    },
-    "offerTimer": {
-      "eyebrow": "Ограничено време оферта",
-      "title": "Получете пълния пакет днес",
-      "priceNote": "Едно плащане, без абонамент."
-    },
-    "bonusCards": {
-      "eyebrow": "Включено с покупката ви",
-      "title": "Бонуси, които идват с него, безплатни"
-    },
-    "valueStack": {
-      "eyebrow": "Всичко, което получавате",
-      "title": "Всичко това за едно плащане"
-    },
-    "riskFree": {
-      "title": "Нисък риск за вас"
-    },
-    "combo": {
-      "eyebrow": "Създайте своя пакет",
-      "title": "Вашата поръчка",
-      "upsellText": "Добавете допълнителни разходи с отстъпка с тази поръчка",
-      "allText": "Добавете всички екстра",
-      "ctaText": "Към плащане",
-      "note": "Сигурно плащане"
-    },
-    "hero": {
-      "ctaText": "Получете моята копия на книгата"
-    },
     "promotion": {
-      "timerLabel": "Офертата изтича след",
-      "spotsText": "{cantidad} точки останали на тази цена",
-      "message": "Ограничено време оферта"
-    },
-    "benefits": {
-      "eyebrow": "Пълният ти кит",
-      "title": "Какво е включено?",
-      "subtitle": "Всичко, от което се нуждаете на едно място"
-    },
-    "painPoints": {
-      "eyebrow": "За кого е това",
-      "title": "Това звучи ли познато?"
-    },
-    "socialProof": {
-      "eyebrow": "Читателски свидетелства",
-      "title": "Какво казват читателите"
-    },
-    "bonuses": {
-      "eyebrow": "Безплатен подарък",
-      "title": "Безплатни бонуси включени",
-      "subtitle": "Тези бонуси идват с вашата електронна книга"
-    },
-    "summary": {
-      "title": "Какво включва вашата поръчка"
-    },
-    "steps": {
-      "eyebrow": "Методът, стъпка по стъпка",
-      "title": "Как да го направим на практика"
-    },
-    "faq": {
-      "title": "Често задавани въпроси"
-    },
-    "guarantee": {
-      "title": "Вашата гаранция за покупка"
-    },
-    "closing": {
-      "ctaText": "Купи сега"
-    },
-    "activity": {
-      "viewersText": "{cantidad} души гледат този продукт сега",
-      "salesText": "{cantidad} потвърдени покупки"
+      "timerLabel": "Офертата изтича след"
     }
   }
 };

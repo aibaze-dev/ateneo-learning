@@ -3,6 +3,8 @@ import { ImageField, VideoField, UploadContext } from './ImageField.jsx';
 export { ImageField, UploadContext };
 import { ArrowDown, ArrowUp, CircleDot, Copy, Eye, EyeOff, Flag, GripVertical, Hash, LayoutList, LoaderCircle, Mail, Plus, RotateCcw, SquareCheck, Trash2, Type, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { storePath } from '@/lib/panel-routes.js';
+import { BASE_CURRENCY } from '../../shared/currencies.js';
 import { Button } from '@/components/ui/button';
 import { amountHint, fromMinor, toMinor } from '@/lib/format.js';
 import { storefrontMoney } from '@/lib/storefront-money.js';
@@ -347,12 +349,12 @@ function BlockEditor({ block, quiz, view, onChange }) {
     <p className="qe-hint">Solo testimonios reales, con permiso de la persona.</p>
   </div>;
   if (block.type === 'guarantee') return <GuaranteeFields block={block} onChange={onChange} />;
-  if (block.type === 'offer') { const currency = view?.store?.currency || 'USD', main = view?.offer?.main;
-    const compare = quizReferencePrice(block, currency);
+  if (block.type === 'offer') { const currency = view?.store?.currency || BASE_CURRENCY, main = view?.offer?.main;
+    const compare = quizReferencePrice(block);
     return <div className="qe-stack">
     <div className="qe-card" role="note"><p><strong>Precio que se cobra: {main ? storefrontMoney(main.price, currency) : '—'}</strong><br />Es el precio del producto principal en esta tienda, el mismo del checkout. {main?.compareAtPrice ? `Precio de referencia del producto: ${storefrontMoney(main.compareAtPrice, currency)}.` : ''}</p>
-      {view?.store?.id && <Link className="text-sm underline underline-offset-4" to={`/panel/tiendas/${view.store.id}/precios`}>Editar los precios de esta tienda</Link>}</div>
-    <PriceField key={currency} label={`Precio tachado en ${currency} (opcional)`} currency={currency} value={compare} onChange={compareAtPrice => set({ compareAtPrice, compareAtCurrency: compareAtPrice ? currency.toUpperCase() : undefined })} />
+      {view?.store?.id && <Link className="text-sm underline underline-offset-4" to={`${storePath(view.store.id)}/precios`}>Editar los precios de esta tienda</Link>}</div>
+    <PriceField key={currency} label={`Precio tachado en ${currency} (opcional)`} currency={currency} value={compare} onChange={compareAtPrice => set({ compareAtPrice })} />
     {compare != null && main && compare <= main.price && <p className="qe-hint">El precio tachado tiene que ser mayor que {storefrontMoney(main.price, currency)} para mostrarse.</p>}
     <p className="qe-hint">Vacío usa el precio de referencia del producto. El ahorro (%) se calcula solo.</p>
     <QField label="Título arriba de la tarjeta (opcional)" value={block.title} onChange={title => set({ title })} />
@@ -374,14 +376,14 @@ function BlockEditor({ block, quiz, view, onChange }) {
 // The price card right under the final page's title. The amount is the store's; only the
 // crossed-out price and the texts around it are set here.
 function PriceSettings({ result, view, onChange, hasOfferBlock }) {
-  const currency = view?.store?.currency || 'USD', main = view?.offer?.main, compare = quizReferencePrice(result, currency);
+  const currency = view?.store?.currency || BASE_CURRENCY, main = view?.offer?.main, compare = quizReferencePrice(result);
   return <section className="qe-section">
     <h3>Precio (debajo del título)</h3>
     <Toggle label="Mostrar el precio debajo del título" value={result.showPrice !== false} onChange={showPrice => onChange({ showPrice })} />
     {hasOfferBlock && <p className="qe-hint">Tenés un bloque «Precio y oferta» en las secciones: el precio se muestra ahí en lugar de acá.</p>}
     {result.showPrice !== false && !hasOfferBlock && <>
       <p className="qe-hint">Precio real (el que se cobra en el checkout): <strong>{main ? storefrontMoney(main.price, currency) : '—'}</strong>. Se cambia en los precios de la tienda.</p>
-      <PriceField key={currency} label={`Precio tachado en ${currency} (opcional)`} currency={currency} value={compare} onChange={compareAtPrice => onChange({ compareAtPrice, compareAtCurrency: compareAtPrice ? currency.toUpperCase() : undefined })} />
+      <PriceField key={currency} label={`Precio tachado en ${currency} (opcional)`} currency={currency} value={compare} onChange={compareAtPrice => onChange({ compareAtPrice })} />
       {compare && main && compare <= main.price ? <p className="qe-hint">El precio tachado tiene que ser mayor que el real para mostrarse.</p> : <p className="qe-hint">Vacío usa el precio de referencia del producto, si tiene. El % de ahorro se calcula solo.</p>}
       <QField label="Texto arriba del precio" placeholder={main?.name || 'Complete 21-day plan'} value={result.priceLabel} onChange={priceLabel => onChange({ priceLabel })} />
       <QField label="Subtítulo debajo del precio" placeholder="One-time payment · No subscription" value={result.priceNote} onChange={priceNote => onChange({ priceNote })} />

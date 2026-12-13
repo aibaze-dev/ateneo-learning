@@ -5,7 +5,6 @@ export default {
     "flag": "🇳🇴",
     "nativeName": "Norsk bokmål",
     "locale": "nb-NO",
-    "currency": "NOK",
     "variant": "noruego (bokmål) de Noruega, con trato cordial y natural",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
     "noticeRegion": {
@@ -46,26 +45,10 @@ export default {
     "unavailableTitle": "Denne siden er ikke tilgjengelig",
     "unavailableOffer": "Dette tilbudet kan ikke bli funnet. Det kan ikke lenger være tilgjengelig.",
     "discountButton": "Nei, jeg vil ha en rabatt",
-    "previousBonus": "Tidligere bonus",
-    "nextBonus": "Neste bonus",
-    "kitVideo": "Video presentasjon",
-    "showcaseVideo": "Video om innholdet",
-    "testimonials": "Testimonial",
-    "legal": "Juridisk informasjon",
-    "buyNow": "Kjøp nå",
     "offerCountdown": "Tilbudet utløper om",
     "errorTitle": "Denne siden kan ikke vises",
     "errorText": "Sjekk koblingen din og prøv igjen. Koblingen kan ikke lenger være tilgjengelig.",
-    "errorRetry": "Prøv igjen",
-    "coverOf": "Fikk dekke av {nombre}",
-    "contentsOf": "Innhold fra {nombre}",
-    "viewBonus": "Se bonus {numero}",
-    "viewBonusNamed": "Se bonus {numero} · {nombre}",
-    "testimonialFrom": "Testimonial fra {nombre}",
-    "stars": "5 av 5 stjerner",
-    "percentOff": "−{porcentaje}%",
-    "endsIn": "Tilbudet utløper om {tiempo}",
-    "ourTeam": "Vårt team"
+    "errorRetry": "Prøv igjen"
   },
   "post": {
     "paidEyebrow": "Kjøpet ditt er bekreftet",
@@ -164,13 +147,6 @@ export default {
     "emailInvalid": "Skriv inn en gyldig e-post, for eksempel you@example.com.",
     "messageMin": "Minst {minimo} karakterer",
     "messageShort": "Meldingen din trenger minst {minimo} tegn. {faltan} mer å gå."
-  },
-  "returnPurchase": {
-    "title": "Din bestilling er klar!",
-    "text": "Du har allerede gjort en kjøp her. Linkene dine er klare.",
-    "button": "Se kjøpet ditt",
-    "dismiss": "Bli på denne siden",
-    "close": "Lukk"
   },
   "supportReply": {
     "subject": "Re: Ditt budskap · {tienda}",
@@ -340,11 +316,6 @@ export default {
     "trustGuaranteeLabel": "{dias} dager",
     "trustGuaranteeText": "Garanti"
   },
-  "landingExit": {
-    "exitTitle": "Hold på en sekund",
-    "exitIntro": "Før du går, se hva du får med {producto}.",
-    "exitButton": "Kjøp nå"
-  },
   "backPopup": {
     "modalTitle": "Vi har en gave for deg 🎁",
     "modalSubtitle": "Før du går, ta en titt på denne eksklusive begrensede tid rabatt.",
@@ -365,34 +336,6 @@ export default {
     "discount": "Rabatt",
     "cta": "Få rabatterte tilbud"
   },
-  "landingLabels": {
-    "savings": "Besparelse · {importe}",
-    "access": "Umiddelbar tilgang",
-    "payment": "Sikker betaling",
-    "guarantee": "{dias}-dagers garanti",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Gratis",
-    "bonusNumber": "Bonus {numero}",
-    "bonusIncluded": "Inkludert med kjøpet ditt",
-    "bonusValue": "Verdien av:",
-    "included": "Inkludert",
-    "listen": "Trykk for å aktivere lyd",
-    "reference": "Totalt verdi:",
-    "today": "Dagens pris:",
-    "customers": "Kundene",
-    "rating": "Vurdering",
-    "satisfaction": "tilfredshet",
-    "verified": "Verifisert kjøp",
-    "allAdded": "Alle elementer lagt til",
-    "comboSavings": "Besparelse · {importe}",
-    "total": "Totalt",
-    "rights": "Alle rettigheter forbeholdt.",
-    "terms": "Kjøpsvilkår",
-    "privacy": "Privatlivspolitikken"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Et spesielt tilbud for deg",
@@ -411,94 +354,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Utforsk dette tilbudet"
     },
-    "introduction": {
-      "eyebrow": "En ny måte å starte på"
-    },
-    "transformation": {
-      "eyebrow": "Før og etter"
-    },
-    "about": {
-      "eyebrow": "Om oss"
-    },
-    "showcase": {
-      "eyebrow": "Hva er inkludert"
-    },
-    "comparison": {
-      "eyebrow": "Velg hvordan du begynner"
-    },
-    "highlights": {
-      "eyebrow": "Hva du mottar",
-      "title": "Gjøres for å være lett å bruke"
-    },
-    "offerTimer": {
-      "eyebrow": "Begrenset tid tilbud",
-      "title": "Få hele pakken i dag",
-      "priceNote": "En betaling, ingen abonnement."
-    },
-    "bonusCards": {
-      "eyebrow": "Inkludert med kjøpet ditt",
-      "title": "Bonuser som kommer med det, gratis"
-    },
-    "valueStack": {
-      "eyebrow": "Alt du får",
-      "title": "Alt dette for en enkelt betaling"
-    },
-    "riskFree": {
-      "title": "Null risiko for deg"
-    },
-    "combo": {
-      "eyebrow": "Bygg din pakke",
-      "title": "Din bestilling",
-      "upsellText": "Legg til ekstra på en rabatt med denne bestillingen",
-      "allText": "Legg til alle ekstra",
-      "ctaText": "Gå til betaling",
-      "note": "Sikker betaling"
-    },
-    "hero": {
-      "ctaText": "Få min kopi av boken"
-    },
     "promotion": {
-      "timerLabel": "Tilbudet utløper om",
-      "spotsText": "{cantidad} poeng igjen til dette priset",
-      "message": "Begrenset tid tilbud"
-    },
-    "benefits": {
-      "eyebrow": "Din komplette kit",
-      "title": "Hva er inkludert?",
-      "subtitle": "Alt du trenger på ett sted"
-    },
-    "painPoints": {
-      "eyebrow": "Hvem er dette for",
-      "title": "Er dette lyden kjent?"
-    },
-    "socialProof": {
-      "eyebrow": "Leser vitnesbyrd",
-      "title": "Hva leserne sier"
-    },
-    "bonuses": {
-      "eyebrow": "Gratis gave",
-      "title": "Gratis bonuser inkludert",
-      "subtitle": "Disse bonusene kommer med e-boken din"
-    },
-    "summary": {
-      "title": "Hva din bestilling inneholder"
-    },
-    "steps": {
-      "eyebrow": "Metoden, steg for steg",
-      "title": "Hvordan sette det i praksis"
-    },
-    "faq": {
-      "title": "Ofte stilt spørsmål"
-    },
-    "guarantee": {
-      "title": "Din kjøpsgaranti"
-    },
-    "closing": {
-      "ctaText": "Kjøp nå"
-    },
-    "activity": {
-      "viewersText": "{cantidad} personer ser på dette produktet nå",
-      "salesText": "{cantidad} bekreftede kjøp"
+      "timerLabel": "Tilbudet utløper om"
     }
   }
 };

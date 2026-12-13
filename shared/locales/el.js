@@ -5,7 +5,6 @@ export default {
     "flag": "🇬🇷",
     "nativeName": "Ελληνικά",
     "locale": "el-GR",
-    "currency": "EUR",
     "variant": "griego de Grecia, con trato cordial y natural",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
     "noticeRegion": {
@@ -46,26 +45,10 @@ export default {
     "unavailableTitle": "Αυτή η σελίδα δεν είναι διαθέσιμη",
     "unavailableOffer": "Αυτή η προσφορά δεν μπορεί να βρεθεί. μπορεί να μην είναι πλέον διαθέσιμη.",
     "discountButton": "Όχι, θέλω μια έκπτωση",
-    "previousBonus": "Προηγούμενο μπόνους",
-    "nextBonus": "Επόμενο μπόνους",
-    "kitVideo": "Βίντεο παρουσίαση",
-    "showcaseVideo": "Βίντεο για το περιεχόμενο",
-    "testimonials": "Μάρτυρες",
-    "legal": "Νομικές Πληροφορίες",
-    "buyNow": "Αγορά τώρα",
     "offerCountdown": "Η προσφορά λήγει σε",
     "errorTitle": "Αυτή η σελίδα δεν μπορεί να εμφανιστεί",
     "errorText": "Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά. ο σύνδεσμος μπορεί να μην είναι πλέον διαθέσιμος.",
-    "errorRetry": "Δοκιμάστε ξανά",
-    "coverOf": "Κεφάλαιο {nombre}",
-    "contentsOf": "Το περιεχόμενο της {nombre}",
-    "viewBonus": "Βραβείο {numero}",
-    "viewBonusNamed": "Βραβείο {numero} · {nombre}",
-    "testimonialFrom": "Μάρτυρες από το {nombre}",
-    "stars": "5 από 5 αστέρια",
-    "percentOff": "−{porcentaje}%",
-    "endsIn": "Η προσφορά λήγει σε {tiempo}",
-    "ourTeam": "Η ομάδα μας"
+    "errorRetry": "Δοκιμάστε ξανά"
   },
   "post": {
     "paidEyebrow": "Η αγορά σας επιβεβαιώνεται",
@@ -164,13 +147,6 @@ export default {
     "emailInvalid": "Εισάγετε ένα έγκυρο μήνυμα ηλεκτρονικού ταχυδρομείου, όπως εσείς@example.com.",
     "messageMin": "Ελάχιστα {minimo} χαρακτήρες",
     "messageShort": "Το μήνυμα σας χρειάζεται τουλάχιστον {minimo} χαρακτήρες. {faltan} περισσότερα για να πάτε."
-  },
-  "returnPurchase": {
-    "title": "Η παραγγελία σας είναι έτοιμη!",
-    "text": "Έχετε ήδη κάνει μια αγορά εδώ. οι σύνδεσμοι σας είναι έτοιμοι.",
-    "button": "Δείτε την αγορά σας",
-    "dismiss": "Μείνετε σε αυτή τη σελίδα",
-    "close": "Κλείσιμο"
   },
   "supportReply": {
     "subject": "Re: Το μήνυμα σου · {tienda}",
@@ -340,11 +316,6 @@ export default {
     "trustGuaranteeLabel": "{dias} ημέρες",
     "trustGuaranteeText": "εγγύηση"
   },
-  "landingExit": {
-    "exitTitle": "Κρατήστε ένα δεύτερο",
-    "exitIntro": "Πριν πάτε, δείτε τι παίρνετε με {producto}.",
-    "exitButton": "Αγορά τώρα"
-  },
   "backPopup": {
     "modalTitle": "Έχουμε ένα δώρο για εσάς. 🎁",
     "modalSubtitle": "Πριν πάτε, δείτε αυτή την αποκλειστική έκπτωση περιορισμένου χρόνου.",
@@ -365,34 +336,6 @@ export default {
     "discount": "Έκπτωση",
     "cta": "Αποκτήστε την εκπτωτική προσφορά"
   },
-  "landingLabels": {
-    "savings": "Εξοικονόμηση · {importe}",
-    "access": "Άμεση πρόσβαση",
-    "payment": "Ασφαλής πληρωμή",
-    "guarantee": "Εγγύηση {dias} ημερών",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Δωρεάν",
-    "bonusNumber": "Μπόνους {numero}",
-    "bonusIncluded": "Συμπεριλαμβανομένης της αγοράς σας",
-    "bonusValue": "Αξία :",
-    "included": "Περιλαμβάνεται",
-    "listen": "Κάντε κλικ για να ενεργοποιήσετε τον ήχο",
-    "reference": "Συνολική αξία :",
-    "today": "Η σημερινή τιμή:",
-    "customers": "πελάτες",
-    "rating": "Βαθμολογία",
-    "satisfaction": "ικανοποίηση",
-    "verified": "Ελεγχόμενη αγορά",
-    "allAdded": "Όλα τα στοιχεία προστίθενται",
-    "comboSavings": "Εξοικονόμηση · {importe}",
-    "total": "Σύνολο",
-    "rights": "Όλα τα δικαιώματα διατηρούνται.",
-    "terms": "Όροι και προϋποθέσεις",
-    "privacy": "Πολιτική απορρήτου"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Μια ειδική προσφορά για εσάς",
@@ -411,94 +354,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Εξερευνήστε αυτή την προσφορά"
     },
-    "introduction": {
-      "eyebrow": "Ένας νέος τρόπος για να ξεκινήσεις"
-    },
-    "transformation": {
-      "eyebrow": "Πριν και μετά"
-    },
-    "about": {
-      "eyebrow": "Σχετικά με εμάς"
-    },
-    "showcase": {
-      "eyebrow": "Τι περιλαμβάνεται"
-    },
-    "comparison": {
-      "eyebrow": "Επιλέξτε πώς να ξεκινήσετε"
-    },
-    "highlights": {
-      "eyebrow": "Αυτό που λαμβάνεις",
-      "title": "Γίνονται για να είναι εύκολο στη χρήση"
-    },
-    "offerTimer": {
-      "eyebrow": "Περιορισμένη ώρα προσφορά",
-      "title": "Πάρτε το πλήρες πακέτο σήμερα",
-      "priceNote": "Μία πληρωμή, χωρίς συνδρομή."
-    },
-    "bonusCards": {
-      "eyebrow": "Συμπεριλαμβανομένης της αγοράς σας",
-      "title": "Τα μπόνους που έρχονται μαζί του, δωρεάν"
-    },
-    "valueStack": {
-      "eyebrow": "Όλα όσα παίρνετε",
-      "title": "Όλα αυτά για μία μόνο πληρωμή"
-    },
-    "riskFree": {
-      "title": "0 Κίνδυνος για εσάς"
-    },
-    "combo": {
-      "eyebrow": "Φτιάξτε το πακέτο σας",
-      "title": "Η παραγγελία σας",
-      "upsellText": "Προσθέστε επιπλέον σε έκπτωση με αυτή την παραγγελία",
-      "allText": "Προσθέστε όλα τα επιπλέον",
-      "ctaText": "Συνέχεια στην πληρωμή",
-      "note": "Ασφαλής πληρωμή"
-    },
-    "hero": {
-      "ctaText": "Πάρτε το αντίγραφο του βιβλίου μου"
-    },
     "promotion": {
-      "timerLabel": "Η προσφορά λήγει σε",
-      "spotsText": "{cantidad} σημεία που παραμένουν σε αυτή την τιμή",
-      "message": "Περιορισμένη ώρα προσφορά"
-    },
-    "benefits": {
-      "eyebrow": "Το πλήρες kit σας",
-      "title": "Τι περιλαμβάνεται;",
-      "subtitle": "Όλα όσα χρειάζεστε σε ένα μέρος"
-    },
-    "painPoints": {
-      "eyebrow": "Για ποιον είναι αυτό",
-      "title": "Είναι γνωστό αυτό το φως;"
-    },
-    "socialProof": {
-      "eyebrow": "Δείκτες του αναγνώστη",
-      "title": "Τι λένε οι αναγνώστες"
-    },
-    "bonuses": {
-      "eyebrow": "ΔΩΡΕΑΝ ΔΩΡΑ",
-      "title": "Δωρεάν μπόνους συμπεριλαμβανομένων",
-      "subtitle": "Αυτά τα μπόνους έρχονται με το ebook σας"
-    },
-    "summary": {
-      "title": "Τι περιλαμβάνει η παραγγελία σας"
-    },
-    "steps": {
-      "eyebrow": "Η μέθοδος, βήμα προς βήμα",
-      "title": "Πώς να το εφαρμόσετε στην πράξη"
-    },
-    "faq": {
-      "title": "Συχνές ερωτήσεις"
-    },
-    "guarantee": {
-      "title": "Η εγγύηση αγοράς σας"
-    },
-    "closing": {
-      "ctaText": "Αγορά τώρα"
-    },
-    "activity": {
-      "viewersText": "{cantidad} άτομα βλέπουν αυτό το προϊόν τώρα",
-      "salesText": "{cantidad} Επιβεβαιωμένες αγορές"
+      "timerLabel": "Η προσφορά λήγει σε"
     }
   }
 };

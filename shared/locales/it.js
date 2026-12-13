@@ -5,7 +5,6 @@ export default {
     "flag": "🇮🇹",
     "nativeName": "Italiano",
     "locale": "it-IT",
-    "currency": "EUR",
     "variant": "italiano de Italia, con trato cordial y natural",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
     "noticeRegion": {
@@ -46,26 +45,10 @@ export default {
     "unavailableTitle": "Questa pagina non è disponibile",
     "unavailableOffer": "L'offerta non è stata trovata; potrebbe non essere più disponibile.",
     "discountButton": "No, voglio un sconto",
-    "previousBonus": "Precedente Bonus",
-    "nextBonus": "Prossimo bonus",
-    "kitVideo": "Presentazione video",
-    "showcaseVideo": "Video dei contenuti",
-    "testimonials": "Testimoniali",
-    "legal": "Informazioni legali",
-    "buyNow": "Acquista ora",
     "offerCountdown": "L’offerta termina tra",
     "errorTitle": "Questa pagina non può essere visualizzata",
     "errorText": "Controlla la tua connessione e prova di nuovo. Il link potrebbe non essere più disponibile.",
-    "errorRetry": "Riprova",
-    "coverOf": "La copertina di {nombre}",
-    "contentsOf": "Il contenuto di {nombre}",
-    "viewBonus": "Visualizza il bonus {numero}",
-    "viewBonusNamed": "Visualizza il bonus {numero} · {nombre}",
-    "testimonialFrom": "Testimoniale di {nombre}",
-    "stars": "5 di 5 stelle",
-    "percentOff": "−{porcentaje}%",
-    "endsIn": "L’offerta termina tra {tiempo}",
-    "ourTeam": "Il nostro team"
+    "errorRetry": "Riprova"
   },
   "post": {
     "paidEyebrow": "L’acquisto è confermato",
@@ -164,13 +147,6 @@ export default {
     "emailInvalid": "Inserisci un'e-mail valida, come tu@example.com.",
     "messageMin": "Almeno {minimo} personaggi",
     "messageShort": "Il tuo messaggio ha bisogno di almeno {minimo} caratteri. {faltan} più per andare."
-  },
-  "returnPurchase": {
-    "title": "Il tuo ordine è pronto!",
-    "text": "Hai già fatto un acquisto qui. I tuoi link sono pronti.",
-    "button": "Vedi il tuo acquisto",
-    "dismiss": "Rimanere su questa pagina",
-    "close": "Chiudi"
   },
   "supportReply": {
     "subject": "Re: Il tuo messaggio · {tienda}",
@@ -340,11 +316,6 @@ export default {
     "trustGuaranteeLabel": "{dias} giorni",
     "trustGuaranteeText": "Garanzia"
   },
-  "landingExit": {
-    "exitTitle": "Rimanere in un secondo",
-    "exitIntro": "Prima di andare, vedere cosa si ottiene con {producto}.",
-    "exitButton": "Acquista ora"
-  },
   "backPopup": {
     "modalTitle": "Vediamo! abbiamo un regalo per te 🎁",
     "modalSubtitle": "Prima di andare, guarda questo esclusivo sconto a tempo limitato.",
@@ -365,34 +336,6 @@ export default {
     "discount": "Sconto",
     "cta": "Ottieni l’offerta sconto"
   },
-  "landingLabels": {
-    "savings": "Risparmio · {importe}",
-    "access": "Accesso immediato",
-    "payment": "Pagamento sicuro",
-    "guarantee": "Garanzia di {dias} giorni",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Gratis",
-    "bonusNumber": "Bonus {numero}",
-    "bonusIncluded": "Incluso con l’acquisto",
-    "bonusValue": "Il valore:",
-    "included": "inclusi",
-    "listen": "Tap per attivare il suono",
-    "reference": "Il valore totale:",
-    "today": "Il prezzo di oggi:",
-    "customers": "Clienti",
-    "rating": "Valutazione",
-    "satisfaction": "La soddisfazione",
-    "verified": "Acquisto verificato",
-    "allAdded": "Tutti gli articoli aggiunti",
-    "comboSavings": "Risparmio · {importe}",
-    "total": "Totale",
-    "rights": "Tutti i diritti riservati.",
-    "terms": "Termini e condizioni",
-    "privacy": "Politica sulla privacy"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Un’offerta speciale per te",
@@ -411,94 +354,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Scopri questa offerta"
     },
-    "introduction": {
-      "eyebrow": "Un nuovo modo per iniziare"
-    },
-    "transformation": {
-      "eyebrow": "Prima e dopo"
-    },
-    "about": {
-      "eyebrow": "A proposito di noi"
-    },
-    "showcase": {
-      "eyebrow": "Quello che è incluso"
-    },
-    "comparison": {
-      "eyebrow": "Scegli come iniziare"
-    },
-    "highlights": {
-      "eyebrow": "Quello che riceverai",
-      "title": "Fatto per essere facile da usare"
-    },
-    "offerTimer": {
-      "eyebrow": "Offerta a tempo limitato",
-      "title": "Ottieni oggi il pacchetto completo",
-      "priceNote": "Un pagamento, nessuna sottoscrizione."
-    },
-    "bonusCards": {
-      "eyebrow": "Incluso con l’acquisto",
-      "title": "I bonus che vengono con esso, gratis"
-    },
-    "valueStack": {
-      "eyebrow": "Tutto quello che ottieni",
-      "title": "Tutto questo per un solo pagamento"
-    },
-    "riskFree": {
-      "title": "Rischi zero per te"
-    },
-    "combo": {
-      "eyebrow": "Costruisci il tuo pacchetto",
-      "title": "Il tuo ordine",
-      "upsellText": "Aggiungi extra a un sconto con questo ordine",
-      "allText": "Aggiungi tutti gli extra",
-      "ctaText": "Vai al pagamento",
-      "note": "Pagamento sicuro"
-    },
-    "hero": {
-      "ctaText": "Ottieni la mia copia del libro"
-    },
     "promotion": {
-      "timerLabel": "L’offerta termina tra",
-      "spotsText": "{cantidad} punti lasciati a questo prezzo",
-      "message": "Offerta a tempo limitato"
-    },
-    "benefits": {
-      "eyebrow": "Il tuo kit completo",
-      "title": "Cosa è incluso?",
-      "subtitle": "Tutto ciò di cui hai bisogno in un posto"
-    },
-    "painPoints": {
-      "eyebrow": "Per chi è questo",
-      "title": "Questo suono è familiare?"
-    },
-    "socialProof": {
-      "eyebrow": "Testimonianze dei lettori",
-      "title": "Cosa dicono i lettori"
-    },
-    "bonuses": {
-      "eyebrow": "Il regalo gratuito",
-      "title": "Bonus gratuiti inclusi",
-      "subtitle": "Questi bonus vengono con il tuo e-book"
-    },
-    "summary": {
-      "title": "Quello che il tuo ordine include"
-    },
-    "steps": {
-      "eyebrow": "Il metodo, passo dopo passo",
-      "title": "Come metterlo in pratica"
-    },
-    "faq": {
-      "title": "Domande frequenti"
-    },
-    "guarantee": {
-      "title": "La tua garanzia di acquisto"
-    },
-    "closing": {
-      "ctaText": "Acquista ora"
-    },
-    "activity": {
-      "viewersText": "{cantidad} persone stanno guardando questo prodotto ora",
-      "salesText": "{cantidad} acquisti confermati"
+      "timerLabel": "L’offerta termina tra"
     }
   }
 };

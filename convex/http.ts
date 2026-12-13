@@ -8,6 +8,7 @@ import { timingSafeEqual } from './lib/stripe';
 import { FILE_ROUTE, MEDIA_ROUTE, storageUrl } from './lib/email_media';
 import { MEDIA } from '../shared/media.js';
 import { CUSTOM_MAX_BYTES, CUSTOM_STORE_VIEW, CUSTOM_TOO_BIG, CUSTOM_UPLOAD_PATH, cleanCustomHtml, customPriceValues, customStorePage, validateCustomHtml } from '../shared/custom-landing.js';
+import { CHECKOUT_COLOR_ERROR, CHECKOUT_COLOR_PATH, cleanCheckoutColor } from '../shared/checkout-content.js';
 
 const http = httpRouter();
 authComponent.registerRoutes(http, createAuth, { cors: true });
@@ -34,7 +35,7 @@ http.route({
   method: 'POST',
   handler: httpAction(async (ctx, request) => {
     if (!uploadAllowed(request)) return json({ error: 'unauthorized' }, 401);
-    const storeId = customStoreId(request);
+    const storeId = lastSegment(request, CUSTOM_UPLOAD_PATH);
     if (!storeId) return json({ error: 'store_not_found' }, 404);
     const file = await request.arrayBuffer();
     if (file.byteLength > CUSTOM_MAX_BYTES) return json({ error: 'invalid_html', errors: [CUSTOM_TOO_BIG] }, 413);
@@ -63,7 +64,7 @@ http.route({
   method: 'GET',
   handler: httpAction(async (ctx, request) => {
     if (!uploadAllowed(request)) return json({ error: 'unauthorized' }, 401);
-    const storeId = customStoreId(request);
+    const storeId = lastSegment(request, CUSTOM_UPLOAD_PATH);
     const draft = storeId ? await ctx.runQuery(internal.custom_landings.draft, { storeId }) : null;
     if (!draft) return json({ error: 'store_not_found' }, 404);
     if (draft.html === null) return json({ error: 'no_draft' }, 404);
@@ -72,6 +73,26 @@ http.route({
     return new Response(asStore ? customStorePage({ html, language, title, values: customPriceValues(prices) }) : html, {
       headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Disposition': 'attachment', 'X-Content-Type-Options': 'nosniff' },
     });
+  }),
+});
+
+// The color of an offer's checkout, sent by the agent that built its landing: { "color":
+// "#rrggbb" }, or "" to go back to the default one. Same token as the uploads; the offer id is the
+// last part of the path. It is saved in the checkout's draft: an admin publishes it in the panel.
+http.route({
+  pathPrefix: CHECKOUT_COLOR_PATH,
+  method: 'POST',
+  handler: httpAction(async (ctx, request) => {
+    if (!uploadAllowed(request)) return json({ error: 'unauthorized' }, 401);
+    const offerId = lastSegment(request, CHECKOUT_COLOR_PATH);
+    if (!offerId) return json({ error: 'offer_not_found' }, 404);
+    let body: unknown = null;
+    try { body = await request.json(); } catch { /* not JSON: refused below */ }
+    const color = cleanCheckoutColor((body as { color?: unknown } | null)?.color);
+    if (color === null) return json({ error: 'invalid_color', errors: [CHECKOUT_COLOR_ERROR] }, 422);
+    const saved = await ctx.runMutation(internal.offer_checkout.uploadColor, { offerId, color });
+    if (!saved) return json({ error: 'offer_not_found' }, 404);
+    return json({ ok: true, status: 'draft', ...saved });
   }),
 });
 
@@ -198,10 +219,10 @@ http.route({
 });
 
 // The deployment's upload token as a bearer; without one configured, nothing is accepted.
-// The store id is the last part of the custom landing's address.
-function customStoreId(request: Request) {
-  const storeId = new URL(request.url).pathname.slice(CUSTOM_UPLOAD_PATH.length);
-  return storeId && !storeId.includes('/') ? storeId : null;
+// The id an upload's address ends with: a store's (custom landing) or an offer's (checkout color).
+function lastSegment(request: Request, prefix: string) {
+  const id = new URL(request.url).pathname.slice(prefix.length);
+  return id && !id.includes('/') ? id : null;
 }
 
 function uploadAllowed(request: Request) {

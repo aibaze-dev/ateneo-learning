@@ -2,12 +2,30 @@
 // description. The product's own fields are written in the offer's language; `texts` holds them
 // in the other languages.
 
+// A translation edited by hand has no source marker. A generated translation is current
+// only for the exact original it was translated from.
+export function pendingProductFields(product, language) {
+  const own = product.texts?.[language];
+  return Object.entries(productOriginals(product)).filter(([field, value]) =>
+    !own?.[field] || (own.source?.[field] !== undefined && own.source[field] !== value));
+}
+
+export function readyProduct(product, language, original) {
+  return language === original || Boolean(product.previousTexts?.[language]) || !pendingProductFields(product, language).length;
+}
+
+export const storeProductCover = (product, language) => product.previousTexts?.[language]?.coverUrl ?? product.coverUrl;
+
 export function storeProductName(product, language) {
-  return product?.texts?.[language || 'en']?.name || product?.name;
+  return product?.previousTexts?.[language]?.name || product?.texts?.[language || 'en']?.name || product?.name;
 }
 
 export function storeProductDescription(product, language) {
-  return product?.texts?.[language || 'en']?.description || product?.description || '';
+  if (product?.previousTexts?.[language]) return product.previousTexts[language].description;
+  const own = product?.texts?.[language || 'en'];
+  // Deleting the original removes its generated translation. A manual description is independent.
+  if (!product?.description && own?.source?.description !== undefined) return '';
+  return own?.description || product?.description || '';
 }
 
 export function storeProductCopy(product, language) {
@@ -19,3 +37,16 @@ export function productOriginals(product) {
   return { name: product.name, ...(product.description ? { description: product.description } : {}) };
 }
 export const PRODUCT_TEXT_FIELDS = ['name', 'description'];
+
+// Compare with the form as opened, never with a reactive query that may have been
+// refreshed by the translator. An explicit empty string clears a field.
+export function productTextChanges(initial, edited) {
+  const changes = {};
+  for (const code of new Set([...Object.keys(initial), ...Object.keys(edited)])) {
+    for (const field of PRODUCT_TEXT_FIELDS) {
+      const value = edited[code]?.[field]?.trim() ?? '';
+      if (value !== (initial[code]?.[field] ?? '')) (changes[code] ??= {})[field] = value;
+    }
+  }
+  return changes;
+}

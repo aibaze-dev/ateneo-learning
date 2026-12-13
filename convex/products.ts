@@ -1,10 +1,13 @@
+import { pendingProductFields } from '../shared/product-copy.js';
 import { v } from 'convex/values';
 import { mutation, query, type Doc, type Id, type MutationCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { cleanText, cleanUrl, fail } from './lib/validation';
 import { itemRole, productFiles, productTexts, storeLanguage } from './schema';
-import { cleanProductTexts } from './lib/product_texts';
-import { keepSelling, offerProducts, withRole } from './lib/sale';
+import { cleanProductTexts, editedProductTexts, offeredIn, previousCopies, queueProducts } from './lib/product_texts';
+import { homeOf, offerRows } from './lib/landing_records';
+import { isOriginalMarket } from './lib/markets';
+import { isSelling, keepSelling, offerProducts, withRole } from './lib/sale';
 import { isStoreLanguage } from '../shared/languages.js';
 
 const fields = {
@@ -74,10 +77,16 @@ async function checkRoom(ctx: MutationCtx, offerId: Id<'offers'>, role: Role, ex
 }
 
 export const list = query({
-  args: { offerId: v.id('offers') },
-  handler: async (ctx, { offerId }) => {
+  args: { offerId: v.id('offers'), includePending: v.optional(v.boolean()) },
+  handler: async (ctx, { offerId, includePending }) => {
     await requireAdmin(ctx);
-    return await offerProducts(ctx, offerId);
+    const products = await offerProducts(ctx, offerId);
+    const offer = includePending && await ctx.db.get(offerId);
+    if (!offer) return products;
+    const markets = await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', offerId)).collect();
+    return products.map(product => ({ ...product, pendingLanguages: markets.filter(market =>
+      !isOriginalMarket(market, offer) && offeredIn(product, market, offer)
+      && pendingProductFields(product, market.language).length).map(market => market.language) }));
   },
 });
 
@@ -97,9 +106,20 @@ export const create = mutation({
     if (!offer) fail('La oferta ya no existe.');
     const position = await checkRoom(ctx, offerId, args.role);
     const stillSelling = await keepSelling(ctx, offerId);
-    const id = await ctx.db.insert('products', { offerId, position, ...clean(args, offer.sourceLanguage) });
-    // A new bonus is sold by every store at once: it needs its file in each of their languages.
-    await stillSelling();
+    const pendingBonusStores: Id<'stores'>[] = [];
+    if (args.role === 'bonus') {
+      // Only a market that already had a public checkout can keep selling its old package.
+      const rows = await offerRows(ctx, offerId);
+      for (const market of await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', offerId)).collect()) {
+        if (!isOriginalMarket(market, offer) && market.subdomain && homeOf(rows, market)
+          && await isSelling(ctx, market)) pendingBonusStores.push(market._id);
+      }
+    }
+    const id = await ctx.db.insert('products', { offerId, position, ...clean(args, offer.sourceLanguage),
+      ...(pendingBonusStores.length && { pendingBonusStores }) });
+    // Its files must already exist. Translation can finish after creation, before the first sale.
+    await stillSelling(args.role === 'bonus' ? id : undefined);
+    await queueProducts(ctx, offer);
     return id;
   },
 });
@@ -112,8 +132,8 @@ async function hidePostPurchase(ctx: MutationCtx, offerId: Id<'offers'>) {
 }
 
 export const update = mutation({
-  args: { id: v.id('products'), ...fields },
-  handler: async (ctx, { id, ...args }) => {
+  args: { id: v.id('products'), ...fields, textChanges: v.optional(productTexts) },
+  handler: async (ctx, { id, textChanges, ...args }) => {
     await requireAdmin(ctx);
     const existing = await ctx.db.get(id);
     if (!existing) fail('El producto ya no existe.');
@@ -122,9 +142,15 @@ export const update = mutation({
     // A product that changes role goes to the end of its new group.
     const position = args.role === existing.role ? existing.position : await checkRoom(ctx, existing.offerId, args.role, id);
     const stillSelling = await keepSelling(ctx, existing.offerId);
-    await ctx.db.patch(id, { position, ...clean(args, offer.sourceLanguage, existing.texts) });
+    const texts = editedProductTexts(existing.texts, textChanges, args.texts);
+    const patch = { position, ...clean({ ...args, texts }, offer.sourceLanguage, existing.texts) };
+    const previousTexts = previousCopies(existing, { ...existing, ...patch });
+    await ctx.db.patch(id, { ...patch, previousTexts,
+      ...(existing.pendingBonusStores && args.role !== 'bonus' ? { pendingBonusStores: undefined } : {}),
+    });
     if (existing.role === 'post_purchase' && args.role !== 'post_purchase') await hidePostPurchase(ctx, existing.offerId);
     await stillSelling();
+    await queueProducts(ctx, offer);
     return id;
   },
 });
@@ -141,7 +167,10 @@ export const setTexts = mutation({
     if (!product) fail('El producto ya no existe.');
     const offer = await ctx.db.get(product.offerId);
     if (language === offer?.sourceLanguage) fail('Ese es el idioma original de la oferta: sus textos se editan en el producto.');
-    await ctx.db.patch(id, { texts: cleanProductTexts({ ...product.texts, [language]: { name, description } }, product.texts, offer?.sourceLanguage) });
+    if (!offer) fail('La oferta ya no existe.');
+    const texts = cleanProductTexts({ ...product.texts, [language]: { name, description } }, product.texts, offer.sourceLanguage);
+    await ctx.db.patch(id, { texts, previousTexts: previousCopies(product, { ...product, texts }) });
+    await queueProducts(ctx, offer, language);
     return id;
   },
 });

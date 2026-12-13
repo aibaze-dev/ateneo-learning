@@ -5,7 +5,6 @@ export default {
     "flag": "🇫🇮",
     "nativeName": "Suomi",
     "locale": "fi-FI",
-    "currency": "EUR",
     "variant": "finés de Finlandia, con trato cordial y natural",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
     "noticeRegion": {
@@ -46,26 +45,10 @@ export default {
     "unavailableTitle": "Tämä sivu ei ole käytettävissä",
     "unavailableOffer": "Tämä tarjous ei löytynyt, se ei ehkä ole enää saatavilla.",
     "discountButton": "Ei, haluan alennuksen",
-    "previousBonus": "Edellinen bonukset",
-    "nextBonus": "Seuraava bonus",
-    "kitVideo": "Video esittely",
-    "showcaseVideo": "Video sisällöstä",
-    "testimonials": "todistajat",
-    "legal": "Oikeudelliset tiedot",
-    "buyNow": "Osta nyt",
     "offerCountdown": "Tarjousta jäljellä",
     "errorTitle": "Tämä sivu ei voi näkyä",
     "errorText": "Tarkista yhteys ja yritä uudelleen. Linkki ei ehkä ole enää saatavilla.",
-    "errorRetry": "Yritä uudelleen",
-    "coverOf": "Sisältö {nombre}",
-    "contentsOf": "Sisältö {nombre}",
-    "viewBonus": "Näytä bonukset {numero}",
-    "viewBonusNamed": "Näytä bonukset {numero} · {nombre}",
-    "testimonialFrom": "{nombre}:n todistukset",
-    "stars": "5 tähteä 5 tähdestä",
-    "percentOff": "−{porcentaje}%",
-    "endsIn": "Tarjousta jäljellä {tiempo}",
-    "ourTeam": "Meidän tiimimme"
+    "errorRetry": "Yritä uudelleen"
   },
   "post": {
     "paidEyebrow": "Ostosi on vahvistettu",
@@ -164,13 +147,6 @@ export default {
     "emailInvalid": "Kirjoita voimassa oleva sähköposti, kuten you@example.com.",
     "messageMin": "vähintään {minimo} merkkiä",
     "messageShort": "Viestisi tarvitsee vähintään {minimo} merkkiä. {faltan} lisää mennä."
-  },
-  "returnPurchase": {
-    "title": "Tilauksesi on valmis!",
-    "text": "Olet jo tehnyt ostoksen täällä. Linkit ovat valmiita.",
-    "button": "Katso ostosi",
-    "dismiss": "Pysy tällä sivulla",
-    "close": "Sulje"
   },
   "supportReply": {
     "subject": "Re: Sinun viestin · {tienda}",
@@ -340,11 +316,6 @@ export default {
     "trustGuaranteeLabel": "{dias} päivää",
     "trustGuaranteeText": "Takuu"
   },
-  "landingExit": {
-    "exitTitle": "Pidä toista",
-    "exitIntro": "Ennen kuin lähdet, katso, mitä saat {producto}: n kanssa.",
-    "exitButton": "Osta nyt"
-  },
   "backPopup": {
     "modalTitle": "Odotan! meillä on lahja sinulle 🎁",
     "modalSubtitle": "Ennen kuin lähdet, katso tämä yksinoikeus rajoitetun ajan alennus.",
@@ -365,34 +336,6 @@ export default {
     "discount": "Alennus",
     "cta": "Saa alennettu tarjous"
   },
-  "landingLabels": {
-    "savings": "Säästö · {importe}",
-    "access": "Käyttöön heti",
-    "payment": "Turvallinen maksu",
-    "guarantee": "{dias} päivän takuu",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Ilmainen",
-    "bonusNumber": "Bonukset {numero}",
-    "bonusIncluded": "Sisältää ostoksesi",
-    "bonusValue": "Arvon arvoa :",
-    "included": "Sisältää",
-    "listen": "Paina aktivoimaan äänen",
-    "reference": "Yhteinen arvo :",
-    "today": "Nykypäivän hinta:",
-    "customers": "Asiakkaat",
-    "rating": "Arvio",
-    "satisfaction": "tyytyväisyys",
-    "verified": "Tarkistettu ostos",
-    "allAdded": "Kaikki lisättyjä kohteita",
-    "comboSavings": "Säästö · {importe}",
-    "total": "Yhteensä",
-    "rights": "Kaikki oikeudet pidätetään.",
-    "terms": "Käyttöehdot",
-    "privacy": "Yksityisyyden politiikka"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Erikoinen tarjous sinulle",
@@ -411,94 +354,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Tutustu tähän tarjoukseen"
     },
-    "introduction": {
-      "eyebrow": "Uusi tapa aloittaa"
-    },
-    "transformation": {
-      "eyebrow": "Ennen ja jälkeen"
-    },
-    "about": {
-      "eyebrow": "Meistä"
-    },
-    "showcase": {
-      "eyebrow": "Mitä on sisällytetty"
-    },
-    "comparison": {
-      "eyebrow": "Valitse, miten aloittaa"
-    },
-    "highlights": {
-      "eyebrow": "Mitä sinä saat",
-      "title": "Valmistettu helppokäyttöiseksi"
-    },
-    "offerTimer": {
-      "eyebrow": "rajoitetun ajan tarjonta",
-      "title": "Saat täyden paketin tänään",
-      "priceNote": "Yksi maksu, ei tilausta"
-    },
-    "bonusCards": {
-      "eyebrow": "Sisältää ostoksesi",
-      "title": "Bonukset, jotka tulevat sen kanssa, ilmaiseksi"
-    },
-    "valueStack": {
-      "eyebrow": "Kaikki mitä saat",
-      "title": "Kaikki tämä yhdellä maksulla"
-    },
-    "riskFree": {
-      "title": "nolla riski sinulle"
-    },
-    "combo": {
-      "eyebrow": "Rakenna oma paketti",
-      "title": "Tilauksesi",
-      "upsellText": "Lisää lisäkortteja alennuksella tämän tilauksen kanssa",
-      "allText": "Lisää kaikki lisät",
-      "ctaText": "Siirry maksamaan",
-      "note": "Turvallinen maksu"
-    },
-    "hero": {
-      "ctaText": "Saa minun kopion kirjasosta"
-    },
     "promotion": {
-      "timerLabel": "Tarjousta jäljellä",
-      "spotsText": "{cantidad} pistettä jäljellä tässä hinnassa",
-      "message": "rajoitetun ajan tarjonta"
-    },
-    "benefits": {
-      "eyebrow": "Täydellinen kit",
-      "title": "Mitä on sisällytetty?",
-      "subtitle": "Kaikki mitä tarvitset yhdessä paikassa"
-    },
-    "painPoints": {
-      "eyebrow": "Kenelle tämä on",
-      "title": "Onko tämä ääni tuttu?"
-    },
-    "socialProof": {
-      "eyebrow": "Luennoitsijat todistukset",
-      "title": "Mitä lukijat sanovat"
-    },
-    "bonuses": {
-      "eyebrow": "Ilmainen lahja",
-      "title": "Ilmaiset bonukset sisältyvät",
-      "subtitle": "Nämä bonukset tulevat e-kirjan kanssa"
-    },
-    "summary": {
-      "title": "Mitä tilauksesi sisältää"
-    },
-    "steps": {
-      "eyebrow": "Menetelmä, askel askeleelta",
-      "title": "Kuinka tehdä se käytännössä"
-    },
-    "faq": {
-      "title": "Usein kysyttyjä kysymyksiä"
-    },
-    "guarantee": {
-      "title": "Ostosvakuutuksesi"
-    },
-    "closing": {
-      "ctaText": "Osta nyt"
-    },
-    "activity": {
-      "viewersText": "{cantidad} ihmistä katsoo tätä tuotetta nyt",
-      "salesText": "{cantidad} vahvistettuja ostoksia"
+      "timerLabel": "Tarjousta jäljellä"
     }
   }
 };

@@ -2,10 +2,9 @@ import { popupJourney } from '../../shared/popup-journey.js';
 import { Eye } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
-// `hidden`: targets edited somewhere else (the landing's exit popup, in the checkout's editor).
-export default function PopupJourney({ view, target, onChoose, hidden = [] }) {
+export default function PopupJourney({ view, target, onChoose }) {
   if (!view) return <p className="p-5 text-sm">Elegí un producto principal para ver los modales.</p>;
-  const entries = popupJourney(view).filter(item => !hidden.includes(item.target));
+  const entries = popupJourney(view);
   const selected = entries.find(item => item.target === target);
   return <section className="popup-journey" aria-label="Mapa de modales">
     <div className="space-y-2"><h2 className="text-xl font-semibold">Todos los modales, en un solo lugar</h2><p className="text-sm leading-6 text-muted-foreground">{entries.length} variantes posibles · {entries.filter(item => item.enabled).length} activas con esta configuración. Elegí una tarjeta para verla. Las desactivadas se pueden revisar sin activarlas.</p></div>

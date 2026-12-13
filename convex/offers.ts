@@ -1,11 +1,13 @@
+import { queueProducts } from './lib/product_texts';
 import { v } from 'convex/values';
 import { mutation, query, type Doc } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
-import { checkNewCurrency, cleanCurrency, cleanPercent, cleanText, fail } from './lib/validation';
-import { homeOf, offerRows, setAddress } from './lib/landing_records';
+import { cleanPercent, cleanText, fail } from './lib/validation';
+import { homeOf, offerRows } from './lib/landing_records';
+import { isOriginalMarket, openStore } from './lib/markets';
 import { offerSources, pendingFor } from './lib/localize';
 import { offerDownsell, offerPostPurchase, storeLanguage } from './schema';
-import { keepSelling, offerProducts, storeProblems, withRole } from './lib/sale';
+import { keepSelling, offerProducts, saleIssues, withRole } from './lib/sale';
 import { storeProductName } from '../shared/product-copy.js';
 import { videoSource } from '../shared/post-purchase.js';
 import { MAX_PIXELS } from '../shared/pixels.js';
@@ -62,7 +64,7 @@ export const list = query({
         products: products.length,
         mainProductName: main ? storeProductName(main, offer.sourceLanguage) : '',
         stores: stores.map(store => ({
-          _id: store._id, language: store.language, currency: store.currency, status: store.status, subdomain: store.subdomain ?? '',
+          _id: store._id, language: store.language, status: store.status, subdomain: store.subdomain ?? '',
           price: (main && store.prices.find(entry => entry.productId === main._id)?.price) ?? null,
         })),
       };
@@ -92,18 +94,15 @@ export const create = mutation({
   },
 });
 
-// An offer with its first market: the store where its landing, quiz and checkout are written.
+// An offer with its first market, the original one (lib/markets.ts isOriginalMarket).
 // That store's language is the offer's own; opening a store in another one translates them.
 export const open = mutation({
-  args: { name: v.string(), language: storeLanguage, currency: v.string(), subdomain: v.optional(v.string()) },
+  args: { name: v.string(), language: storeLanguage, subdomain: v.optional(v.string()) },
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
     const name = cleanText(args.name, 'Nombre', 120, true);
-    const currency = cleanCurrency(args.currency);
-    await checkNewCurrency(ctx, currency);
     const offerId = await ctx.db.insert('offers', { name, sourceLanguage: args.language, postPurchase: { enabled: false }, tracking: { metaPixelIds: [] } });
-    const storeId = await ctx.db.insert('stores', { offerId, language: args.language, currency, status: 'active', prices: [] });
-    if (args.subdomain?.trim()) await setAddress(ctx, storeId, args.subdomain);
+    const storeId = await openStore(ctx, (await ctx.db.get(offerId))!, { language: args.language, subdomain: args.subdomain });
     return { offerId, storeId };
   },
 });
@@ -118,22 +117,34 @@ export const checklist = query({
     if (!offer) return null;
     const stores = await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', id)).collect();
     const rows = await offerRows(ctx, id);
-    const main = withRole(await offerProducts(ctx, id), 'main')[0];
-    const pending = new Map<string, number>();
-    const sources = await offerSources(ctx, offer);
+    const products = await offerProducts(ctx, id);
+    const main = withRole(products, 'main')[0];
+    const sources = offerSources(offer);
+    // One catalog read for the whole sidebar. Never send files or translation bodies to it.
+    const pending = new Map<string, Awaited<ReturnType<typeof pendingFor>>>();
     for (const code of new Set(stores.map(store => store.language))) {
-      const todo = await pendingFor(ctx, offer, code, sources);
-      pending.set(code, todo.texts.length + todo.products.length);
+      pending.set(code, await pendingFor(ctx, offer, code, sources, { stores, products }));
     }
-    return await Promise.all(stores.map(async store => ({
-      storeId: store._id, language: store.language, currency: store.currency, status: store.status, subdomain: store.subdomain ?? '',
-      source: store.language === offer.sourceLanguage,
-      // Whether it has a price for the main product, and something published at its address.
-      priced: Boolean(main && store.prices.some(entry => entry.productId === main._id && entry.price)),
-      published: Boolean(homeOf(rows, store)),
-      problems: await storeProblems(ctx, store),
-      pendingTexts: pending.get(store.language) ?? 0,
-    })));
+    return stores.map(store => {
+      const todo = pending.get(store.language)!;
+      const priced = new Set(store.prices.filter(entry => entry.price).map(entry => entry.productId));
+      const issues = saleIssues(store, products, offer);
+      const waiting = new Set(todo.products.map(item => item.productId));
+      const item = (product: Doc<'products'>) => ({
+        productId: product._id, role: product.role, name: storeProductName(product, store.language),
+      });
+      return {
+        storeId: store._id, language: store.language, status: store.status, subdomain: store.subdomain ?? '',
+        source: isOriginalMarket(store, offer),
+        priced: Boolean(main && priced.has(main._id)),
+        published: Boolean(homeOf(rows, store)),
+        problems: issues.map(issue => issue.message), issues,
+        pendingTexts: todo.texts.length + todo.products.length,
+        pendingProducts: products.filter(product => waiting.has(product._id)).map(item),
+        unpriced: products.filter(product => !priced.has(product._id) && (product.role === 'upsell'
+          || (product.role === 'post_purchase' && offer.postPurchase.enabled))).map(item),
+      };
+    });
   },
 });
 
@@ -173,6 +184,7 @@ export const update = mutation({
     const stillSelling = await keepSelling(ctx, id);
     await ctx.db.patch(id, patch);
     await stillSelling();
+    if (patch.postPurchase?.enabled) await queueProducts(ctx, { ...offer, postPurchase: patch.postPurchase });
     return id;
   },
 });

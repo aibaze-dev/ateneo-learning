@@ -1,4 +1,4 @@
-import { forStore, liveStore } from './lib/landing_records';
+import { forStore, isLive, liveStore } from './lib/landing_records';
 import { ConvexError, v } from 'convex/values';
 import { makeFunctionReference, paginationOptsValidator } from 'convex/server';
 import { action, internalQuery, mutation, query } from './lib/functions';
@@ -15,7 +15,8 @@ export const recordView = mutation({
     if (!/^[a-z0-9-]{1,63}$/.test(subdomain) || !/^[a-zA-Z0-9-]{16,64}$/.test(eventId)) return null;
     const store=await liveStore(ctx,subdomain);
     if(!store)return null;
-    if(page==='landing'){const landing=await forStore(ctx,store._id,origin==='quiz'||origin==='custom'?origin:'classic');if(!landing || !(origin==='custom'?landing.customPublicationId:landing.published || landing.publicationId))return null;}
+    // A landing view counts while that landing is live: the quiz's or the custom one's.
+    if(page==='landing'){const landing=origin==='quiz'||origin==='custom'?await forStore(ctx,store._id,origin):null;if(!landing || !isLive(landing))return null;}
     const exists = await ctx.db.query('pageViews').withIndex('by_store_event', q => q.eq('storeId', store._id).eq('eventId', eventId)).first();
     if (exists) return { status: 'duplicate' as const, day: exists.day };
     // A separate key is optional; the existing server secret is domain-separated above.
@@ -29,7 +30,7 @@ export const recordView = mutation({
     if (recent.length >= 120) return null;
     const day = dateKey(now, business.timeZone);
     const campaign = cleanAttribution(attribution);
-    await ctx.db.insert('pageViews', { storeId: store._id, page, deviceType, day, ipHash, ...(ip ? { ip } : {}), eventId, origin:origin ?? (page==='landing'?'classic':'direct'), ...(campaign ? { attribution: campaign } : {}) });
+    await ctx.db.insert('pageViews', { storeId: store._id, page, deviceType, day, ipHash, ...(ip ? { ip } : {}), eventId, origin:origin ?? 'direct', ...(campaign ? { attribution: campaign } : {}) });
     return { status: 'recorded' as const, day };
   },
 });

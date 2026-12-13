@@ -1,61 +1,60 @@
-// Existing currencies remain available. New markets also need Stripe country support.
+import business from '../src/config/businessData.json';
+
+// Every store prices its offer in the currency of the business. A buyer elsewhere is shown and
+// charged those prices in their own currency, converted here at the day's rate
+// (shared/local-prices.js).
+export const BASE_CURRENCY = business.currency;
+
+// How amounts of the usual currencies are counted and written: the base one, the ones buyers
+// elsewhere are charged in (shared/local-prices.js) and the ones ad spend is typed in.
 // `digits` is how many decimals Stripe counts for the currency: prices are stored as
 // integers in that minor unit (except ISK, encoded by stripeAmount). It is set here, not read from
 // Intl, because they can disagree (Intl gives COP 0 decimals, Stripe charges it with 2).
 // `locale` is how buyers of that currency write prices. Check both before adding a currency.
-const ORIGINAL_CURRENCIES = [
-  { code: 'USD', name: 'Dólar estadounidense', digits: 2, locale: 'en-US' },
-  { code: 'EUR', name: 'Euro', digits: 2, locale: 'es-ES' },
-  { code: 'GBP', name: 'Libra esterlina', digits: 2, locale: 'en-GB' },
-  { code: 'PLN', name: 'Esloti polaco', digits: 2, locale: 'pl-PL' },
-  { code: 'CAD', name: 'Dólar canadiense', digits: 2, locale: 'en-CA' },
-  { code: 'AUD', name: 'Dólar australiano', digits: 2, locale: 'en-AU' },
-  { code: 'MXN', name: 'Peso mexicano', digits: 2, locale: 'es-MX' },
-  { code: 'ARS', name: 'Peso argentino', digits: 2, locale: 'es-AR' },
-  { code: 'BRL', name: 'Real brasileño', digits: 2, locale: 'pt-BR' },
-  { code: 'CLP', name: 'Peso chileno', digits: 0, locale: 'es-CL' },
-  { code: 'COP', name: 'Peso colombiano', digits: 2, locale: 'es-CO' },
-  { code: 'PEN', name: 'Sol peruano', digits: 2, locale: 'es-PE' },
-  { code: 'UYU', name: 'Peso uruguayo', digits: 2, locale: 'es-UY' },
-  { code: 'PYG', name: 'Guaraní paraguayo', digits: 0, locale: 'es-PY' },
-  { code: 'BOB', name: 'Boliviano', digits: 2, locale: 'es-BO' },
-  { code: 'CRC', name: 'Colón costarricense', digits: 2, locale: 'es-CR' },
-  { code: 'DOP', name: 'Peso dominicano', digits: 2, locale: 'es-DO' },
-  { code: 'GTQ', name: 'Quetzal guatemalteco', digits: 2, locale: 'es-GT' },
+export const CURRENCIES = [
+  { code: 'USD', digits: 2, locale: 'en-US' },
+  { code: 'EUR', digits: 2, locale: 'es-ES' },
+  { code: 'GBP', digits: 2, locale: 'en-GB' },
+  { code: 'PLN', digits: 2, locale: 'pl-PL' },
+  { code: 'CAD', digits: 2, locale: 'en-CA' },
+  { code: 'AUD', digits: 2, locale: 'en-AU' },
+  { code: 'MXN', digits: 2, locale: 'es-MX' },
+  { code: 'ARS', digits: 2, locale: 'es-AR' },
+  { code: 'BRL', digits: 2, locale: 'pt-BR' },
+  { code: 'CLP', digits: 0, locale: 'es-CL' },
+  { code: 'COP', digits: 2, locale: 'es-CO' },
+  { code: 'PEN', digits: 2, locale: 'es-PE' },
+  { code: 'UYU', digits: 2, locale: 'es-UY' },
+  { code: 'PYG', digits: 0, locale: 'es-PY' },
+  { code: 'BOB', digits: 2, locale: 'es-BO' },
+  { code: 'CRC', digits: 2, locale: 'es-CR' },
+  { code: 'DOP', digits: 2, locale: 'es-DO' },
+  { code: 'GTQ', digits: 2, locale: 'es-GT' },
+  { code: 'JPY', digits: 0, locale: 'ja-JP' },
+  { code: 'SEK', digits: 2, locale: 'sv-SE' },
+  { code: 'DKK', digits: 2, locale: 'da-DK' },
+  { code: 'NOK', digits: 2, locale: 'nb-NO' },
+  { code: 'TRY', digits: 2, locale: 'tr-TR' },
+  { code: 'RON', digits: 2, locale: 'ro-RO' },
+  { code: 'HUF', digits: 2, locale: 'hu-HU' },
+  { code: 'CZK', digits: 2, locale: 'cs-CZ' },
+  { code: 'RUB', digits: 2, locale: 'ru-RU' },
+  { code: 'RSD', digits: 2, locale: 'sr-RS' },
+  { code: 'UAH', digits: 2, locale: 'uk-UA' },
+  { code: 'MKD', digits: 2, locale: 'mk-MK' },
+  { code: 'ALL', digits: 2, locale: 'sq-AL' },
+  { code: 'ISK', digits: 0, locale: 'is-IS' },
+  { code: 'AMD', digits: 2, locale: 'hy-AM' },
+  { code: 'GEL', digits: 2, locale: 'ka-GE' },
+  { code: 'KZT', digits: 2, locale: 'kk-KZ' },
+  { code: 'KRW', digits: 0, locale: 'ko-KR' },
+  { code: 'INR', digits: 2, locale: 'hi-IN' },
+  { code: 'BDT', digits: 2, locale: 'bn-BD' },
+  { code: 'IDR', digits: 2, locale: 'id-ID' },
+  { code: 'MYR', digits: 2, locale: 'ms-MY' },
+  { code: 'VND', digits: 0, locale: 'vi-VN' },
+  { code: 'THB', digits: 2, locale: 'th-TH' },
 ];
-
-// An ISO code alone is not proof that the merchant can charge in this currency.
-export const LOCAL_CURRENCIES = [
-  { code: 'JPY', name: 'Yen japonés', digits: 0, locale: 'ja-JP' },
-  { code: 'SEK', name: 'Corona sueca', digits: 2, locale: 'sv-SE' },
-  { code: 'DKK', name: 'Corona danesa', digits: 2, locale: 'da-DK' },
-  { code: 'NOK', name: 'Corona noruega', digits: 2, locale: 'nb-NO' },
-  { code: 'TRY', name: 'Lira turca', digits: 2, locale: 'tr-TR' },
-  { code: 'RON', name: 'Leu rumano', digits: 2, locale: 'ro-RO' },
-  { code: 'HUF', name: 'Forinto húngaro', digits: 2, locale: 'hu-HU' },
-  { code: 'CZK', name: 'Corona checa', digits: 2, locale: 'cs-CZ' },
-  { code: 'RUB', name: 'Rublo ruso', digits: 2, locale: 'ru-RU' },
-  { code: 'RSD', name: 'Dinar serbio', digits: 2, locale: 'sr-RS' },
-  { code: 'UAH', name: 'Grivna ucraniana', digits: 2, locale: 'uk-UA' },
-  { code: 'MKD', name: 'Denar macedonio', digits: 2, locale: 'mk-MK' },
-  { code: 'ALL', name: 'Lek albanés', digits: 2, locale: 'sq-AL' },
-  { code: 'ISK', name: 'Corona islandesa', digits: 0, locale: 'is-IS' },
-  { code: 'AMD', name: 'Dram armenio', digits: 2, locale: 'hy-AM' },
-  { code: 'GEL', name: 'Lari georgiano', digits: 2, locale: 'ka-GE' },
-  { code: 'KZT', name: 'Tenge kazajo', digits: 2, locale: 'kk-KZ' },
-  { code: 'KRW', name: 'Won surcoreano', digits: 0, locale: 'ko-KR' },
-  { code: 'INR', name: 'Rupia india', digits: 2, locale: 'hi-IN' },
-  { code: 'BDT', name: 'Taka bangladesí', digits: 2, locale: 'bn-BD' },
-  { code: 'IDR', name: 'Rupia indonesia', digits: 2, locale: 'id-ID' },
-  { code: 'MYR', name: 'Ringgit malasio', digits: 2, locale: 'ms-MY' },
-  { code: 'VND', name: 'Dong vietnamita', digits: 0, locale: 'vi-VN' },
-  { code: 'THB', name: 'Baht tailandés', digits: 2, locale: 'th-TH' },
-];
-export const CURRENCIES = [...ORIGINAL_CURRENCIES, ...LOCAL_CURRENCIES];
-
-export function storeCurrencies(verified = []) {
-  return [...ORIGINAL_CURRENCIES, ...LOCAL_CURRENCIES.filter(({ code }) => verified.includes(code))];
-}
 
 // Prices in ISK stay in whole krónur through discounts and reporting. Only Stripe's
 // API uses the historical two-decimal encoding (and never accepts fractions).
@@ -66,6 +65,12 @@ export function fromStripeAmount(amount, currency) {
   return currency?.toUpperCase() === 'ISK' ? amount / 100 : amount;
 }
 
+// Stripe refuses charges above a maximum that depends on the currency, counted in its own units.
+const stripeLimit = currency => { const code = String(currency ?? '').toUpperCase(); return code === 'IDR' ? 999_999_999_999 : code === 'COP' ? 9_999_999_999 : code === 'INR' ? 999_999_999 : 99_999_999; };
+export const overStripeLimit = (amount, currency) => stripeAmount(amount, currency) > stripeLimit(currency);
+// The largest amount of this currency (in its minor unit) one charge takes.
+export const maxCharge = currency => Math.floor(stripeLimit(currency) / stripeAmount(1, currency));
+
 const BY_CODE = new Map(CURRENCIES.map(currency => [currency.code, currency]));
 const find = code => BY_CODE.get(String(code ?? '').trim().toUpperCase());
 
@@ -73,11 +78,10 @@ export function isSupportedCurrency(code) {
   return Boolean(find(code));
 }
 
-// Decimals of the minor unit. Codes saved before the list existed fall back to Intl.
+// Decimals of the minor unit. A currency outside the list (one a visitor elsewhere is charged
+// in) has Stripe's own, which Intl does not always share: its amounts go to Stripe as they are.
 export function currencyDigits(code) {
-  const known = find(code);
-  if (known) return known.digits;
-  try { return new Intl.NumberFormat('en', { style: 'currency', currency: code }).resolvedOptions().maximumFractionDigits ?? 2; } catch { return 2; }
+  return find(code)?.digits ?? stripeDecimals(code);
 }
 
 // Formats an amount in minor units. Buyers see the symbol as written in their country
@@ -93,5 +97,44 @@ export function formatCurrency(amount, currency, { code = false } = {}) {
     }).format(value);
   } catch {
     return `${value.toFixed(digits)} ${currency}`;
+  }
+}
+
+// A total as a receipt writes it, with the code of its currency after the amount: «$» alone is
+// the dollar, the Mexican peso and a dozen more. Left as it is where the amount already names it.
+export function withCurrencyCode(text, currency) {
+  const code = String(currency ?? '').trim().toUpperCase();
+  return !code || text.toUpperCase().includes(code) ? text : `${text} ${code}`;
+}
+
+// An amount as a buyer reads it. A buyer elsewhere pays whole amounts of their own currency
+// (shared/local-prices.js): those are written without decimals. The store's own keep their cents.
+export function buyerAmount(amount, currency) {
+  const digits = currencyDigits(currency);
+  const whole = String(currency ?? '').trim().toUpperCase() !== BASE_CURRENCY && digits > 0 && amount % 10 ** digits === 0;
+  return whole ? formatWholeAmount(amount / 10 ** digits, currency) : formatCurrency(amount, currency);
+}
+
+// What the buyer reads as the total they paid, on /gracias and in the receipt email.
+export function paidTotal({ total, currency }) {
+  return withCurrencyCode(buyerAmount(total, currency), currency);
+}
+
+const STRIPE_ZERO_DECIMAL = new Set(['BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'VND', 'VUV', 'XAF', 'XOF', 'XPF']);
+const STRIPE_THREE_DECIMAL = new Set(['BHD', 'JOD', 'KWD', 'OMR', 'TND']);
+// How many decimals Stripe counts an amount of a currency with, listed here or not.
+export function stripeDecimals(currency) {
+  const code = String(currency ?? '').trim().toUpperCase();
+  return STRIPE_ZERO_DECIMAL.has(code) ? 0 : STRIPE_THREE_DECIMAL.has(code) ? 3 : 2;
+}
+
+// A whole amount of any currency, without decimals: how a landing writes a price it estimates
+// in the visitor's currency. A currency outside the list is written in `locale`.
+export function formatWholeAmount(units, currency, { locale = 'en-US' } = {}) {
+  const code = String(currency ?? '').trim().toUpperCase();
+  try {
+    return new Intl.NumberFormat(find(code)?.locale ?? locale, { style: 'currency', currency: code, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(units);
+  } catch {
+    return `${units} ${code}`;
   }
 }

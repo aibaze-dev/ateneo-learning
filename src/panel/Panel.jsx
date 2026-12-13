@@ -10,13 +10,14 @@ import { ArrowUpRight, BadgePercent, Bell, CircleAlert, LifeBuoy, BarChart3, Boo
 import brand from '@/config/brandData.json';
 import { api } from '@/lib/api.js';
 import { authClient } from '@/lib/auth-client.js';
-import { offerPath, offersPath, storePath, storeSwitchPath } from '@/lib/panel-routes.js';
+import { offerPath, offersPath, storePath } from '@/lib/panel-routes.js';
 import { findLanguage } from '../../shared/languages.js';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import ErrorBoundary from '@/components/ErrorBoundary.jsx';
 import { InternalTheme, ThemeToggle } from '@/components/InternalTheme.jsx';
 import { EmptyState, ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
+import { MarketNavigation } from './MarketChecklist.jsx';
 import { StoreWorkspaceContext } from './StoreWorkspace.jsx';
 import OfferLanguagesPage from './OfferLanguagesPage.jsx';
 import GlobalResourcesPage, { globalResources } from './GlobalResourcesPage.jsx';
@@ -28,21 +29,18 @@ import OfferFormPage from './OfferFormPage.jsx';
 import OfferDashboardPage from './OfferDashboardPage.jsx';
 import StorePricesPage from './StorePricesPage.jsx';
 import StoreSettingsPage from './StoreSettingsPage.jsx';
-import LandingEditPage from './LandingEditPage.jsx';
-import LandingPreviewPage from './LandingPreviewPage.jsx';
 import OrdersPage from './OrdersPage.jsx';
 import StoreDashboardPage from './StoreDashboardPage.jsx';
-import StoreCheckoutPage from './StoreCheckoutPage.jsx';
+import OfferCheckoutPage from './OfferCheckoutPage.jsx';
 import ChangePasswordDialog from './ChangePasswordDialog.jsx';
 const StoreAnalyticsPage = lazy(() => import('./StoreAnalyticsPage.jsx'));
 const SupportInboxPage = lazy(() => import('./SupportInboxPage.jsx'));
 const FailedCheckoutsPage = lazy(() => import('./FailedCheckoutsPage.jsx'));
 
-// The offer: what is sold, once. Its sections live under /panel/ofertas/:offerId. The landing,
-// the quiz and the checkout are not here: they belong to each market, under its own sections.
 const OFFER_NAV = { id: 'offer', label: 'Oferta', items: [
   { path: '', label: 'Inicio y mercados', icon: LayoutDashboard },
   { path: 'productos', label: 'Productos', icon: BookOpen },
+  { path: 'checkout', label: 'Checkout', icon: CreditCard },
   { path: 'idiomas', label: 'Idiomas', icon: Languages, badge: 'languages' },
   { path: 'post-compra', label: 'Oferta post-compra', icon: Sparkles },
   { path: 'downsell', label: 'Downsell', icon: BadgePercent },
@@ -57,7 +55,6 @@ const NAV_GROUPS = [
   ] },
   { id: 'experience', label: 'Experiencia de compra', items: [
     { path: 'landings', label: 'Landings', icon: PanelTop },
-    { path: 'checkout', label: 'Checkout', icon: CreditCard },
   ] },
   { id: 'management', label: 'Gestión', items: [
     { path: 'contactos', label: 'Contactos y respuestas', icon: BookOpen },
@@ -132,27 +129,14 @@ function NotificationsBell() {
   </DropdownMenu.Root>;
 }
 
-// Flag of the store's language (its shopping bag without one) and its currency, so the seller
-// sees at a glance which store they are editing: stores of the same book differ only in these.
-function StoreMark({ store, className }) {
-  const language = findLanguage(store?.language);
-  return language
-    ? <span className="workspace-store-flag" role="img" aria-label={language.name}>{language.flag}</span>
-    : <ShoppingBag className={cn('shrink-0', className)} aria-hidden="true" />;
-}
-const StoreMeta = ({ store, fallback }) => <span className="workspace-store-meta">
-  {store?.currency && <span className="workspace-store-currency">{store.currency}</span>}
-  <span className="truncate">{store?.subdomain || fallback}</span>
-</span>;
-
 // The market the seller is working in, always in sight in the header: every screen of a store
 // looks the same in every market, and only this tells them apart.
 function CurrentMarket({ store }) {
   const language = findLanguage(store.language);
   const name = language?.name ?? store.language;
-  return <p className="workspace-market" aria-label={`Estás en el mercado ${name}, ${store.currency}`}>
+  return <p className="workspace-market" aria-label={`Estás en el mercado ${name}`}>
     <span className="workspace-market-flag" aria-hidden="true">{language?.flag ?? '🏳️'}</span>
-    <span className="min-w-0"><span className="workspace-market-name">{name}</span><span className="workspace-market-currency">{store.currency}</span></span>
+    <span className="min-w-0"><span className="workspace-market-name">{name}</span></span>
   </p>;
 }
 
@@ -193,9 +177,9 @@ export function WorkspaceLayout({ user, offers = [], offer = null, stores, selec
   const offerStores = offer ? stores.filter(store => store.offerId === offer._id) : [];
   // Open support messages, shown next to "Soporte" so a new one is not missed.
   const support = useQuery(api.contactRequests.counts, selected ? { storeId: selected._id } : 'skip');
-  // Texts the other languages of the offer still show untranslated.
-  const translations = useQuery(api.translations.status, offer ? { offerId: offer._id } : 'skip');
-  const untranslated = translations?.languages.reduce((sum, row) => sum + row.pending, 0) ?? 0;
+  const markets = useQuery(api.offers.checklist, offer ? { id: offer._id } : 'skip');
+  const byStore = new Map(markets?.map(row => [row.storeId, row]));
+  const untranslated = markets?.reduce((sum, row) => sum + row.pendingTexts, 0) ?? 0;
   const badges = {
     support: support?.open ? (support.open > support.limit ? `${support.limit}+` : String(support.open)) : '',
     languages: untranslated ? (untranslated > 99 ? '99+' : String(untranslated)) : '',
@@ -232,9 +216,8 @@ export function WorkspaceLayout({ user, offers = [], offer = null, stores, selec
             <section className="workspace-nav-group" aria-labelledby="nav-stores">
               <h2 id="nav-stores" className="workspace-nav-label">Mercados</h2>
               {offerStores.length === 0 && <p className="px-3 py-2 text-xs leading-5 text-muted-foreground">Todavía no abriste ninguno. Abrilo desde el inicio de la oferta.</p>}
-              {offerStores.map(store => <NavLink key={store._id} to={storeSwitchPath(location.pathname, store._id)} onClick={closeMenu} className={cn('workspace-nav-link', selected?._id === store._id && 'is-active')}>
-                <StoreMark store={store} className="size-[18px]" /><span className="min-w-0 flex-1 truncate">{findLanguage(store.language)?.name ?? store.language}</span><StoreMeta store={store} fallback="Sin dirección" />
-              </NavLink>)}
+              {offerStores.map(store => <MarketNavigation key={store._id} store={store} market={byStore.get(store._id)}
+                pathname={location.pathname} selected={selected?._id === store._id} onNavigate={closeMenu} />)}
             </section>
             {selected && NAV_GROUPS.map(group => <section key={group.id} className="workspace-nav-group" aria-labelledby={`nav-${group.id}`}>
               <h2 id={`nav-${group.id}`} className="workspace-nav-label">{group.label}</h2>
@@ -261,7 +244,7 @@ export function WorkspaceLayout({ user, offers = [], offer = null, stores, selec
           <div className="flex shrink-0 items-center gap-1 sm:gap-2"><NotificationsBell /><ThemeToggle /><SignOutButton /></div>
         </header>
         <main className="workspace-content"><ErrorBoundary key={location.pathname}>{children}</ErrorBoundary></main>
-        <footer className="workspace-footer"><span>{brand.shortName} · Tu espacio de campañas</span>{selected && <Link to={`${basePath}/landing`} className="inline-flex items-center gap-1">Diseñar mi landing<ArrowUpRight className="size-3.5" aria-hidden="true" /></Link>}</footer>
+        <footer className="workspace-footer"><span>{brand.shortName} · Tu espacio de campañas</span>{selected && <Link to={`${basePath}/landings`} className="inline-flex items-center gap-1">Diseñar mi landing<ArrowUpRight className="size-3.5" aria-hidden="true" /></Link>}</footer>
       </div>
     </div>
   </InternalTheme>;
@@ -271,7 +254,7 @@ function Workspace({ user }) {
   const offers = useQuery(api.offers.list, {});
   const stores = useQuery(api.stores.list, {});
   const { pathname } = useLocation();
-  const storeMatch = matchPath('/panel/tiendas/:storeId/*', pathname);
+  const storeMatch = matchPath(`${storePath(':storeId')}/*`, pathname);
   const offerMatch = matchPath(`${offersPath}/:offerId/*`, pathname);
   const requestedStore = storeMatch?.params.storeId;
   const requestedOffer = offerMatch?.params.offerId === 'nueva' ? null : offerMatch?.params.offerId;
@@ -307,8 +290,7 @@ function Workspace({ user }) {
         <Route path="tiendas/:storeId/quiz" element={<Suspense fallback={<PageSkeleton label="Cargando" />}><QuizEditor /></Suspense>} />
         <Route path="tiendas/:storeId/custom" element={<Suspense fallback={<PageSkeleton label="Cargando" />}><CustomLandingPage /></Suspense>} />
         <Route path="tiendas/:storeId/contactos" element={<Suspense fallback={<PageSkeleton label="Cargando" />}><QuizContacts /></Suspense>} />
-        <Route path="tiendas/:storeId/landing" element={<LandingEditPage />} />
-        <Route path="tiendas/:storeId/checkout" element={<StoreCheckoutPage />} />
+        <Route path="ofertas/:offerId/checkout" element={<OfferCheckoutPage />} />
         <Route path="tiendas/:storeId/cobros" element={<OrdersPage />} />
         <Route path="tiendas/:storeId/fallidos" element={<Suspense fallback={<PageSkeleton label="Cargando" />}><FailedCheckoutsPage /></Suspense>} />
         <Route path="tiendas/:storeId/soporte" element={<Suspense fallback={<PageSkeleton label="Cargando" />}><SupportInboxPage /></Suspense>} />
@@ -329,8 +311,5 @@ export default function Panel() {
     <p className="text-sm leading-6 text-muted-foreground">La cuenta {user.email} no está habilitada para gestionar campañas.</p>
     <div className="flex gap-2"><ThemeToggle /><SignOutButton /></div>
   </main></InternalTheme>;
-  return <Routes>
-    <Route path="tiendas/:storeId/vista-previa" element={<LandingPreviewPage />} />
-    <Route path="*" element={<Workspace user={user} />} />
-  </Routes>;
+  return <Workspace user={user} />;
 }

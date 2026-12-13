@@ -3,21 +3,22 @@
 // page shows what each language still lacks (status.js).
 //
 //   meta            name (in Spanish, for the panel), flag, nativeName, locale (BCP 47: dates and
-//                   numbers a buyer reads), currency (suggested for its stores), variant and
+//                   numbers a buyer reads), variant and
 //                   translationNote (how the translation prompt names the language and a rule
 //                   of its own), noticeRegion (names and cities of the example purchase notices).
 //   storefront      loading and unavailable pages, and texts no seller edits.
-//   post            /gracias, the purchase email and the support form (editable in the panel).
-//   spamNotice, supportChat, returnPurchase, supportReply, recovery, finalDiscount
+//   post            /gracias, the purchase email and the support form.
+//   spamNotice, supportChat, supportReply, recovery, finalDiscount
 //                   fixed texts of the pages and emails after a purchase.
 //   quiz            fixed texts of the public quiz; `errors` follows the order of en.js.
 //   notice          the example purchase notice.
 //   paymentPreview  the editor's checkout preview: card, number, expiry and security code labels,
 //                   and how the expiry is written.
-//   checkout, landingExit, backPopup, landingLabels, sections
-//                   texts a store starts with and its seller may rewrite: the checkout, the exit
-//                   pop-up of the landing, the discount pop-ups, the labels of the landing and the
-//                   headings of each of its sections.
+//   checkout, backPopup
+//                   fixed texts of the checkout (its exit pop-up included), of the discount
+//                   pop-ups and of /oferta.
+//   sections        texts the checkout of an offer starts with and its seller may rewrite: the
+//                   headings of the post-purchase offer; and the label of the checkout's timer.
 import fr from './fr.js';
 import ja from './ja.js';
 import ca from './ca.js';
@@ -85,17 +86,13 @@ export const section = name => byLanguage(locale => locale[name]);
 export const translations = name => byLanguage(locale => locale[name], false);
 
 // ---- Default texts follow the store's language ----
-// A store's content names its parts (checkout, postLabels, labels, hero, benefits…). These are
-// the texts each part starts with, in every language, under those same names.
-const exitTexts = checkout => Object.fromEntries(Object.entries(checkout).filter(([key]) => key.startsWith('exit')));
+// The purchase pages name their parts (checkout, postLabels, backPopup, postPurchaseBenefits…).
+// These are the texts of each part, in every language, under those same names.
 const contentTexts = locale => ({
   checkout: { ...locale.checkout, ...locale.notice },
-  landingExit: { ...exitTexts(locale.checkout ?? {}), ...locale.landingExit },
   backPopup: { ...locale.backPopup, finalDiscountText: locale.finalDiscount },
   postLabels: locale.post,
-  labels: locale.landingLabels,
   ...locale.sections,
-  activity: { ...locale.sections?.activity, purchaseText: locale.notice?.purchaseText, purchaseLocationText: locale.notice?.purchaseLocationText },
 });
 const ENGLISH_TEXTS = contentTexts(en);
 // English fills in what a language has not written yet.
@@ -104,25 +101,17 @@ const TEXTS = byLanguage(locale => {
   return Object.fromEntries(Object.entries(ENGLISH_TEXTS).map(([part, texts]) => [part,
     Object.fromEntries(Object.entries(texts).map(([key, text]) => [key, typeof own[part]?.[key] === 'string' ? own[part][key] : text]))]));
 });
-// Defaults these fields had before. Content saved back then still holds them.
-const previousNotice = { purchaseText: ['{nombre} compró el e-book'], purchaseLocationText: ['desde {ciudad}'], noticeAge: ['hace {minutos} min'], noticeExample: ['Aviso de ejemplo'], noticeClose: ['Cerrar aviso de compra'] };
-const RETIRED = {
-  checkout: previousNotice,
-  activity: previousNotice,
-  postPurchase: { downsellTitle: ['Una oportunidad más'], downsellText: ['Sumá este producto con un descuento especial.'], downsellCtaText: ['Sí, lo quiero con descuento'] },
-};
-
 export const TEXT_PARTS = Object.keys(ENGLISH_TEXTS);
 const languageOf = code => Object.hasOwn(LOCALES, code ?? '') ? code : 'en';
 // The texts a part of the content starts with, in a language. English for an unknown one.
 export const defaultTexts = (part, language) => TEXTS[languageOf(language)][part];
-// A text nobody rewrote: the default of its field in English (what every store started with,
-// and what saved content is full of), in `language`, or one retired since. A text equal to the
+// A text nobody rewrote: the default of its field in English (what a saved checkout holds) or
+// in `language`. A text equal to the
 // default of some other language is the seller's: it was written or translated that way.
 export function isDefaultText(part, key, text, language) {
   if (typeof text !== 'string' || !Object.hasOwn(ENGLISH_TEXTS, part) || !Object.hasOwn(ENGLISH_TEXTS[part], key)) return false;
   const value = text.trim();
-  return value === ENGLISH_TEXTS[part][key].trim() || value === defaultTexts(part, language)[key].trim() || (RETIRED[part]?.[key]?.includes(value) ?? false);
+  return value === ENGLISH_TEXTS[part][key].trim() || value === defaultTexts(part, language)[key].trim();
 }
 // The rule every screen follows: a text that is still a default is shown in the store's
 // language; a text the seller wrote is shown as written.

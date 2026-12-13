@@ -5,7 +5,6 @@ export default {
     "flag": "🇮🇸",
     "nativeName": "Íslenska",
     "locale": "is-IS",
-    "currency": "ISK",
     "variant": "islandés de Islandia, con trato cordial y natural",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
     "noticeRegion": {
@@ -46,26 +45,10 @@ export default {
     "unavailableTitle": "Þessi síða er ekki tiltæk",
     "unavailableOffer": "Tilboðið fannst ekki. Það er ef til vill runnið út.",
     "discountButton": "Nei, ég vil fá afslátt",
-    "previousBonus": "Fyrri bónus",
-    "nextBonus": "Næsti bónus",
-    "kitVideo": "Kynningarmyndband",
-    "showcaseVideo": "Skoðaðu efnið í myndbandi",
-    "testimonials": "Umsagnir",
-    "legal": "Lagalegar upplýsingar",
-    "buyNow": "Kaupa núna",
     "offerCountdown": "Tilboði lýkur eftir",
     "errorTitle": "Ekki tókst að hlaða síðunni",
     "errorText": "Athugaðu nettenginguna og reyndu aftur. Hlekkurinn er ef til vill ekki lengur virkur.",
-    "errorRetry": "Reyna aftur",
-    "coverOf": "Skjótar frá {nombre}",
-    "contentsOf": "Hugbúnaður {nombre}",
-    "viewBonus": "Sjáðu Bónus {numero}",
-    "viewBonusNamed": "Sjáðu Bónus {numero} · {nombre}",
-    "testimonialFrom": "Sögn frá {nombre}",
-    "stars": "5 af 5 stjörnur",
-    "percentOff": "−{porcentaje}%",
-    "endsIn": "Tilboði lýkur eftir {tiempo}",
-    "ourTeam": "Þjóð okkar"
+    "errorRetry": "Reyna aftur"
   },
   "post": {
     "paidEyebrow": "Að kaupa þitt er staðfest",
@@ -164,13 +147,6 @@ export default {
     "emailInvalid": "Ítalaðu gildi tölvupósti, eins og þú@example.com.",
     "messageMin": "Að minnsta kosti {minimo} tegundir",
     "messageShort": "Sannleikurinn þyrfti að minnsta kosti {minimo} merki. {faltan} meira að fara."
-  },
-  "returnPurchase": {
-    "title": "Orðið þitt er tilbúinn!",
-    "text": "Þú hefur þegar gert kaup hér. Tengsl þínir eru tilbúinn.",
-    "button": "Sjáðu viðskiptum þínum",
-    "dismiss": "Staðið á þessari síðu",
-    "close": "Loka"
   },
   "supportReply": {
     "subject": "Re: Sögn þinn · {tienda}",
@@ -340,11 +316,6 @@ export default {
     "trustGuaranteeLabel": "{dias} daga",
     "trustGuaranteeText": "Ábyrgð"
   },
-  "landingExit": {
-    "exitTitle": "Haldið á annað",
-    "exitIntro": "Áður en þú ferð, sjáðu hvað þú færð með {producto}.",
-    "exitButton": "Kaupa núna"
-  },
   "backPopup": {
     "modalTitle": "Við höfum gjöf fyrir þig 🎁",
     "modalSubtitle": "Áður en þú ferð, skoðaðu þetta einstaka takmarkaður.",
@@ -365,34 +336,6 @@ export default {
     "discount": "Afsláttur",
     "cta": "Get upp áfrænt boðorð"
   },
-  "landingLabels": {
-    "savings": "Sparnaður · {importe}",
-    "access": "Tafarlaus aðgangur",
-    "payment": "Örugg greiðsla",
-    "guarantee": "{dias}-dagar ábyrgð",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Ókeypis",
-    "bonusNumber": "Bónus {numero}",
-    "bonusIncluded": "Íhugað með kaup þitt",
-    "bonusValue": "Verði :",
-    "included": "Innihaldur",
-    "listen": "Trykk til að aktivera hljóð",
-    "reference": "Sumar verðmætis:",
-    "today": "Núverandi verð:",
-    "customers": "Viðskiptavinir",
-    "rating": "Einkunn",
-    "satisfaction": "Þekkingar",
-    "verified": "Verið kaup",
-    "allAdded": "Allir greinar bæta",
-    "comboSavings": "Sparnaður · {importe}",
-    "total": "Samtals",
-    "rights": "Allir réttindi eru beint.",
-    "terms": "Skilmálar",
-    "privacy": "Persónuverndarstefnu"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Sérstaklega tilboð fyrir þig",
@@ -411,94 +354,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Sjáðu þetta boðorð"
     },
-    "introduction": {
-      "eyebrow": "Ný leið til að byrja"
-    },
-    "transformation": {
-      "eyebrow": "Fyrir og eftir"
-    },
-    "about": {
-      "eyebrow": "Um okkur"
-    },
-    "showcase": {
-      "eyebrow": "Það sem er innlagt"
-    },
-    "comparison": {
-      "eyebrow": "Veldu hvernig á að byrja"
-    },
-    "highlights": {
-      "eyebrow": "Það sem þú færð",
-      "title": "Gerður til að vera auðvelt að nota"
-    },
-    "offerTimer": {
-      "eyebrow": "Limit-time tilboð",
-      "title": "Get fullkomið pakka í dag",
-      "priceNote": "Einn greiðsla, engin undirskrift."
-    },
-    "bonusCards": {
-      "eyebrow": "Íhugað með kaup þitt",
-      "title": "Bónus sem koma með það, frjáls"
-    },
-    "valueStack": {
-      "eyebrow": "Allt sem þú færð",
-      "title": "Allt þetta fyrir einn greiðsla"
-    },
-    "riskFree": {
-      "title": "Null áhættu fyrir þig"
-    },
-    "combo": {
-      "eyebrow": "Byggðu upp bundla þína",
-      "title": "Pöntunin þín",
-      "upsellText": "Tilfái extra á niðurstöður með þessari bestu",
-      "allText": "Að bæta öllum viðbótum",
-      "ctaText": "Halda áfram í greiðslu",
-      "note": "Örugg greiðsla"
-    },
-    "hero": {
-      "ctaText": "Fáðu minni kopi af bókinu"
-    },
     "promotion": {
-      "timerLabel": "Tilboði lýkur eftir",
-      "spotsText": "{cantidad} staðir eftir á þessum verð",
-      "message": "Limit-time tilboð"
-    },
-    "benefits": {
-      "eyebrow": "Fullkominn kit þinn",
-      "title": "Hvað er inniheldur?",
-      "subtitle": "Allt sem þú þarft á einum stað"
-    },
-    "painPoints": {
-      "eyebrow": "Hver er þetta fyrir",
-      "title": "Er þetta hljóð þekkt?"
-    },
-    "socialProof": {
-      "eyebrow": "Lesendur vitnisburður",
-      "title": "Það sem lesendur segja"
-    },
-    "bonuses": {
-      "eyebrow": "Frjáls gjöf",
-      "title": "Frjáls bónus eru með",
-      "subtitle": "Þessar bónus koma með tölvupósti þínu"
-    },
-    "summary": {
-      "title": "Það sem orðin þitt er"
-    },
-    "steps": {
-      "eyebrow": "Hugmyndin, skref eftir skref",
-      "title": "Hvernig á að setja það í raun"
-    },
-    "faq": {
-      "title": "Stundum spurningar"
-    },
-    "guarantee": {
-      "title": "Viðskiptavinir þínar tryggingar"
-    },
-    "closing": {
-      "ctaText": "Kaupa núna"
-    },
-    "activity": {
-      "viewersText": "{cantidad} manns eru að skoða þessa vöruna núna",
-      "salesText": "{cantidad} staðfestur viðskiptum"
+      "timerLabel": "Tilboði lýkur eftir"
     }
   }
 };

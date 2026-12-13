@@ -5,7 +5,6 @@ export default {
     "flag": "🇹🇭",
     "nativeName": "ไทย",
     "locale": "th-TH",
-    "currency": "THB",
     "variant": "tailandés de Tailandia, con trato cordial y natural",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
     "noticeRegion": {
@@ -46,26 +45,10 @@ export default {
     "unavailableTitle": "หน้านี้ไม่สามารถใช้ได้",
     "unavailableOffer": "ข้อเสนอนี้ไม่สามารถพบได้ มันอาจไม่สามารถใช้ได้อีกต่อไป",
     "discountButton": "ไม่ฉันต้องการส่วนลด",
-    "previousBonus": "โบนัสก่อนหน้า",
-    "nextBonus": "โบนัสต่อไป",
-    "kitVideo": "วีดีโอนําเสนอ",
-    "showcaseVideo": "วิดีโอเกี่ยวกับเนื้อหา",
-    "testimonials": "การรับรอง",
-    "legal": "ข้อมูลทางกฎหมาย",
-    "buyNow": "ซื้อเลย",
     "offerCountdown": "ข้อเสนอจะสิ้นสุดใน",
     "errorTitle": "หน้านี้ไม่สามารถแสดง",
     "errorText": "ตรวจสอบการเชื่อมต่อของคุณและลองอีกครั้ง การเชื่อมโยงอาจไม่สามารถใช้ได้อีกต่อไป",
-    "errorRetry": "ลองอีกครั้ง",
-    "coverOf": "การครอบคลุมของ {nombre}",
-    "contentsOf": "เนื้อหาของ {nombre}",
-    "viewBonus": "ดูโบนัส {numero}",
-    "viewBonusNamed": "ดูโบนัส {numero} · {nombre}",
-    "testimonialFrom": "การรับรองจาก {nombre}",
-    "stars": "5 จาก 5 ดาว",
-    "percentOff": "−{porcentaje}%",
-    "endsIn": "ข้อเสนอจะสิ้นสุดใน {tiempo}",
-    "ourTeam": "ทีมของเรา"
+    "errorRetry": "ลองอีกครั้ง"
   },
   "post": {
     "paidEyebrow": "การซื้อของคุณได้รับการยืนยัน",
@@ -164,13 +147,6 @@ export default {
     "emailInvalid": "ใส่อีเมลที่ถูกต้องเช่น you@example.com",
     "messageMin": "อย่างน้อย {minimo} หมายเลข",
     "messageShort": "ข้อความของคุณต้องการอย่างน้อย {minimo} หมายเลข {faltan} อีกมากมายที่จะไป"
-  },
-  "returnPurchase": {
-    "title": "คําสั่งซื้อของคุณพร้อม!",
-    "text": "คุณได้ทําการซื้อที่นี่ ติดต่อเรา",
-    "button": "ดูการซื้อของคุณ",
-    "dismiss": "เก็บอยู่บนหน้านี้",
-    "close": "ปิด"
   },
   "supportReply": {
     "subject": "Re: ข้อความของคุณ · {tienda}",
@@ -340,11 +316,6 @@ export default {
     "trustGuaranteeLabel": "{dias} วัน",
     "trustGuaranteeText": "รับประกัน"
   },
-  "landingExit": {
-    "exitTitle": "ปรับในครั้งที่สอง",
-    "exitIntro": "ก่อนที่คุณจะไปดูสิ่งที่คุณได้รับกับ {producto}",
-    "exitButton": "ซื้อเลย"
-  },
   "backPopup": {
     "modalTitle": "รอ! เรามีของขวัญสําหรับคุณ 🎁",
     "modalSubtitle": "ก่อนที่คุณจะไปดูส่วนลดเวลาที่ จํากัด นี้พิเศษ",
@@ -365,34 +336,6 @@ export default {
     "discount": "ส่วนลด",
     "cta": "รับข้อเสนอที่ลดลง"
   },
-  "landingLabels": {
-    "savings": "ประหยัด · {importe}",
-    "access": "เข้าถึงได้ทันที",
-    "payment": "ชำระเงินอย่างปลอดภัย",
-    "guarantee": "รับประกัน {dias} วัน",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "ฟรี",
-    "bonusNumber": "โบนัส {numero}",
-    "bonusIncluded": "รวมถึงการซื้อของคุณ",
-    "bonusValue": "หมายเลข:",
-    "included": "รวม",
-    "listen": "คลิกเพื่อเปิดใช้งานเสียง",
-    "reference": "ค่ารวม:",
-    "today": "ราคาของวันนี้:",
-    "customers": "ลูกค้า",
-    "rating": "คะแนน",
-    "satisfaction": "ความพึงพอใจ",
-    "verified": "การซื้อที่ได้รับการยืนยัน",
-    "allAdded": "รายการทั้งหมดที่เพิ่ม",
-    "comboSavings": "ประหยัด · {importe}",
-    "total": "ยอดรวม",
-    "rights": "สงวนลิขสิทธิ์",
-    "terms": "ข้อกำหนดและเงื่อนไข",
-    "privacy": "นโยบายความเป็นส่วนตัว"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "ข้อเสนอพิเศษสําหรับคุณ",
@@ -411,94 +354,8 @@ export default {
     "postPurchaseVideo": {
       "title": "ค้นหาข้อเสนอนี้"
     },
-    "introduction": {
-      "eyebrow": "วิธีใหม่ที่จะเริ่มต้น"
-    },
-    "transformation": {
-      "eyebrow": "ก่อนและหลัง"
-    },
-    "about": {
-      "eyebrow": "เกี่ยวกับเรา"
-    },
-    "showcase": {
-      "eyebrow": "สิ่งที่รวมไว้"
-    },
-    "comparison": {
-      "eyebrow": "เลือกวิธีการเริ่มต้น"
-    },
-    "highlights": {
-      "eyebrow": "สิ่งที่คุณได้รับ",
-      "title": "ทําเพื่อใช้งานง่าย"
-    },
-    "offerTimer": {
-      "eyebrow": "ข้อเสนอเวลา จํากัด",
-      "title": "รับแพคเกจเต็มวันนี้",
-      "priceNote": "หนึ่งชําระเงิน ไม่มีการสมัครสมาชิก"
-    },
-    "bonusCards": {
-      "eyebrow": "รวมถึงการซื้อของคุณ",
-      "title": "โบนัสที่มาพร้อมกับมันฟรี"
-    },
-    "valueStack": {
-      "eyebrow": "ทุกอย่างที่คุณได้รับ",
-      "title": "ทั้งหมดนี้สําหรับการชําระเงินเดียว"
-    },
-    "riskFree": {
-      "title": "ความเสี่ยง zero สําหรับคุณ"
-    },
-    "combo": {
-      "eyebrow": "สร้างชุดของคุณ",
-      "title": "คำสั่งซื้อของคุณ",
-      "upsellText": "เพิ่มพิเศษในส่วนลดด้วยคําสั่งนี้",
-      "allText": "เพิ่มเพิ่มเติมทั้งหมด",
-      "ctaText": "ไปที่หน้าชำระเงิน",
-      "note": "ชำระเงินอย่างปลอดภัย"
-    },
-    "hero": {
-      "ctaText": "รับสําเนาของหนังสือ"
-    },
     "promotion": {
-      "timerLabel": "ข้อเสนอจะสิ้นสุดใน",
-      "spotsText": "{cantidad} จุดที่เหลือในราคานี้",
-      "message": "ข้อเสนอเวลา จํากัด"
-    },
-    "benefits": {
-      "eyebrow": "ชุดทั้งหมดของคุณ",
-      "title": "สิ่งที่รวมไว้",
-      "subtitle": "ทุกสิ่งที่คุณต้องการในสถานที่เดียว"
-    },
-    "painPoints": {
-      "eyebrow": "ที่นี่คือสําหรับ",
-      "title": "นี่เสียงคุ้นเคยหรือไม่"
-    },
-    "socialProof": {
-      "eyebrow": "การรับรองของผู้อ่าน",
-      "title": "สิ่งที่ผู้อ่านพูดว่า"
-    },
-    "bonuses": {
-      "eyebrow": "ของขวัญฟรี",
-      "title": "โบนัสฟรีรวม",
-      "subtitle": "โบนัสเหล่านี้มาพร้อมกับ eBook ของคุณ"
-    },
-    "summary": {
-      "title": "สิ่งที่คําสั่งของคุณรวมถึง"
-    },
-    "steps": {
-      "eyebrow": "วิธีการขั้นตอนขั้นตอน",
-      "title": "วิธีการนําไปใช้ในทางปฏิบัติ"
-    },
-    "faq": {
-      "title": "คําถามที่ถามบ่อย"
-    },
-    "guarantee": {
-      "title": "รับประกันการซื้อของคุณ"
-    },
-    "closing": {
-      "ctaText": "ซื้อเลย"
-    },
-    "activity": {
-      "viewersText": "{cantidad} คนกําลังดูผลิตภัณฑ์นี้ในขณะนี้",
-      "salesText": "{cantidad} การซื้อที่ได้รับการยืนยัน"
+      "timerLabel": "ข้อเสนอจะสิ้นสุดใน"
     }
   }
 };

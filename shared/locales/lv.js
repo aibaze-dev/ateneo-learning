@@ -5,7 +5,6 @@ export default {
     "flag": "🇱🇻",
     "nativeName": "Latviešu",
     "locale": "lv-LV",
-    "currency": "EUR",
     "variant": "letón de Letonia, con trato cordial y natural",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
     "noticeRegion": {
@@ -46,26 +45,10 @@ export default {
     "unavailableTitle": "Šī lapa nav pieejama",
     "unavailableOffer": "Šo piedāvājumu nevarēja atrast; tas var nebūt pieejams.",
     "discountButton": "Nē, es vēlos atlaidi",
-    "previousBonus": "Iepriekšējais bonuss",
-    "nextBonus": "Nākamais bonuss",
-    "kitVideo": "Video prezentācija",
-    "showcaseVideo": "Video par saturu",
-    "testimonials": "liecības",
-    "legal": "Juridiskā informācija",
-    "buyNow": "Pirkt tagad",
     "offerCountdown": "Piedāvājums beigsies pēc",
     "errorTitle": "Šī lapa nevar tikt parādīta",
     "errorText": "Pārbaudiet savienojumu un mēģiniet vēlreiz. Saite var nebūt pieejama.",
-    "errorRetry": "Mēģināt vēlreiz",
-    "coverOf": "{nombre} pārklājums",
-    "contentsOf": "{nombre} saturs",
-    "viewBonus": "Skatīt bonusu {numero}",
-    "viewBonusNamed": "Skatīt bonusu {numero} · {nombre}",
-    "testimonialFrom": "Atzinums no {nombre}",
-    "stars": "5 no 5 zvaigznēm",
-    "percentOff": "−{porcentaje}%",
-    "endsIn": "Piedāvājums beigsies pēc {tiempo}",
-    "ourTeam": "Mūsu komanda"
+    "errorRetry": "Mēģināt vēlreiz"
   },
   "post": {
     "paidEyebrow": "Jūsu pirkums ir apstiprināts",
@@ -164,13 +147,6 @@ export default {
     "emailInvalid": "Ievadiet derīgu e-pastu, piemēram, you@example.com.",
     "messageMin": "Vismaz {minimo} rakstzīmes",
     "messageShort": "Jūsu ziņojumam ir vajadzīgi vismaz {minimo} rakstzīmes. {faltan} vairāk iet."
-  },
-  "returnPurchase": {
-    "title": "Jūsu pasūtījums ir gatavs!",
-    "text": "Jūs jau esat darījis pirkumu šeit. Jūsu saites ir gatavas.",
-    "button": "Skatīt savu pirkumu",
-    "dismiss": "Palieciet šajā lapā",
-    "close": "Aizvērt"
   },
   "supportReply": {
     "subject": "Re: Jūsu vēstījums · {tienda}",
@@ -340,11 +316,6 @@ export default {
     "trustGuaranteeLabel": "{dias} dienas",
     "trustGuaranteeText": "Garantija"
   },
-  "landingExit": {
-    "exitTitle": "Uzstājiet sekundē",
-    "exitIntro": "Pirms jūs doties, skatiet, ko jūs saņemsiet ar {producto}.",
-    "exitButton": "Pirkt tagad"
-  },
   "backPopup": {
     "modalTitle": "Gaidiet! mums ir dāvanas jums 🎁",
     "modalSubtitle": "Pirms doties, pārbaudiet šo ekskluzīvo ierobežoto laika atlaidi.",
@@ -365,34 +336,6 @@ export default {
     "discount": "Atlaide",
     "cta": "Iegūstiet atlaides piedāvājumu"
   },
-  "landingLabels": {
-    "savings": "Ietaupījums · {importe}",
-    "access": "Tūlītēja piekļuve",
-    "payment": "Drošs maksājums",
-    "guarantee": "{dias} dienu garantija",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Bezmaksas",
-    "bonusNumber": "Bonusā {numero}",
-    "bonusIncluded": "Iekļauts jūsu pirkumam",
-    "bonusValue": "vērtība :",
-    "included": "iekļauts",
-    "listen": "Ieslēdziet, lai aktivizētu skaņu",
-    "reference": "Kopējā vērtība :",
-    "today": "Šodienas cenas:",
-    "customers": "Klienti",
-    "rating": "Vērtējums",
-    "satisfaction": "apmierinātība",
-    "verified": "Pārbaudīts pirkums",
-    "allAdded": "Visi pievienoti priekšmeti",
-    "comboSavings": "Ietaupījums · {importe}",
-    "total": "Kopā",
-    "rights": "Visas tiesības rezervētas.",
-    "terms": "Lietošanas noteikumi",
-    "privacy": "Privātuma politika"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Īpaša piedāvājums Jums",
@@ -411,94 +354,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Izpētīt šo piedāvājumu"
     },
-    "introduction": {
-      "eyebrow": "Jauns veids, kā sākt"
-    },
-    "transformation": {
-      "eyebrow": "Pirms un pēc"
-    },
-    "about": {
-      "eyebrow": "Par mums"
-    },
-    "showcase": {
-      "eyebrow": "Kas ietver"
-    },
-    "comparison": {
-      "eyebrow": "Izvēlieties, kā sākt"
-    },
-    "highlights": {
-      "eyebrow": "Ko jūs saņemat",
-      "title": "Izgatavots, lai būtu viegli izmantot"
-    },
-    "offerTimer": {
-      "eyebrow": "ierobežotā laika piedāvājums",
-      "title": "Iegūstiet pilnīgu iepakojumu šodien",
-      "priceNote": "Vienā maksājumā – bez abonēšanas."
-    },
-    "bonusCards": {
-      "eyebrow": "Iekļauts jūsu pirkumam",
-      "title": "Bonusi, kas nāk ar to, bezmaksas"
-    },
-    "valueStack": {
-      "eyebrow": "Viss, ko jūs saņemsiet",
-      "title": "Viss par vienu maksājumu"
-    },
-    "riskFree": {
-      "title": "Zero risks jums"
-    },
-    "combo": {
-      "eyebrow": "Izveidojiet savu bundli",
-      "title": "Jūsu pasūtījums",
-      "upsellText": "Pievienojiet papildu atlaides ar šo pasūtījumu",
-      "allText": "Pievienojiet visus papildu",
-      "ctaText": "Pāriet uz maksājumu",
-      "note": "Drošs maksājums"
-    },
-    "hero": {
-      "ctaText": "Iegūstiet manu grāmata kopiju"
-    },
     "promotion": {
-      "timerLabel": "Piedāvājums beigsies pēc",
-      "spotsText": "{cantidad} punkti palikuši šajā cenā",
-      "message": "ierobežotā laika piedāvājums"
-    },
-    "benefits": {
-      "eyebrow": "Jūsu pilns kit",
-      "title": "Kas ir iekļauts?",
-      "subtitle": "Viss, kas jums nepieciešams vienā vietā"
-    },
-    "painPoints": {
-      "eyebrow": "Kuram tas ir par",
-      "title": "Vai tas ir pazīstams?"
-    },
-    "socialProof": {
-      "eyebrow": "Lasītāja liecības",
-      "title": "Ko lasītāji saka"
-    },
-    "bonuses": {
-      "eyebrow": "Bezmaksas dāvanas",
-      "title": "Bezmaksas bonusi iekļauti",
-      "subtitle": "Šie bonusi nāk ar jūsu e-grāmatu"
-    },
-    "summary": {
-      "title": "Ko jūsu pasūtījums ietver"
-    },
-    "steps": {
-      "eyebrow": "Metode, soli pa solim",
-      "title": "Kā to ievietot praksē"
-    },
-    "faq": {
-      "title": "Bieži uzdotie jautājumi"
-    },
-    "guarantee": {
-      "title": "Jūsu pirkuma garantija"
-    },
-    "closing": {
-      "ctaText": "Pirkt tagad"
-    },
-    "activity": {
-      "viewersText": "{cantidad} cilvēki šobrīd skatās šo produktu",
-      "salesText": "{cantidad} Pārbaudītās iepirkšanās"
+      "timerLabel": "Piedāvājums beigsies pēc"
     }
   }
 };

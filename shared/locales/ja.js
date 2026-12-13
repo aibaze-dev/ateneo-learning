@@ -5,7 +5,6 @@ export default {
     "flag": "🇯🇵",
     "nativeName": "日本語",
     "locale": "ja-JP",
-    "currency": "JPY",
     "variant": "japonés de Japón, con trato cordial y natural",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
     "noticeRegion": {
@@ -46,26 +45,10 @@ export default {
     "unavailableTitle": "このページは利用できません。",
     "unavailableOffer": "このオファーは見つかりませんでしたが、もはや利用できません。",
     "discountButton": "いいえ、割引を希望します",
-    "previousBonus": "前のボーナス",
-    "nextBonus": "次のボーナス",
-    "kitVideo": "動画プレゼンテーション",
-    "showcaseVideo": "コンテンツに関する動画",
-    "testimonials": "お客様の声",
-    "legal": "法的情報",
-    "buyNow": "今すぐ購入",
     "offerCountdown": "セール終了まで",
     "errorTitle": "ページを読み込めませんでした",
     "errorText": "接続をチェックして再度試してみてください. リンクはもはや利用できなくなるかもしれません。",
-    "errorRetry": "再試行",
-    "coverOf": "{nombre}のカバー",
-    "contentsOf": "{nombre}の内容",
-    "viewBonus": "ボーナス {numero}",
-    "viewBonusNamed": "ボーナス {numero} · {nombre}",
-    "testimonialFrom": "{nombre}からの証言",
-    "stars": "5つ星のうち5つ星",
-    "percentOff": "−{porcentaje}%",
-    "endsIn": "セール終了まで {tiempo}",
-    "ourTeam": "私たちのチーム"
+    "errorRetry": "再試行"
   },
   "post": {
     "paidEyebrow": "ご購入が確定しました",
@@ -164,13 +147,6 @@ export default {
     "emailInvalid": "あなた@example.com のような有効なメールを入力します。",
     "messageMin": "少なくとも{minimo}個の文字",
     "messageShort": "メッセージは{minimo}文字以上で入力してください。あと{faltan}文字必要です。"
-  },
-  "returnPurchase": {
-    "title": "注文は準備完了!",
-    "text": "すでにここで購入しました! リンクは準備が整っています。",
-    "button": "購入を見る",
-    "dismiss": "このページに留まる",
-    "close": "閉じる"
   },
   "supportReply": {
     "subject": "Re: あなたのメッセージ · {tienda}",
@@ -340,11 +316,6 @@ export default {
     "trustGuaranteeLabel": "{dias}日間",
     "trustGuaranteeText": "保証"
   },
-  "landingExit": {
-    "exitTitle": "ひとつひとつ持つ",
-    "exitIntro": "行く前に、{producto}で何を得るかを見てください。",
-    "exitButton": "今すぐ購入"
-  },
   "backPopup": {
     "modalTitle": "待つ! あなたにプレゼントがあります。 🎁",
     "modalSubtitle": "出発する前に、この独占的な限定時間割引を見てください。",
@@ -365,34 +336,6 @@ export default {
     "discount": "割引",
     "cta": "割引されたオファーを手に入れる"
   },
-  "landingLabels": {
-    "savings": "割引額 · {importe}",
-    "access": "すぐにアクセス",
-    "payment": "安全なお支払い",
-    "guarantee": "{dias}日保証",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "無料",
-    "bonusNumber": "ボーナス{numero}",
-    "bonusIncluded": "あなたの購入に含まれる",
-    "bonusValue": "価値:",
-    "included": "含む",
-    "listen": "音声を活性化するためのタップ",
-    "reference": "総価値:",
-    "today": "今日の価格:",
-    "customers": "顧客",
-    "rating": "評価",
-    "satisfaction": "満足度",
-    "verified": "確認購入",
-    "allAdded": "すべての項目追加",
-    "comboSavings": "割引額 · {importe}",
-    "total": "合計",
-    "rights": "すべての権利は保留されています。",
-    "terms": "利用規約",
-    "privacy": "プライバシーポリシー"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "あなたにとって特別なオファー",
@@ -411,94 +354,8 @@ export default {
     "postPurchaseVideo": {
       "title": "このオファーを調べる"
     },
-    "introduction": {
-      "eyebrow": "始める新しい方法"
-    },
-    "transformation": {
-      "eyebrow": "前と後"
-    },
-    "about": {
-      "eyebrow": "わたしたちについて"
-    },
-    "showcase": {
-      "eyebrow": "含まれているもの"
-    },
-    "comparison": {
-      "eyebrow": "どのように始めるかを選択する"
-    },
-    "highlights": {
-      "eyebrow": "あなたが受け取るもの",
-      "title": "使いやすいように作られた"
-    },
-    "offerTimer": {
-      "eyebrow": "限定時間オファー",
-      "title": "今日、完全なパッケージを取得します。",
-      "priceNote": "一括払い・定期購入なし"
-    },
-    "bonusCards": {
-      "eyebrow": "あなたの購入に含まれる",
-      "title": "ボーナスが付いている、無料"
-    },
-    "valueStack": {
-      "eyebrow": "あなたが得るすべて",
-      "title": "これらすべては単一の支払いで"
-    },
-    "riskFree": {
-      "title": "あなたにとってゼロリスク"
-    },
-    "combo": {
-      "eyebrow": "パッケージを作る",
-      "title": "ご注文",
-      "upsellText": "この注文で割引で追加を追加する",
-      "allText": "すべてのエクストラ",
-      "ctaText": "支払いに進む",
-      "note": "安全なお支払い"
-    },
-    "hero": {
-      "ctaText": "本のコピーを手に入れましょう。"
-    },
     "promotion": {
-      "timerLabel": "セール終了まで",
-      "spotsText": "この価格で残された{cantidad}点",
-      "message": "限定時間オファー"
-    },
-    "benefits": {
-      "eyebrow": "完全キット",
-      "title": "何が含まれているのか。",
-      "subtitle": "必要なものはすべて、一箇所に"
-    },
-    "painPoints": {
-      "eyebrow": "誰のためにこれ",
-      "title": "この音はよく聞こえますか?"
-    },
-    "socialProof": {
-      "eyebrow": "読者の証言",
-      "title": "読者が言っていること"
-    },
-    "bonuses": {
-      "eyebrow": "無料プレゼント",
-      "title": "無料ボーナスが含まれています。",
-      "subtitle": "これらのボーナスは、あなたの電子書籍と一緒に来ます"
-    },
-    "summary": {
-      "title": "注文に含まれるもの"
-    },
-    "steps": {
-      "eyebrow": "方法、ステップ・ステップ",
-      "title": "どのように実践するか"
-    },
-    "faq": {
-      "title": "よくある質問"
-    },
-    "guarantee": {
-      "title": "あなたの購入保証"
-    },
-    "closing": {
-      "ctaText": "今すぐ購入"
-    },
-    "activity": {
-      "viewersText": "{cantidad}人が現在この商品を見ている。",
-      "salesText": "{cantidad} 購入確認"
+      "timerLabel": "セール終了まで"
     }
   }
 };

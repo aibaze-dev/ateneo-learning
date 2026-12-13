@@ -5,7 +5,6 @@ export default {
     "flag": "🇹🇷",
     "nativeName": "Türkçe",
     "locale": "tr-TR",
-    "currency": "TRY",
     "variant": "turco de Turquía, con trato cordial y natural",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
     "noticeRegion": {
@@ -46,26 +45,10 @@ export default {
     "unavailableTitle": "Bu sayfa kullanılamaz",
     "unavailableOffer": "Bu teklif bulunamadı; artık mevcut olmayabilir.",
     "discountButton": "Hayır, bir indirim istiyorum",
-    "previousBonus": "Önceki Bonus",
-    "nextBonus": "Sonraki Bonus",
-    "kitVideo": "Video sunumu",
-    "showcaseVideo": "Video içeriği hakkında",
-    "testimonials": "Şahitlik",
-    "legal": "Yasal Bilgiler",
-    "buyNow": "Şimdi satın al",
     "offerCountdown": "Teklifin bitmesine kalan süre",
     "errorTitle": "Bu sayfa görüntülenemez",
     "errorText": "Bağlantınızı kontrol edin ve tekrar deneyin. Bağlantı artık mevcut olmayabilir.",
-    "errorRetry": "Tekrar dene",
-    "coverOf": "{nombre} Kapakları",
-    "contentsOf": "{nombre} içeriği",
-    "viewBonus": "Bonus {numero} Görüntüleme",
-    "viewBonusNamed": "Bonus {numero} Görüntüleme · {nombre}",
-    "testimonialFrom": "{nombre}'den Tanıklık",
-    "stars": "5 yıldızdan 5",
-    "percentOff": "−{porcentaje}%",
-    "endsIn": "Teklifin bitmesine kalan süre {tiempo}",
-    "ourTeam": "Takımımız"
+    "errorRetry": "Tekrar dene"
   },
   "post": {
     "paidEyebrow": "Alışverişiniz onaylandı",
@@ -164,13 +147,6 @@ export default {
     "emailInvalid": "Geçerli bir e-posta girin, örneğin you@example.com.",
     "messageMin": "En az {minimo} karakter",
     "messageShort": "Mesajınızın en az {minimo} karakter gerektirir. {faltan} daha gitmek için."
-  },
-  "returnPurchase": {
-    "title": "Siparişiniz hazır!",
-    "text": "Bir alışveriş yapmışsınız, linkleriniz hazır.",
-    "button": "Satın almayı görün",
-    "dismiss": "Bu sayfada kalın",
-    "close": "Kapat"
   },
   "supportReply": {
     "subject": "Re: Mesajınız · {tienda}",
@@ -340,11 +316,6 @@ export default {
     "trustGuaranteeLabel": "{dias} gün",
     "trustGuaranteeText": "Garanti"
   },
-  "landingExit": {
-    "exitTitle": "Bir saniye tutun",
-    "exitIntro": "Gitmeden önce, {producto} ile ne kazandığınızı görün.",
-    "exitButton": "Şimdi satın al"
-  },
   "backPopup": {
     "modalTitle": "Sizin için bir hediye aldık. 🎁",
     "modalSubtitle": "Gitmeden önce, bu özel zamanlı indirimlere bir göz atın.",
@@ -365,34 +336,6 @@ export default {
     "discount": "İndirim",
     "cta": "İndirimli teklif alın"
   },
-  "landingLabels": {
-    "savings": "Tasarruf · {importe}",
-    "access": "Anında erişim",
-    "payment": "Güvenli ödeme",
-    "guarantee": "{dias} Günlük Garanti",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Ücretsiz",
-    "bonusNumber": "Bonus {numero}",
-    "bonusIncluded": "Satın aldığınızda dahil",
-    "bonusValue": "Değer :",
-    "included": "dahil",
-    "listen": "Sesinizi etkinleştirmek için tıklayın",
-    "reference": "Toplam Değer :",
-    "today": "Bugünün fiyatı :",
-    "customers": "Müşteriler",
-    "rating": "Puan",
-    "satisfaction": "memnuniyet",
-    "verified": "Doğrulanmış satın alma",
-    "allAdded": "Tüm öğeleri eklendi",
-    "comboSavings": "Tasarruf · {importe}",
-    "total": "Toplam",
-    "rights": "Tüm hakları saklıdır.",
-    "terms": "Kullanım koşulları",
-    "privacy": "Gizlilik Politikası"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Size özel bir teklif",
@@ -411,94 +354,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Bu teklifi keşfedin"
     },
-    "introduction": {
-      "eyebrow": "Başlamak için yeni bir yol"
-    },
-    "transformation": {
-      "eyebrow": "Öncesi ve Sonrası"
-    },
-    "about": {
-      "eyebrow": "Hakkımızda"
-    },
-    "showcase": {
-      "eyebrow": "Ne içeriyor"
-    },
-    "comparison": {
-      "eyebrow": "Nasıl başlatılacağını seçin"
-    },
-    "highlights": {
-      "eyebrow": "Aldığınız şey",
-      "title": "Kullanımı kolay hale getirilmiş"
-    },
-    "offerTimer": {
-      "eyebrow": "Sınırlı zaman teklifi",
-      "title": "Bugün tam paket alın",
-      "priceNote": "Bir ödeme, hiçbir abonelik yok."
-    },
-    "bonusCards": {
-      "eyebrow": "Satın aldığınızda dahil",
-      "title": "ile birlikte gelen bonuslar, ücretsiz"
-    },
-    "valueStack": {
-      "eyebrow": "elde ettiğiniz her şey",
-      "title": "Tüm bunlar tek bir ödeme için"
-    },
-    "riskFree": {
-      "title": "Sizin için sıfır risk"
-    },
-    "combo": {
-      "eyebrow": "Bükreşinizi oluşturun",
-      "title": "Siparişiniz",
-      "upsellText": "Bu sipariş ile indirimli ekler ekleyin",
-      "allText": "Ekstra tüm ekler",
-      "ctaText": "Ödemeye geç",
-      "note": "Güvenli ödeme"
-    },
-    "hero": {
-      "ctaText": "Kitabın kopyasını alın"
-    },
     "promotion": {
-      "timerLabel": "Teklifin bitmesine kalan süre",
-      "spotsText": "{cantidad} puan bu fiyata kaldı",
-      "message": "Sınırlı zaman teklifi"
-    },
-    "benefits": {
-      "eyebrow": "Tüm Kitler",
-      "title": "Ne içeriyor ?",
-      "subtitle": "Bir yerde ihtiyacınız olan her şey"
-    },
-    "painPoints": {
-      "eyebrow": "Bu kimin için",
-      "title": "Bu ses tanıdık mı?"
-    },
-    "socialProof": {
-      "eyebrow": "okuyucu tanıklıkları",
-      "title": "Okuyucuların söyledikleri"
-    },
-    "bonuses": {
-      "eyebrow": "Ücretsiz hediye",
-      "title": "Ücretsiz bonuslar dahil",
-      "subtitle": "Bu bonuslar e-kitapınızla birlikte gelir"
-    },
-    "summary": {
-      "title": "Siparişinizin içerdiği"
-    },
-    "steps": {
-      "eyebrow": "Yöntem, adım adım",
-      "title": "Nasıl uygulanacak"
-    },
-    "faq": {
-      "title": "Sıkça Sorulan Sorular"
-    },
-    "guarantee": {
-      "title": "Satın alma garantisi"
-    },
-    "closing": {
-      "ctaText": "Şimdi satın al"
-    },
-    "activity": {
-      "viewersText": "{cantidad} kişi şu anda bu ürünü izliyor",
-      "salesText": "{cantidad} Satın alınan ürünler"
+      "timerLabel": "Teklifin bitmesine kalan süre"
     }
   }
 };

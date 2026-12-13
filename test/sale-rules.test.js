@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api, internal } from './api';
-import { backend, signedIn, mockStripe, mockResend, stripeEvent, sendWebhook, product, openStore, publishLanding, WEBHOOK_SECRET } from './helpers';
+import { createQuizTemplate } from '../shared/quiz.js';
+import { backend, signedIn, mockStripe, mockResend, stripeEvent, sendWebhook, product, openStore, openCheckout, WEBHOOK_SECRET } from './helpers';
 
 const ADMIN = 'owner@example.com';
 const KEY = 'lookup-key-test-only';
@@ -23,18 +24,15 @@ async function setup(options) {
   return { t, admin, ...await openStore(admin, options) };
 }
 
-// An order of a store with the given status and buyer, as the checkout and the webhook leave it.
-const order = (t, { offerId, storeId, productId }, status, buyer) => t.run(async ctx => {
-  const landing = await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offerId)).first();
-  return ctx.db.insert('orders', {
-    storeId, offerId, landingId: landing._id, attemptId: crypto.randomUUID(), status, currency: 'USD', total: 1000,
-    items: [{ productId, name: 'Libro principal', role: 'main', price: 1000 }],
-    ...(buyer ? { buyer, buyerEmailKey: buyer.email.trim().toLowerCase() } : {}),
-  });
-});
+// An order of a store with the given status and buyer, as the checkout on its own and the webhook leave it.
+const order = (t, { offerId, storeId, productId }, status, buyer) => t.run(ctx => ctx.db.insert('orders', {
+  storeId, offerId, attemptId: crypto.randomUUID(), status, currency: 'USD', total: 1000,
+  items: [{ productId, name: 'Libro principal', role: 'main', price: 1000 }],
+  ...(buyer ? { buyer, buyerEmailKey: buyer.email.trim().toLowerCase() } : {}),
+}));
 
 describe('editing the products of an offer with an active store', () => {
-  const refused = problem => `Oferta de prueba · EN USD está activa y quedaría sin poder vender: ${problem} Corregilo o pasala a borrador antes de este cambio.`;
+  const refused = problem => `Oferta de prueba · EN está activa y quedaría sin poder vender: ${problem} Corregilo o pasala a borrador antes de este cambio.`;
   const bonuses = [{ key: 'bonus', name: 'Recetario' }];
   const upsells = [{ key: 'extra', name: 'Plan de 30 días', price: 900 }, { key: 'unpriced', name: 'Lista de compras' }];
 
@@ -77,12 +75,14 @@ describe('editing the products of an offer with an active store', () => {
   });
 
   it('names the active store that would break and ignores the drafts of the offer', async () => {
-    const { admin, offerId, ids } = await setup({ status: 'draft', languages: ['en', 'es'] });
-    const spanish = await admin.mutation(api.stores.create, { offerId, language: 'es', currency: 'eur', status: 'active', prices: [{ productId: ids.main, price: 2500 }] });
-    // The English store is a draft: only the Spanish one needs the file.
-    await admin.mutation(api.products.create, { offerId, ...product('Recetario', 'bonus', 'bonus', ['es']) });
+    const { admin, offerId, ids } = await setup({ translated: true, status: 'draft', languages: ['en', 'es'] });
+    const spanish = await admin.mutation(api.stores.create, { offerId, language: 'es', status: 'active', prices: [{ productId: ids.main, price: 2500 }] });
+    // Keep the active Spanish market ready to sell before testing file removal.
+    await admin.mutation(api.products.create, { offerId, ...product('Recetario', 'bonus', 'bonus', ['es'], {
+      texts: { es: { name: 'Recetario', description: 'Recetas paso a paso' } },
+    }) });
     await expect(admin.mutation(api.products.update, { id: ids.main, ...product('Ebook principal', 'main', 'main', ['en']) }))
-      .rejects.toThrow('Oferta de prueba · ES EUR está activa y quedaría sin poder vender: «Ebook principal» no tiene archivo en Español. Corregilo o pasala a borrador antes de este cambio.');
+      .rejects.toThrow('Oferta de prueba · ES está activa y quedaría sin poder vender: «Ebook principal» no tiene archivo en Español. Corregilo o pasala a borrador antes de este cambio.');
     await admin.mutation(api.stores.setStatus, { id: spanish, status: 'draft' });
     await admin.mutation(api.products.update, { id: ids.main, ...product('Ebook principal', 'main', 'main', ['en']) });
   });
@@ -153,7 +153,7 @@ describe('activating a store with a post-purchase product', () => {
 
   it('does not sell while the offer shows it and its file is missing, unless the store has no price for it', async () => {
     const { t, admin, storeId, ids } = await setup({ subdomain: 'post-en', post });
-    await publishLanding(admin, storeId, 'post-en');
+    await openCheckout(admin, storeId, 'post-en');
     const live = () => t.query(api.storefront.getCheckout, { subdomain: 'post-en' });
     expect((await admin.query(api.stores.get, { id: storeId }))).toMatchObject({ status: 'active', problems: [MISSING] });
     expect(await live()).toBeNull();
@@ -169,14 +169,14 @@ describe('a store is born active', () => {
   it('sells on its own once it lacks nothing, and goes off the air in draft', async () => {
     const t = backend();
     const admin = await signedIn(t, ADMIN);
-    const { offerId, storeId } = await admin.mutation(api.offers.open, { name: 'Curso', language: 'en', currency: 'usd', subdomain: 'curso' });
+    const { offerId, storeId } = await admin.mutation(api.offers.open, { name: 'Curso', language: 'en', subdomain: 'curso' });
     expect(await get(t, storeId)).toMatchObject({ status: 'active', prices: [] });
     const live = () => t.query(api.storefront.getCheckout, { subdomain: 'curso' });
     // Building the offer is free: nothing is selling yet, whatever order it is built in.
     await admin.mutation(api.products.create, { offerId, ...product('Recetario', 'bonus', 'bonus', ['en']) });
     const main = await admin.mutation(api.products.create, { offerId, ...product('Ebook', 'main', 'main', []) });
     await admin.mutation(api.stores.setPrices, { id: storeId, prices: [{ productId: main, price: 2700 }] });
-    await publishLanding(admin, storeId, 'curso');
+    await openCheckout(admin, storeId, 'curso');
     // Priced and published, but the e-book has no file: nobody can buy what cannot be delivered.
     expect((await admin.query(api.stores.get, { id: storeId })).problems).toEqual(['«Ebook» no tiene archivo en Inglés.']);
     expect(await live()).toBeNull();
@@ -194,16 +194,16 @@ describe('a store is born active', () => {
 
 describe('removing a store', () => {
   const USED = 'Esta tienda ya tiene visitas, contactos o compras registradas: pasala a borrador en lugar de eliminarla.';
-  const SOURCE = 'Desde esta tienda se edita la oferta: es la única en su idioma original. Eliminá primero los otros mercados, o abrí otro en ese idioma.';
+  const SOURCE = 'Este es el mercado original de la oferta: de él toman sus precios y su quiz los demás. Eliminá primero los otros mercados.';
   const remove = (admin, id) => admin.mutation(api.stores.remove, { id });
   // What a store received, each inserted as the public flows leave it.
   const records = {
     'an order': (t, store) => order(t, store, 'expired', { email: 'ana@example.com', name: 'Ana' }),
     'a quiz session': (t, { offerId, storeId }) => t.run(async ctx => {
-      const landing = await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offerId)).first();
-      const publicationId = await ctx.db.insert('quizPublications', { offerId, landingId: landing._id, content: {} });
+      const landingId = await ctx.db.insert('landings', { offerId, language: 'en', kind: 'quiz' });
+      const publicationId = await ctx.db.insert('quizPublications', { offerId, landingId, content: {} });
       return ctx.db.insert('quizSessions', {
-        storeId, landingId: landing._id, publicationId, tokenHash: 'hash', revision: 1, lastCommand: 'c', currentStep: null,
+        storeId, landingId, publicationId, tokenHash: 'hash', revision: 1, lastCommand: 'c', currentStep: null,
         history: [], answers: {}, calculations: {}, updatedAt: Date.now(),
       });
     }),
@@ -213,7 +213,7 @@ describe('removing a store', () => {
 
   it.each(Object.keys(records))('refuses while the store has %s, and removes it once it has none', async kind => {
     const { t, admin, offerId, storeId, ids } = await setup({ subdomain: 'usada' });
-    await publishLanding(admin, storeId, 'usada');
+    await openCheckout(admin, storeId, 'usada');
     const recordId = await records[kind](t, { offerId, storeId, productId: ids.main });
     await expect(remove(admin, storeId)).rejects.toThrow(USED);
     expect(await get(t, storeId)).not.toBeNull();
@@ -222,10 +222,19 @@ describe('removing a store', () => {
     expect(await get(t, storeId)).toBeNull();
   });
 
-  it('removes an empty store with its ad totals and checkout presence, and nothing of its siblings', async () => {
+  it('removes an empty store with its quiz, its custom landing, its ad totals and checkout presence, and nothing of its siblings', async () => {
     const { t, admin, offerId, storeId, ids } = await setup({ subdomain: 'principal' });
-    await publishLanding(admin, storeId, 'principal');
-    const second = await admin.mutation(api.stores.create, { offerId, language: 'en', currency: 'eur', status: 'active', subdomain: 'segunda', prices: [{ productId: ids.main, price: 2500 }] });
+    await openCheckout(admin, storeId, 'principal');
+    const second = await admin.mutation(api.stores.create, { offerId, language: 'es', status: 'active', subdomain: 'segunda', prices: [{ productId: ids.main, price: 2500 }] });
+    // Each market has its own quiz and custom landing: both live, the HTML with a newer draft.
+    for (const id of [storeId, second]) {
+      await admin.mutation(api.quizzes.save, { storeId: id, quiz: createQuizTemplate('Ebook principal') });
+      await admin.mutation(api.quizzes.publish, { storeId: id });
+      await admin.mutation(api.custom_landings.save, { storeId: id, html: '<a href="/checkout">{{price}}</a>' });
+      await admin.mutation(api.custom_landings.publish, { storeId: id });
+      await admin.mutation(api.custom_landings.save, { storeId: id, html: '<a href="/checkout">Comprar por {{price}}</a>' });
+    }
+    expect(await rows(t, 'landings')).toHaveLength(4);
     await t.run(async ctx => {
       for (const id of [storeId, second]) {
         await ctx.db.insert('adTotals', { storeId: id, campaign: 'verano', clicks: 3, updatedAt: Date.now() });
@@ -236,39 +245,40 @@ describe('removing a store', () => {
     expect((await rows(t, 'stores')).map(store => store._id)).toEqual([storeId]);
     expect((await rows(t, 'adTotals')).map(row => row.storeId)).toEqual([storeId]);
     expect((await rows(t, 'checkoutPresence')).map(row => row.storeId)).toEqual([storeId]);
-    // The landing and the products are the offer's: they stay for the stores that remain.
-    expect(await rows(t, 'landings')).toHaveLength(1);
+    // Its quiz and its custom landing go with it, publications and HTML included; its sibling keeps its own.
+    const kept = await rows(t, 'landings');
+    expect(kept.map(row => [row.language, row.kind])).toEqual([['en', 'quiz'], ['en', 'custom']]);
+    expect((await rows(t, 'quizPublications')).map(row => row.landingId)).toEqual([kept[0]._id]);
+    expect((await rows(t, 'customLandingHtml')).map(row => row.landingId)).toEqual([kept[1]._id, kept[1]._id]);
+    // The products are the offer's: they stay for the stores that remain.
     expect(await rows(t, 'products')).toHaveLength(1);
-    expect((await t.query(api.storefront.getHome, { subdomain: 'principal' })).view.offer.main).toMatchObject({ price: 2700 });
+    expect((await t.query(api.storefront.getCheckout, { subdomain: 'principal' })).offer.main).toMatchObject({ price: 2700 });
     // A store that is already gone is not an error.
     expect(await remove(admin, second)).toBeNull();
   });
 
-  it('keeps the last store in the offer\'s own language while other markets remain', async () => {
+  it('keeps the store in the offer\'s own language while other markets remain', async () => {
     const { t, admin, offerId, storeId } = await setup();
-    const spanish = await admin.mutation(api.stores.create, { offerId, language: 'es', currency: 'usd' });
+    const spanish = await admin.mutation(api.stores.create, { offerId, language: 'es' });
     await expect(remove(admin, storeId)).rejects.toThrow(SOURCE);
     expect(await get(t, storeId)).not.toBeNull();
-    // With another store in English, either of the two can go, but not both.
-    const euros = await admin.mutation(api.stores.create, { offerId, language: 'en', currency: 'eur' });
-    await remove(admin, storeId);
-    await expect(remove(admin, euros)).rejects.toThrow(SOURCE);
-    // A store in another language is never held back, and the only store of the offer goes too.
+    // A store in another language is never held back, and then the only store of the offer goes too.
     await remove(admin, spanish);
-    await remove(admin, euros);
+    await remove(admin, storeId);
     expect(await rows(t, 'stores')).toEqual([]);
     expect(await get(t, offerId)).not.toBeNull();
   });
 });
 
 describe('removing an offer', () => {
-  // Rows of an offer that no cheap public path creates.
+  // Rows of an offer that no cheap public path creates: its translations, and the quiz and custom
+  // HTML of a market that has no store (removing a store only takes those of its own language).
   const extras = (t, offerId) => t.run(async ctx => {
-    const landing = await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offerId)).first();
+    const landingId = await ctx.db.insert('landings', { offerId, language: 'pt', kind: 'quiz' });
     await ctx.db.insert('translations', { offerId, language: 'es', texts: [{ key: 'k', text: 'Hola' }], media: [] });
     await ctx.db.insert('translations', { offerId, language: 'pt', texts: [], media: [] });
-    await ctx.db.insert('quizPublications', { offerId, landingId: landing._id, content: {} });
-    await ctx.db.insert('customLandingHtml', { offerId, landingId: landing._id, html: '<h1>Hola</h1>' });
+    await ctx.db.insert('quizPublications', { offerId, landingId, content: {} });
+    await ctx.db.insert('customLandingHtml', { offerId, landingId, html: '<h1>Hola</h1>' });
   });
   const OWNED = ['products', 'landings', 'translations', 'quizPublications', 'customLandingHtml'];
   const count = async (t, offerId) => Object.fromEntries(await Promise.all(OWNED.map(async table => [table, (await rows(t, table)).filter(row => row.offerId === offerId).length])));
@@ -283,10 +293,10 @@ describe('removing an offer', () => {
 
   it('deletes the offer with its products, landings, quiz, custom HTML and translations, and nothing of another offer', async () => {
     const { t, admin, offerId, storeId } = await setup({ subdomain: 'borrar', bonuses: [{ key: 'bonus', name: 'Recetario' }], post: { key: 'post', name: 'Curso avanzado', price: 4700 } });
-    await publishLanding(admin, storeId, 'borrar');
+    await openCheckout(admin, storeId, 'borrar');
     await extras(t, offerId);
     const other = await openStore(admin, { name: 'Otra', subdomain: 'otra' });
-    await publishLanding(admin, other.storeId, 'otra');
+    await openCheckout(admin, other.storeId, 'otra');
     await extras(t, other.offerId);
     expect(await count(t, offerId)).toEqual({ products: 3, landings: 1, translations: 2, quizPublications: 1, customLandingHtml: 1 });
 
@@ -296,7 +306,7 @@ describe('removing an offer', () => {
     expect(await count(t, offerId)).toEqual({ products: 0, landings: 0, translations: 0, quizPublications: 0, customLandingHtml: 0 });
     expect(await count(t, other.offerId)).toEqual({ products: 1, landings: 1, translations: 2, quizPublications: 1, customLandingHtml: 1 });
     expect((await admin.query(api.offers.list, {})).map(row => row._id)).toEqual([other.offerId]);
-    expect((await t.query(api.storefront.getHome, { subdomain: 'otra' })).view.offer.main).toMatchObject({ name: 'Ebook principal' });
+    expect((await t.query(api.storefront.getCheckout, { subdomain: 'otra' })).offer.main).toMatchObject({ name: 'Ebook principal' });
     // An offer that is already gone is not an error.
     expect(await admin.mutation(api.offers.remove, { id: offerId })).toBeNull();
   });
@@ -319,7 +329,7 @@ describe('POST /api/orders/paid-exists with a product', () => {
       upsells: [{ key: 'extra', name: 'Plan de 30 días', price: 900 }, { key: 'other', name: 'Lista de compras', price: 500 }],
       post: { key: 'app', name: 'App de seguimiento', price: 4700, type: 'app', appUrl: 'https://app.example.com/', files: undefined },
     });
-    await publishLanding(store.admin, store.storeId, 'curso');
+    await openCheckout(store.admin, store.storeId, 'curso');
     mockStripe(); mockResend();
     const { sessionId } = await start(store.t, 'curso', [store.ids.extra]);
     await pay(store.t, sessionId, 3600, 'Ana@Example.com');
@@ -387,12 +397,12 @@ describe('recovery emails and the other stores of the offer', () => {
     t = backend();
     admin = await signedIn(t, ADMIN);
     // Stores A and B sell the same offer in two markets; `other` is a different offer.
-    const first = await openStore(admin, { name: 'Curso', subdomain: 'curso-a', languages: ['en', 'es'], main: { key: 'main', name: 'Libro principal', price: 1000 } });
-    await publishLanding(admin, first.storeId, 'curso-a');
+    const first = await openStore(admin, { translated: true, name: 'Curso', subdomain: 'curso-a', languages: ['en', 'es'], main: { key: 'main', name: 'Libro principal', price: 1000 } });
+    await openCheckout(admin, first.storeId, 'curso-a');
     a = { offerId: first.offerId, storeId: first.storeId, productId: first.ids.main };
-    b = { ...a, storeId: await admin.mutation(api.stores.create, { offerId: a.offerId, language: 'es', currency: 'eur', status: 'active', subdomain: 'curso-b', prices: [{ productId: a.productId, price: 900 }] }) };
+    b = { ...a, storeId: await admin.mutation(api.stores.create, { offerId: a.offerId, language: 'es', status: 'active', subdomain: 'curso-b', prices: [{ productId: a.productId, price: 900 }] }) };
     const second = await openStore(admin, { name: 'Otra', subdomain: 'otra', main: { key: 'main', name: 'Otro libro', price: 1000 } });
-    await publishLanding(admin, second.storeId, 'otra');
+    await openCheckout(admin, second.storeId, 'otra');
     other = { offerId: second.offerId, storeId: second.storeId, productId: second.ids.main };
     vi.useFakeTimers();
     resend = mockResend();
@@ -511,15 +521,9 @@ describe('the price table and the most Stripe charges', () => {
     expect((await get(t, storeId)).prices).toEqual(most);
   });
 
-  it('uses the maximum of the store\'s currency, also when the store is opened', async () => {
-    const COP_MAX = 9_999_999_999;
-    const { t, admin, offerId, storeId, ids } = await setup({ currency: 'cop', main: { key: 'main', name: 'Ebook principal', price: USD_MAX + 1, reference: COP_MAX } });
-    expect((await get(t, storeId)).prices).toEqual([{ productId: ids.main, price: USD_MAX + 1, reference: COP_MAX }]);
-    const set = table => admin.mutation(api.stores.setPrices, { id: storeId, prices: table });
-    await set([{ productId: ids.main, price: COP_MAX }]);
-    await expect(set([{ productId: ids.main, price: COP_MAX + 1 }])).rejects.toThrow(over('COP'));
-    await expect(set([{ productId: ids.main, price: 2700, reference: COP_MAX + 1 }])).rejects.toThrow('«Ebook principal»: el valor de referencia supera el máximo de cobro en COP.');
-    const open = price => admin.mutation(api.stores.create, { offerId, language: 'en', currency: 'usd', prices: [{ productId: ids.main, price }] });
+  it('holds a store to the maximum also when it is opened', async () => {
+    const { t, admin, offerId, ids } = await setup();
+    const open = price => admin.mutation(api.stores.create, { offerId, language: 'es', prices: [{ productId: ids.main, price }] });
     await expect(open(USD_MAX + 1)).rejects.toThrow(over('USD'));
     await open(USD_MAX);
     expect(await rows(t, 'stores')).toHaveLength(2);

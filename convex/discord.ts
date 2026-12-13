@@ -12,8 +12,9 @@ export async function queueSaleAlert(ctx: MutationCtx, transactionId: Id<'transa
 }
 
 // What the Discord and Pushover alerts say about a sale: the offer, the market it was sold in
-// (the store's language and currency) and the amount charged.
-export type Sale = { status: string; offerName: string; language: string; currency: string; total: number };
+// (the store's language), what the buyer paid in their currency and, when that is not the
+// store's, what the order comes to in the store's.
+export type Sale = { status: string; offerName: string; language: string; currency: string; total: number; base?: { amount: number; currency: string } };
 
 // Read from the order's own copy, so a store edited or removed later does not change the alert.
 export const sale = internalQuery({
@@ -28,6 +29,7 @@ export const sale = internalQuery({
       language: order.storeLanguage ?? (await ctx.db.get(order.storeId))?.language ?? '',
       currency: order.currency,
       total: order.total,
+      ...(order.base ? { base: { amount: order.base.amount, currency: order.base.currency } } : {}),
     };
   },
 });
@@ -38,13 +40,15 @@ function marketLabel(code: string) {
   return language ? `${language.flag} ${language.name}` : code.toUpperCase();
 }
 
-// "Oferta · 🇧🇷 Portugués · BRL 97,00": offer, market, and the price with its currency code. A
+// "Oferta · 🇪🇸 Español · MXN 377.00 (USD 19.00)": offer, market, and what the buyer paid with
+// its currency code, followed by the store's own price when they paid in another currency. A
 // sale whose offer no longer exists starts at the market.
 export function saleLabel(sale: Omit<Sale, 'status'>, separator: string) {
-  return [sale.offerName.trim(), marketLabel(sale.language), money(sale.total, sale.currency)].filter(Boolean).join(separator);
+  const listed = sale.base ? ` (${money(sale.base.amount, sale.base.currency)})` : '';
+  return [sale.offerName.trim(), marketLabel(sale.language), money(sale.total, sale.currency) + listed].filter(Boolean).join(separator);
 }
 
-// Only the offer, the market and the amount: no product or buyer text reaches the channel.
+// Only the offer, the market and the amounts: no product or buyer text reaches the channel.
 export function saleMessage(sale: Omit<Sale, 'status'>) {
   return { content: `🔥 NUEVA VENTA 🔥 - ${saleLabel(sale, ' - ')}`, allowed_mentions: { parse: [] as string[] } };
 }

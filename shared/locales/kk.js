@@ -5,7 +5,6 @@ export default {
     "flag": "🇰🇿",
     "nativeName": "Қазақ тілі",
     "locale": "kk-KZ",
-    "currency": "KZT",
     "variant": "kazajo de Kazajistán, con trato cordial y natural",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
     "noticeRegion": {
@@ -46,26 +45,10 @@ export default {
     "unavailableTitle": "Бұл бет қол жеткізбейді",
     "unavailableOffer": "Бұл ұсыныс табылмады. Мүмкін ол енді жоқ.",
     "discountButton": "Жоқ, мен жеңілдік алғым келеді",
-    "previousBonus": "Алдыңғы бонус",
-    "nextBonus": "Келесі бонус",
-    "kitVideo": "Видео презентация",
-    "showcaseVideo": "Мазмұны туралы видео",
-    "testimonials": "Сертификаттар",
-    "legal": "Заңдық мәлімет",
-    "buyNow": "Қазір сатып алу",
     "offerCountdown": "Ұсыныстың аяқталуына",
     "errorTitle": "Бұл парақты жүктеу мүмкін емес",
     "errorText": "Қосылымыңызды тексеріп, қайталап көріңіз. Сілтеме енді қолжетімді емес болуы мүмкін.",
-    "errorRetry": "Қайталап көру",
-    "coverOf": "{nombre} мұқабасы",
-    "contentsOf": "{nombre} мазмұны",
-    "viewBonus": "Бонус {numero}",
-    "viewBonusNamed": "Бонус {numero} · {nombre}",
-    "testimonialFrom": "{nombre}- дан куәлік",
-    "stars": "5/ 5 жұлдыз",
-    "percentOff": "−{porcentaje}%",
-    "endsIn": "Ұсыныстың аяқталуына {tiempo}",
-    "ourTeam": "Біздің команда"
+    "errorRetry": "Қайталап көру"
   },
   "post": {
     "paidEyebrow": "Сатып алу құпталды",
@@ -164,13 +147,6 @@ export default {
     "emailInvalid": "Дұрыс эл. Пошта адресін келтіріңіз, мысалы, you@example.com.",
     "messageMin": "Кемінде {minimo} таңба",
     "messageShort": "Хабарламаңыздың ұзындығы кемінде {minimo} таңба болуы керек. {faltan} таңба қалды."
-  },
-  "returnPurchase": {
-    "title": "Сіздің сатып алуыңыз дайын!",
-    "text": "Сіз осы дүкеннен тауар сатып алғансыз ғой. Қатынау сілтемелері күтіп тұр.",
-    "button": "Сіздің сатып алуыңызды қараңыз",
-    "dismiss": "Шолуды жалғастыру",
-    "close": "Жабу"
   },
   "supportReply": {
     "subject": "Re: Сіздің хабарламаңыз · {tienda}",
@@ -340,11 +316,6 @@ export default {
     "trustGuaranteeLabel": "{dias} күн",
     "trustGuaranteeText": "Кепілдік"
   },
-  "landingExit": {
-    "exitTitle": "Бір секунд күтіңіз",
-    "exitIntro": "Қайтып бара жатып, {producto}-мен не алатыныңызға көз жеткізіңіз.",
-    "exitButton": "Қазір сатып алу"
-  },
   "backPopup": {
     "modalTitle": "Күте тұрыңыз! Сізге сыйлық бар 🎁",
     "modalSubtitle": "Бармас бұрын, осы шектеулі мерзімге арналған арнайы жеңілдікке назар аударыңыз.",
@@ -365,34 +336,6 @@ export default {
     "discount": "Жеңілдік",
     "cta": "Арзан ұсынысты алыңыз"
   },
-  "landingLabels": {
-    "savings": "Үнем · {importe}",
-    "access": "Бірден қолжетімді",
-    "payment": "Қауіпсіз төлем",
-    "guarantee": "{dias} күндік кепілдік",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Тегін",
-    "bonusNumber": "Бонус {numero}",
-    "bonusIncluded": "Сіздің сатып алуыңызға қосылған",
-    "bonusValue": "Маңыздылығы:",
-    "included": "Құрамында",
-    "listen": "Түсіндіру үшін түртіңіз",
-    "reference": "Жалпы мәні:",
-    "today": "Бүгінгі бағасы:",
-    "customers": "Клиенттер",
-    "rating": "Баға",
-    "satisfaction": "Мақұлдау",
-    "verified": "Тексерілген сатып алу",
-    "allAdded": "Барлық қосылғандар",
-    "comboSavings": "Үнем · {importe}",
-    "total": "Барлығы",
-    "rights": "Барлық құқықтар қорғалған.",
-    "terms": "Пайдалану шарттары",
-    "privacy": "Дербестік саясаты"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Сізге арнайы ұсыныс",
@@ -411,94 +354,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Бұл ұсынысты қарау"
     },
-    "introduction": {
-      "eyebrow": "Бастаудың жаңа жолы"
-    },
-    "transformation": {
-      "eyebrow": "Бұдан бұрын және кейін"
-    },
-    "about": {
-      "eyebrow": "Біз туралы"
-    },
-    "showcase": {
-      "eyebrow": "Құрамына кіретіндер"
-    },
-    "comparison": {
-      "eyebrow": "Бастау жолын таңдау"
-    },
-    "highlights": {
-      "eyebrow": "Сіз не аласыз",
-      "title": "Қолдануға оңай"
-    },
-    "offerTimer": {
-      "eyebrow": "Уақытша ұсыныс",
-      "title": "Толық дестені бүгін алыңыз",
-      "priceNote": "Бір реттік төлем · жазылым жоқ"
-    },
-    "bonusCards": {
-      "eyebrow": "Сіздің сатып алуыңызға қосылған",
-      "title": "Бонустары да бар, тегін"
-    },
-    "valueStack": {
-      "eyebrow": "Барлығы",
-      "title": "Барлығы бір төлем үшін"
-    },
-    "riskFree": {
-      "title": "Сіздің қауіпсіздігіңіз үшін"
-    },
-    "combo": {
-      "eyebrow": "Сіздің бумаңызды құру",
-      "title": "Тапсырысыңыз",
-      "upsellText": "Бұл тапсырыспен қосымшаларды скидкамен қосу",
-      "allText": "Барлық қосымшаларды қосу",
-      "ctaText": "Төлеуге өту",
-      "note": "Қауіпсіз төлем"
-    },
-    "hero": {
-      "ctaText": "Кітаптың көшірмесін алу"
-    },
     "promotion": {
-      "timerLabel": "Ұсыныстың аяқталуына",
-      "spotsText": "Осы бағамен {cantidad} орын қалды",
-      "message": "Уақытша ұсыныс"
-    },
-    "benefits": {
-      "eyebrow": "Сіздің толық жиыныңыз",
-      "title": "Не кіреді?",
-      "subtitle": "Барлығы бір жерде"
-    },
-    "painPoints": {
-      "eyebrow": "Бұл кімге арналған",
-      "title": "Бұл таныс емес пе?"
-    },
-    "socialProof": {
-      "eyebrow": "Оқушылардың пікірлері",
-      "title": "Оқушылардың пікірі"
-    },
-    "bonuses": {
-      "eyebrow": "Тегін бонус",
-      "title": "Қосымша бонустар",
-      "subtitle": "Бұл бонустар электронды кітаппен бірге келеді"
-    },
-    "summary": {
-      "title": "Сіздің тапсырысыңызға не кіреді"
-    },
-    "steps": {
-      "eyebrow": "Қадамдық әдісі",
-      "title": "Оны қалай жүзеге асыруға болады"
-    },
-    "faq": {
-      "title": "Жиі қойылатын сұрақтар"
-    },
-    "guarantee": {
-      "title": "Сіздің сатып алу кепілдігіңіз"
-    },
-    "closing": {
-      "ctaText": "Қазір сатып алу"
-    },
-    "activity": {
-      "viewersText": "Бұл өнімді қазір {cantidad} адам қарап жатыр",
-      "salesText": "{cantidad} сатып алуы расталған"
+      "timerLabel": "Ұсыныстың аяқталуына"
     }
   }
 };

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, content, openStore, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, openStore, openCheckout, WEBHOOK_SECRET } from './helpers';
 
 const ADMIN = 'owner@example.com';
 const KEY = 'lookup-key-test-only';
@@ -12,16 +12,11 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-const publish = async (admin, storeId, subdomain) => {
-  await admin.mutation(api.landings.saveDraft, { storeId, subdomain, template: 'classic', draft: content });
-  await admin.mutation(api.landings.publish, { storeId });
-};
-
 async function campaign(name = 'Campaña', subdomain = 'inversion') {
   const t = backend();
   const admin = await signedIn(t, ADMIN);
-  const store = await openStore(admin, { name, subdomain, languages: ['en', 'es'], post: { key: 'post', name: 'Curso avanzado', price: 4700, enabled: false } });
-  await publish(admin, store.storeId, subdomain);
+  const store = await openStore(admin, { translated: true, name, subdomain, languages: ['en', 'es'], post: { key: 'post', name: 'Curso avanzado', price: 4700, enabled: false } });
+  await openCheckout(admin, store.storeId, subdomain);
   return { t, admin, ...store };
 }
 
@@ -62,8 +57,9 @@ describe('POST /api/orders/paid-exists', () => {
 
   it('is scoped to the offer, whichever of its stores sold', async () => {
     const { t, admin, offerId, storeId, ids } = await campaign();
-    const spanish = await admin.mutation(api.stores.create, { offerId, language: 'es', currency: 'usd', status: 'active', subdomain: 'inversion-es', prices: [{ productId: ids.main, price: 2700 }] });
-    // The landing published from the first store is the offer's: the Spanish store shows it too.
+    const spanish = await admin.mutation(api.stores.create, { offerId, language: 'es', status: 'active', subdomain: 'inversion-es', prices: [{ productId: ids.main, price: 2700 }] });
+    // Each store opens its own checkout.
+    await openCheckout(admin, spanish);
     mockStripe(); mockResend(); mockDiscord();
     const { sessionId } = await start(t, 'inversion-es');
     await pay(t, sessionId, 'ana@example.com');

@@ -11,8 +11,8 @@ const pickAnother = (values, previous) => {
   return choices[randomBetween(0, choices.length - 1)];
 };
 
-// One purchase notice for the landing and the checkout. `placement` only moves it:
-// 'top' sits under the offer bar, 'bottom' in the lower corner. The name is the only bold part.
+// The example purchase notice of the checkout. `placement` only moves it: 'bottom' is the lower
+// corner. The name is the only bold part.
 // `region` picks the names and cities (NOTICE_REGIONS); `language` is the store's, for the
 // texts that are still the English default.
 export default function DemoPurchaseToasts({ copy = PURCHASE_NOTICE_COPY, placement = 'top', checkoutCopy, preview = false, region, language }) {

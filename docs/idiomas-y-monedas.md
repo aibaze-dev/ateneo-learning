@@ -1,143 +1,168 @@
 # Idiomas y monedas de Ateneo
 
-## Cómo vender en otro idioma o en otra moneda
+## Cómo vender en otro idioma
 
-Una oferta se arma una sola vez, en el idioma de su primer mercado: ese es su idioma original. Para venderla en otro idioma o cobrarla en otra moneda no se clona nada ni se cambia la tienda que ya existe: se abre otro mercado desde la oferta. Un mercado es una tienda de esa oferta, con un idioma, una moneda, una dirección y sus precios. El idioma y la moneda de una tienda no se cambian después.
+Una oferta se arma una sola vez, en el idioma de su primer mercado: ese es su idioma original. Para venderla en otro idioma no se clona nada ni se cambia la tienda que ya existe: se abre otro mercado desde la oferta. Un mercado es una tienda de esa oferta en un idioma, con su dirección, sus precios, su quiz y su landing custom. Una oferta tiene un mercado por idioma, y el idioma de una tienda no se cambia después.
 
-1. **Abrí el mercado.** En el inicio de la oferta, «Abrir un mercado»: elegí el idioma, la moneda y, si querés, el subdominio. La tienda nace activa, pero no vende hasta que no le falte nada: empieza sola cuando tiene precio, archivos, dirección y algo publicado.
-2. **Completá la ventana que se abre.** Apenas se crea el mercado aparece una ventana. Si el idioma es nuevo para la oferta, avisa que se está traduciendo (puede tardar uno o dos minutos; no la cierres) y, mientras tanto, pide el precio del producto principal en la moneda del mercado y su nombre y su descripción en ese idioma. Los textos que no toques los completa la traducción; los que escribas quedan como los dejaste. Si el idioma ya estaba en la oferta, solo pide el precio.
-3. **Cargá los demás precios** de esa tienda (bonos, extras y post-compra), en su moneda.
-4. **Cargá el archivo de cada ebook en ese idioma**, en Productos.
-5. **Revisá la traducción** en Idiomas y en la vista previa de la tienda.
-6. **Definí la dirección** desde su Configuración. El inicio de la oferta lista lo que le falta a cada mercado; cuando no le falta nada, vende. Si querés revisarla con calma antes, pasala a borrador mientras tanto y activala al terminar.
-7. **Probá.** Hacé un pago de prueba por moneda y medio previsto, incluidos los casos de descuento y postcompra. Verificá que el importe coincida con la orden, que lleguen los correos en el idioma de la tienda con el archivo de ese idioma, y que se pueda volver a la compra y responder desde soporte.
+La moneda no se elige: todas las tiendas cargan sus precios en USD (la moneda de `src/config/businessData.json`) y a quien visita desde otro país se le muestra y se le cobra en la suya. Ver «Monedas: cobro en la moneda del visitante».
 
-Una oferta no admite dos mercados con el mismo idioma y la misma moneda. Sí admite varios en el mismo idioma con monedas distintas (por ejemplo, español en USD y español en MXN) y varios idiomas en la misma moneda.
+1. **Abrí el mercado.** Elegí el idioma y el subdominio desde el inicio de la oferta. El checkout es de la oferta, así que ya está disponible. Para vender, el mercado necesita dirección, precios, archivos, las fichas de productos traducidas y una puerta de entrada: su landing custom, su quiz o el checkout abierto solo.
+2. **Completá la ventana que se abre.** Apenas se crea el mercado aparece una ventana. Avisa que el checkout, los productos y el quiz se están traduciendo (puede tardar uno o dos minutos; no la cierres) y, mientras tanto, muestra el precio del producto principal (en USD) que vino del mercado original, para confirmarlo o cambiarlo.
+3. **Revisá el quiz del mercado.** Si el mercado original tiene quiz, el nuevo recibe una copia traducida. Queda publicada si el original está publicado y todos los textos volvieron traducidos; si no, queda en borrador para terminarla. Desde ahí es de este mercado: se edita y se publica en sus Landings, y los cambios del original no le llegan. La pantalla del quiz tiene un botón para volver a crearlo desde el original; reemplaza lo que hayas editado.
+4. **Cargá los demás precios** de esa tienda (bonos, extras y post-compra).
+5. **Cargá el archivo de cada ebook en ese idioma**, en Productos.
+6. **Revisá la traducción** en Idiomas y en la vista previa del checkout (Oferta → Checkout, eligiendo el mercado).
+7. **Subí la landing custom de ese idioma**, si el mercado usa una. Es HTML propio de cada mercado y no se traduce.
+8. **Definí la dirección** desde la Configuración del mercado, si no la cargaste al abrirlo. El inicio de la oferta lista lo que le falta a cada mercado; cuando no le falta nada, vende. Si querés revisarlo con calma antes, pasalo a borrador mientras tanto y activalo al terminar.
+9. **Probá.** Hacé un pago de prueba por medio previsto, incluidos los casos de descuento y post-compra. Verificá que el importe coincida con la orden, que lleguen los correos en el idioma de la tienda con el archivo de ese idioma, y que se pueda responder desde soporte.
 
 ## Qué se traduce solo
 
-Al abrir un mercado en un idioma que la oferta todavía no tiene, se traducen con Claude:
+Al abrir un mercado en otro idioma, se traducen con Claude:
 
-- los textos que escribiste en la landing clásica, el quiz, el checkout, los pop-ups, `/oferta`, `/gracias`, la post-compra y el downsell;
-- el nombre y la descripción de cada producto.
+- del checkout de la oferta: los beneficios de la post-compra, el título de su video y la marca;
+- los textos del downsell;
+- el nombre y la descripción de cada producto;
+- el quiz, una sola vez: el mercado recibe una copia traducida del quiz del mercado original, que después se edita por separado.
 
-No hace falta traducir los textos por defecto que nadie reescribió (botones, etiquetas, avisos de compra, emails, soporte): ya existen en los 42 idiomas y siguen solos el idioma de cada tienda. Los campos de Stripe también siguen el idioma de la tienda, o inglés si Stripe no lo admite.
+Los botones, avisos, instrucciones y errores de `/checkout`, `/oferta`, `/gracias` y los pop-ups de compra no se traducen ni se editan: salen del catálogo del idioma de cada mercado (`shared/locales`). Stripe sigue ese idioma o usa inglés cuando no lo admite.
 
-Si la oferta ya vende en ese idioma, abrir otro mercado no traduce nada: usa los mismos textos y los mismos archivos, y solo quedan por cargar los precios.
+En **Oferta → Checkout** elegí un mercado para la vista previa. «Publicar checkout» aplica el checkout a todos los mercados; antes traduce lo que falte, y no publica si a algún mercado le queda un texto sin traducir. La opción de abrir el checkout sin landing ni quiz se decide en el inicio de cada mercado.
 
 No se traducen:
 
-- **La landing custom.** Es HTML subido por el agente o pegado: hay una por idioma y se carga desde una tienda de ese idioma. Mientras un idioma no tenga la suya, sus tiendas muestran la landing clásica.
+- **La landing custom.** Es HTML subido por el agente o pegado: cada mercado tiene la suya. Mientras un mercado no tenga la suya publicada, su dirección muestra su quiz o, si está activado, el checkout solo.
+- **El quiz después de creado.** La pantalla Idiomas no lo incluye: los cambios se hacen en el quiz de cada mercado.
 - **Los archivos y las apps.** Cada ebook necesita su archivo en cada idioma; una app usa el mismo link en todos.
-- **Las imágenes y los videos.** Se muestran los originales, salvo que cargues una versión para ese idioma en Idiomas.
-- **Marcas y nombres propios**, y los marcadores entre llaves como `{nombre}`. Si la traducción automática cambia un marcador, ese texto queda como en el original.
+- **Los videos y los enlaces.** Se muestran los originales, salvo que cargues una versión para ese idioma en Idiomas.
+- **Marcas y nombres propios**, y los marcadores entre llaves como `{nombre}`. Una traducción automática que cambia un marcador se descarta.
 
-Cuando editás el original, al publicar desde el editor de landing, quiz o checkout se traduce primero lo nuevo en cada idioma y después se publica. Solo se traduce lo que cambió. Lo mismo pasa con el nombre y la descripción de un producto: si cambiás el original, su traducción se rehace, y el texto que vos escribiste para un idioma en el formulario del producto no se toca. Si la traducción de un idioma falla, la publicación sigue y ese idioma muestra esos textos en el idioma original hasta que los traduzcas desde Idiomas.
+El color del checkout se define en Oferta → Checkout y vale para todos los mercados.
+
+Cuando agregás o modificás un producto, se traducen los campos pendientes para los mercados que lo ofrecen. Se respetan las correcciones manuales. Hasta completar la nueva ficha, se usa la última traducción válida. El mercado necesita el principal y los bonos traducidos para empezar a vender. Si ya vendía y agregás un bono, se mantiene el paquete anterior hasta que esté listo.
 
 La traducción necesita `ANTHROPIC_API_KEY` en Convex. Sin ella el mercado se abre igual y sus textos quedan pendientes.
 
 ## La pantalla Idiomas
 
-Está en el menú de la oferta (`/panel/ofertas/:offerId/idiomas`). Tiene una pestaña por cada idioma en que la oferta vende además del original. El menú muestra cuántos textos faltan traducir, y el inicio de la oferta lo indica en cada mercado, con «Traducir ahora» y «Revisar».
+Está en el menú de la oferta (`/panel/ofertas/:offerId/idiomas`). Tiene una pestaña por cada idioma en que la oferta vende además del original. El menú muestra cuántos textos faltan traducir, y el inicio de la oferta lo indica en cada mercado.
 
-- **Pendientes.** Cuántos textos faltan en ese idioma y el botón «Traducir lo pendiente». Lo que falta se ve en el idioma original en las tiendas de ese idioma.
+- **Pendientes.** Revisá qué fichas faltan y usá «Traducir lo pendiente» para reintentar. El checkout mantiene la última ficha completa de cada producto mientras se traduce.
 - **Textos.** El original a la izquierda y lo que ve el comprador a la derecha. Se guarda al salir de cada campo. Hay filtros («Sin traducir», «Corregidos a mano») y búsqueda.
 - **Correcciones a mano.** Lo que corregís queda marcado y la traducción automática no lo reemplaza. Tiene que conservar los marcadores entre llaves del original. Si vaciás el campo, el texto vuelve a quedar pendiente. Si después cambiás el texto original, es un texto nuevo: se traduce otra vez y la corrección anterior no se le aplica.
-- **Imágenes, videos y enlaces.** Cargá una versión solo de los que cambian con el idioma: un video hablado, una imagen con texto, los términos legales. Vacío usa el original.
-
-Todos los mercados de un mismo idioma comparten la traducción.
+- **Videos y enlaces.** Cargá una versión solo de los que cambian con el idioma: un video hablado, los términos legales. Vacío usa el original.
 
 ## Archivos por idioma
 
-En **Productos → Editar**, la ficha tiene una pestaña por cada idioma en que la oferta vende. Cada pestaña reúne lo de ese idioma: el nombre, la descripción y, en un ebook, sus archivos (documentos o enlaces, hasta 30). No hay textos generales aparte: el idioma original de la oferta es la primera pestaña, y de ahí salen las traducciones. Un punto rojo en la pestaña avisa que a ese idioma le falta algo. Con «Preparar otro idioma» podés dejar listos los textos y el archivo de un idioma antes de abrir su mercado. El comprador recibe los archivos del idioma de la tienda donde compró. Una app no tiene archivos: entrega su link, el mismo en todos los idiomas.
+En **Productos → Editar**, la ficha tiene una pestaña por cada idioma en que la oferta vende. Cada pestaña reúne lo de ese idioma: el nombre, la descripción y, en un ebook, sus archivos (documentos o enlaces, hasta 30). No hay textos generales aparte: el idioma original de la oferta es la primera pestaña, y de ahí salen las traducciones. Con «Preparar otro idioma» podés dejar listos los textos y el archivo de un idioma antes de abrir su mercado. El comprador recibe los archivos del idioma de la tienda donde compró. Una app no tiene archivos: entrega su link, el mismo en todos los idiomas.
 
 Una tienda no vende mientras algún producto que entrega (el principal, los bonos y los que tienen precio en esa tienda) no tenga archivo en su idioma: aunque esté activa, no es pública hasta completarlo.
 
 ## Precios por mercado
 
-Cada tienda tiene su tabla en **Precios**, en su moneda:
+Cada tienda tiene su tabla en **Precios**, en USD:
 
 - producto principal: precio (obligatorio para vender) y precio tachado opcional, que tiene que ser mayor al precio;
 - extras: precio y precio tachado opcional. Un extra sin precio no se ofrece en esa tienda;
 - bonos: valor de referencia opcional. Es informativo y nunca se cobra;
 - post-compra: precio. Sin precio, esa tienda no muestra la oferta post-compra.
 
-Ateneo no convierte importes entre monedas: se cargan a mano en cada mercado. Los descuentos de downsell son porcentajes de la oferta y valen para todos sus mercados; revisá cómo quedan en cada moneda. Los cambios de precio se aplican sin volver a publicar. El precio tachado del bloque de oferta del quiz se escribe en la moneda del mercado original y solo vale en las tiendas de esa moneda; las demás usan el precio tachado del producto principal de su tabla.
+Cada mercado tiene sus propios precios, así que el mismo producto puede costar distinto en cada idioma. Un mercado nuevo arranca con la tabla del mercado original copiada; desde ahí es suya, y un cambio de precio en el original no llega a los mercados ya abiertos. Los descuentos de downsell son porcentajes de la oferta y valen para todos sus mercados. Los cambios de precio se aplican sin volver a publicar. El quiz de un mercado puede llevar su propio precio tachado, en USD; sin él usa el del producto principal de la tabla.
 
-## Monedas disponibles al abrir un mercado
+## Monedas: cobro en la moneda del visitante
 
-Las 18 monedas originales se pueden elegir siempre. Las 24 candidatas aparecen recién después de verificarlas: en **Recursos globales → Idiomas → Consultar monedas en Stripe**, un administrador consulta la cuenta y quedan habilitadas las que admite su país. El servidor rechaza un mercado en una moneda sin verificar. El panel sugiere la moneda del idioma elegido si está habilitada y, si no, la de `src/config/businessData.json` (hoy USD). Se puede elegir cualquier otra habilitada.
+Ateneo le muestra y le cobra a cada visitante en la moneda de su país, con un precio que calcula él mismo. No se usa Adaptive Pricing de Stripe: la sesión de pago se crea directamente en esa moneda.
 
-## Matriz de las seis etapas
+- **País.** El navegador le pregunta a `https://api.country.is/` una vez por pestaña, apenas carga la tienda. Va desde el navegador porque ese servicio limita los pedidos por IP. Si no responde en 3 segundos (un bloqueador, sin conexión), ese visitante ve y paga en USD.
+- **Cotización.** `convex/crons.ts` pide todos los días a las 00:00 UTC todas las cotizaciones a [Frankfurter](https://frankfurter.dev) y las guarda en `fxRates`. Para cargarlas a mano (la primera vez después de un deploy, por ejemplo): `npx convex run fx:refresh`. Si Frankfurter falla, quedan las del último día bueno; con más de 7 días se cobra en USD.
+- **Monedas cobrables.** En la misma tarea se le pregunta a Stripe en qué monedas puede cobrar la cuenta (`country_specs`). Solo se usan esas; sin esa lista, o para un país cuya moneda no está, se cobra en USD. Las monedas de tres decimales (dinares) tampoco: redondear a la unidad se come demasiado del precio. Ni las muy débiles, donde un pedido de US$ 500 ya supera el máximo que Stripe cobra por operación (el som uzbeko, por ejemplo).
+- **Precio.** El de la tienda en USD × la cotización del día, **redondeado para abajo y sin decimales**. Sin recargo. Cada producto se convierte por separado y el total es la suma de lo que se ve. Lo que tiene precio nunca queda en cero: cuesta al menos una unidad. Un pedido que supere el máximo de Stripe en esa moneda se cobra en USD. Los descuentos (downsell, post-compra) se aplican al precio en USD y después se convierte. La regla está en `shared/local-prices.js` y la usan igual las páginas y el servidor.
+- **Qué ve el comprador.** El mismo número en el quiz, la landing custom, el checkout, `/oferta`, la post-compra, el recibo y su tarjeta. El visitante de EE.UU., o aquel cuyo país no se pudo saber, ve USD con centavos.
+- **Quién decide.** El navegador solo dice la moneda; los importes los calcula el servidor al abrir la orden. Si la cotización cambia entre que se mostró y que se cobra, el checkout avisa que el precio cambió.
+- **Qué guarda la orden.** `orders` y `transactions` quedan en la moneda en que se pagó. `orders.base` guarda el precio en USD y la cotización usada: las cotizaciones no se conservan, así que es lo único que permite reconstruirlo. La post-compra se cobra en la misma moneda que la compra principal. Los avisos de Discord y Pushover dicen lo pagado y, entre paréntesis, ese precio en USD.
+- **Lo que se recibe.** Stripe convierte cada cobro a USD al liquidar y descuenta su comisión de conversión. Como no hay recargo y el precio se redondea para abajo, lo que llega es algo menos que el precio en USD; en monedas fuertes (euro, libra, franco) el redondeo puede restar hasta ~4% de un precio de US$ 19.
+- **Analíticas.** La facturación se separa por moneda. El ROAS en USD cuenta solo las ventas en USD; la vista en USD de todo queda pendiente.
+- **Reembolsos.** Se hacen en Stripe, en la moneda en que se pagó.
+- **Landing custom.** Los precios salen de `{{price}}`, `{{original_price}}`, `{{savings}}` y `{{currency}}`; cualquier otro importe se escribe `{{amount:17}}` para que se convierta igual. Un importe tipeado a mano queda como está. La página espera hasta 3 segundos a saber la moneda antes de mostrarse, con la pantalla de carga de la tienda mientras tanto; si no llega, se muestra en USD y no cambia después (cambiarla recargaría la página).
+- **Quiz.** Se convierte la tarjeta de precio. Un importe que el vendedor haya escrito en el texto de un paso queda como está.
+- **Panel.** Precios y vistas previas siguen en USD.
 
-Se conservan 5 idiomas y se agregan 37. La primera etapa cubre el piloto de francés, japonés y catalán. Las etapas 2 a 5 agrupan los demás mercados. La etapa 6 de verificación abarca todas las filas. Quedan fuera las dos variantes de chino, árabe, hebreo y urdu.
+### Formato de los importes
 
-La columna Stripe indica el código solicitado en el formulario por defecto según la [lista de Checkout](https://docs.stripe.com/api/checkout/sessions/create#create_checkout_session-locale). De los 37 nuevos, 26 usan el idioma de tienda y 11 usan inglés en los campos del proveedor. Una preferencia explícita por el navegador conserva el modo automático. La elección del idioma de pago no cambia las otras pantallas.
+Los importes siguen las [reglas por moneda de Stripe](https://docs.stripe.com/currencies); `shared/currencies.js` tiene cómo se cuentan y se escriben las monedas más usadas. Se comprueban por separado el máximo de cobro del carrito con todos los extras y el de la post-compra. Los mínimos y las restricciones propios de cada medio de pago y de la liquidación requieren una prueba con la cuenta.
 
-**Pruebas locales OK** cubre claves y variables, guardado y publicación en Convex simulado, página de venta y checkout de ejemplo en dos anchos, compra con extra, confirmación de pago simulada, entrega y un intento de postcompra con importe incorrecto. No acredita una transacción real ni una revisión por hablantes nativos. Para todas las filas faltan las pruebas externas indicadas al final.
+### En Stripe
 
-| Etapa | Idioma | Variante | Moneda sugerida | Habilitación | Stripe | Revisión nativa | Pruebas locales |
-|---|---|---|---|---|---|---|---|
-| Base | Español | es | USD | Existente | es | Sin cambios | OK |
-| Base | Inglés | en-US | USD | Existente | en | Sin cambios | OK |
-| Base | Portugués | pt-BR | BRL | Existente | pt | Sin cambios | OK |
-| Base | Lituano | lt-LT | EUR | Existente | lt | Sin cambios | OK |
-| Base | Polaco | pl-PL | PLN | Existente | pl | Sin cambios | OK |
-| 1 | Francés | fr-FR | EUR | Existente | fr | Pendiente | OK |
-| 1 | Japonés | ja-JP | JPY | Pendiente | ja | Pendiente | OK |
-| 1 | Catalán | ca-ES | EUR | Existente | en | Pendiente | OK |
-| 2 | Italiano | it-IT | EUR | Existente | it | Pendiente | OK |
-| 2 | Alemán | de-DE | EUR | Existente | de | Pendiente | OK |
-| 2 | Neerlandés | nl-NL | EUR | Existente | nl | Pendiente | OK |
-| 2 | Finés | fi-FI | EUR | Existente | fi | Pendiente | OK |
-| 2 | Croata | hr-HR | EUR | Existente | hr | Pendiente | OK |
-| 2 | Eslovaco | sk-SK | EUR | Existente | sk | Pendiente | OK |
-| 2 | Griego | el-GR | EUR | Existente | el | Pendiente | OK |
-| 2 | Búlgaro | bg-BG | EUR | Existente | bg | Pendiente | OK |
-| 2 | Esloveno | sl-SI | EUR | Existente | sl | Pendiente | OK |
-| 2 | Letón | lv-LV | EUR | Existente | lv | Pendiente | OK |
-| 2 | Estonio | et-EE | EUR | Existente | et | Pendiente | OK |
-| 3 | Sueco | sv-SE | SEK | Pendiente | sv | Pendiente | OK |
-| 3 | Danés | da-DK | DKK | Pendiente | da | Pendiente | OK |
-| 3 | Noruego (bokmål) | nb-NO | NOK | Pendiente | nb | Pendiente | OK |
-| 3 | Turco | tr-TR | TRY | Pendiente | tr | Pendiente | OK |
-| 3 | Rumano | ro-RO | RON | Pendiente | ro | Pendiente | OK |
-| 3 | Húngaro | hu-HU | HUF | Pendiente | hu | Pendiente | OK |
-| 3 | Checo | cs-CZ | CZK | Pendiente | cs | Pendiente | OK |
-| 3 | Ruso | ru-RU | RUB | Pendiente | ru | Pendiente | OK |
-| 4 | Serbio | sr-RS | RSD | Pendiente | en | Pendiente | OK |
-| 4 | Ucraniano | uk-UA | UAH | Pendiente | en | Pendiente | OK |
-| 4 | Macedonio | mk-MK | MKD | Pendiente | en | Pendiente | OK |
-| 4 | Albanés | sq-AL | ALL | Pendiente | en | Pendiente | OK |
-| 4 | Islandés | is-IS | ISK | Pendiente | en | Pendiente | OK |
-| 4 | Armenio | hy-AM | AMD | Pendiente | en | Pendiente | OK |
-| 4 | Georgiano | ka-GE | GEL | Pendiente | en | Pendiente | OK |
-| 4 | Kazajo | kk-KZ | KZT | Pendiente | en | Pendiente | OK |
-| 5 | Coreano | ko-KR | KRW | Pendiente | ko | Pendiente | OK |
-| 5 | Hindi | hi-IN | INR | Pendiente | en | Pendiente | OK |
-| 5 | Bengalí | bn-BD | BDT | Pendiente | en | Pendiente | OK |
-| 5 | Indonesio | id-ID | IDR | Pendiente | id | Pendiente | OK |
-| 5 | Malayo | ms-MY | MYR | Pendiente | ms | Pendiente | OK |
-| 5 | Vietnamita | vi-VN | VND | Pendiente | vi | Pendiente | OK |
-| 5 | Tailandés | th-TH | THB | Pendiente | th | Pendiente | OK |
+- Apagar Adaptive Pricing (Settings → Payments → Adaptive Pricing), en prueba y en live. El código ya crea cada sesión con la conversión de Stripe desactivada (`adaptive_pricing[enabled]: false`).
+- El webhook compara el importe y la moneda del cobro con los de la orden; si no coinciden, la orden queda en «Revisar cobro».
 
-## Monedas y pagos
+### Prueba antes de producción
 
-Las 18 monedas existentes son USD, EUR, GBP, PLN, CAD, AUD, MXN, ARS, BRL, CLP, COP, PEN, UYU, PYG, BOB, CRC, DOP, GTQ. Se comprobó la precisión y el formato de las 18 y de las 24 candidatas. Las 24 siguen pendientes de la consulta de cuenta. No se descartó ninguna por una respuesta real de Stripe porque no se dispuso de la clave del servidor en este entorno.
+Las pruebas automáticas simulan Stripe, así que un pago real en otra moneda se prueba a mano en el entorno de desarrollo:
 
-La acción de administración consulta la cuenta y la [lista de monedas de cobro del país](https://docs.stripe.com/api/country_specs/object) mediante dos lecturas. Guarda país, fecha y códigos coincidentes. Las candidatas ausentes quedan fuera del selector de moneda. Ante un error conserva la última consulta correcta. Si cambia la cuenta hay que actualizar la lista. La disponibilidad por país no garantiza cada método ni cada operación. Para RUB en particular hay que revisar las [restricciones de Stripe](https://support.stripe.com/questions/sanctions-on-russia-and-belarus) antes de ofrecer el cobro. El idioma ruso es independiente del lugar de compra.
+1. Desplegar y cargar las cotizaciones (`npx convex run fx:refresh`). El resultado dice cuántas monedas confirmó Stripe.
+2. Verse como otro país: con VPN, o guardando el país a mano en el navegador (`sessionStorage.setItem('visitor_country', 'MX')` y recargar).
+3. Recorrer quiz o landing custom → checkout → pago con tarjeta de prueba, en dos o tres monedas (una sin decimales, como JPY o CLP). El precio tiene que ser el mismo en todas las pantallas, la orden tiene que quedar **pagada** en esa moneda y el recibo llegar en ella.
+4. Repetir con la oferta con descuento y la de post-compra.
+5. Mirar en Stripe cuánto llegó en USD por cada pago, para conocer la comisión de conversión real.
 
-Los importes siguen las [reglas por moneda de Stripe](https://docs.stripe.com/currencies). JPY, KRW y VND se cobran en unidades enteras. ISK usa coronas enteras, multiplicadas por 100 solo al comunicarse con Stripe. HUF admite dos decimales para cobros. Se comprueban los máximos del carrito y de la postcompra por separado, además del límite de Ateneo de 99.999.999 unidades internas por precio. Los mínimos y restricciones propios del medio y la liquidación requieren una prueba con la cuenta. No hay conversión de divisas automática.
+## Matriz de idiomas
 
-El recibo conserva la moneda de la compra. La moneda de una tienda no cambia, así que la oferta de postcompra se muestra y se cobra en la misma moneda que el pago original.
+Hay 42 idiomas de tienda: los 5 iniciales y 37 agregados en cinco etapas. Quedaron fuera las dos variantes de chino, árabe, hebreo y urdu.
 
-## Verificación local y pendientes
+La columna Stripe indica el idioma del formulario de pago según la [lista de Checkout](https://docs.stripe.com/api/checkout/sessions/create#create_checkout_session-locale) (`STRIPE_CODES` en `shared/languages.js`). De los 37 agregados, 26 usan el idioma de tienda y 11 usan inglés en los campos del proveedor. El idioma del formulario de pago no cambia las otras pantallas.
 
-Estas notas son de la implementación de los 42 idiomas, anterior a la v2 de ofertas y mercados. Clonar una tienda y cambiarle el idioma o la moneda ya no existen, así que las pruebas de esos casos que se mencionan abajo tampoco. La v2 todavía no está desplegada en producción.
+`pnpm test` comprueba en cada idioma que estén todas las claves y que los marcadores coincidan con los del inglés (`test/languages.test.js`). No acredita una transacción real ni una revisión por hablantes nativos.
 
-- **Traducción.** 376 campos por idioma, 13.912 campos nuevos. Traducción automática local con correcciones manuales en botones, estados de pago y otros textos. Se validaron la estructura y las variables. Queda revisar con hablantes nativos la naturalidad, la terminología, los mensajes de error y el contexto comercial, especialmente en correos y soporte.
-- **Regresión.** Antes pasaban 708 pruebas. La primera implementación pasó 868 pruebas de 70 archivos con `pnpm test`. Se incluyen las pruebas de idioma, clonación y cambio a JPY sin modificar el origen, permisos, productos, descuentos, pedidos, webhooks, soporte, correos y enlaces de entrega. Los servicios externos se simularon. Una comprobación adicional de TypeScript en modo estricto para Convex devolvió los mismos 73 diagnósticos que en la referencia inicial.
-- **Correcciones posteriores.** En una copia aislada con los cambios de idiomas y monedas pasaron 876 pruebas. Las ocho nuevas cubren la confirmación de ISK, el recibo y la postcompra con monedas distintas, las sesiones pendientes, los precios tachados en el quiz y los mensajes de cobro en bengalí y armenio. Los textos de pago se revisaron en los 37 idiomas nuevos. No hubo revisión nativa.
-- **Navegador.** 168 vistas en Chrome local con datos de prueba, 42 idiomas por dos pantallas y dos anchos de 360 y 1366 px. Sin desborde horizontal del documento ni variables simples visibles sin sustituir. Se comprobó el precio del checkout en cada caso. Falta comprobar dispositivos reales, fuentes de cada sistema, el formulario real de Stripe y los clientes de correo.
-- **Compilación.** `pnpm build` pasó. El JavaScript de entrada pasó de 474,14 a 435,70 kB, de 148,85 a 135,75 kB con gzip. Es el peso de la entrada, no de toda la página. El inglés se incluye de base. Los demás diccionarios se cargan por separado según el navegador, tienda o pedido. El panel precarga todos para edición y vista previa.
-- **Servicios externos.** No se desplegó en Convex ni en producción. Faltan la consulta a la cuenta, los cobros de prueba reales con Checkout y sus webhooks, la entrega de correo, la recuperación, el soporte y la generación con los proveedores configurados. No se modificaron tiendas reales.
+| Etapa | Idioma | Variante | Stripe | Revisión nativa |
+|---|---|---|---|---|
+| Base | Español | es | es | Sin cambios |
+| Base | Inglés | en-US | en | Sin cambios |
+| Base | Portugués | pt-BR | pt | Sin cambios |
+| Base | Lituano | lt-LT | lt | Sin cambios |
+| Base | Polaco | pl-PL | pl | Sin cambios |
+| 1 | Francés | fr-FR | fr | Pendiente |
+| 1 | Japonés | ja-JP | ja | Pendiente |
+| 1 | Catalán | ca-ES | en | Pendiente |
+| 2 | Italiano | it-IT | it | Pendiente |
+| 2 | Alemán | de-DE | de | Pendiente |
+| 2 | Neerlandés | nl-NL | nl | Pendiente |
+| 2 | Finés | fi-FI | fi | Pendiente |
+| 2 | Croata | hr-HR | hr | Pendiente |
+| 2 | Eslovaco | sk-SK | sk | Pendiente |
+| 2 | Griego | el-GR | el | Pendiente |
+| 2 | Búlgaro | bg-BG | bg | Pendiente |
+| 2 | Esloveno | sl-SI | sl | Pendiente |
+| 2 | Letón | lv-LV | lv | Pendiente |
+| 2 | Estonio | et-EE | et | Pendiente |
+| 3 | Sueco | sv-SE | sv | Pendiente |
+| 3 | Danés | da-DK | da | Pendiente |
+| 3 | Noruego (bokmål) | nb-NO | nb | Pendiente |
+| 3 | Turco | tr-TR | tr | Pendiente |
+| 3 | Rumano | ro-RO | ro | Pendiente |
+| 3 | Húngaro | hu-HU | hu | Pendiente |
+| 3 | Checo | cs-CZ | cs | Pendiente |
+| 3 | Ruso | ru-RU | ru | Pendiente |
+| 4 | Serbio | sr-RS | en | Pendiente |
+| 4 | Ucraniano | uk-UA | en | Pendiente |
+| 4 | Macedonio | mk-MK | en | Pendiente |
+| 4 | Albanés | sq-AL | en | Pendiente |
+| 4 | Islandés | is-IS | en | Pendiente |
+| 4 | Armenio | hy-AM | en | Pendiente |
+| 4 | Georgiano | ka-GE | en | Pendiente |
+| 4 | Kazajo | kk-KZ | en | Pendiente |
+| 5 | Coreano | ko-KR | ko | Pendiente |
+| 5 | Hindi | hi-IN | en | Pendiente |
+| 5 | Bengalí | bn-BD | en | Pendiente |
+| 5 | Indonesio | id-ID | id | Pendiente |
+| 5 | Malayo | ms-MY | ms | Pendiente |
+| 5 | Vietnamita | vi-VN | vi | Pendiente |
+| 5 | Tailandés | th-TH | th | Pendiente |
+
+## Pendientes
+
+- **Datos del esquema anterior.** El deployment de desarrollo todavía tiene datos del esquema anterior, que el actual no valida: hay que vaciarlo antes de desplegar.
+- **Pantallas del panel.** Las del modelo actual (checkout de la oferta, quiz y landing custom por mercado, apertura de mercados) se verificaron con tests y build, no en un navegador.
+- **Pago real en otra moneda.** Falta hacer la «Prueba antes de producción» de arriba con la cuenta de Stripe.
+- **Revisión nativa.** Los 37 idiomas agregados se tradujeron de forma automática, con correcciones manuales en botones, estados de pago y otros textos. Falta la revisión de hablantes nativos: naturalidad, terminología, mensajes de error y contexto comercial, sobre todo en correos y soporte.
+- **Servicios externos.** Faltan los cobros de prueba reales con sus webhooks, la entrega de correo, la recuperación, el soporte y la traducción con los proveedores configurados, además de comprobar dispositivos reales, el formulario real de Stripe y los clientes de correo.

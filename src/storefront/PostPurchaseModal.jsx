@@ -3,7 +3,6 @@ import { checkoutConfig } from '../../shared/checkout-copy.js';
 import { useEffect, useRef, useState } from 'react';
 import { useAction } from 'convex/react';
 import { api } from '@/lib/api.js';
-import { storefrontMoney as money } from '@/lib/storefront-money.js';
 import { classicTheme } from '../../shared/classic-design.js';
 import { postPurchaseStage } from '@/templates/PostPurchaseContent.jsx';
 import PostPurchaseOfferCard from '@/templates/PostPurchaseOfferCard.jsx';
@@ -11,12 +10,14 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { SessionPayment, stripeKey } from './CheckoutPayment.jsx';
 import { sessionEnded } from '../../shared/checkout-session.js';
 import { detectDeviceType } from './deviceType.js';
+import { useVisitorPrices } from './visitorPrices.js';
 import { claimExitIntent, leftDocument } from './exitIntent.js';
 import { afterDecline, claimReopen, funnelStore, nextStage, postOfferDeadline } from './postPurchaseFunnel.js';
 
 // The post-purchase offer of the thank-you page, in a modal that opens on load.
 // Payment happens inside the same modal; the amounts are charged by the server.
-export default function PostPurchaseModal({ offer, sessionId, via, accentColor }) {
+// `paid` is the currency the buyer paid the purchase in: the offer is written, and charged, in it.
+export default function PostPurchaseModal({ offer, sessionId, via, accentColor, paid }) {
   // The receipt can predate a change of currency. The new offer carries its own.
   const { currency } = offer;
   const labels = postLabels(offer.content);
@@ -27,6 +28,7 @@ export default function PostPurchaseModal({ offer, sessionId, via, accentColor }
   const [deadline] = useState(() => postOfferDeadline(sessionId));
   const [reopened, setReopened] = useState(false);
   const [payment, setPayment] = useState(null);
+  const { money, totalLabel, charge } = useVisitorPrices({ store: { currency } }, { currency: paid ?? currency });
   const [busy, setBusy] = useState(false);
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState('');
@@ -109,9 +111,9 @@ export default function PostPurchaseModal({ offer, sessionId, via, accentColor }
 
   return <Dialog open={open} onOpenChange={next => { if (next) setOpen(true); else if (!paying && !busy) dismiss(); }}>
     <DialogContent closeLabel={labels.close} className="classic-offer-dialog post-offer-dialog max-w-lg" style={classicTheme(accentColor)} onInteractOutside={guard} onEscapeKeyDown={guard}>
-      <PostPurchaseOfferCard offer={offer} currency={currency} stage={stage} deadline={deadline} busy={busy} error={error} canPurchase={Boolean(stripeKey)}
+      <PostPurchaseOfferCard offer={offer} currency={currency} money={money} stage={stage} deadline={deadline} busy={busy} error={error} canPurchase={Boolean(stripeKey)}
         onAccept={accept} onDecline={decline} Title={DialogTitle} Description={DialogDescription}
-        payment={payment?.stage === stage ? <SessionPayment copy={checkoutConfig({ content: offer.content, store: { language: offer.content?.language || undefined } })} key={payment.clientSecret} clientSecret={payment.clientSecret} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={renew} total={price} currency={currency} totalLabel={money(price, currency)} onPayingChange={setPaying} /> : null} />
+        payment={payment?.stage === stage ? <SessionPayment copy={checkoutConfig({ content: offer.content, store: { language: offer.content?.language || undefined } })} key={payment.clientSecret} clientSecret={payment.clientSecret} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={renew} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} onPayingChange={setPaying} /> : null} />
     </DialogContent>
   </Dialog>;
 }

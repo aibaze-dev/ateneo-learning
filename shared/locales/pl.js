@@ -9,7 +9,6 @@ export default {
     flag: '🇵🇱',
     nativeName: 'Polski',
     locale: 'pl-PL',
-    currency: 'PLN',
     variant: 'polaco, tuteando al lector (forma «ty») y con los pronombres de cortesía en mayúscula (Ty, Twój, Ci), como es habitual en el comercio electrónico polaco',
     translationNote: 'En polaco el verbo en pasado lleva el género de la persona (kupił/kupiła, kupiłeś/kupiłaś): cuando el sujeto es el lector o un marcador como {nombre}, usá el presente o un sustantivo, por ejemplo «{nombre} kupuje e-booka» o «Twój nowy zakup: {producto}». Una ciudad va entre paréntesis, «({ciudad})», nunca «z {ciudad}». Después de un número no pongas un sustantivo que cambie de forma (2 osoby, 5 osób): escribí «Liczba kupujących: {cantidad}».',
     noticeRegion: {
@@ -24,26 +23,10 @@ export default {
     unavailableTitle: 'Ta strona jest niedostępna',
     unavailableOffer: 'Nie znaleźliśmy tej oferty. Możliwe, że nie jest już dostępna.',
     discountButton: 'Nie, chcę rabat',
-    previousBonus: 'Poprzedni bonus',
-    nextBonus: 'Następny bonus',
-    kitVideo: 'Film o zestawie',
-    showcaseVideo: 'Film o zawartości',
-    testimonials: 'Opinie',
-    legal: 'Informacje prawne',
-    buyNow: 'Kup teraz',
     offerCountdown: 'Odliczanie do końca oferty',
     errorTitle: 'Nie udało się wczytać tej strony',
     errorText: 'Sprawdź połączenie i spróbuj ponownie. Możliwe, że link nie jest już dostępny.',
     errorRetry: 'Spróbuj ponownie',
-    coverOf: 'Okładka: {nombre}',
-    contentsOf: 'Zawartość: {nombre}',
-    viewBonus: 'Pokaż bonus {numero}',
-    viewBonusNamed: 'Pokaż bonus {numero}: {nombre}',
-    testimonialFrom: 'Opinia: {nombre}',
-    stars: 'Ocena: 5 na 5 gwiazdek',
-    percentOff: 'Rabat {porcentaje}%',
-    endsIn: 'Koniec za {tiempo}',
-    ourTeam: 'Nasz zespół',
   },
   post: {
     paidEyebrow: 'Zakup potwierdzony',
@@ -142,13 +125,6 @@ export default {
     emailInvalid: 'Wpisz poprawny adres e-mail, na przykład ty@przyklad.pl.',
     messageMin: 'Minimalna liczba znaków: {minimo}',
     messageShort: 'Minimalna liczba znaków w wiadomości: {minimo}. Brakuje jeszcze: {faltan}.',
-  },
-  returnPurchase: {
-    title: 'Twój zakup czeka!',
-    text: 'Masz już zamówienie w tym sklepie. Twoje linki dostępu czekają na Ciebie.',
-    button: 'Zobacz swój zakup',
-    dismiss: 'Przeglądaj dalej',
-    close: 'Zamknij',
   },
   supportReply: {
     subject: 'Re: Twoja wiadomość – {tienda}',
@@ -309,11 +285,6 @@ export default {
     trustGuaranteeLabel: '{dias} dni',
     trustGuaranteeText: 'Gwarancja',
   },
-  landingExit: {
-    exitTitle: 'Chwileczkę',
-    exitIntro: 'Zanim wyjdziesz, zobacz, co zyskujesz – {producto}.',
-    exitButton: 'Kup teraz',
-  },
   backPopup: {
     modalTitle: 'Zaczekaj! Mamy dla Ciebie prezent 🎁',
     modalSubtitle: 'Zanim wyjdziesz, zobacz ten wyjątkowy rabat dostępny przez ograniczony czas.',
@@ -334,34 +305,6 @@ export default {
     discount: 'Rabat',
     cta: 'Chcę ofertę z rabatem',
   },
-  landingLabels: {
-    savings: 'Oszczędzasz {importe}',
-    access: 'Natychmiastowy dostęp',
-    payment: 'Bezpieczna płatność',
-    guarantee: '{dias}-dniowa gwarancja',
-    discount: '{porcentaje}% taniej',
-    hours: 'godz.',
-    minutes: 'min',
-    seconds: 's',
-    free: 'Gratis',
-    bonusNumber: 'Bonus {numero}',
-    bonusIncluded: 'W cenie zakupu',
-    bonusValue: 'Wartość:',
-    included: 'W zestawie',
-    listen: 'Dotknij, aby włączyć dźwięk',
-    reference: 'Łączna wartość:',
-    today: 'Cena dzisiaj:',
-    customers: 'Klienci',
-    rating: 'Ocena',
-    satisfaction: 'Zadowolenie',
-    verified: 'Zweryfikowany zakup',
-    allAdded: 'Wszystko dodane',
-    comboSavings: 'Oszczędzasz {importe}',
-    total: 'Razem',
-    rights: 'Wszelkie prawa zastrzeżone.',
-    terms: 'Regulamin',
-    privacy: 'Polityka prywatności',
-  },
   sections: {
     postPurchase: {
       eyebrow: 'Oferta specjalna dla Ciebie',
@@ -380,94 +323,8 @@ export default {
     postPurchaseVideo: {
       title: 'Poznaj tę ofertę',
     },
-    introduction: {
-      eyebrow: 'Nowy sposób na dobry start',
-    },
-    transformation: {
-      eyebrow: 'Przed i po',
-    },
-    about: {
-      eyebrow: 'O nas',
-    },
-    showcase: {
-      eyebrow: 'Co jest w środku',
-    },
-    comparison: {
-      eyebrow: 'Wybierz, jak zacząć',
-    },
-    highlights: {
-      eyebrow: 'Co otrzymujesz',
-      title: 'Stworzone z myślą o łatwym użyciu',
-    },
-    offerTimer: {
-      eyebrow: 'Oferta ograniczona czasowo',
-      title: 'Zdobądź cały pakiet już dziś',
-      priceNote: 'Płatność jednorazowa · bez subskrypcji',
-    },
-    bonusCards: {
-      eyebrow: 'W cenie zakupu',
-      title: 'Bonusy, które dostajesz gratis',
-    },
-    valueStack: {
-      eyebrow: 'Wszystko, co otrzymujesz',
-      title: 'To wszystko za jedną płatność',
-    },
-    riskFree: {
-      title: 'Zero ryzyka dla Ciebie',
-    },
-    combo: {
-      eyebrow: 'Skompletuj swój zestaw',
-      title: 'Twoje zamówienie',
-      upsellText: 'Dodaj dodatki z rabatem do tego zamówienia',
-      allText: 'Dodaj wszystkie dodatki',
-      ctaText: 'Przejdź do płatności',
-      note: 'Bezpieczna płatność',
-    },
-    hero: {
-      ctaText: 'Chcę swój egzemplarz',
-    },
     promotion: {
       timerLabel: 'Oferta kończy się za',
-      spotsText: 'Liczba miejsc w tej cenie: {cantidad}',
-      message: 'Oferta ograniczona czasowo',
-    },
-    benefits: {
-      eyebrow: 'Twój kompletny zestaw',
-      title: 'Co jest w środku?',
-      subtitle: 'Wszystko, czego potrzebujesz, w jednym miejscu',
-    },
-    painPoints: {
-      eyebrow: 'Dla kogo to jest',
-      title: 'Brzmi znajomo?',
-    },
-    socialProof: {
-      eyebrow: 'Opinie czytelników',
-      title: 'Co mówią czytelnicy',
-    },
-    bonuses: {
-      eyebrow: 'Darmowy bonus',
-      title: 'Darmowe bonusy w zestawie',
-      subtitle: 'Te bonusy otrzymujesz razem z e-bookiem',
-    },
-    summary: {
-      title: 'Co zawiera Twoje zamówienie',
-    },
-    steps: {
-      eyebrow: 'Metoda krok po kroku',
-      title: 'Jak zastosować to w praktyce',
-    },
-    faq: {
-      title: 'Najczęściej zadawane pytania',
-    },
-    guarantee: {
-      title: 'Gwarancja Twojego zakupu',
-    },
-    closing: {
-      ctaText: 'Kup teraz i zacznij',
-    },
-    activity: {
-      viewersText: 'Ten produkt ogląda teraz: {cantidad}',
-      salesText: 'Potwierdzone zakupy: {cantidad}',
     },
   },
 };

@@ -5,7 +5,6 @@ export default {
     "flag": "🇩🇰",
     "nativeName": "Dansk",
     "locale": "da-DK",
-    "currency": "DKK",
     "variant": "danés de Dinamarca, con trato cordial y natural",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
     "noticeRegion": {
@@ -46,26 +45,10 @@ export default {
     "unavailableTitle": "Denne side er ikke tilgængelig",
     "unavailableOffer": "Dette tilbud kunne ikke findes. Det kan ikke længere være tilgængeligt.",
     "discountButton": "Nej, jeg vil have en rabat",
-    "previousBonus": "Tidligere bonus",
-    "nextBonus": "Næste bonus",
-    "kitVideo": "Video præsentation",
-    "showcaseVideo": "Video om indholdet",
-    "testimonials": "Vidner",
-    "legal": "Juridisk information",
-    "buyNow": "Køb nu",
     "offerCountdown": "Tilbuddet udløber om",
     "errorTitle": "Denne side kan ikke vises",
     "errorText": "Tjek din forbindelse og prøv igen. Linket kan ikke længere være tilgængeligt.",
-    "errorRetry": "Prøv igen",
-    "coverOf": "Dæk af {nombre}",
-    "contentsOf": "Indhold af {nombre}",
-    "viewBonus": "Se bonus {numero}",
-    "viewBonusNamed": "Se bonus {numero} · {nombre}",
-    "testimonialFrom": "Testimonial fra {nombre}",
-    "stars": "5 ud af 5 stjerner",
-    "percentOff": "−{porcentaje}%",
-    "endsIn": "Tilbuddet udløber om {tiempo}",
-    "ourTeam": "Vores team"
+    "errorRetry": "Prøv igen"
   },
   "post": {
     "paidEyebrow": "Din køb er bekræftet",
@@ -164,13 +147,6 @@ export default {
     "emailInvalid": "Indtast en gyldig e-mail, som du@example.com.",
     "messageMin": "Mindst {minimo} tegn",
     "messageShort": "Din besked har brug for mindst {minimo} tegn. {faltan} mere at gå."
-  },
-  "returnPurchase": {
-    "title": "Din ordre er klar!",
-    "text": "Du har allerede lavet et køb her. Dine links er klar.",
-    "button": "Se din køb",
-    "dismiss": "Bliv på denne side",
-    "close": "Luk"
   },
   "supportReply": {
     "subject": "Re: Din besked · {tienda}",
@@ -340,11 +316,6 @@ export default {
     "trustGuaranteeLabel": "{dias} dage",
     "trustGuaranteeText": "Garanti"
   },
-  "landingExit": {
-    "exitTitle": "Hold på en anden",
-    "exitIntro": "Før du går, se hvad du får med {producto}.",
-    "exitButton": "Køb nu"
-  },
   "backPopup": {
     "modalTitle": "Vi har en gave til dig 🎁",
     "modalSubtitle": "Før du går, skal du se på denne eksklusive begrænsede tid rabat.",
@@ -365,34 +336,6 @@ export default {
     "discount": "Rabat",
     "cta": "Få det rabatterede tilbud"
   },
-  "landingLabels": {
-    "savings": "Besparelse · {importe}",
-    "access": "Øjeblikkelig adgang",
-    "payment": "Sikker betaling",
-    "guarantee": "{dias}-dages garanti",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Gratis",
-    "bonusNumber": "Bonus {numero}",
-    "bonusIncluded": "Inkluderet med din køb",
-    "bonusValue": "Værdi af:",
-    "included": "Inkluderet",
-    "listen": "Tryk for at aktivere lyd",
-    "reference": "Samlet værdi:",
-    "today": "Dagens pris er:",
-    "customers": "Kunderne",
-    "rating": "Bedømmelse",
-    "satisfaction": "Tilfredshed",
-    "verified": "Verificeret køb",
-    "allAdded": "Alle artikler tilføjet",
-    "comboSavings": "Besparelse · {importe}",
-    "total": "I alt",
-    "rights": "Alle rettigheder forbeholdes.",
-    "terms": "Handelsbetingelser",
-    "privacy": "Privatlivspolitik"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Et særligt tilbud til dig",
@@ -411,94 +354,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Undersøg dette tilbud"
     },
-    "introduction": {
-      "eyebrow": "En ny måde at starte på"
-    },
-    "transformation": {
-      "eyebrow": "Før og efter"
-    },
-    "about": {
-      "eyebrow": "Om os"
-    },
-    "showcase": {
-      "eyebrow": "Hvad er inkluderet"
-    },
-    "comparison": {
-      "eyebrow": "Vælg hvordan du starter"
-    },
-    "highlights": {
-      "eyebrow": "Hvad du modtager",
-      "title": "Skabt til at være let at bruge"
-    },
-    "offerTimer": {
-      "eyebrow": "Begrænset tid tilbud",
-      "title": "Få den komplette pakke i dag",
-      "priceNote": "En betaling, ingen abonnement."
-    },
-    "bonusCards": {
-      "eyebrow": "Inkluderet med din køb",
-      "title": "Bonusser, der kommer med det, gratis"
-    },
-    "valueStack": {
-      "eyebrow": "Alt hvad du får",
-      "title": "Alt dette for en enkelt betaling"
-    },
-    "riskFree": {
-      "title": "Null risiko for dig"
-    },
-    "combo": {
-      "eyebrow": "Bygg din bundle",
-      "title": "Din ordre",
-      "upsellText": "Tilføj ekstra til en rabat med denne ordre",
-      "allText": "Tilføj alle ekstra",
-      "ctaText": "Gå til betaling",
-      "note": "Sikker betaling"
-    },
-    "hero": {
-      "ctaText": "Få min kopi af bogen"
-    },
     "promotion": {
-      "timerLabel": "Tilbuddet udløber om",
-      "spotsText": "{cantidad} steder tilbage til denne pris",
-      "message": "Begrænset tid tilbud"
-    },
-    "benefits": {
-      "eyebrow": "Din komplet kit",
-      "title": "Hvad er inkluderet?",
-      "subtitle": "Alt, hvad du har brug for på et sted"
-    },
-    "painPoints": {
-      "eyebrow": "Hvem er dette for",
-      "title": "Er det sådan, at det lyder kendt?"
-    },
-    "socialProof": {
-      "eyebrow": "Læderens vidnesbyrd",
-      "title": "Hvad læserne siger"
-    },
-    "bonuses": {
-      "eyebrow": "Gratis gave",
-      "title": "Gratis bonusser inkluderet",
-      "subtitle": "Disse bonusser kommer med din e-bog"
-    },
-    "summary": {
-      "title": "Hvad din ordre indeholder"
-    },
-    "steps": {
-      "eyebrow": "Metoden, trin for trin",
-      "title": "Hvordan man gør det i praksis"
-    },
-    "faq": {
-      "title": "Ofte stillede spørgsmål"
-    },
-    "guarantee": {
-      "title": "Din købsgaranti"
-    },
-    "closing": {
-      "ctaText": "Køb nu"
-    },
-    "activity": {
-      "viewersText": "{cantidad} mennesker ser dette produkt nu",
-      "salesText": "{cantidad} bekræftede indkøb"
+      "timerLabel": "Tilbuddet udløber om"
     }
   }
 };

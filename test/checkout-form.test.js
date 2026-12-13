@@ -1,5 +1,5 @@
 import { CHECKOUT_DEFAULTS, checkoutConfig, checkoutText } from '../shared/checkout-copy.js';
-import { mergeGeneratedContent, normalizeContent } from '../src/templates/content.js';
+import { normalizeCheckout } from '../shared/checkout-content.js';
 import { describe, expect, it, vi } from 'vitest';
 import { confirmCheckout } from '../src/storefront/confirmCheckout.js';
 import { storefrontMoney } from '../src/lib/storefront-money.js';
@@ -62,27 +62,28 @@ describe('Checkout confirmation', () => {
     expect(stripe.confirm).not.toHaveBeenCalled();
   });
   it('formats public prices without discarding cents or zero-decimal currencies', () => {
-    expect(storefrontMoney(1699000, 'ARS')).toBe('$\u00a016.990,00');
+    // A buyer elsewhere pays whole amounts of their currency: those read without decimals.
+    expect(storefrontMoney(1699000, 'ARS')).toBe('$\u00a016.990');
     expect(storefrontMoney(1699050, 'ARS')).toBe('$\u00a016.990,50');
     expect(storefrontMoney(2700, 'USD')).toBe('$27.00');
     expect(storefrontMoney(19990, 'CLP')).toBe('$19.990');
   });
 });
 
-describe('editable checkout copy', () => {
-  it('corrects saved surname copy while preserving other custom name fields', () => {
+describe('fixed checkout copy', () => {
+  it('ignores all saved name labels and placeholders', () => {
     const resolve = checkout => checkoutConfig({ content: { checkout } });
     expect(resolve({ nameLabel: 'Surname *', namePlaceholder: 'Your surname' }))
       .toMatchObject({ nameLabel: 'Name *', namePlaceholder: 'Your name' });
     expect(resolve({ nameLabel: 'Surname', namePlaceholder: 'Ana' }))
-      .toMatchObject({ nameLabel: 'Name *', namePlaceholder: 'Ana' });
-    expect(resolve({ nameLabel: 'Nombre *' }).nameLabel).toBe('Nombre *');
+      .toMatchObject({ nameLabel: 'Name *', namePlaceholder: 'Your name' });
+    expect(resolve({ nameLabel: 'Nombre *' }).nameLabel).toBe('Name *');
   });
-  it('reads the title of the extras and the notices from the content, and preserves edits during AI regeneration', () => {
-    const view = { content: normalizeContent({ checkout: { upsellTitle: 'Extras' }, activity: { notifications: false } }) };
-    expect(checkoutConfig(view)).toMatchObject({ upsellTitle: 'Extras', notifications: false });
-    const content = normalizeContent({ checkout: { summaryTitle: 'Tu pedido', showTimer: false } });
-    expect(mergeGeneratedContent(content, { hero: { title: 'Nueva oferta' } }).checkout).toEqual(content.checkout);
+  it('keeps visibility options but ignores custom extras titles', () => {
+    const view = { content: normalizeCheckout({ checkout: { upsellTitle: 'Extras', notifications: false } }) };
+    expect(checkoutConfig(view)).toMatchObject({ upsellTitle: CHECKOUT_DEFAULTS.upsellTitle, notifications: false });
+    // The checkout document keeps options only: a text sent with them is dropped.
+    expect(normalizeCheckout({ checkout: { summaryTitle: 'Tu pedido', showTimer: false } }).checkout).toEqual({ showTimer: false });
     expect(checkoutText({ pay: 'Comprar por {importe}' }, 'pay', { importe: '$19 {importe}' })).toBe('Comprar por $19 {importe}');
   });
   it('uses configurable validation messages without allowing an altered price to be confirmed', async () => {

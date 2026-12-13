@@ -64,20 +64,17 @@ describe('Convex file uploads', () => {
     expect(videoSource(url.replace('/api/storage/', '/arbitrary/'))).toBeNull();
   });
 
-  it('keeps autoplaying section videos lighter than VSLs and tells the admin to compress', () => {
-    expect(MEDIA.loop.maxBytes).toBeLessThan(MEDIA.video.maxBytes);
-    const heavy = 9 * 1024 * 1024;
-    expect(mediaError('video', { type: 'video/mp4', size: heavy })).toBe('');
-    expect(mediaError('loop', { type: 'video/mp4', size: heavy })).toMatch(/pesa 9 MB y el máximo es 6 MB\. Comprimilo/);
-    expect(mediaSizeError('video', 104 * 1024 * 1024)).toMatch(/pesa 104 MB y el máximo es 40 MB/);
+  it('limits the weight of a VSL and tells the admin to compress', () => {
+    expect(mediaError('video', { type: 'video/mp4', size: 9 * 1024 * 1024 })).toBe('');
+    expect(mediaSizeError('video', 104 * 1024 * 1024)).toMatch(/pesa 104 MB y el máximo es 40 MB\. Comprimilo/);
     // Embeds and unreachable library files report no size: nothing to block.
-    expect(mediaSizeError('loop', NaN)).toBe('');
+    expect(mediaSizeError('video', NaN)).toBe('');
   });
 
-  it('rejects an oversized section video on the server and deletes it', async () => {
+  it('rejects an oversized video on the server and deletes it', async () => {
     const t = backend(), admin = await signedIn(t, ADMIN);
-    const storageId = await stored(t, 'video/mp4', MEDIA.loop.maxBytes + 1);
-    expect(await admin.mutation(api.media.finalize, { storageId, kind: 'loop' })).toEqual({ error: expect.stringContaining('máximo es 6 MB') });
+    const storageId = await stored(t, 'video/mp4', MEDIA.video.maxBytes + 1);
+    expect(await admin.mutation(api.media.finalize, { storageId, kind: 'video' })).toEqual({ error: expect.stringContaining('máximo es 40 MB') });
     expect(await t.run(ctx => ctx.storage.getUrl(storageId))).toBeNull();
   });
 });

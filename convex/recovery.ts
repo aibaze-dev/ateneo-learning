@@ -1,20 +1,20 @@
-import { storeProductDescription } from '../shared/product-copy.js';
+import { storeProductDescription, storeProductName } from '../shared/product-copy.js';
 import { v } from 'convex/values';
 import { buyerOrders } from './lib/buyer_orders';
-import { isSelling, marketName, offerName } from './lib/sale';
+import { isSelling, marketName } from './lib/sale';
 import { internal } from './_generated/api';
 import { internalAction, internalMutation, internalQuery, query } from './lib/functions';
 import type { Doc, Id, MutationCtx, QueryCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { emailKey } from './lib/buyer_email';
-import { inStoreLanguage, purchaseContent } from './lib/landing_records';
-import { storeQuiz } from './lib/quiz_records';
+import { purchaseContent } from './lib/purchase';
 import { resendSettings, sendEmail } from './lib/resend';
 import { checkoutUrl, recoveryEmail, type Recovery } from './emails';
 import { emailStatus, recoveryCopy, recoveryStep } from './schema';
-import { landingProfile, plain, quizProfile, type RecoveryProfile } from './lib/recovery_profile';
+import { plain, quizProfile, type RecoveryProfile } from './lib/recovery_profile';
 import { personalizeRecovery, type RecoveryCopy, type RecoveryInput } from './lib/recovery_ai';
 import { isRecoveryError, RECOVERY_DELAYS_MS, RECOVERY_PAUSE_MS } from '../shared/recovery.js';
+import { purchasePresentation } from '../shared/checkout-content.js';
 
 // "Checkouts fallidos" in the panel: people who typed their email in the checkout and never
 // bought, and the recovery emails they get on their own. The panel only watches. One person
@@ -184,11 +184,10 @@ type RecoveryCopies = (RecoveryCopy | null)[];
 type RecoveryContext = Recovery & { delivery: { status: string; attempts: number }; bought: boolean; personal: RecoveryInput; step: number; copySaved?: boolean; copies?: RecoveryCopies };
 
 // What the email needs about one failed order: the template's data and, for Claude, what the
-// person told us (their quiz answers) or the pitch they saw (the classic landing).
+// person told us (their quiz answers).
 async function buildContext(ctx: QueryCtx, storeId: Id<'stores'>, key: string, order: Doc<'orders'>): Promise<Omit<RecoveryContext, 'delivery' | 'step'> | null> {
   const store = await ctx.db.get(storeId);
   if (!store) return null;
-  const landing = await ctx.db.get(order.landingId);
   // The same color, brand and legal links as the purchase email.
   const content = await purchaseContent(ctx, store);
   const language = store.language ?? '';
@@ -201,39 +200,28 @@ async function buildContext(ctx: QueryCtx, storeId: Id<'stores'>, key: string, o
     // Bought in the meantime: the email is not sent.
     bought: await hasBought(ctx, storeId, key),
     to: order.buyer?.email ?? '', name: order.buyer?.name ?? '',
-    storeName: await offerName(ctx, store), language,
+    storeName: content?.footer?.brandName || storeProductName(main, language) || items[mainIndex]?.name || '', language,
     checkoutUrl: checkoutUrl(store.subdomain || ''),
     items,
-    presentation: {
-      postLabels: content?.postLabels ?? {}, language,
-      accentColor: content?.style?.accentColor ?? '',
-      brandName: content?.footer?.brandName ?? '',
-      termsUrl: content?.footer?.termsUrl ?? '',
-      privacyUrl: content?.footer?.privacyUrl ?? '',
-    },
+    presentation: purchasePresentation(content, language),
     personal: {
       language, name: (order.buyer?.name ?? '').trim().slice(0, 100),
       status: order.status === 'failed' ? 'failed' : 'expired',
       attempts: (await failedOrders(ctx, storeId, key)).length,
       product: { name: order.items[mainIndex]?.name ?? '', description },
       extras: order.items.filter((_, index) => index !== mainIndex).map(item => item.name),
-      profile: await personalProfile(ctx, order, landing),
+      profile: await personalProfile(ctx, order),
     },
   };
 }
 
-async function personalProfile(ctx: QueryCtx, order: Doc<'orders'>, landing: Doc<'landings'> | null): Promise<RecoveryProfile> {
+async function personalProfile(ctx: QueryCtx, order: Doc<'orders'>): Promise<RecoveryProfile> {
   if (order.origin === 'quiz' && order.quizSessionId) {
     // The session may have been deleted from the panel; then only the product is known.
     const session = await ctx.db.get(order.quizSessionId);
     const publication = session && await ctx.db.get(session.publicationId);
-    const store = await ctx.db.get(order.storeId);
-    const profile = session && publication ? quizProfile(store ? await storeQuiz(ctx, publication.content, store) : publication.content, session) : null;
+    const profile = session && publication ? quizProfile(publication.content, session) : null;
     if (profile) return profile;
-  }
-  if (order.origin === 'classic' && landing) {
-    const store = await ctx.db.get(order.storeId);
-    return landingProfile(store ? await inStoreLanguage(ctx, store, landing.published) : landing.published) ?? { kind: 'product' };
   }
   return { kind: 'product' };
 }
@@ -302,7 +290,7 @@ export const deliver = internalAction({
     }
     const message = recoveryEmail({ ...data, copy });
     const result = await sendEmail(settings.apiKey, { ...message, from: settings.from, replyTo: settings.replyTo }, `recovery-${recoveryId}`);
-    if (result.ok) return await done('sent');
+    if (result.ok === true) return await done('sent');
     console.error('Resend recovery email failed', result.error, attempts);
     if (result.retryable && attempts < MAX_ATTEMPTS) {
       return await ctx.runMutation(internal.recovery.record, { recoveryId, status: 'pending', attempts, error: result.error, retryInMs: RETRY_BASE_MS * 2 ** (attempts - 1) });

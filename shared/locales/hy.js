@@ -5,7 +5,6 @@ export default {
     "flag": "🇦🇲",
     "nativeName": "Հայերեն",
     "locale": "hy-AM",
-    "currency": "AMD",
     "variant": "armenio de Armenia, con trato cordial y natural",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
     "noticeRegion": {
@@ -46,26 +45,10 @@ export default {
     "unavailableTitle": "Այս էջը հասանելի չէ",
     "unavailableOffer": "Այս առաջարկը չգտնվեց։ Այն կարող է այլևս հասանելի չլինել։",
     "discountButton": "Ոչ, ես նվազեցում եմ ուզում:",
-    "previousBonus": "Նախորդ բոնուս",
-    "nextBonus": "Հաջորդ բոնուս",
-    "kitVideo": "Տեսահոլովակի ներկայացում",
-    "showcaseVideo": "Տեսահոլովակ բովանդակության մասին",
-    "testimonials": "Պատմություններ",
-    "legal": "Իրավական տեղեկատվություն",
-    "buyNow": "Գնել հիմա",
     "offerCountdown": "Առաջարկն ավարտվում է",
     "errorTitle": "Չենք կարողացել բեռնել այս էջը",
     "errorText": "Ստուգեք ձեր կապը և կրկին փորձեք։ Հղումը կարող է այլևս հասանելի չլինել։",
-    "errorRetry": "Կրկին փորձել",
-    "coverOf": "{nombre}-ի ծածկագիր",
-    "contentsOf": "{nombre}- ի բովանդակությունը",
-    "viewBonus": "Տեսակ {numero}",
-    "viewBonusNamed": "Տեսակ {numero} · {nombre}",
-    "testimonialFrom": "{nombre}-ի վկայությունը",
-    "stars": "5-ից 5 աստղ",
-    "percentOff": "−{porcentaje}%",
-    "endsIn": "Առաջարկն ավարտվում է {tiempo}",
-    "ourTeam": "Մեր թիմը"
+    "errorRetry": "Կրկին փորձել"
   },
   "post": {
     "paidEyebrow": "Գումարը հաստատվել է",
@@ -164,13 +147,6 @@ export default {
     "emailInvalid": "Տեղադրել ճիշտ էլ. փոստ, օրինակ you@example.com",
     "messageMin": "Ավելի քիչ քան {minimo} այբուբեն",
     "messageShort": "Ձեր հաղորդագրությունը պետք է ունենա առնվազն {minimo} այբուբենային նշան։ Մնում է {faltan}։"
-  },
-  "returnPurchase": {
-    "title": "Ձեր գնածը պատրաստ է:",
-    "text": "Դուք արդեն գնել եք այս խանութից։ Ձեր մուտքային հղումները սպասում են ձեզ։",
-    "button": "Դիտեք ձեր գնածը",
-    "dismiss": "Շարունակել զննումը",
-    "close": "Փակել"
   },
   "supportReply": {
     "subject": "Re: Ձեր հաղորդագրությունը · {tienda}",
@@ -340,11 +316,6 @@ export default {
     "trustGuaranteeLabel": "{dias} օր",
     "trustGuaranteeText": "Երաշխիք"
   },
-  "landingExit": {
-    "exitTitle": "Մի րոպե սպասի՛ր։",
-    "exitIntro": "Նախքան գնալդ տես, թե ինչ ես ստանում {producto}-ից։",
-    "exitButton": "Գնել հիմա"
-  },
   "backPopup": {
     "modalTitle": "Մենք քեզ համար նվեր ունենք 🎁",
     "modalSubtitle": "Նախքան գնալը, նայեք այս բացառիկ նվազեցմանը, որը սահմանափակ ժամանակով է գործում:",
@@ -365,34 +336,6 @@ export default {
     "discount": "Զեղչ",
     "cta": "Գրանցվել նվազեցված առաջարկի համար"
   },
-  "landingLabels": {
-    "savings": "Խնայողություն · {importe}",
-    "access": "Անմիջական հասանելիություն",
-    "payment": "Ապահով վճարում",
-    "guarantee": "{dias}-օրյա երաշխիք",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Անվճար",
-    "bonusNumber": "Բոնուս {numero}",
-    "bonusIncluded": "Ընդգրկված է ձեր գնման մեջ",
-    "bonusValue": "Արժեք",
-    "included": "ներառված",
-    "listen": "Սեղմել ձայնը հանելու համար",
-    "reference": "Հաշիվ",
-    "today": "Այսօրվա գինը",
-    "customers": "Հաճախորդ",
-    "rating": "Գնահատական",
-    "satisfaction": "Հավատարմություն",
-    "verified": "Ստուգել գնումը",
-    "allAdded": "Բոլոր ավելացված տարրերը",
-    "comboSavings": "Խնայողություն · {importe}",
-    "total": "Ընդամենը",
-    "rights": "Բոլոր իրավունքները պաշտպանված են։",
-    "terms": "Օգտագործման պայմաններ",
-    "privacy": "Անանունություն"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Ձեզ համար հատուկ առաջարկ:",
@@ -411,94 +354,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Գտնել այս առաջարկը"
     },
-    "introduction": {
-      "eyebrow": "Նոր ճանապարհ սկսելու համար"
-    },
-    "transformation": {
-      "eyebrow": "Նախքան և հետո"
-    },
-    "about": {
-      "eyebrow": "Մեր մասին"
-    },
-    "showcase": {
-      "eyebrow": "Ինչ է ներառված"
-    },
-    "comparison": {
-      "eyebrow": "Ընտրեք, թե ինչպես սկսել"
-    },
-    "highlights": {
-      "eyebrow": "Ի՞նչ եք ստանում",
-      "title": "Օգտագործման համար հեշտ է"
-    },
-    "offerTimer": {
-      "eyebrow": "Սահմանափակ ժամանակով առաջարկ",
-      "title": "Ստացեք ամբողջական փաթեթը այսօր",
-      "priceNote": "Միանգամյա վճարում · առանց բաժանորդագրության"
-    },
-    "bonusCards": {
-      "eyebrow": "Ընդգրկված է ձեր գնման մեջ",
-      "title": "Բոնուսներ, որոնք տրվում են դրա հետ, անվճար"
-    },
-    "valueStack": {
-      "eyebrow": "Ամեն ինչ, ինչ ունես",
-      "title": "Այս ամենը միանգամից վճարելու համար:"
-    },
-    "riskFree": {
-      "title": "Ոչ մի ռիսկ ձեզ համար"
-    },
-    "combo": {
-      "eyebrow": "Ստեղծել Ձեր բեռնարկղը",
-      "title": "Ձեր պատվերը",
-      "upsellText": "Ավելացնել հավելյալը այս պատվերի հետ նվազեցված գնով",
-      "allText": "Ավելացնել բոլոր հավելյալները",
-      "ctaText": "Անցնել վճարմանը",
-      "note": "Ապահով վճարում"
-    },
-    "hero": {
-      "ctaText": "Գրքի իմ պատճենը բերեք:"
-    },
     "promotion": {
-      "timerLabel": "Առաջարկն ավարտվում է",
-      "spotsText": "{cantidad} կետ մնացել է այս գնով",
-      "message": "Սահմանափակ ժամանակով առաջարկ"
-    },
-    "benefits": {
-      "eyebrow": "Ձեր ամբողջական հավաքածուն",
-      "title": "Ի՞նչ է ներառված:",
-      "subtitle": "Ամեն ինչ, ինչի կարիք ունեք, մեկ տեղում"
-    },
-    "painPoints": {
-      "eyebrow": "Ովքե՞ր կարող են օգտվել",
-      "title": "Ձեզ ծանոթ է այս ամենը։"
-    },
-    "socialProof": {
-      "eyebrow": "Օգտագործողի վկայական",
-      "title": "Ի՞նչ են ասում ընթերցողները"
-    },
-    "bonuses": {
-      "eyebrow": "Ազատ բոնուս",
-      "title": "Ազատ բոնուսներ ներառված են",
-      "subtitle": "Այս բոնուսները տրվում են Ձեր էլեկտրոնային գրքի հետ"
-    },
-    "summary": {
-      "title": "Ի՞նչ է ներառում ձեր պատվերը"
-    },
-    "steps": {
-      "eyebrow": "Մոտեցումը, քայլ առ քայլ",
-      "title": "Ինչպե ՞ ս կիրառել դա :"
-    },
-    "faq": {
-      "title": "Հաճախ տրվող հարցեր"
-    },
-    "guarantee": {
-      "title": "Ձեր գնման երաշխիք"
-    },
-    "closing": {
-      "ctaText": "Գնել հիմա"
-    },
-    "activity": {
-      "viewersText": "{cantidad} մարդիկ դիտում են այս ապրանքը հիմա",
-      "salesText": "{cantidad} հաստատված գնումներ"
+      "timerLabel": "Առաջարկն ավարտվում է"
     }
   }
 };

@@ -4,7 +4,7 @@ import { checkoutTimeLeft } from '@/storefront/checkoutSignals.js';
 import { ArrowRight, Check, LoaderCircle, LockKeyhole, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ErrorAlert } from '@/components/Field.jsx';
-import { storefrontMoney as money } from '@/lib/storefront-money.js';
+import { storefrontMoney } from '@/lib/storefront-money.js';
 import { POST_PURCHASE_CONTENT, postPurchaseContent, videoSource } from '../../shared/post-purchase.js';
 import { usePreviewSection } from './PreviewEditing.jsx';
 import { Video, postPurchaseStage } from './PostPurchaseContent.jsx';
@@ -33,7 +33,8 @@ const PlainDescription = ({ className = '', ...props }) => <p data-slot="dialog-
 
 // Content of the post-purchase modal: the thank-you page shows it inside a dialog and the
 // panel preview inside a mock of that dialog. `payment` replaces the buttons once accepted.
-export default function PostPurchaseOfferCard({ offer, currency, stage, deadline, preview = false, previewState = 'offer', busy = false, error = '', canPurchase = false, onAccept, onDecline, payment = null, editorSection, Title = PlainTitle, Description = PlainDescription }) {
+// `money` writes the prices; without it they are in `currency`, the store's.
+export default function PostPurchaseOfferCard({ offer, currency, money = amount => storefrontMoney(amount, currency), stage, deadline, preview = false, previewState = 'offer', busy = false, error = '', canPurchase = false, onAccept, onDecline, payment = null, editorSection, Title = PlainTitle, Description = PlainDescription }) {
   const edit = usePreviewSection();
   const titleRef = useRef(null);
   const previousStage = useRef(stage);
@@ -54,8 +55,8 @@ export default function PostPurchaseOfferCard({ offer, currency, stage, deadline
   const { price, percent } = postPurchaseStage(offer, stage);
   const discounted = stage !== 'offer';
   const final = stage === 'final';
-  const title = final ? copy.finalTitle || defaults.finalTitle : discounted ? copy.downsellTitle || copy.title || offer.name : copy.title || offer.name;
-  const subtitle = final ? copy.finalText : discounted ? copy.downsellText : copy.subtitle || copy.description || offer.description;
+  const title = final ? copy.finalTitle || defaults.finalTitle : discounted ? copy.downsellTitle || offer.name : offer.name;
+  const subtitle = final ? copy.finalText : discounted ? copy.downsellText : offer.description;
   const ctaText = final ? copy.finalCtaText || defaults.finalCtaText : discounted ? copy.downsellCtaText || defaults.downsellCtaText : copy.ctaText || defaults.ctaText;
   const hasVideo = video.enabled && Boolean(videoSource(video.url));
   const showBenefits = !payment && benefits.enabled && benefits.items.length > 0;
@@ -75,10 +76,11 @@ export default function PostPurchaseOfferCard({ offer, currency, stage, deadline
     <div className="flex gap-4">
       {options.showCover && offer.coverUrl && <img src={offer.coverUrl} alt="" className="h-24 w-18 shrink-0 rounded-lg object-cover" />}
       <div className="min-w-0 space-y-1">
-        <p className="leading-snug font-semibold">{offer.name}</p>
+        {discounted && <p className="leading-snug font-semibold">{offer.name}</p>}
+        {discounted && offer.description && <p className="text-sm text-muted-foreground">{offer.description}</p>}
         <p className="flex flex-wrap items-baseline gap-x-2">
-          {discounted && <del className="text-sm text-muted-foreground">{money(offer.price, currency)}</del>}
-          <strong className="text-2xl">{money(price, currency)}</strong>
+          {discounted && <del className="text-sm text-muted-foreground">{money(offer.price)}</del>}
+          <strong className="text-2xl">{money.named?.(price) ?? money(price)}</strong>
         </p>
       </div>
     </div>

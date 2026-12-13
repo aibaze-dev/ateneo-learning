@@ -5,7 +5,6 @@ export default {
     "flag": "🇷🇴",
     "nativeName": "Română",
     "locale": "ro-RO",
-    "currency": "RON",
     "variant": "rumano de Rumania, con trato cordial y natural",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
     "noticeRegion": {
@@ -46,26 +45,10 @@ export default {
     "unavailableTitle": "Această pagină nu este disponibilă",
     "unavailableOffer": "Această ofertă nu a putut fi găsită; poate că nu mai este disponibilă.",
     "discountButton": "Nu, vreau o reducere",
-    "previousBonus": "Bonusul anterior",
-    "nextBonus": "Următorul bonus",
-    "kitVideo": "Prezentare video",
-    "showcaseVideo": "Video despre conținut",
-    "testimonials": "mărturisire",
-    "legal": "Informații legale",
-    "buyNow": "Cumpără acum",
     "offerCountdown": "Oferta expiră în",
     "errorTitle": "Această pagină nu poate fi afișată",
     "errorText": "Verificați conexiunea și încercați din nou. Link-ul poate să nu mai fie disponibil.",
-    "errorRetry": "Încearcă din nou",
-    "coverOf": "Cuvânt cheie {nombre}",
-    "contentsOf": "Conținutul {nombre}",
-    "viewBonus": "Vizualizare bonus {numero}",
-    "viewBonusNamed": "Vizualizare bonus {numero} · {nombre}",
-    "testimonialFrom": "Cuvânt cheie de la {nombre}",
-    "stars": "5 din 5 stele",
-    "percentOff": "−{porcentaje}%",
-    "endsIn": "Oferta expiră în {tiempo}",
-    "ourTeam": "Echipa noastră"
+    "errorRetry": "Încearcă din nou"
   },
   "post": {
     "paidEyebrow": "Achiziția ta este confirmată",
@@ -164,13 +147,6 @@ export default {
     "emailInvalid": "Introduceți un e-mail valabil, cum ar fi you@example.com.",
     "messageMin": "Cel puțin {minimo} de caractere",
     "messageShort": "Mesajul dvs. Are nevoie de cel puțin {minimo} de caractere. {faltan} mai multe pentru a merge."
-  },
-  "returnPurchase": {
-    "title": "Comanda ta este gata!",
-    "text": "Ați făcut deja o achiziție aici. Link-urile dvs. Sunt gata.",
-    "button": "Vezi cumpărarea ta",
-    "dismiss": "Stai pe această pagină",
-    "close": "Închide"
   },
   "supportReply": {
     "subject": "Re: Mesajul tău · {tienda}",
@@ -340,11 +316,6 @@ export default {
     "trustGuaranteeLabel": "{dias} de zile",
     "trustGuaranteeText": "Garanție"
   },
-  "landingExit": {
-    "exitTitle": "Păstrează o secundă",
-    "exitIntro": "Înainte de a merge, vezi ce obțineți cu {producto}.",
-    "exitButton": "Cumpără acum"
-  },
   "backPopup": {
     "modalTitle": "Așteptați! avem un cadou pentru dvs. 🎁",
     "modalSubtitle": "Înainte de a merge, uitați-vă la această reducere exclusivă de timp limitat.",
@@ -365,34 +336,6 @@ export default {
     "discount": "Reducere",
     "cta": "Obțineți oferta descărcată"
   },
-  "landingLabels": {
-    "savings": "Economisești · {importe}",
-    "access": "Acces imediat",
-    "payment": "Plată securizată",
-    "guarantee": "Garanție de {dias} de zile",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Gratuit",
-    "bonusNumber": "Bonusul {numero}",
-    "bonusIncluded": "Inclusiv cu achizitia ta",
-    "bonusValue": "Valoarea :",
-    "included": "incluse",
-    "listen": "Aplică pentru activarea sunetului",
-    "reference": "Valoarea totală:",
-    "today": "Prețul de astăzi:",
-    "customers": "Clienți",
-    "rating": "Evaluare",
-    "satisfaction": "satisfacție",
-    "verified": "Achiziții verificate",
-    "allAdded": "Toate articolele adăugate",
-    "comboSavings": "Economisești · {importe}",
-    "total": "Total",
-    "rights": "Toate drepturile sunt rezervate.",
-    "terms": "Termeni și condiții",
-    "privacy": "Politica de confidențialitate"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "O ofertă specială pentru tine",
@@ -411,94 +354,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Explorați această ofertă"
     },
-    "introduction": {
-      "eyebrow": "O nouă cale de a începe"
-    },
-    "transformation": {
-      "eyebrow": "Înainte și după"
-    },
-    "about": {
-      "eyebrow": "Despre noi"
-    },
-    "showcase": {
-      "eyebrow": "Ce este inclus"
-    },
-    "comparison": {
-      "eyebrow": "Alege cum să începi"
-    },
-    "highlights": {
-      "eyebrow": "Ceea ce primești",
-      "title": "Făcut pentru a fi ușor de utilizat"
-    },
-    "offerTimer": {
-      "eyebrow": "Oferta de timp limitat",
-      "title": "Obțineți pachetul complet astăzi",
-      "priceNote": "Un abonament, fără abonament."
-    },
-    "bonusCards": {
-      "eyebrow": "Inclusiv cu achizitia ta",
-      "title": "Bonusuri care vin cu ea, gratuit"
-    },
-    "valueStack": {
-      "eyebrow": "Tot ce obțineți",
-      "title": "Toate acestea pentru o singură plată"
-    },
-    "riskFree": {
-      "title": "Riscul zero pentru tine"
-    },
-    "combo": {
-      "eyebrow": "Construiește-ți pachetul",
-      "title": "Comanda ta",
-      "upsellText": "Adăugați suplimente la o reducere cu această comandă",
-      "allText": "Adăugați toate suplimentele",
-      "ctaText": "Continuă la plată",
-      "note": "Plată securizată"
-    },
-    "hero": {
-      "ctaText": "Obțineți copia mea a cărții"
-    },
     "promotion": {
-      "timerLabel": "Oferta expiră în",
-      "spotsText": "{cantidad} de puncte rămase la acest preț",
-      "message": "Oferta de timp limitat"
-    },
-    "benefits": {
-      "eyebrow": "Kit completă",
-      "title": "Ce este inclus?",
-      "subtitle": "Tot ce ai nevoie într-un singur loc"
-    },
-    "painPoints": {
-      "eyebrow": "Pentru cine este aceasta",
-      "title": "Sună acest sunet familiar?"
-    },
-    "socialProof": {
-      "eyebrow": "Cărţi de cititor",
-      "title": "Ce spun cititorii"
-    },
-    "bonuses": {
-      "eyebrow": "Cadoul gratuit",
-      "title": "Bonusuri gratuite incluse",
-      "subtitle": "Aceste bonusuri vin cu e-book-ul tău"
-    },
-    "summary": {
-      "title": "Ce include comanda ta"
-    },
-    "steps": {
-      "eyebrow": "Metoda, pas cu pas",
-      "title": "Cum să o pună în practică"
-    },
-    "faq": {
-      "title": "Întrebări frecvente"
-    },
-    "guarantee": {
-      "title": "Garanția dvs. De cumpărare"
-    },
-    "closing": {
-      "ctaText": "Cumpără acum"
-    },
-    "activity": {
-      "viewersText": "{cantidad} de persoane vizionează acest produs acum",
-      "salesText": "{cantidad} de achiziții confirmate"
+      "timerLabel": "Oferta expiră în"
     }
   }
 };

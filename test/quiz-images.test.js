@@ -10,7 +10,7 @@ beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', 'owner@example.com'); vi.stubEnv('
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 async function fixture() {
   const t = backend(), admin = await signedIn(t, 'owner@example.com');
-  const { storeId } = await openStore(admin, { name: 'Tienda', main: { key: 'guide', name: 'Guía de huerto', price: 2700 } });
+  const { storeId } = await openStore(admin, { name: 'Tienda', subdomain: 'guide', main: { key: 'guide', name: 'Guía de huerto', price: 2700 } });
   return { t, admin, storeId };
 }
 function proposal() {
@@ -98,7 +98,7 @@ describe('AI quiz images', () => {
   it('generates real storage assets, keeps draft/publication unchanged until explicitly saved, then publishes the URLs', async () => {
     const f = await fixture();
     const original = proposal();
-    await f.admin.mutation(api.quizzes.save, { storeId: f.storeId, subdomain: 'guide', quiz: original });
+    await f.admin.mutation(api.quizzes.save, { storeId: f.storeId, quiz: original });
     await f.admin.mutation(api.quizzes.publish, { storeId: f.storeId });
     vi.stubEnv('OPENAI_IMAGE_MODEL', 'gpt-image-2.6-flare');
     const fetch = vi.fn(async () => new Response(JSON.stringify({ data: [{ b64_json: jpeg.toString('base64') }] })));
@@ -121,7 +121,7 @@ describe('AI quiz images', () => {
     expect(blobs.every(blob => blob.type === 'image/jpeg' && blob.size === jpeg.length)).toBe(true);
     expect((await f.admin.query(api.quizzes.get, { storeId: f.storeId })).quiz).toEqual(original);
     expect(await f.t.query(api.quizzes.publicConfig, { subdomain: 'guide' })).toEqual(original);
-    await f.admin.mutation(api.quizzes.save, { storeId: f.storeId, subdomain: 'guide', quiz });
+    await f.admin.mutation(api.quizzes.save, { storeId: f.storeId, quiz });
     expect(await f.t.query(api.quizzes.publicConfig, { subdomain: 'guide' })).toEqual(original);
     await f.admin.mutation(api.quizzes.publish, { storeId: f.storeId });
     expect(await f.t.query(api.quizzes.publicConfig, { subdomain: 'guide' })).toEqual(quiz);

@@ -1,4 +1,4 @@
-import { landingExitConfig, backPopupConfig } from '../../shared/purchase-copy.js';
+import { backPopupConfig } from '../../shared/purchase-copy.js';
 import { checkoutConfig } from '../../shared/checkout-copy.js';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check } from 'lucide-react';
@@ -10,9 +10,10 @@ import BackPopupContent from './DownsellModal.jsx';
 import { watchBackIntent } from './downsell.js';
 import { canShowExit, claimSessionExit, claimExitIntent, exitIntentCopy, leftDocument } from './exitIntent.js';
 
-// Shown when the mouse leaves the public landing or checkout, at least 10s apart.
-// `onCta` runs after the modal closes and decides where the visitor lands.
-export default function ExitIntentModal({ view, step, onCta, onOffer, disabled = false }) {
+// Shown when the mouse leaves the checkout, at least 10s apart.
+// `onCta` runs after the modal closes and decides where the visitor lands. `money` writes its
+// amounts as the page around it does: the checkout passes the buyer's currency.
+export default function ExitIntentModal({ view, onCta, onOffer, disabled = false, money = amount => formatMoney(amount, view.store.currency) }) {
   const [stage, setStage] = useState(null);
   const open = Boolean(stage);
   const afterClose = useRef(null);
@@ -21,10 +22,10 @@ export default function ExitIntentModal({ view, step, onCta, onOffer, disabled =
   const scope = view.subdomain;
 
   useEffect(() => {
-    if (open || disabled || !canShowExit(scope, step)) return;
+    if (open || disabled || !canShowExit(scope)) return;
     const root = document.documentElement;
     const show = () => {
-      if (!claimSessionExit(scope, step)) return;
+      if (!claimSessionExit(scope)) return;
       afterClose.current = null;
       previousFocus.current = document.activeElement;
       setStage('exit');
@@ -32,21 +33,21 @@ export default function ExitIntentModal({ view, step, onCta, onOffer, disabled =
     // On touch screens, Back is the exit gesture after the first interaction.
     if (window.matchMedia('(pointer: coarse)').matches) return watchBackIntent(window, show);
     const onLeave = event => {
-      if (leftDocument(event, window) && claimExitIntent(`mouse:${scope}:${step}`)) show();
+      if (leftDocument(event, window) && claimExitIntent(`mouse:${scope}:checkout`)) show();
     };
     root.addEventListener('pointerleave', onLeave);
     return () => root.removeEventListener('pointerleave', onLeave);
-  }, [scope, step, open, disabled]);
+  }, [scope, open, disabled]);
 
-  const copy = exitIntentCopy(view, step, amount => formatMoney(amount, view.store.currency));
+  const copy = exitIntentCopy(view, money);
   const accent = view.content.style?.accentColor;
-  // Landing and checkout popups share the post-purchase modal's look: same palette and CTA.
+  // The same look as the post-purchase modal: same palette and CTA.
   const theme = classicTheme(accent);
   const finish = action => { afterClose.current = action; setStage(null); };
 
   // The dialog stays mounted so it can hand the focus back when it closes.
   return <Dialog open={open} onOpenChange={next => { if (!next) setStage(null); }}>
-    <DialogContent closeLabel={step === 'checkout' ? checkoutConfig(view).exitClose : landingExitConfig(view).exitClose} className="classic-offer-dialog" style={theme} onCloseAutoFocus={event => {
+    <DialogContent closeLabel={checkoutConfig(view).exitClose} className="classic-offer-dialog" style={theme} onCloseAutoFocus={event => {
       event.preventDefault();
       const callback = afterClose.current;
       afterClose.current = null;
@@ -74,13 +75,13 @@ function ExitContent({ copy, useCta, onDiscount, Title = "h2", Description = "p"
   </>;
 }
 
-export function ExitIntentPreview({ view, step = 'checkout', onDiscount }) {
+export function ExitIntentPreview({ view, onDiscount }) {
   const [open, setOpen] = useState(true);
   if (!open) return <button type="button" className="m-5 rounded-lg border bg-card p-3" onClick={() => setOpen(true)}>Volver a abrir la vista previa</button>;
-  const copy = exitIntentCopy(view, step, amount => formatMoney(amount, view.store.currency));
+  const copy = exitIntentCopy(view, amount => formatMoney(amount, view.store.currency));
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
     <section role="dialog" aria-modal="false" aria-label={copy.title} style={classicTheme(view.content.style?.accentColor)} className="classic-offer-dialog relative grid max-h-full w-full max-w-md gap-5 overflow-y-auto p-6 text-foreground">
-      <button type="button" className="absolute right-3 top-3 size-11" aria-label={step === 'checkout' ? checkoutConfig(view).exitClose : landingExitConfig(view).exitClose} onClick={() => setOpen(false)}>×</button>
+      <button type="button" className="absolute right-3 top-3 size-11" aria-label={checkoutConfig(view).exitClose} onClick={() => setOpen(false)}>×</button>
       <ExitContent copy={copy} useCta={() => setOpen(false)} onDiscount={onDiscount} />
     </section>
   </div>;

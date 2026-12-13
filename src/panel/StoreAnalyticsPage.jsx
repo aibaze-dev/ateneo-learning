@@ -19,6 +19,7 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
 import { useStoreWorkspace } from './StoreWorkspace.jsx';
+import { BASE_CURRENCY } from '../../shared/currencies.js';
 
 const number = value => new Intl.NumberFormat(business.locale).format(value);
 function presetRange(days) {
@@ -161,7 +162,7 @@ function PeriodReport({ store, globalView, preset, from, to, history }) {
             <p className="text-xs text-muted-foreground">Actualizado {formatDate(data.asOf)} · {business.timeZone}</p>
           </div>
           <GlobalAnalyticsResults data={data} />
-        </> : <AnalyticsResults data={data} currency={store.currency} />}
+        </> : <AnalyticsResults data={data} currency={BASE_CURRENCY} />}
       </> : <PageSkeleton label="Calculando las métricas del período" />}
   </>;
 }

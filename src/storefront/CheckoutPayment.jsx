@@ -105,9 +105,14 @@ function SessionExpired({ copy, onRenew, heading = true }) {
   </div>;
 }
 
+// The order already is in the buyer's currency, at the store's own price: Stripe converts nothing.
+const ADAPTIVE_PRICING = { allowed: false };
+
 // No Link sign-up box and billing address only when the card really needs it.
 const PAYMENT_ELEMENT_OPTIONS = { layout: 'tabs', wallets: { link: 'never' }, fields: { billingDetails: { address: 'if_required' } } };
 
+// `total` and `currency` are what the page shows the buyer it charges: the session is only
+// confirmed when it charges exactly that.
 function PaymentForm({ buyer, total, currency, totalLabel, onPayingChange, onInitiate, payRef, copy = CHECKOUT_DEFAULTS }) {
   const state = useCheckoutElements();
   // Without buyer details (post-purchase) the email comes from the session; asked only if missing.
@@ -139,7 +144,9 @@ function PaymentForm({ buyer, total, currency, totalLabel, onPayingChange, onIni
   </form>;
 }
 
-export default function CheckoutPayment({ view, via, selected, total, totalLabel, onPayingChange, payRef, origin, quizToken, initialBuyer, onSession }) {
+// `total` and `currency` are what the order is charged, in the buyer's currency. `ready` holds
+// the order until that currency is known: an order opened in one is not charged in another.
+export default function CheckoutPayment({ view, via, selected, total, currency, ready: pricesReady = true, totalLabel, onPayingChange, payRef, origin, quizToken, initialBuyer, onSession }) {
   const copy = checkoutConfig(view);
   const start = useAction(api.checkout.start);
   // A quiz may hand over the name and email the visitor already typed; they stay editable.
@@ -150,9 +157,9 @@ export default function CheckoutPayment({ view, via, selected, total, totalLabel
   const [retry, setRetry] = useState(0);
   const attempts = useRef(new Map());
   const selection = JSON.stringify([...selected].sort());
-  const key = `${origin}:${quizToken||''}:${view.subdomain}:${via}:${selection}:${total}:${view.store.currency}`;
+  const key = `${origin}:${quizToken||''}:${view.subdomain}:${via}:${selection}:${total}:${currency}`;
   useEffect(() => {
-    if (!stripeKey) return;
+    if (!stripeKey || !pricesReady) return;
     let ignore = false;
     setError('');
     const timer = setTimeout(() => {
@@ -162,11 +169,11 @@ export default function CheckoutPayment({ view, via, selected, total, totalLabel
       if (!attempt) { attempt = { id: crypto.randomUUID() }; attempts.current.set(key, attempt); }
       // Reuse the pending request/session for this selection, including retries and Strict Mode.
       // After a failure the retry asks for a fresh Stripe key: Stripe replays cached errors.
-      attempt.promise ||= start({ subdomain: view.subdomain, via, upsellProductIds: JSON.parse(selection), attemptId: attempt.id, elements: true, origin, deviceType: detectDeviceType(), ...attributionArgs(view.subdomain), ...(quizToken?{quizToken}:{}), ...(attempt.failed ? { retry: true } : {}) }).catch(failure => { attempt.promise = null; attempt.failed = true; throw failure; });
+      attempt.promise ||= start({ subdomain: view.subdomain, via, upsellProductIds: JSON.parse(selection), attemptId: attempt.id, elements: true, origin, currency, deviceType: detectDeviceType(), ...attributionArgs(view.subdomain), ...(quizToken?{quizToken}:{}), ...(attempt.failed ? { retry: true } : {}) }).catch(failure => { attempt.promise = null; attempt.failed = true; throw failure; });
       attempt.promise.then(result => { attempt.expiresAt = result.expiresAt; if (!ignore) setSession({ key, clientSecret: result.clientSecret, sessionId: result.sessionId, expiresAt: result.expiresAt }); }, () => { if (!ignore) setError(copy.sessionError); });
     }, 250);
     return () => { ignore = true; clearTimeout(timer); };
-  }, [key, selection, view.subdomain, via, start, retry, origin, quizToken, copy.sessionError]);
+  }, [key, selection, view.subdomain, via, start, retry, origin, quizToken, copy.sessionError, pricesReady]); // eslint-disable-line react-hooks/exhaustive-deps
   const ready = session?.key === key;
   const live = ready ? session : null;
   const clock = useSessionClock(live);
@@ -179,8 +186,8 @@ export default function CheckoutPayment({ view, via, selected, total, totalLabel
   const stripe = stripeKey ? stripeFor(copy.paymentLocale) : null;
   return <div className="space-y-9">
     <PersonalDetails buyer={buyer} setBuyer={setBuyer} disabled={paying} formId="checkout-payment" onBlur={saveDraft} copy={copy} />
-    {ready && clock.ended && !paying ? <SessionExpired copy={copy} onRenew={renew} /> : ready ? <CheckoutElementsProvider key={`${session.clientSecret}:${copy.paymentLocale}`} stripe={stripe} options={{ clientSecret: session.clientSecret, elementsOptions: { appearance }, adaptivePricing: { allowed: false } }}>
-      <PaymentForm copy={copy} total={total} currency={view.store.currency} buyer={buyer} totalLabel={totalLabel} onPayingChange={setProcessing} payRef={payRef} onInitiate={() => trackPixel(view.store.metaPixelIds, 'InitiateCheckout', { value: majorAmount(total, view.store.currency), currency: view.store.currency })} />
+    {ready && clock.ended && !paying ? <SessionExpired copy={copy} onRenew={renew} /> : ready ? <CheckoutElementsProvider key={`${session.clientSecret}:${copy.paymentLocale}`} stripe={stripe} options={{ clientSecret: session.clientSecret, elementsOptions: { appearance }, adaptivePricing: ADAPTIVE_PRICING }}>
+      <PaymentForm copy={copy} total={total} currency={currency} buyer={buyer} totalLabel={totalLabel} onPayingChange={setProcessing} payRef={payRef} onInitiate={() => trackPixel(view.store.metaPixelIds, 'InitiateCheckout', { value: majorAmount(total, currency), currency })} />
     </CheckoutElementsProvider> : <div className="space-y-6">
       <h2 className="flex items-center gap-3 text-2xl font-bold">{stepIcon(copy, CreditCard, 2)}{copy.paymentTitle}</h2>
       <ErrorAlert>{error}</ErrorAlert>
@@ -206,7 +213,7 @@ export function SessionPayment({ clientSecret, sessionId, expiresAt, onRenew, to
   const stripe = stripeKey ? stripeFor(copy.paymentLocale) : null;
   return <div className="space-y-8 rounded-xl border bg-card p-5 sm:p-6">
     {askContact && <PersonalDetails buyer={buyer} setBuyer={setBuyer} disabled={paying} formId="checkout-payment" onBlur={saveDraft} copy={copy} />}
-    {ended ? <SessionExpired copy={copy} onRenew={onRenew} heading={false} /> : <CheckoutElementsProvider key={clientSecret} stripe={stripe} options={{ clientSecret, elementsOptions: { appearance }, adaptivePricing: { allowed: false } }}>
+    {ended ? <SessionExpired copy={copy} onRenew={onRenew} heading={false} /> : <CheckoutElementsProvider key={clientSecret} stripe={stripe} options={{ clientSecret, elementsOptions: { appearance }, adaptivePricing: ADAPTIVE_PRICING }}>
       <PaymentForm copy={copy} total={total} currency={currency} buyer={askContact ? buyer : null} totalLabel={totalLabel} onPayingChange={setPaying} onInitiate={onInitiate} />
     </CheckoutElementsProvider>}
   </div>;
@@ -227,7 +234,6 @@ export function CheckoutPaymentPreview({ copy, totalLabel, state = 'ready', askC
         <p className="flex items-center gap-2 text-sm font-medium"><CreditCard aria-hidden="true" />{paymentLabels[0]}</p>
         <Field label={paymentLabels[1]}>{ids => <Input {...ids} disabled placeholder="1234 1234 1234 1234" />}</Field>
         <div className="grid grid-cols-2 gap-3">{paymentLabels.slice(2, 4).map((label, index) => <Field key={label} label={label}>{ids => <Input {...ids} disabled placeholder={index === 0 ? paymentLabels[4] : 'CVC'} />}</Field>)}</div>
-        <p className="text-xs leading-5 text-muted-foreground">Preview only. Stripe shows the payment methods available to each customer.</p>
       </div>
       <Button className="checkout-pay h-auto min-h-16 w-full whitespace-normal text-lg" type="button" disabled>{state === 'processing' ? copy.processing : checkoutText(copy, 'pay', { importe: totalLabel })}</Button>
     </section>

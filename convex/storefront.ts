@@ -1,13 +1,16 @@
-import { forStore, homeOf, inStoreLanguage, liveStore, offerRows, publicStore, checkoutRecord, purchaseContent } from './lib/landing_records';
+import { homeOf, liveStore, offerRows, checkoutRecord } from './lib/landing_records';
+import { publicStore } from './lib/address';
+import { purchaseContent } from './lib/purchase';
 import { pixelIds } from '../shared/pixels.js';
 import { v } from 'convex/values';
 import { presencePage } from './schema';
-import { mutation, query, type QueryCtx } from './lib/functions';
-import { buildLandingView, buildPostPurchaseView, mainOffer } from './lib/landing_view';
+import { mutation, query, type Doc, type QueryCtx } from './lib/functions';
+import { buildSaleView, buildPostPurchaseView, mainOffer } from './lib/sale_view';
 import { liveDeliveries, productDeliverables } from './lib/deliveries';
-import { liveSale, offerName, resolveSale, type Sale } from './lib/sale';
+import { liveSale, publicStoreName, resolveSale, type Sale } from './lib/sale';
 import { requireAdmin } from './lib/permissions';
-import { storeProductName } from '../shared/product-copy.js';
+import { storeProductCover, storeProductName } from '../shared/product-copy.js';
+import { purchasePresentation } from '../shared/checkout-content.js';
 
 // Public functions: no session required, so they only return what a visitor may see.
 
@@ -20,24 +23,17 @@ export const getLanguage = query({
   },
 });
 
-async function classicView(ctx: QueryCtx, store: Sale) {
-  const landing = await forStore(ctx, store._id);
-  if (!landing?.published) return null;
-  return await buildLandingView(ctx, store, landing, await inStoreLanguage(ctx, store, landing.published));
-}
-
-// The custom landing published for the store's language: its HTML as pasted, and the prices the page fills it with today.
-// A new price shows on the next visit without publishing again.
-async function customView(ctx: QueryCtx, store: Sale) {
-  const landing = await forStore(ctx, store._id, 'custom');
-  const live = landing?.customPublicationId ? await ctx.db.get(landing.customPublicationId) : null;
+// A store's published custom landing (`landing`: its row): the HTML as pasted, and the prices
+// the page fills it with today. A new price shows on the next visit without publishing again.
+async function customView(ctx: QueryCtx, store: Sale, landing: Doc<'landings'>) {
+  const live = landing.customPublicationId ? await ctx.db.get(landing.customPublicationId) : null;
   const offer = live ? await mainOffer(ctx, store) : null;
-  if (!landing || !live || !offer) return null;
+  if (!live || !offer) return null;
   return {
     subdomain: store.subdomain ?? '',
     html: live.html,
-    store: { id: store._id, name: store.name, currency: store.currency, language: store.language ?? 'en', metaPixelIds: pixelIds(store.tracking) },
-    productName: storeProductName(offer.product, store.language) ?? offer.product.name,
+    store: { id: store._id, name: store.mainProductName, currency: store.currency, language: store.language ?? 'en', metaPixelIds: pixelIds(store.tracking) },
+    productName: store.mainProductName,
     price: offer.price,
     compareAtPrice: offer.compareAtPrice ?? null,
   };
@@ -46,35 +42,16 @@ async function customView(ctx: QueryCtx, store: Sale) {
 // The store with what it sells. One that is paused, or still lacks something, is not public.
 const activeStore = async (ctx: QueryCtx, subdomain: string) => liveSale(ctx, await publicStore(ctx, subdomain));
 
-// What the store's address shows: its one published landing, classic or custom, under the same
-// URL whichever it is. null: no landing is live, and the address opens the quiz, the checkout
-// or nothing (getCheckout's `home`). index.html asks for it before the app loads.
+// The custom landing a store's address shows. null: none is live, and the address opens the quiz,
+// the checkout or nothing (getCheckout's `home`). index.html asks for it before the app loads.
 export const getHome = query({
   args: { subdomain: v.string() },
   handler: async (ctx, { subdomain }) => {
     const store = await activeStore(ctx, subdomain);
     if (!store) return null;
-    // The same order as checkoutRecord (homeOf): the custom landing of the store's language, or the classic one.
-    const home = homeOf(await offerRows(ctx, store.offerId), store)?.home;
-    const view = home === 'custom' ? await customView(ctx, store) : home === 'landing' ? await classicView(ctx, store) : null;
-    return view && (home === 'custom' ? { kind: 'custom' as const, view } : { kind: 'classic' as const, view });
-  },
-});
-
-// Each landing on its own. Pages cached before getHome (index.html) still ask for getLanding.
-export const getLanding = query({
-  args: { subdomain: v.string() },
-  handler: async (ctx, { subdomain }) => {
-    const store = await activeStore(ctx, subdomain);
-    return store ? await classicView(ctx, store) : null;
-  },
-});
-
-export const getCustom = query({
-  args: { subdomain: v.string() },
-  handler: async (ctx, { subdomain }) => {
-    const store = await activeStore(ctx, subdomain);
-    return store ? await customView(ctx, store) : null;
+    // The same order as checkoutRecord (homeOf).
+    const shown = homeOf(await offerRows(ctx, store.offerId), store);
+    return shown?.home === 'custom' ? await customView(ctx, store, shown.landing) : null;
   },
 });
 
@@ -116,7 +93,7 @@ export const getDelivery = query({
     const sale = await liveSale(ctx, store);
     const offer = store && await ctx.db.get(store.offerId);
     const paid = transaction.status === 'paid';
-    // Same published palette and brand as the landing, so the thank-you page matches it.
+    // The color and the brand of the checkout, so the thank-you page matches it.
     const content = store ? await purchaseContent(ctx, store) : null;
 
     let deliveries = paid ? await liveDeliveries(ctx, order, transaction.deliveries) : [];
@@ -139,7 +116,7 @@ export const getDelivery = query({
       status: transaction.status,
       emailed: paid && (transaction.email?.status === 'pending' || transaction.email?.status === 'sent'),
       isPostPurchase: Boolean(order.parentOrderId),
-      storeName: await offerName(ctx, store),
+      storeName: await publicStoreName(ctx, sale ?? store, content?.footer?.brandName, order.items),
       subdomain: store?.subdomain ?? '',
       metaPixelIds: pixelIds(offer?.tracking),
       currency: order.currency,
@@ -147,13 +124,7 @@ export const getDelivery = query({
       items: order.items.map(item => ({ name: item.name, role: item.role, price: item.price })),
       deliveries,
       postPurchaseOffer,
-      presentation: {
-        postLabels: content?.postLabels ?? {}, language: store?.language ?? '',
-        accentColor: content?.style?.accentColor ?? '',
-        brandName: content?.footer?.brandName ?? '',
-        termsUrl: content?.footer?.termsUrl ?? '',
-        privacyUrl: content?.footer?.privacyUrl ?? '',
-      },
+      presentation: purchasePresentation(content, store?.language),
     };
   },
 });
@@ -177,39 +148,20 @@ export const previewDelivery = query({
       if (!product) continue;
       const name = storeProductName(product, store.language) ?? product.name;
       items.push({ name, role, price });
-      for (const link of productDeliverables(product, store.language)) deliveries.push({ ...link, productName: name, role, ...(product.coverUrl ? { coverUrl: product.coverUrl } : {}) });
+      const coverUrl = storeProductCover(product, store.language);
+      for (const link of productDeliverables(product, store.language)) deliveries.push({ ...link, productName: name, role, ...(coverUrl ? { coverUrl } : {}) });
     }
     return {
-      status: 'paid' as const, emailed: true, isPostPurchase: false, storeName: store.name, subdomain,
+      status: 'paid' as const, emailed: true, isPostPurchase: false, storeName: content.footer?.brandName || store.mainProductName, subdomain,
       metaPixelIds: [], currency: store.currency, total: store.offer.price, items, deliveries, postPurchaseOffer: null,
-      presentation: {
-        postLabels: content?.postLabels ?? {}, language: store.language ?? '',
-        accentColor: content?.style?.accentColor ?? '', brandName: content?.footer?.brandName ?? '',
-        termsUrl: content?.footer?.termsUrl ?? '', privacyUrl: content?.footer?.privacyUrl ?? '',
-      },
+      presentation: purchasePresentation(content, store.language),
     };
-  },
-});
-
-// The landing asks whether the purchase this browser saved on /gracias is still valid:
-// paid (refunds and reviews hide the reminder) and bought in this same store.
-// Only a yes or no leaves the server; the links stay behind /gracias.
-export const returningPurchase = query({
-  args: { subdomain: v.string(), sessionId: v.string() },
-  handler: async (ctx, { subdomain, sessionId }) => {
-    if (!sessionId.startsWith('cs_') || sessionId.length > 255) return false;
-    const store = await publicStore(ctx, subdomain);
-    if (!store || store.status !== 'active') return false;
-    const transaction = await ctx.db.query('transactions').withIndex('by_session', q => q.eq('stripeCheckoutSessionId', sessionId)).first();
-    if (transaction?.status !== 'paid') return false;
-    const order = await ctx.db.get(transaction.orderId);
-    return order?.storeId === store._id;
   },
 });
 
 export const getCheckout = query({args:{subdomain:v.string()},handler:async(ctx,{subdomain})=>{
  const record=await checkoutRecord(ctx,subdomain); if(!record)return null;
- const view=await buildLandingView(ctx,record.store,record.landing,await purchaseContent(ctx,record.store));
- // `home`: what the store's address shows (landing, quiz or checkout), for redirects and back links.
+ const view=await buildSaleView(ctx,record.store,await purchaseContent(ctx,record.store));
+ // `home`: what the store's address shows (custom landing, quiz or checkout), for redirects and back links.
  return view && {...view,home:record.home};
 }});

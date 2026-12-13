@@ -5,7 +5,6 @@ export default {
     "flag": "🇸🇪",
     "nativeName": "Svenska",
     "locale": "sv-SE",
-    "currency": "SEK",
     "variant": "sueco de Suecia, con trato cordial y natural",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
     "noticeRegion": {
@@ -46,26 +45,10 @@ export default {
     "unavailableTitle": "Denna sida är inte tillgänglig",
     "unavailableOffer": "Detta erbjudande kunde inte hittas. Det kan inte längre vara tillgängligt.",
     "discountButton": "Nej, jag vill ha en rabatt",
-    "previousBonus": "Tidigare bonus",
-    "nextBonus": "Nästa bonus",
-    "kitVideo": "Video presentation",
-    "showcaseVideo": "Video om innehållet",
-    "testimonials": "vittnesmål",
-    "legal": "Juridisk information",
-    "buyNow": "Köp nu",
     "offerCountdown": "Erbjudandet slutar om",
     "errorTitle": "Denna sida kan inte visas",
     "errorText": "Kontrollera din anslutning och försök igen. Länken kanske inte längre finns.",
-    "errorRetry": "Försök igen",
-    "coverOf": "Omdöme om {nombre}",
-    "contentsOf": "Innehåll från {nombre}",
-    "viewBonus": "Visa bonus {numero}",
-    "viewBonusNamed": "Visa bonus {numero} · {nombre}",
-    "testimonialFrom": "vittnesbörd från {nombre}",
-    "stars": "5 av 5 stjärnor",
-    "percentOff": "−{porcentaje}%",
-    "endsIn": "Erbjudandet slutar om {tiempo}",
-    "ourTeam": "Vårt team"
+    "errorRetry": "Försök igen"
   },
   "post": {
     "paidEyebrow": "Din inköp bekräftas",
@@ -164,13 +147,6 @@ export default {
     "emailInvalid": "Skriv in ett giltigt e-postmeddelande, som du@example.com.",
     "messageMin": "Minst {minimo} tecken",
     "messageShort": "Det krävs minst {minimo} tecken för ditt meddelande. {faltan} mer att gå."
-  },
-  "returnPurchase": {
-    "title": "Din beställning är klar!",
-    "text": "Du har redan gjort ett köp här. Dina länkar är redo.",
-    "button": "Se din inköp",
-    "dismiss": "Stanna på den här sidan",
-    "close": "Stäng"
   },
   "supportReply": {
     "subject": "Re: Ditt budskap · {tienda}",
@@ -340,11 +316,6 @@ export default {
     "trustGuaranteeLabel": "{dias} dagar",
     "trustGuaranteeText": "Garanti"
   },
-  "landingExit": {
-    "exitTitle": "Håll på en sekund",
-    "exitIntro": "Innan du går, se vad du får med {producto}.",
-    "exitButton": "Köp nu"
-  },
   "backPopup": {
     "modalTitle": "Vänta! vi har en gåva för dig 🎁",
     "modalSubtitle": "Innan du går, ta en titt på denna exklusiva tidsbegränsade rabatt.",
@@ -365,34 +336,6 @@ export default {
     "discount": "Rabatt",
     "cta": "Få det rabatterade erbjudandet"
   },
-  "landingLabels": {
-    "savings": "Besparing · {importe}",
-    "access": "Direkt åtkomst",
-    "payment": "Säker betalning",
-    "guarantee": "{dias}-dagars garanti",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Gratis",
-    "bonusNumber": "Bonus {numero}",
-    "bonusIncluded": "Inkluderat med din inköp",
-    "bonusValue": "värde :",
-    "included": "Inkluderade",
-    "listen": "Tryck för att aktivera ljudet",
-    "reference": "Totalt värde:",
-    "today": "Dagens pris:",
-    "customers": "kunder",
-    "rating": "Betyg",
-    "satisfaction": "tillfredsställelse",
-    "verified": "Verifierad inköp",
-    "allAdded": "Alla artiklar läggs till",
-    "comboSavings": "Besparing · {importe}",
-    "total": "Totalt",
-    "rights": "Alla rättigheter förbehållna.",
-    "terms": "Köpvillkor",
-    "privacy": "Sekretesspolicy"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Ett speciellt erbjudande för dig",
@@ -411,94 +354,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Utforska detta erbjudande"
     },
-    "introduction": {
-      "eyebrow": "Ett nytt sätt att börja"
-    },
-    "transformation": {
-      "eyebrow": "Före och efter"
-    },
-    "about": {
-      "eyebrow": "Om oss"
-    },
-    "showcase": {
-      "eyebrow": "Vad ingår"
-    },
-    "comparison": {
-      "eyebrow": "Välj hur man börjar"
-    },
-    "highlights": {
-      "eyebrow": "Vad du får",
-      "title": "Gjord för att vara lätt att använda"
-    },
-    "offerTimer": {
-      "eyebrow": "Begränsad tid erbjudande",
-      "title": "Få hela paketet idag",
-      "priceNote": "En betalning, ingen prenumeration."
-    },
-    "bonusCards": {
-      "eyebrow": "Inkluderat med din inköp",
-      "title": "Bonusar som kommer med det, gratis"
-    },
-    "valueStack": {
-      "eyebrow": "Allt du får",
-      "title": "Allt detta för en enda betalning"
-    },
-    "riskFree": {
-      "title": "Zero risk för dig"
-    },
-    "combo": {
-      "eyebrow": "Bygg din bundla",
-      "title": "Din beställning",
-      "upsellText": "Lägg till extra på en rabatt med denna order",
-      "allText": "Lägg till alla extra",
-      "ctaText": "Till betalning",
-      "note": "Säker betalning"
-    },
-    "hero": {
-      "ctaText": "Få min kopia av boken"
-    },
     "promotion": {
-      "timerLabel": "Erbjudandet slutar om",
-      "spotsText": "{cantidad} platser kvar till detta pris",
-      "message": "Begränsad tid erbjudande"
-    },
-    "benefits": {
-      "eyebrow": "Din kompletta kit",
-      "title": "Vad ingår?",
-      "subtitle": "Allt du behöver på ett ställe"
-    },
-    "painPoints": {
-      "eyebrow": "Vem detta är för",
-      "title": "Låter det här känt?"
-    },
-    "socialProof": {
-      "eyebrow": "Läsare vittnesmål",
-      "title": "Vad läsarna säger"
-    },
-    "bonuses": {
-      "eyebrow": "Gratis gåva",
-      "title": "Gratis bonusar ingår",
-      "subtitle": "Dessa bonusar kommer med din e-bok"
-    },
-    "summary": {
-      "title": "Vad din beställning innehåller"
-    },
-    "steps": {
-      "eyebrow": "Metoden, steg för steg",
-      "title": "Hur man gör det i praktiken"
-    },
-    "faq": {
-      "title": "Ofta ställda frågor"
-    },
-    "guarantee": {
-      "title": "Din inköpsgaranti"
-    },
-    "closing": {
-      "ctaText": "Köp nu"
-    },
-    "activity": {
-      "viewersText": "{cantidad} personer tittar på den här produkten nu",
-      "salesText": "{cantidad} bekräftade inköp"
+      "timerLabel": "Erbjudandet slutar om"
     }
   }
 };

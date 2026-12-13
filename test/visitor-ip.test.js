@@ -1,13 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, content, openStore, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, openStore, openCheckout, WEBHOOK_SECRET } from './helpers';
 import { clientIp } from '../convex/lib/request_ip';
-
-// The store's classic landing, saved at `subdomain` and published.
-const publishLanding = async (admin, storeId, subdomain) => {
-  await admin.mutation(api.landings.saveDraft, { storeId, subdomain, template: 'classic', draft: content });
-  await admin.mutation(api.landings.publish, { storeId });
-};
 
 // convex-test does not implement the native getRequestMetadata syscall; only the transport
 // metadata is replaced, everything else runs.
@@ -26,7 +20,7 @@ async function campaign() {
   const t = backend();
   const admin = await signedIn(t, ADMIN);
   const { storeId } = await openStore(admin, { name: 'Campaña', post: { key: 'post', name: 'Curso avanzado', price: 4700 } });
-  await publishLanding(admin, storeId, 'inversion');
+  await openCheckout(admin, storeId, 'inversion');
   return { t, admin };
 }
 

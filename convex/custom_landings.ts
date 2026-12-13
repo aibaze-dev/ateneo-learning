@@ -1,17 +1,16 @@
 import { v } from 'convex/values';
 import { internalMutation, internalQuery, mutation, query, type Doc, type Id, type MutationCtx, type QueryCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
-import { forStore, isLiveSales, publishPurchase, resolveAddress } from './lib/landing_records';
-import { mainOffer } from './lib/landing_view';
-import { resolveSale, offerName } from './lib/sale';
+import { dropLiveHtml, forStore } from './lib/landing_records';
+import { mainOffer } from './lib/sale_view';
+import { resolveSale } from './lib/sale';
 import { fail } from './lib/validation';
-import { EMPTY_CONTENT } from '../src/templates/content.js';
 import { storeProductName } from '../shared/product-copy.js';
-import { cleanCustomHtml, customPriceValues, discountParts, validateCustomHtml } from '../shared/custom-landing.js';
+import { BASE_CURRENCY } from '../shared/currencies.js';
+import { cleanCustomHtml, customPending, customPriceValues, discountParts, validateCustomHtml } from '../shared/custom-landing.js';
 
 // Custom landing: HTML pasted by the seller (shared/custom-landing.js holds its contract).
-// The row keeps template 'custom' and an empty classic `draft`, as the quiz's does. The HTML
-// itself lives in customLandingHtml: the row points to its draft and to what is live, and both
+// The HTML itself lives in customLandingHtml: the row points to its draft and to what is live, and both
 // point to the same document while there is nothing new to publish.
 
 // A pasted answer may come inside a Markdown code fence: only the HTML in it is kept.
@@ -50,19 +49,16 @@ export const get = query({
       if (product.coverUrl) images.push({ label: `Portada del bono ${name}`, url: product.coverUrl });
     }
     const draft = landing?.customDraftId ? await ctx.db.get(landing.customDraftId) : null;
-    const classic = await forStore(ctx, storeId);
     return {
       landing,
       html: draft?.html ?? '',
       live: Boolean(landing?.customPublicationId),
-      // Publishing here replaces it: the editor says so on the button.
-      classicLive: Boolean(classic && isLiveSales(classic)),
-      pending: Boolean(landing?.customPublicationId && landing.customPublicationId !== landing.customDraftId),
+      pending: customPending(landing),
       // The language the prompt asks for: each language of the offer has its own HTML.
       language: store.language,
       subdomain: store.subdomain ?? '',
-      store: { id: store._id, name: await offerName(ctx, store), language: store.language ?? 'en', currency: store.currency },
-      productName: offer ? storeProductName(offer.product, store.language) ?? offer.product.name : '',
+      store: { id: store._id, name: sale?.mainProductName ?? '', language: store.language ?? 'en', currency: BASE_CURRENCY },
+      productName: sale?.mainProductName ?? '',
       bonuses,
       images,
       price,
@@ -72,13 +68,13 @@ export const get = query({
 });
 
 // Saves the HTML as the store's draft. What buyers see only changes on publish.
-async function saveDraft(ctx: MutationCtx, storeId: Id<'stores'>, pasted: string, requested?: string) {
+async function saveDraft(ctx: MutationCtx, storeId: Id<'stores'>, pasted: string) {
   const html = checked(pasted);
-  await resolveAddress(ctx, storeId, requested);
-  const store = (await ctx.db.get(storeId))!;
+  const store = await ctx.db.get(storeId);
+  if (!store) fail('Tienda no disponible.');
   // Pasted HTML is not translated: each language of the offer has its own block.
   const landing = await forStore(ctx, storeId, 'custom');
-  const landingId = landing?._id ?? await ctx.db.insert('landings', { offerId: store.offerId, language: store.language, template: 'custom', draft: EMPTY_CONTENT });
+  const landingId = landing?._id ?? await ctx.db.insert('landings', { offerId: store.offerId, language: store.language, kind: 'custom' });
   const draft = landing?.customDraftId ? await ctx.db.get(landing.customDraftId) : null;
   if (draft?.html === html) return landingId;
   const live = landing?.customPublicationId ? await ctx.db.get(landing.customPublicationId) : null;
@@ -97,10 +93,10 @@ async function saveDraft(ctx: MutationCtx, storeId: Id<'stores'>, pasted: string
 }
 
 export const save = mutation({
-  args: { storeId: v.id('stores'), html: v.string(), subdomain: v.optional(v.string()) },
-  handler: async (ctx, { storeId, html, subdomain }) => {
+  args: { storeId: v.id('stores'), html: v.string() },
+  handler: async (ctx, { storeId, html }) => {
     await requireAdmin(ctx);
-    return saveDraft(ctx, storeId, html, subdomain);
+    return saveDraft(ctx, storeId, html);
   },
 });
 
@@ -121,10 +117,10 @@ export const upload = internalMutation({
     const store = await storeAt(ctx, storeId);
     if (!store) return null;
     const landing = await ctx.db.get(await saveDraft(ctx, store._id, html));
-    const { hasDiscount } = customPriceValues({ ...await storePrices(ctx, store), currency: store.currency });
+    const { hasDiscount } = customPriceValues({ ...await storePrices(ctx, store), currency: BASE_CURRENCY });
     return {
       live: Boolean(landing?.customPublicationId),
-      pending: Boolean(landing?.customPublicationId && landing.customPublicationId !== landing.customDraftId),
+      pending: customPending(landing),
       hidden: hasDiscount ? [] : discountParts(cleanCustomHtml(html)),
     };
   },
@@ -144,7 +140,7 @@ export const draft = internalQuery({
     return {
       html: saved?.html ?? null,
       language: store.language,
-      currency: store.currency,
+      currency: BASE_CURRENCY,
       price,
       compareAtPrice,
       title: offer ? storeProductName(offer.product, store.language) ?? offer.product.name : '',
@@ -160,14 +156,8 @@ export const publish = mutation({
     const draft = landing?.customDraftId ? await ctx.db.get(landing.customDraftId) : null;
     if (!landing || !draft) fail('Guardá el HTML antes de publicar.');
     checked(draft.html);
-    // In the stores of this language it takes the place of the classic landing, which stays
-    // published for the other languages and comes back here if this one is unpublished.
-    if (landing.customPublicationId && landing.customPublicationId !== draft._id) await ctx.db.delete(landing.customPublicationId);
+    await dropLiveHtml(ctx, landing);
     await ctx.db.patch(landing._id, { customPublicationId: draft._id, publishedAt: Date.now() });
-    const store = (await ctx.db.get(storeId))!;
-    const offer = await ctx.db.get(store.offerId);
-    // Like the quiz: while the offer published no checkout texts, they go live with this landing.
-    if (!offer?.purchasePublished) await publishPurchase(ctx, store);
     return landing._id;
   },
 });

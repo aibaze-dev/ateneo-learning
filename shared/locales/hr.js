@@ -5,7 +5,6 @@ export default {
     "flag": "🇭🇷",
     "nativeName": "Hrvatski",
     "locale": "hr-HR",
-    "currency": "EUR",
     "variant": "croata de Croacia, con trato cordial y natural",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
     "noticeRegion": {
@@ -46,26 +45,10 @@ export default {
     "unavailableTitle": "Ova stranica nije dostupna",
     "unavailableOffer": "Ova ponuda nije mogla biti pronađena, možda više nije dostupna.",
     "discountButton": "Ne, želim popust",
-    "previousBonus": "Prethodni bonus",
-    "nextBonus": "Sljedeći bonus",
-    "kitVideo": "Video prezentacija",
-    "showcaseVideo": "Video o sadržaju",
-    "testimonials": "svjedočanstva",
-    "legal": "Pravne informacije",
-    "buyNow": "Kupi odmah",
     "offerCountdown": "Ponuda istječe za",
     "errorTitle": "Ova stranica se ne može prikazati",
     "errorText": "Provjerite svoju vezu i pokušajte ponovno. Link možda više nije dostupan.",
-    "errorRetry": "Pokušaj ponovno",
-    "coverOf": "Pokrivanje {nombre}",
-    "contentsOf": "Sadržaj {nombre}",
-    "viewBonus": "Pogledajte bonus {numero}",
-    "viewBonusNamed": "Pogledajte bonus {numero} · {nombre}",
-    "testimonialFrom": "Svjedočanstvo iz {nombre}-a",
-    "stars": "5 od 5 zvijezda",
-    "percentOff": "−{porcentaje}%",
-    "endsIn": "Ponuda istječe za {tiempo}",
-    "ourTeam": "Naš tim"
+    "errorRetry": "Pokušaj ponovno"
   },
   "post": {
     "paidEyebrow": "Vaša kupnja je potvrđena",
@@ -164,13 +147,6 @@ export default {
     "emailInvalid": "Upišite valjanu e-mail adresu, kao što je you@example.com.",
     "messageMin": "Najmanje {minimo} znakova",
     "messageShort": "Vaša poruka zahtijeva najmanje {minimo} znakova. Još {faltan} da ide."
-  },
-  "returnPurchase": {
-    "title": "Vaša narudžba je spremna!",
-    "text": "Već ste napravili kupnju ovdje. Vaši linkovi su spremni.",
-    "button": "Pogledajte svoju kupnju",
-    "dismiss": "Ostanite na ovoj stranici",
-    "close": "Zatvori"
   },
   "supportReply": {
     "subject": "Re: Vaša poruka · {tienda}",
@@ -340,11 +316,6 @@ export default {
     "trustGuaranteeLabel": "{dias} dana",
     "trustGuaranteeText": "jamstvo"
   },
-  "landingExit": {
-    "exitTitle": "Držite se u drugom",
-    "exitIntro": "Prije nego što odete, pogledajte što dobivate s {producto}.",
-    "exitButton": "Kupi odmah"
-  },
   "backPopup": {
     "modalTitle": "Čekaj! imamo poklon za tebe 🎁",
     "modalSubtitle": "Prije nego što odete, pogledajte ovaj ekskluzivni popust na ograničeno vrijeme.",
@@ -365,34 +336,6 @@ export default {
     "discount": "Popust",
     "cta": "Dobijte popustnu ponudu"
   },
-  "landingLabels": {
-    "savings": "Ušteda · {importe}",
-    "access": "Trenutačan pristup",
-    "payment": "Sigurno plaćanje",
-    "guarantee": "Garancija od {dias} dana",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Besplatno",
-    "bonusNumber": "Bonus {numero}",
-    "bonusIncluded": "Uključeno s vašom kupnjom",
-    "bonusValue": "Vrijednost :",
-    "included": "uključeni",
-    "listen": "Kliknite za aktiviranje zvuka",
-    "reference": "Ukupna vrijednost:",
-    "today": "Danas je cijena:",
-    "customers": "Kupci",
-    "rating": "Ocjena",
-    "satisfaction": "zadovoljstvo",
-    "verified": "Provjerena kupnja",
-    "allAdded": "Svi članci dodani",
-    "comboSavings": "Ušteda · {importe}",
-    "total": "Ukupno",
-    "rights": "Sva prava pridržana.",
-    "terms": "Uvjeti korištenja",
-    "privacy": "Politika privatnosti"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Posebna ponuda za vas",
@@ -411,94 +354,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Istražite ovu ponudu"
     },
-    "introduction": {
-      "eyebrow": "Novi način za početak"
-    },
-    "transformation": {
-      "eyebrow": "Prije i poslije"
-    },
-    "about": {
-      "eyebrow": "O nama"
-    },
-    "showcase": {
-      "eyebrow": "Što je uključeno"
-    },
-    "comparison": {
-      "eyebrow": "Odaberite kako početi"
-    },
-    "highlights": {
-      "eyebrow": "Što ste primili",
-      "title": "Napravljena da bude jednostavna za korištenje"
-    },
-    "offerTimer": {
-      "eyebrow": "ograničeno vrijeme ponude",
-      "title": "Dobijte cijeli paket danas",
-      "priceNote": "Jedno plaćanje, bez pretplate."
-    },
-    "bonusCards": {
-      "eyebrow": "Uključeno s vašom kupnjom",
-      "title": "Bonusi koji dolaze s njom, besplatni"
-    },
-    "valueStack": {
-      "eyebrow": "Sve što dobijete",
-      "title": "Sve to za jednu plaćanje"
-    },
-    "riskFree": {
-      "title": "Nula rizika za vas"
-    },
-    "combo": {
-      "eyebrow": "Izgradite svoj paket",
-      "title": "Vaša narudžba",
-      "upsellText": "Dodajte dodatke na popust s ovim narudžbom",
-      "allText": "Dodajte sve dodatke",
-      "ctaText": "Nastavi na plaćanje",
-      "note": "Sigurno plaćanje"
-    },
-    "hero": {
-      "ctaText": "Dobijte moju kopiju knjige"
-    },
     "promotion": {
-      "timerLabel": "Ponuda istječe za",
-      "spotsText": "{cantidad} mjesta ostala po ovoj cijeni",
-      "message": "ograničeno vrijeme ponude"
-    },
-    "benefits": {
-      "eyebrow": "Vaš kompletni kit",
-      "title": "Što je uključeno?",
-      "subtitle": "Sve što vam je potrebno na jednom mjestu"
-    },
-    "painPoints": {
-      "eyebrow": "Za koga je ovo",
-      "title": "Je li taj zvuk poznat?"
-    },
-    "socialProof": {
-      "eyebrow": "Čitatelj svjedočanstva",
-      "title": "Što čitatelji kažu"
-    },
-    "bonuses": {
-      "eyebrow": "Besplatni poklon",
-      "title": "Besplatni bonusi uključeni",
-      "subtitle": "Ove bonuse dolaze s vašom e-knjigom"
-    },
-    "summary": {
-      "title": "Što vaša narudžba uključuje"
-    },
-    "steps": {
-      "eyebrow": "Metoda, korak po korak",
-      "title": "Kako ga staviti u praksu"
-    },
-    "faq": {
-      "title": "Često postavljana pitanja"
-    },
-    "guarantee": {
-      "title": "Vaša jamstva za kupnju"
-    },
-    "closing": {
-      "ctaText": "Kupi odmah"
-    },
-    "activity": {
-      "viewersText": "{cantidad} osoba sada gleda ovaj proizvod",
-      "salesText": "{cantidad} Potvrđene kupnje"
+      "timerLabel": "Ponuda istječe za"
     }
   }
 };

@@ -5,7 +5,6 @@ export default {
     "flag": "🇮🇳",
     "nativeName": "हिन्दी",
     "locale": "hi-IN",
-    "currency": "INR",
     "variant": "hindi de India, con trato cordial y natural",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
     "noticeRegion": {
@@ -46,26 +45,10 @@ export default {
     "unavailableTitle": "यह पृष्ठ उपलब्ध नहीं है",
     "unavailableOffer": "यह प्रस्ताव नहीं पाया जा सकता था. यह अब उपलब्ध नहीं हो सकता है.",
     "discountButton": "नहीं, मैं एक छूट चाहता हूं",
-    "previousBonus": "पिछला बोनस",
-    "nextBonus": "अगला बोनस",
-    "kitVideo": "वीडियो प्रस्तुति",
-    "showcaseVideo": "सामग्री के बारे में वीडियो",
-    "testimonials": "गवाही",
-    "legal": "कानूनी जानकारी",
-    "buyNow": "अभी खरीदें",
     "offerCountdown": "ऑफ़र समाप्त होने में शेष समय",
     "errorTitle": "इस पृष्ठ को नहीं दिखाया जा सकता",
     "errorText": "अपने कनेक्शन की जांच करें और फिर से कोशिश करें. लिंक अब उपलब्ध नहीं हो सकता है.",
-    "errorRetry": "फिर कोशिश करें",
-    "coverOf": "{nombre} का कवर",
-    "contentsOf": "{nombre} की सामग्री",
-    "viewBonus": "बोनस देखें {numero}",
-    "viewBonusNamed": "बोनस देखें {numero} · {nombre}",
-    "testimonialFrom": "{nombre} से गवाही",
-    "stars": "5 से 5 सितारे",
-    "percentOff": "−{porcentaje}%",
-    "endsIn": "ऑफ़र समाप्त होने में शेष समय {tiempo}",
-    "ourTeam": "हमारी टीम"
+    "errorRetry": "फिर कोशिश करें"
   },
   "post": {
     "paidEyebrow": "आपकी खरीद की पुष्टि की गई है",
@@ -164,13 +147,6 @@ export default {
     "emailInvalid": "एक वैध ईमेल दर्ज करें, जैसे आप@example.com।",
     "messageMin": "कम से कम {minimo} अंक",
     "messageShort": "आपके संदेश को कम से कम {minimo} अक्षरों की आवश्यकता होती है. {faltan} अधिक जाने के लिए."
-  },
-  "returnPurchase": {
-    "title": "आपका आदेश तैयार है!",
-    "text": "आप पहले से ही यहां खरीदारी कर चुके हैं. आपके लिंक तैयार हैं.",
-    "button": "अपनी खरीद देखें",
-    "dismiss": "इस पृष्ठ पर रहें",
-    "close": "बंद करें"
   },
   "supportReply": {
     "subject": "Re: आपका संदेश · {tienda}",
@@ -340,11 +316,6 @@ export default {
     "trustGuaranteeLabel": "{dias} दिन",
     "trustGuaranteeText": "गारंटी"
   },
-  "landingExit": {
-    "exitTitle": "एक सेकंड पर रखें",
-    "exitIntro": "जाने से पहले, देखें कि आप {producto} के साथ क्या प्राप्त करते हैं।",
-    "exitButton": "अभी खरीदें"
-  },
   "backPopup": {
     "modalTitle": "हम आपके लिए एक उपहार है 🎁",
     "modalSubtitle": "जाने से पहले, इस अद्वितीय सीमित समय छूट पर एक नज़र डालें।",
@@ -365,34 +336,6 @@ export default {
     "discount": "छूट",
     "cta": "डिस्काउंट की पेशकश करें"
   },
-  "landingLabels": {
-    "savings": "बचत · {importe}",
-    "access": "तुरंत एक्सेस",
-    "payment": "सुरक्षित भुगतान",
-    "guarantee": "{dias} दिन की गारंटी",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "मुफ़्त",
-    "bonusNumber": "बोनस {numero}",
-    "bonusIncluded": "आपकी खरीद में शामिल",
-    "bonusValue": "मूल्य :",
-    "included": "शामिल हैं",
-    "listen": "ध्वनि को सक्रिय करने के लिए टैप करें",
-    "reference": "कुल मूल्य :",
-    "today": "आज की कीमत :",
-    "customers": "ग्राहक",
-    "rating": "रेटिंग",
-    "satisfaction": "संतुष्टि",
-    "verified": "पुष्टि की खरीद",
-    "allAdded": "सभी आइटम जोड़े",
-    "comboSavings": "बचत · {importe}",
-    "total": "कुल",
-    "rights": "सभी अधिकार सुरक्षित हैं।",
-    "terms": "नियम और शर्तें",
-    "privacy": "गोपनीयता नीति"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "आपके लिए एक विशेष प्रस्ताव",
@@ -411,94 +354,8 @@ export default {
     "postPurchaseVideo": {
       "title": "इस प्रस्ताव का पता लगाएं"
     },
-    "introduction": {
-      "eyebrow": "शुरू करने का एक नया तरीका"
-    },
-    "transformation": {
-      "eyebrow": "पहले और बाद में"
-    },
-    "about": {
-      "eyebrow": "हमारे बारे में"
-    },
-    "showcase": {
-      "eyebrow": "क्या शामिल है"
-    },
-    "comparison": {
-      "eyebrow": "कैसे शुरू करने के लिए चुनें"
-    },
-    "highlights": {
-      "eyebrow": "क्या आप प्राप्त करते हैं",
-      "title": "उपयोग करने में आसान बनाने के लिए बनाया गया"
-    },
-    "offerTimer": {
-      "eyebrow": "सीमित समय का प्रस्ताव",
-      "title": "आज पूरा पैकेज प्राप्त करें",
-      "priceNote": "एक भुगतान, कोई सदस्यता नहीं।"
-    },
-    "bonusCards": {
-      "eyebrow": "आपकी खरीद में शामिल",
-      "title": "इसके साथ आने वाले बोनस, मुफ्त"
-    },
-    "valueStack": {
-      "eyebrow": "जो कुछ भी आप प्राप्त करते हैं",
-      "title": "एक ही भुगतान के लिए सब कुछ"
-    },
-    "riskFree": {
-      "title": "आपके लिए खतरे की कमी"
-    },
-    "combo": {
-      "eyebrow": "अपने पैकेज का निर्माण करें",
-      "title": "आपका ऑर्डर",
-      "upsellText": "इस आदेश के साथ एक छूट पर अतिरिक्त जोड़ें",
-      "allText": "सभी अतिरिक्त जोड़ें",
-      "ctaText": "भुगतान के लिए आगे बढ़ें",
-      "note": "सुरक्षित भुगतान"
-    },
-    "hero": {
-      "ctaText": "किताब की मेरी प्रति प्राप्त करें"
-    },
     "promotion": {
-      "timerLabel": "ऑफ़र समाप्त होने में शेष समय",
-      "spotsText": "इस कीमत पर {cantidad} पद छोड़ दिए गए हैं",
-      "message": "सीमित समय का प्रस्ताव"
-    },
-    "benefits": {
-      "eyebrow": "आपका पूरा किट",
-      "title": "क्या शामिल है?",
-      "subtitle": "एक जगह में आपको सब कुछ चाहिए"
-    },
-    "painPoints": {
-      "eyebrow": "यह किसके लिए है",
-      "title": "क्या यह ध्वनि परिचित है?"
-    },
-    "socialProof": {
-      "eyebrow": "पढ़ने की गवाही",
-      "title": "क्या कहते हैं पाठक"
-    },
-    "bonuses": {
-      "eyebrow": "मुफ्त उपहार",
-      "title": "मुफ्त बोनस शामिल",
-      "subtitle": "ये बोनस आपके ई-पुस्तक के साथ आते हैं"
-    },
-    "summary": {
-      "title": "आपके आदेश में क्या शामिल है"
-    },
-    "steps": {
-      "eyebrow": "तरीका, कदम से कदम",
-      "title": "इसे कैसे लागू करें"
-    },
-    "faq": {
-      "title": "अक्सर पूछे जाने वाले प्रश्न"
-    },
-    "guarantee": {
-      "title": "आपकी खरीद की गारंटी"
-    },
-    "closing": {
-      "ctaText": "अभी खरीदें"
-    },
-    "activity": {
-      "viewersText": "{cantidad} लोग अब इस उत्पाद को देख रहे हैं",
-      "salesText": "{cantidad} खरीदारी की पुष्टि"
+      "timerLabel": "ऑफ़र समाप्त होने में शेष समय"
     }
   }
 };

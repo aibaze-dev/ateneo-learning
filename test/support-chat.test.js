@@ -1,15 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, content, openStore, mockResend } from './helpers';
+import { backend, signedIn, openStore, openCheckout, mockResend } from './helpers';
 import { clientIp } from '../convex/lib/request_ip';
 import { supportChatCopy } from '../shared/purchase-copy.js';
 import { forgetChat, isChatKey, readChat, readEmail, saveChat, saveEmail } from '../src/storefront/support-chat.js';
-
-// The store's classic landing, saved at `subdomain` and published.
-const publishLanding = async (admin, storeId, subdomain) => {
-  await admin.mutation(api.landings.saveDraft, { storeId, subdomain, template: 'classic', draft: content });
-  await admin.mutation(api.landings.publish, { storeId });
-};
 
 vi.mock('../convex/lib/request_ip', () => ({ clientIp: vi.fn(async () => '192.0.2.1') }));
 
@@ -19,7 +13,7 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers();
 
 async function store(t, admin, subdomain) {
   const { storeId } = await openStore(admin, { name: subdomain, main: { key: 'main', name: 'Libro', price: 1000 } });
-  await publishLanding(admin, storeId, subdomain);
+  await openCheckout(admin, storeId, subdomain);
   return storeId;
 }
 

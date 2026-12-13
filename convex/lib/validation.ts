@@ -1,6 +1,5 @@
 import { ConvexError } from 'convex/values';
-import type { MutationCtx } from './functions';
-import { isSupportedCurrency, storeCurrencies } from '../../shared/currencies.js';
+import { isSupportedCurrency } from '../../shared/currencies.js';
 
 export function fail(message: string): never {
   throw new ConvexError(message);
@@ -42,14 +41,6 @@ export function cleanAmount(value: number, label: string, min = 1, max = 99_999_
 export function cleanPercent(value: number, label: string, min = 1) {
   if (!Number.isInteger(value) || value < min || value > 90) fail(`${label}: ingresá un porcentaje entero entre 1 y 90.`);
   return value;
-}
-
-export async function checkNewCurrency(ctx: MutationCtx, value: string) {
-  const code = cleanCurrency(value);
-  const verified = await ctx.db.query('stripeCurrencies').unique();
-  if (!storeCurrencies(verified?.codes).some(currency => currency.code === code)) {
-    fail('Moneda: verificá su disponibilidad en Stripe antes de seleccionarla.');
-  }
 }
 
 export function cleanCurrency(value: string) {

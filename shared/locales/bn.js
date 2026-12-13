@@ -5,7 +5,6 @@ export default {
     "flag": "🇧🇩",
     "nativeName": "বাংলা",
     "locale": "bn-BD",
-    "currency": "BDT",
     "variant": "bengalí de Bangladés, con trato cordial y natural",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
     "noticeRegion": {
@@ -46,26 +45,10 @@ export default {
     "unavailableTitle": "এই পাতাটি উপলব্ধ নয়",
     "unavailableOffer": "এই অফারটি পাওয়া যায়নি। সম্ভবত এটি আর উপলব্ধ নেই।",
     "discountButton": "না, আমি ডিসকাউন্ট চাই",
-    "previousBonus": "পূর্ববর্তী বোনাস",
-    "nextBonus": "পরবর্তী বোনাস",
-    "kitVideo": "ভিডিও উপস্থাপনা",
-    "showcaseVideo": "বিষয়বস্তু সম্পর্কে ভিডিও",
-    "testimonials": "সাক্ষ্য",
-    "legal": "আইনগত তথ্য",
-    "buyNow": "এখনই কিনুন",
     "offerCountdown": "অফার শেষ হতে বাকি",
     "errorTitle": "এই পাতাটি লোড করা যায়নি",
     "errorText": "আপনার সংযোগ পরীক্ষা করে পুনরায় চেষ্টা করুন। লিঙ্কটি সম্ভবত আর উপলব্ধ নয়।",
-    "errorRetry": "আবার চেষ্টা করুন",
-    "coverOf": "{nombre}-এর কভার",
-    "contentsOf": "{nombre}-এর বিষয়বস্তু",
-    "viewBonus": "বোনাস {numero} দেখুন",
-    "viewBonusNamed": "বোনাস {numero} দেখুন · {nombre}",
-    "testimonialFrom": "{nombre} থেকে সাক্ষ্য",
-    "stars": "৫ এর মধ্যে ৫",
-    "percentOff": "−{porcentaje}%",
-    "endsIn": "অফার শেষ হতে বাকি {tiempo}",
-    "ourTeam": "আমাদের দল"
+    "errorRetry": "আবার চেষ্টা করুন"
   },
   "post": {
     "paidEyebrow": "ক্রয় নিশ্চিত করা হয়েছে",
@@ -164,13 +147,6 @@ export default {
     "emailInvalid": "একটি বৈধ ই-মেইল ঠিকানা লিখুন, যেমন you@example.com।",
     "messageMin": "অন্তত {minimo} অক্ষর",
     "messageShort": "আপনার বার্তা অন্তত {minimo} অক্ষরের হতে হবে। আরো {faltan} অক্ষর যোগ করতে হবে।"
-  },
-  "returnPurchase": {
-    "title": "আপনার ক্রয় প্রস্তুত!",
-    "text": "আপনি ইতিমধ্যেই এই স্টোর থেকে কিনেছেন । আপনার অ্যাক্সেস লিঙ্ক আপনার জন্য অপেক্ষা করছে ।",
-    "button": "আপনার ক্রয় দেখুন",
-    "dismiss": "ব্রাউজিং চালিয়ে যাও",
-    "close": "বন্ধ করুন"
   },
   "supportReply": {
     "subject": "Re: আপনার বার্তা · {tienda}",
@@ -340,11 +316,6 @@ export default {
     "trustGuaranteeLabel": "{dias} দিন",
     "trustGuaranteeText": "গ্যারান্টি"
   },
-  "landingExit": {
-    "exitTitle": "এক সেকেন্ড দাঁড়াও",
-    "exitIntro": "যাওয়ার আগে দেখো {producto}-এর সাথে কি পাবে।",
-    "exitButton": "এখনই কিনুন"
-  },
   "backPopup": {
     "modalTitle": "দাঁড়াও, তোমার জন্য একটা উপহার আছে 🎁",
     "modalSubtitle": "যাওয়ার আগে, এই নির্দিষ্ট সময়ের ডিসকাউন্টের দিকে একবার তাকাও।",
@@ -365,34 +336,6 @@ export default {
     "discount": "ছাড়",
     "cta": "ডিসকাউন্ট অফার পেতে"
   },
-  "landingLabels": {
-    "savings": "সাশ্রয় · {importe}",
-    "access": "তাৎক্ষণিক অ্যাক্সেস",
-    "payment": "নিরাপদ পেমেন্ট",
-    "guarantee": "{dias} দিনের গ্যারান্টি",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "বিনামূল্যে",
-    "bonusNumber": "বোনাস {numero}",
-    "bonusIncluded": "আপনার ক্রয়ের সাথে অন্তর্ভুক্ত",
-    "bonusValue": "মান:",
-    "included": "অন্তর্ভুক্ত",
-    "listen": "নীরবতা অপসারণ করতে চাপুন",
-    "reference": "মোট মান:",
-    "today": "আজকের মূল্য:",
-    "customers": "গ্রাহক",
-    "rating": "রেটিং",
-    "satisfaction": "সন্তুষ্টি",
-    "verified": "ক্রয় নিশ্চিত করা হয়েছে",
-    "allAdded": "সব বস্তু যোগ করা হয়েছে",
-    "comboSavings": "সাশ্রয় · {importe}",
-    "total": "মোট",
-    "rights": "সব অধিকার সংরক্ষিত।",
-    "terms": "শর্তাবলি",
-    "privacy": "গোপনীয়তা নীতি"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "তোমার জন্য একটা বিশেষ প্রস্তাব",
@@ -411,94 +354,8 @@ export default {
     "postPurchaseVideo": {
       "title": "এই অফারটি অনুসন্ধান করুন"
     },
-    "introduction": {
-      "eyebrow": "শুরু করার জন্য একটি নতুন উপায়"
-    },
-    "transformation": {
-      "eyebrow": "পূর্বে এবং পরে"
-    },
-    "about": {
-      "eyebrow": "আমাদের সম্পর্কে"
-    },
-    "showcase": {
-      "eyebrow": "কি অন্তর্ভুক্ত করা হয়েছে"
-    },
-    "comparison": {
-      "eyebrow": "কিভাবে শুরু করবেন তা বেছে নিন"
-    },
-    "highlights": {
-      "eyebrow": "আপনি কি পাবেন",
-      "title": "ব্যবহার করা সহজ করার জন্য তৈরি"
-    },
-    "offerTimer": {
-      "eyebrow": "সীমিত সময়ের অফার",
-      "title": "আজ সম্পূর্ণ প্যাকেজটি পেতে",
-      "priceNote": "একবার পরিশোধ · কোন সাবস্ক্রিপশন নেই"
-    },
-    "bonusCards": {
-      "eyebrow": "আপনার ক্রয়ের সাথে অন্তর্ভুক্ত",
-      "title": "বোনাস যা এর সাথে আসে, বিনামূল্যে"
-    },
-    "valueStack": {
-      "eyebrow": "সবকিছুই তুমি পাবে",
-      "title": "এই সব একটি একক পরিশোধ জন্য"
-    },
-    "riskFree": {
-      "title": "আপনার জন্য শূন্য ঝুঁকি"
-    },
-    "combo": {
-      "eyebrow": "আপনার বান্ডেল তৈরি করুন",
-      "title": "আপনার অর্ডার",
-      "upsellText": "এই অর্ডারের সাথে ডিসকাউন্টে অতিরিক্ত যোগ করুন",
-      "allText": "সব অতিরিক্ত যোগ করো",
-      "ctaText": "পেমেন্ট করতে এগিয়ে যান",
-      "note": "নিরাপদ পেমেন্ট"
-    },
-    "hero": {
-      "ctaText": "আমার বইয়ের কপি নিয়ে এসো"
-    },
     "promotion": {
-      "timerLabel": "অফার শেষ হতে বাকি",
-      "spotsText": "এই মূল্যে {cantidad}টি স্পট বাকি আছে",
-      "message": "সীমিত সময়ের অফার"
-    },
-    "benefits": {
-      "eyebrow": "আপনার সম্পূর্ণ কিট",
-      "title": "এর মধ্যে কি আছে?",
-      "subtitle": "সবকিছুই এক জায়গায়"
-    },
-    "painPoints": {
-      "eyebrow": "এটা কার জন্য?",
-      "title": "শুনতে কি পরিচিত লাগছে?"
-    },
-    "socialProof": {
-      "eyebrow": "পাঠকের সাক্ষ্য",
-      "title": "পাঠকরা কি বলছে"
-    },
-    "bonuses": {
-      "eyebrow": "বিনামূল্যে বোনাস",
-      "title": "বিনামূল্যে বোনাস অন্তর্ভুক্ত",
-      "subtitle": "এই বোনাস আপনার ই-বইয়ের সাথে আসে"
-    },
-    "summary": {
-      "title": "আপনার অর্ডারে কি আছে"
-    },
-    "steps": {
-      "eyebrow": "পদ্ধতি, ধাপ প্রতি ধাপ",
-      "title": "কিভাবে তা বাস্তবায়ন করা যায়"
-    },
-    "faq": {
-      "title": "প্রায়শ জিজ্ঞাসিত প্রশ্ন"
-    },
-    "guarantee": {
-      "title": "আপনার কিনতে গ্যারান্টি"
-    },
-    "closing": {
-      "ctaText": "এখনই কিনুন"
-    },
-    "activity": {
-      "viewersText": "{cantidad} জন এই পণ্যটি এখন দেখছে",
-      "salesText": "{cantidad} নিশ্চিত ক্রয়"
+      "timerLabel": "অফার শেষ হতে বাকি"
     }
   }
 };

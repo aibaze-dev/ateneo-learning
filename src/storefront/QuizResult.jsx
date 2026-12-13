@@ -1,14 +1,11 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Check, Gift, Info, ShieldCheck, Star, Target, VolumeX } from 'lucide-react';
-import { storefrontMoney } from '@/lib/storefront-money.js';
+import { Check, Gift, Info, Star, Target, VolumeX } from 'lucide-react';
+import { useVisitorMoney } from './visitorPrices.js';
 import { createConfetti, tint } from './confetti.js';
 import { releaseVsl, takeVsl } from './vslPlayer.js';
 import { displayRef, evaluate, gaugeFor, matches, personalize, quizReferencePrice, resolveRef, statPercent } from '../../shared/quiz.js';
 import { QUIZ_COPY, quizText } from '../../shared/quiz-copy.js';
-import { tieTexts } from '../../shared/locales/index.js';
 
-// The store's promotion line: its default follows the store's language, like on the landing.
-const promotionMessage = view => tieTexts('promotion', { message: view?.content?.promotion?.message }, view?.store?.language).message;
 
 // The chart library is large and only result pages with a chart block need it.
 const QuizChart = lazy(() => import('./QuizChart.jsx'));
@@ -191,13 +188,13 @@ export const TrustRow = ({ items }) => items.length ? <ul className="quiz-trust"
 // The price card, on the quiz's main color. The price charged is always the store's; the
 // crossed-out price is the card's own (or the product's reference price) and only shows
 // when it is higher. `config` is an offer block or the final page's own price settings.
+// A visitor elsewhere reads the amounts in their own currency, as the checkout charges them.
 export function OfferCard({ block: config = {}, view, t, copy, onCheckout, busy, withButton = true }) {
+  const money = useVisitorMoney(view);
   if (!view?.offer?.main) return null;
-  const currency = view.store?.currency || 'USD', money = value => storefrontMoney(value, currency);
   const { main, bonuses = [] } = view.offer;
-  const price = main.price, compare = quizReferencePrice(config, currency) ?? main.compareAtPrice;
+  const price = main.price, compare = quizReferencePrice(config) ?? main.compareAtPrice;
   const was = compare > price ? compare : null, save = was ? Math.round((was - price) / was * 100) : 0;
-  const promotion = view.content?.promotion?.enabled && String(promotionMessage(view) || '').trim();
   const sales = view.activity?.sales >= 10 ? view.activity.sales : 0;
   const showBonuses = config.showBonuses !== false && bonuses.length > 0;
   const badge = t(config.badge) || (save > 0 ? quizText(copy, 'save', { porcentaje: save }) : '');
@@ -205,7 +202,6 @@ export function OfferCard({ block: config = {}, view, t, copy, onCheckout, busy,
     {config.title && <h2><Rich text={t(config.title)} /></h2>}
     <div className="quiz-offer">
       {badge && <span className="quiz-offer-ribbon">{badge}</span>}
-      {promotion && <p className="quiz-offer-promo">{promotion}</p>}
       <p className="quiz-offer-label">{t(config.label) || main.name}</p>
       {was && <p className="quiz-offer-was"><s aria-label={quizText(copy, 'regularPrice', { precio: money(was) })}>{money(was)}</s>{save > 0 && <span className="quiz-offer-save">−{save}%</span>}</p>}
       <p className="quiz-offer-price"><span className="quiz-sparkle is-left" aria-hidden="true">✦</span><span className="sr-only">{was ? copy.todayPrice : copy.price} </span><span className="quiz-offer-amount">{money(price)}</span><span className="quiz-sparkle is-right" aria-hidden="true">✦</span></p>
@@ -226,7 +222,6 @@ export function QuizBlocks({ blocks = [], context, view, copy = QUIZ_COPY.en, on
     if (b.type === 'video' && !b.videoUrl) return null;
     if (b.type === 'guarantee' && !hasGuarantee(b)) return null;
     if (b.type === 'offer' && !view?.offer) return null;
-    if (b.type === 'promotion' && !(view?.content?.promotion?.enabled && promotionMessage(view))) return null;
     const data = (b.points || []).map(p => ({ label: t(p.label), value: evaluate(p.expression, context) }));
     const value = b.ref ? resolveRef(b.ref, context) : null;
     const plain = ['planSummary', 'rating', 'nowAfter', 'gauge', 'stats', 'offer', 'guarantee'].includes(b.type);
@@ -252,7 +247,6 @@ export function QuizBlocks({ blocks = [], context, view, copy = QUIZ_COPY.en, on
       {['line', 'bar'].includes(b.type) && <><div className="quiz-chart" role="img" aria-label={t(b.title)}><Suspense fallback={<div style={{ height: CHART_HEIGHT }} />}><QuizChart type={b.type} data={data} name={t(b.legend) || copy.chartValue} height={CHART_HEIGHT} /></Suspense></div><table className="quiz-data"><caption>{t(b.legend) || copy.chartValues}</caption><tbody>{data.map((p, i) => <tr key={i}><th>{p.label}</th><td>{p.value ?? '—'}</td></tr>)}</tbody></table></>}
       {['benefits', 'testimonials'].includes(b.type) && (b.items || []).map((item, i) => <article key={i}><Img src={item.imageUrl} className="quiz-image" /><h3>{t(item.title)}</h3><p>{t(item.text)}</p></article>)}
       {b.type === 'faq' && (b.items || []).map((item, i) => <details key={i}><summary>{t(item.title)}</summary><p>{t(item.text)}</p></details>)}
-      {b.type === 'promotion' && <p className="quiz-offer-promo">{promotionMessage(view)}</p>}
     </section>;
   });
 }
@@ -278,7 +272,7 @@ export default function QuizResult({ result, context, view, copy, onCheckout, bu
   const hasOffer = blocks.some(b => b.type === 'offer' && b.enabled !== false && matches(b.when, context));
   // Without an offer block of its own, the price goes right under the title.
   const priceTop = !hasOffer && result.showPrice !== false && view?.offer;
-  const price = { compareAtPrice: result.compareAtPrice, compareAtCurrency: result.compareAtCurrency, label: result.priceLabel, note: result.priceNote, badge: result.priceBadge, buttonText: result.buttonText, trust: result.trust };
+  const price = { compareAtPrice: result.compareAtPrice, label: result.priceLabel, note: result.priceNote, badge: result.priceBadge, buttonText: result.buttonText, trust: result.trust };
   const name = context.contact?.name ? String(context.contact.name).trim().split(/\s+/)[0] : '';
   return <div className="quiz-result">
     {celebrate && <canvas ref={canvas} className="quiz-confetti" aria-hidden="true" />}

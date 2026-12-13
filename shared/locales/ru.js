@@ -5,7 +5,6 @@ export default {
     "flag": "🇷🇺",
     "nativeName": "Русский",
     "locale": "ru-RU",
-    "currency": "RUB",
     "variant": "ruso de Rusia, con trato cordial y natural",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
     "noticeRegion": {
@@ -46,26 +45,10 @@ export default {
     "unavailableTitle": "Эта страница недоступна",
     "unavailableOffer": "Эта оферта не может быть найдена, она может быть уже недоступна.",
     "discountButton": "Нет, я хочу скидки",
-    "previousBonus": "Предыдущий бонус",
-    "nextBonus": "Следующий бонус",
-    "kitVideo": "Видео презентация",
-    "showcaseVideo": "Видео о контенте",
-    "testimonials": "Свидетели",
-    "legal": "Юридическая информация",
-    "buyNow": "Купить сейчас",
     "offerCountdown": "До конца предложения",
     "errorTitle": "Эта страница не может быть отображена",
     "errorText": "Проверьте связь и попробуйте снова. Ссылка может больше не быть доступной.",
-    "errorRetry": "Попробовать снова",
-    "coverOf": "Покрытие {nombre}",
-    "contentsOf": "Содержание {nombre}",
-    "viewBonus": "Посмотреть бонус {numero}",
-    "viewBonusNamed": "Посмотреть бонус {numero} · {nombre}",
-    "testimonialFrom": "Свидетельство от {nombre}",
-    "stars": "5 из 5 звезд",
-    "percentOff": "−{porcentaje}%",
-    "endsIn": "До конца предложения {tiempo}",
-    "ourTeam": "Наша команда"
+    "errorRetry": "Попробовать снова"
   },
   "post": {
     "paidEyebrow": "Ваша покупка подтверждена",
@@ -164,13 +147,6 @@ export default {
     "emailInvalid": "Введите валидный адрес электронной почты, например, you@example.com.",
     "messageMin": "По крайней мере {minimo} персонажа.",
     "messageShort": "Ваше сообщение требует не менее {minimo} символов. {faltan} дополнительно."
-  },
-  "returnPurchase": {
-    "title": "Ваш заказ готов!",
-    "text": "Вы уже сделали покупку здесь. Ваши ссылки готовы.",
-    "button": "Смотреть Вашу покупку",
-    "dismiss": "Оставайтесь на этой странице",
-    "close": "Закрыть"
   },
   "supportReply": {
     "subject": "Re: Ваше сообщение · {tienda}",
@@ -340,11 +316,6 @@ export default {
     "trustGuaranteeLabel": "{dias} дн.",
     "trustGuaranteeText": "Гарантия"
   },
-  "landingExit": {
-    "exitTitle": "Дайте в секунду",
-    "exitIntro": "Перед тем, как уйти, посмотрите, что вы получаете с {producto}.",
-    "exitButton": "Купить сейчас"
-  },
   "backPopup": {
     "modalTitle": "У нас есть подарок для вас. 🎁",
     "modalSubtitle": "Перед тем, как вы отправитесь, посмотрите на этот эксклюзивный скид на ограниченное время.",
@@ -365,34 +336,6 @@ export default {
     "discount": "Скидка",
     "cta": "Получите скидную оферту"
   },
-  "landingLabels": {
-    "savings": "Экономия · {importe}",
-    "access": "Мгновенный доступ",
-    "payment": "Безопасная оплата",
-    "guarantee": "Гарантия на {dias} дня",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Бесплатно",
-    "bonusNumber": "Бонус {numero}",
-    "bonusIncluded": "Включенный в Вашу покупку",
-    "bonusValue": "Стойности :",
-    "included": "Включен",
-    "listen": "Нажмите, чтобы активировать звук",
-    "reference": "Общая стоимость :",
-    "today": "Сегодняшняя цена:",
-    "customers": "Клиенты",
-    "rating": "Рейтинг",
-    "satisfaction": "Удовлетворение",
-    "verified": "Проверка покупки",
-    "allAdded": "Все предметы добавлены",
-    "comboSavings": "Экономия · {importe}",
-    "total": "Итого",
-    "rights": "Все права защищены.",
-    "terms": "Условия покупки",
-    "privacy": "Политика конфиденциальности"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Специальная оферта для вас",
@@ -411,94 +354,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Исследуйте эту оферту"
     },
-    "introduction": {
-      "eyebrow": "Новый способ начать"
-    },
-    "transformation": {
-      "eyebrow": "до и после"
-    },
-    "about": {
-      "eyebrow": "О нас"
-    },
-    "showcase": {
-      "eyebrow": "Что включено"
-    },
-    "comparison": {
-      "eyebrow": "Выберите, как начать"
-    },
-    "highlights": {
-      "eyebrow": "Что вы получаете",
-      "title": "Сделано для того, чтобы быть легко использовать"
-    },
-    "offerTimer": {
-      "eyebrow": "Ограниченное время оферты",
-      "title": "Получите полный пакет сегодня",
-      "priceNote": "Один платеж, нет подписки"
-    },
-    "bonusCards": {
-      "eyebrow": "Включенный в Вашу покупку",
-      "title": "Бонусы, которые приходят с ним, бесплатные"
-    },
-    "valueStack": {
-      "eyebrow": "Все, что вы получаете",
-      "title": "Все это за одну плату"
-    },
-    "riskFree": {
-      "title": "Низкий риск для вас"
-    },
-    "combo": {
-      "eyebrow": "Создайте свой пакет",
-      "title": "Ваш заказ",
-      "upsellText": "Добавьте экстрасы по скидке с этим заказом",
-      "allText": "Добавить все экстра",
-      "ctaText": "Перейти к оплате",
-      "note": "Безопасная оплата"
-    },
-    "hero": {
-      "ctaText": "Получите мою копию книги"
-    },
     "promotion": {
-      "timerLabel": "До конца предложения",
-      "spotsText": "{cantidad} места остались по этой цене",
-      "message": "Ограниченное время оферты"
-    },
-    "benefits": {
-      "eyebrow": "Ваш полный кит",
-      "title": "Что входит?",
-      "subtitle": "Все, что вам нужно в одном месте"
-    },
-    "painPoints": {
-      "eyebrow": "Для кого это",
-      "title": "Звучит ли это знакомо?"
-    },
-    "socialProof": {
-      "eyebrow": "Свидетельства читателей",
-      "title": "Что говорят читатели"
-    },
-    "bonuses": {
-      "eyebrow": "Бесплатный подарок",
-      "title": "Бесплатные бонусы включены",
-      "subtitle": "Эти бонусы приходят с вашей электронной книгой"
-    },
-    "summary": {
-      "title": "Что включает в себя ваш заказ"
-    },
-    "steps": {
-      "eyebrow": "Метод, шаг за шагом",
-      "title": "Как сделать это на практике"
-    },
-    "faq": {
-      "title": "Часто задаваемые вопросы"
-    },
-    "guarantee": {
-      "title": "Ваша гарантия покупки"
-    },
-    "closing": {
-      "ctaText": "Купить сейчас"
-    },
-    "activity": {
-      "viewersText": "{cantidad} человека сейчас смотрят этот продукт",
-      "salesText": "{cantidad} подтвержденных покупок"
+      "timerLabel": "До конца предложения"
     }
   }
 };

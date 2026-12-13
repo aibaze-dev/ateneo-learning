@@ -5,7 +5,6 @@ export default {
     "flag": "🇸🇰",
     "nativeName": "Slovenčina",
     "locale": "sk-SK",
-    "currency": "EUR",
     "variant": "eslovaco de Eslovaquia, con trato cordial y natural",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
     "noticeRegion": {
@@ -46,26 +45,10 @@ export default {
     "unavailableTitle": "Táto stránka nie je k dispozícii",
     "unavailableOffer": "Táto ponuka nebola nájdená, možno už nie je k dispozícii.",
     "discountButton": "No, chcem zľavu",
-    "previousBonus": "Predchádzajúci bonus",
-    "nextBonus": "Ďalší bonus",
-    "kitVideo": "Video prezentácia",
-    "showcaseVideo": "Video o obsahu",
-    "testimonials": "svedectvo",
-    "legal": "Právne informácie",
-    "buyNow": "Kúpiť teraz",
     "offerCountdown": "Ponuka končí o",
     "errorTitle": "Táto stránka nemôže byť zobrazená",
     "errorText": "Skontrolujte svoj pripojenie a skúste znova. Odkaz už nemusí byť k dispozícii.",
-    "errorRetry": "Skúsiť znova",
-    "coverOf": "Obsah {nombre}",
-    "contentsOf": "Obsah {nombre}",
-    "viewBonus": "Zobraziť bonusy {numero}",
-    "viewBonusNamed": "Zobraziť bonusy {numero} · {nombre}",
-    "testimonialFrom": "Svedectvo od {nombre}",
-    "stars": "5 z 5 hviezd",
-    "percentOff": "−{porcentaje}%",
-    "endsIn": "Ponuka končí o {tiempo}",
-    "ourTeam": "Náš tím"
+    "errorRetry": "Skúsiť znova"
   },
   "post": {
     "paidEyebrow": "Váš nákup je potvrdený",
@@ -164,13 +147,6 @@ export default {
     "emailInvalid": "Zadajte platnú e-mailovú správu, ako je napríklad you@example.com.",
     "messageMin": "Minimálne {minimo} znakov",
     "messageShort": "Vaša správa potrebuje minimálne {minimo} znakov. {faltan} viac ísť."
-  },
-  "returnPurchase": {
-    "title": "Vaša objednávka je pripravená!",
-    "text": "Už ste si kúpili tu, vaše odkazy sú pripravené.",
-    "button": "Pozrite si Vašu nákup",
-    "dismiss": "Zostaňte na tejto stránke",
-    "close": "Zavrieť"
   },
   "supportReply": {
     "subject": "Re: Vaša správa · {tienda}",
@@ -340,11 +316,6 @@ export default {
     "trustGuaranteeLabel": "{dias} dní",
     "trustGuaranteeText": "záruka"
   },
-  "landingExit": {
-    "exitTitle": "držať na druhej",
-    "exitIntro": "Predtým, než pôjdete, pozrite sa, čo dostanete s {producto}.",
-    "exitButton": "Kúpiť teraz"
-  },
   "backPopup": {
     "modalTitle": "Čakaj! máme pre teba darček 🎁",
     "modalSubtitle": "Predtým, než pôjdete, pozrite sa na túto exkluzívnu zľavu na obmedzený čas.",
@@ -365,34 +336,6 @@ export default {
     "discount": "Zľava",
     "cta": "Získajte zľavovú ponuku"
   },
-  "landingLabels": {
-    "savings": "Úspora · {importe}",
-    "access": "Okamžitý prístup",
-    "payment": "Bezpečná platba",
-    "guarantee": "{dias}-dňová záruka",
-    "discount": "−{porcentaje}%",
-    "hours": "h",
-    "minutes": "min",
-    "seconds": "s",
-    "free": "Zadarmo",
-    "bonusNumber": "bonusy {numero}",
-    "bonusIncluded": "zahrnutý s Vaším nákupom",
-    "bonusValue": "hodnota :",
-    "included": "zahrnuté",
-    "listen": "Ťuknite na aktiváciu zvuku",
-    "reference": "Celková hodnota :",
-    "today": "Dnešná cena:",
-    "customers": "Zákazníci",
-    "rating": "Hodnotenie",
-    "satisfaction": "uspokojenie",
-    "verified": "overené nákupy",
-    "allAdded": "Všetky položky pridané",
-    "comboSavings": "Úspora · {importe}",
-    "total": "Spolu",
-    "rights": "Všetky práva vyhradené.",
-    "terms": "Obchodné podmienky",
-    "privacy": "Politika súkromia"
-  },
   "sections": {
     "postPurchase": {
       "eyebrow": "Špeciálna ponuka pre vás",
@@ -411,94 +354,8 @@ export default {
     "postPurchaseVideo": {
       "title": "Objavte túto ponuku"
     },
-    "introduction": {
-      "eyebrow": "Nový spôsob, ako začať"
-    },
-    "transformation": {
-      "eyebrow": "Pred a po"
-    },
-    "about": {
-      "eyebrow": "O nás"
-    },
-    "showcase": {
-      "eyebrow": "Čo je zahrnuté"
-    },
-    "comparison": {
-      "eyebrow": "Vyberte si, ako sa začať"
-    },
-    "highlights": {
-      "eyebrow": "Čo dostávate",
-      "title": "Urobené tak, aby bolo ľahké používať"
-    },
-    "offerTimer": {
-      "eyebrow": "Limitovaná ponuka času",
-      "title": "Získajte kompletný balík dnes",
-      "priceNote": "Jedna platba, žiadna predplatná"
-    },
-    "bonusCards": {
-      "eyebrow": "zahrnutý s Vaším nákupom",
-      "title": "Bonusy, ktoré prichádzajú s ním, zadarmo"
-    },
-    "valueStack": {
-      "eyebrow": "Všetko čo dostanete",
-      "title": "To všetko za jednu platbu"
-    },
-    "riskFree": {
-      "title": "Zero riziko pre vás"
-    },
-    "combo": {
-      "eyebrow": "Vytvorte si svoj balík",
-      "title": "Vaša objednávka",
-      "upsellText": "Pridajte extra na zľavu s týmto príkazom",
-      "allText": "Pridajte všetky extra",
-      "ctaText": "Prejsť k platbe",
-      "note": "Bezpečná platba"
-    },
-    "hero": {
-      "ctaText": "Získajte moju kópiu knihy"
-    },
     "promotion": {
-      "timerLabel": "Ponuka končí o",
-      "spotsText": "{cantidad} položiek ponechaných za túto cenu",
-      "message": "Limitovaná ponuka času"
-    },
-    "benefits": {
-      "eyebrow": "Váš kompletný kit",
-      "title": "Čo je zahrnuté?",
-      "subtitle": "Všetko, čo potrebujete na jednom mieste"
-    },
-    "painPoints": {
-      "eyebrow": "Pre koho je toto",
-      "title": "Znie to známe?"
-    },
-    "socialProof": {
-      "eyebrow": "čitateľské svedectvo",
-      "title": "Čo čitatelia hovoria"
-    },
-    "bonuses": {
-      "eyebrow": "Voľný darček",
-      "title": "Voľné bonusy zahrnuté",
-      "subtitle": "Tieto bonusy prichádzajú s vašou e-knihou"
-    },
-    "summary": {
-      "title": "Čo vaša objednávka obsahuje"
-    },
-    "steps": {
-      "eyebrow": "Metóda, krok za krokom",
-      "title": "Ako to urobiť do praxe"
-    },
-    "faq": {
-      "title": "Často kladené otázky"
-    },
-    "guarantee": {
-      "title": "Vaša nákupná záruka"
-    },
-    "closing": {
-      "ctaText": "Kúpiť teraz"
-    },
-    "activity": {
-      "viewersText": "{cantidad} ľudí sa na tento produkt teraz pozýva",
-      "salesText": "{cantidad} potvrdených nákupov"
+      "timerLabel": "Ponuka končí o"
     }
   }
 };

@@ -1,7 +1,6 @@
 // What a store language still lacks, compared with en.js. The tests (test/languages.test.js)
 // and the panel's «Idiomas» page read the same answer.
 import { ENGLISH, LOCALES } from './index.js';
-import { isSupportedCurrency } from '../currencies.js';
 import { placeholders } from '../translate.js';
 import { POST_OPTIONAL_FIELDS } from '../purchase-copy.js';
 
@@ -33,13 +32,12 @@ export function missing(reference, copy, path, optional = []) {
 }
 
 function metaProblems(code, meta = {}) {
-  const problems = ['name', 'flag', 'nativeName', 'locale', 'currency', 'variant'].filter(field => !String(meta[field] ?? '').trim()).map(field => `meta.${field}: falta`);
+  const problems = ['name', 'flag', 'nativeName', 'locale', 'variant'].filter(field => !String(meta[field] ?? '').trim()).map(field => `meta.${field}: falta`);
   if (meta.locale) {
     let language = '';
     try { language = new Intl.Locale(meta.locale).language; } catch { /* reported below */ }
     if (language !== code) problems.push(`meta.locale: «${meta.locale}» no es un locale del idioma ${code}`);
   }
-  if (meta.currency && !isSupportedCurrency(meta.currency)) problems.push(`meta.currency: la moneda ${meta.currency} no está en shared/currencies.js`);
   const region = meta.noticeRegion ?? {};
   if (!region.code || !region.label) problems.push('meta.noticeRegion: faltan code o label');
   for (const list of ['names', 'places']) if (!(region[list]?.length > 1) || region[list].some(item => !String(item).trim())) problems.push(`meta.noticeRegion.${list}: se necesitan al menos 2`);

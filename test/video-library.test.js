@@ -19,22 +19,19 @@ describe('video library', () => {
     const kit = 'https://example-123.convex.cloud/api/storage/8b0f2a51-6c1d-4f2e-9a7b-3d5e6f708192';
     const quiz = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
 
-    const { offerId, storeId: source } = await storeWith(admin, 'Tienda con videos', vsl);
-    // The kit video is used twice; the library shows it once.
-    await admin.mutation(api.landings.saveDraft, { storeId: source, subdomain: 'fuente', template: 'classic', draft: { ...content, benefits: { ...content.benefits, videoUrl: kit } } });
-    await t.run(async ctx => {
-      const landing = await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offerId)).unique();
-      await ctx.db.patch(landing._id, { draft: { ...landing.draft, postPurchaseVideo: { enabled: true, title: 'VSL', url: kit } } });
-      // Quiz drafts are free-form: videos nested in steps are found too; empty fields are skipped.
-      await ctx.db.insert('landings', { offerId, template: 'quiz', draft: content, quizDraft: { steps: [{ id: 'a', videoUrl: '' }, { id: 'b', videoUrl: quiz }] } });
-    });
+    const { offerId } = await storeWith(admin, 'Tienda con videos', vsl);
+    // The kit video is in the checkout's draft and in what is published; the library shows it once.
+    await admin.mutation(api.offer_checkout.saveDraft, { offerId, content: { ...content, postPurchaseVideo: { enabled: true, title: 'VSL', url: kit } } });
+    await admin.mutation(api.offer_checkout.publish, { offerId });
+    // Quiz drafts are free-form: videos nested in steps are found too; empty fields are skipped.
+    await t.run(ctx => ctx.db.insert('landings', { offerId, language: 'en', kind: 'quiz', quizDraft: { steps: [{ id: 'a', videoUrl: '' }, { id: 'b', videoUrl: quiz }] } }));
     const target = await storeWith(admin, 'Tienda nueva');
 
     for (const client of [t, stranger]) await expect(client.query(api.media.videoLibrary, {})).rejects.toThrow();
 
     expect(await admin.query(api.media.videoLibrary, {})).toEqual([{
       offerId, name: 'Tienda con videos',
-      videos: [{ url: vsl, label: 'VSL del downsell' }, { url: kit, label: 'Landing · Video del kit' }, { url: quiz, label: 'Quiz · Video' }],
+      videos: [{ url: vsl, label: 'VSL del downsell' }, { url: quiz, label: 'Quiz · Video' }, { url: kit, label: 'Página de compra · VSL post-compra' }],
     }]);
 
     // Reusing keeps the same storage URL: both stores point to one stored file.

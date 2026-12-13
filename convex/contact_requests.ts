@@ -1,16 +1,18 @@
 import { v } from 'convex/values';
-import { marketName, offerName } from './lib/sale';
+import { marketName, publicStoreName } from './lib/sale';
 import { internal } from './_generated/api';
 import { internalAction, internalMutation, internalQuery, mutation, query } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
-import { checkoutRecord, purchaseContent } from './lib/landing_records';
+import { checkoutRecord } from './lib/landing_records';
+import { purchaseContent } from './lib/purchase';
 import type { Doc, QueryCtx } from './lib/functions';
 import { cleanText, fail } from './lib/validation';
 import { hashIp } from './lib/analytics_ip';
 import { clientIp } from './lib/request_ip';
 import { resendSettings, sendEmail } from './lib/resend';
-import { supportReplyEmail, supportUrl, type SupportReply } from './emails';
+import { supportReplyEmail, supportReplySubject, supportUrl, type SupportReply } from './emails';
 import { emailStatus } from './schema';
+import { purchasePresentation } from '../shared/checkout-content.js';
 
 // Public support form of a store (/soporte). No session: anyone with the link can write,
 // so the server validates every field and bounds how often one email or address can send.
@@ -88,14 +90,8 @@ export const page = query({
     if (!record) return null;
     const content = await purchaseContent(ctx, record.store);
     return {
-      storeName: record.store.name,
-      presentation: {
-        postLabels: content?.postLabels ?? {}, language: record.store.language ?? '',
-        accentColor: content?.style?.accentColor ?? '',
-        brandName: content?.footer?.brandName ?? '',
-        termsUrl: content?.footer?.termsUrl ?? '',
-        privacyUrl: content?.footer?.privacyUrl ?? '',
-      },
+      storeName: content.footer?.brandName || record.store.mainProductName,
+      presentation: purchasePresentation(content, record.store.language),
     };
   },
 });
@@ -184,13 +180,19 @@ export const list = query({
     const rows = await (status === 'all'
       ? ctx.db.query('contactRequests').withIndex('by_store', q => q.eq('storeId', storeId))
       : ctx.db.query('contactRequests').withIndex('by_store_status', q => q.eq('storeId', storeId).eq('status', status))).order('desc').take(LIST_LIMIT);
+    // "Open in my email" uses the same localized subject as an in-app reply.
+    if (!rows.length) return [];
+    const store = await ctx.db.get(storeId);
+    const content = store && await purchaseContent(ctx, store);
+    const name = await publicStoreName(ctx, store, content?.footer?.brandName);
+    const replySubject = name ? supportReplySubject(store?.language ?? 'en', name) : '';
     const items = await Promise.all(rows.map(async row => {
       const order = row.orderId ? await ctx.db.get(row.orderId) : null;
       const { rows: replies, lastAt, lastFrom } = await conversation(ctx, row);
       return {
         _id: row._id,
         createdAt: row._creationTime,
-        email: row.email,
+        email: row.email, replySubject,
         message: row.message,
         status: row.status,
         closedAt: row.closedAt ?? null,
@@ -308,16 +310,10 @@ export const replyContext = internalQuery({
     return {
       email: item.email,
       to: request.email, reply: item.message, question,
-      storeName: await offerName(ctx, store), language: store?.language ?? '',
+      storeName: await publicStoreName(ctx, store, content?.footer?.brandName), language: store?.language ?? '',
       // The button opens this conversation on /soporte, from any device.
       supportUrl: help && chat ? `${help}?chat=${encodeURIComponent(chat)}` : help,
-      presentation: {
-        postLabels: content?.postLabels ?? {}, language: store?.language ?? '',
-        accentColor: content?.style?.accentColor ?? '',
-        brandName: content?.footer?.brandName ?? '',
-        termsUrl: content?.footer?.termsUrl ?? '',
-        privacyUrl: content?.footer?.privacyUrl ?? '',
-      },
+      presentation: purchasePresentation(content, store?.language),
     };
   },
 });
@@ -371,7 +367,7 @@ export const sendReply = internalAction({
     // The email asks the buyer to answer through the support form; a direct answer still
     // goes to EMAIL_REPLY_TO when it is set, like the purchase email.
     const result = await sendEmail(settings.apiKey, { ...message, from: settings.from, replyTo: settings.replyTo }, `support-reply-${replyId}${data.email.round ? `-${data.email.round}` : ''}`);
-    if (result.ok) return await done('sent');
+    if (result.ok === true) return await done('sent');
     console.error('Resend support reply failed', result.error, attempts);
     if (result.retryable && attempts < MAX_ATTEMPTS) {
       return await ctx.runMutation(internal.contact_requests.recordReply, { replyId, status: 'pending', attempts, error: result.error, retryInMs: RETRY_BASE_MS * 2 ** (attempts - 1) });

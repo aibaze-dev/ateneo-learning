@@ -97,7 +97,7 @@ export default function OfferLanguagesPage() {
   if (status.languages.length === 0) return <div className="mx-auto max-w-3xl space-y-4">
     {back}
     <EmptyState title="Todavía no hay nada que traducir">
-      <p>La oferta se escribe en {original?.name.toLowerCase()} y por ahora solo se vende en ese idioma. Cuando abras un mercado en otro, su landing, su quiz y su checkout se traducen solos y los revisás acá.</p>
+      <p>La oferta se escribe en {original?.name.toLowerCase()} y por ahora solo se vende en ese idioma. Cuando abras un mercado en otro, el checkout y los productos se traducen solos y los revisás acá. El quiz de cada mercado se edita en ese mercado.</p>
       <Button asChild><Link to={offerPath(offerId)}>Abrir un mercado</Link></Button>
     </EmptyState>
   </div>;
@@ -123,7 +123,7 @@ export default function OfferLanguagesPage() {
     <div className="space-y-3">
       {back}
       <h1 id="languages-title" className="text-3xl font-semibold tracking-tight">Idiomas</h1>
-      <p className="text-sm leading-6 text-muted-foreground">La oferta se escribe en {original?.flag} {original?.name.toLowerCase()}. Cada otro idioma muestra la misma landing, el mismo quiz y el mismo checkout con sus textos traducidos. Lo que corrijas a mano no se vuelve a traducir.</p>
+      <p className="text-sm leading-6 text-muted-foreground">La oferta se escribe en {original?.flag} {original?.name.toLowerCase()}. Cada otro idioma muestra el mismo checkout y los mismos productos con sus textos traducidos. Lo que corrijas a mano no se vuelve a traducir.</p>
     </div>
 
     <div className="catalog-segmented" role="group" aria-label="Idiomas de la oferta">{status.languages.map(row => {
@@ -136,8 +136,8 @@ export default function OfferLanguagesPage() {
     <div className="dashboard-card flex flex-wrap items-center justify-between gap-4 p-5">
       <div className="min-w-0 space-y-1">
         <p className="flex items-center gap-2 font-medium"><Languages className="size-5 text-primary" aria-hidden="true" />{current.pending ? `${current.pending} ${current.pending === 1 ? 'texto sin traducir' : 'textos sin traducir'} a ${name}` : `Todo traducido a ${name}`}</p>
-        <p className="text-sm text-muted-foreground">{current.texts} textos en la oferta · {current.stores} {current.stores === 1 ? 'tienda' : 'tiendas'} en este idioma. Lo que falta se muestra en {original?.name.toLowerCase()} hasta traducirlo.</p>
-        {list?.products.length > 0 && <p className="text-sm text-muted-foreground">Incluye {list.products.length === 1 ? 'un producto' : `${list.products.length} productos`} sin su nombre o su descripción en {name}: {list.products.map((product, index) => <span key={product.productId}>{index > 0 && ', '}<Link className="underline underline-offset-4" to={`${productsPath(offerId)}/${product.productId}`}>{product.text}</Link></span>)}. Se traducen con el botón, o los escribís en cada producto.</p>}
+        <p className="text-sm text-muted-foreground">{current.texts} textos en la oferta · {current.stores} {current.stores === 1 ? 'tienda' : 'tiendas'} en este idioma. Los productos conservan su última traducción mientras se prepara la nueva.</p>
+        {list?.products.length > 0 && <p className="text-sm text-muted-foreground">Incluye {list.products.length === 1 ? 'un producto' : `${list.products.length} productos`} sin su nombre o su descripción en {name}: {list.products.map((product, index) => <span key={product.productId}>{index > 0 && ', '}<Link className="underline underline-offset-4" to={`${productsPath(offerId)}/${product.productId}?idioma=${code}`}>{product.text}</Link></span>)}. Podés reintentar la traducción o corregir la ficha.</p>}
       </div>
       <Button type="button" onClick={translatePending} disabled={busy || !current.pending}>{busy ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}{busy ? 'Traduciendo…' : 'Traducir lo pendiente'}</Button>
       <div className="basis-full"><ErrorAlert>{error}</ErrorAlert>{notice && <p className="text-sm text-muted-foreground" role="status">{notice}</p>}</div>
@@ -150,7 +150,7 @@ export default function OfferLanguagesPage() {
           <div className="catalog-segmented">{FILTERS.map(item => <button key={item.id} type="button" className={cn(filter === item.id && 'is-active')} aria-pressed={filter === item.id} onClick={() => setFilter(item.id)}>{item.label}</button>)}</div>
         </div>
         <Field label="Buscar un texto">{props => <Input {...props} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Una palabra del original o de la traducción" />}</Field>
-        {texts.length === 0 ? <p className="text-sm text-muted-foreground">{list.texts.length === 0 ? 'La oferta todavía no tiene textos propios: armá su landing, su quiz o su checkout.' : 'Ningún texto coincide con este filtro.'}</p>
+        {texts.length === 0 ? <p className="text-sm text-muted-foreground">{list.texts.length === 0 ? 'La oferta todavía no tiene textos propios para traducir: se cargan en su checkout y en el downsell.' : 'Ningún texto coincide con este filtro.'}</p>
           : <ul className="divide-y border-t">{texts.map(row => <TextRow key={`${code}-${row.key}-${row.text ?? ''}`} row={row} disabled={busy} onSave={(key, text) => saveText({ offerId, language: code, key, text })} />)}</ul>}
       </section>
 

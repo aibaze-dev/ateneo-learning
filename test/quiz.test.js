@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, openStore, content, mockStripe, sendWebhook, stripeEvent, WEBHOOK_SECRET, claudeReply } from './helpers';
-import { createAdvancedQuizTemplate as createQuizTemplate, createQuizTemplate as createFunnelTemplate, feedbackFor, gaugeFor, statPercent, personalize, validateQuiz, assertQuiz, evaluate, contextFor, initialSession, advanceSession, validateAnswer, newStep, nextStep, resultFor, applicableQuestions } from '../shared/quiz.js';
+import { STORE_LANGUAGES } from '../shared/languages.js';
+import { quizCopy } from '../shared/quiz-copy.js';
+import { backend, signedIn, openStore, mockStripe, sendWebhook, stripeEvent, WEBHOOK_SECRET, claudeReply } from './helpers';
+import { createAdvancedQuizTemplate as createQuizTemplate, createQuizTemplate as createFunnelTemplate, feedbackFor, gaugeFor, statPercent, personalize, validateQuiz, assertQuiz, evaluate, contextFor, initialSession, advanceSession, validateAnswer, newStep, resultFor, applicableQuestions } from '../shared/quiz.js';
 vi.mock('../convex/lib/analytics_ip', async original => ({...await original(),requestIp:vi.fn(async()=> '192.0.2.1')}));
 const token=()=>crypto.randomUUID()+crypto.randomUUID();
 const command=(session,value,direction='next')=>({revision:session.revision,commandId:crypto.randomUUID(),value,direction});
@@ -9,8 +11,8 @@ const answerFor=step=>({single:step.options?.[0]?.id,multiple:[step.options?.[0]
 const tiny=()=>{const q=createQuizTemplate('Guía');q.steps=[newStep('single','choice'),{...newStep('contact','contact'),required:true}];q.calculations=[];q.results=[{id:'general',default:true,title:'Resultado',blocks:[{id:'offer',type:'offer'}]}];return q;};
 beforeEach(()=>{vi.stubEnv('ADMIN_EMAILS','owner@example.com');vi.stubEnv('STRIPE_SECRET_KEY','sk_test_only');vi.stubEnv('STRIPE_WEBHOOK_SECRET',WEBHOOK_SECRET);});
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();});
-async function fixture(options={}){const t=backend(),admin=await signedIn(t,'owner@example.com');const store=await openStore(admin,{name:'Tienda',main:{key:'guide',name:'Guía',price:2700},...options});return {t,admin,...store,main:store.ids.guide};}
-async function publish(f,q=tiny()){await f.admin.mutation(api.quizzes.save,{storeId:f.storeId,subdomain:'guide',quiz:q});await f.admin.mutation(api.quizzes.publish,{storeId:f.storeId});}
+async function fixture(options={}){const t=backend(),admin=await signedIn(t,'owner@example.com');const store=await openStore(admin,{ translated: true,name:'Tienda',subdomain:'guide',main:{key:'guide',name:'Guía',price:2700},...options});return {t,admin,...store,main:store.ids.guide};}
+async function publish(f,q=tiny(),storeId=f.storeId){await f.admin.mutation(api.quizzes.save,{storeId,quiz:q});await f.admin.mutation(api.quizzes.publish,{storeId});}
 async function complete(f,key){let data=await f.t.mutation(api.quizzes.start,{subdomain:'guide',token:key});while(data.session.currentStep){const step=data.quiz.steps.find(s=>s.id===data.session.currentStep);data=await f.t.mutation(api.quizzes.saveAnswer,{token:key,...command(data.session,answerFor(step))});}return data;}
 describe('quiz language',()=>{
  it('runs the full template, preserving units, optional dates, calculations and profile',()=>{const q=createQuizTemplate();expect(validateQuiz(q,true)).toEqual([]);let s=initialSession(q);while(s.currentStep){s=advanceSession(q,s,command(s,answerFor(q.steps.find(x=>x.id===s.currentStep))),100);}expect(s.calculations.month).toBe(420);expect(s.answers.weekly).toEqual({value:2,unit:'hours'});expect(s.resultId).toBe('general');expect(s.completedAt).toBe(100);});
@@ -20,35 +22,15 @@ describe('quiz language',()=>{
  it('follows first matching forward jump, skips hidden questions and back invalidates downstream answers',()=>{const q=tiny();q.steps.splice(1,0,newStep('text','extra'));q.steps[0].jumps=[{target:'contact',when:{mode:'any',conditions:[{ref:'answer:choice',operator:'eq',value:'option1'}]}}];let s=initialSession(q);expect(applicableQuestions(q,s)).toHaveLength(2);s=advanceSession(q,s,command(s,'option1'));expect(s.currentStep).toBe('contact');expect(applicableQuestions(q,s)).toHaveLength(1);s=advanceSession(q,s,command(s,{name:'Ana',email:'a@b.co'}));s=advanceSession(q,s,command(s,null,'back'));s=advanceSession(q,s,command(s,null,'back'));expect(s.currentStep).toBe('choice');expect(s.answers.contact).toBeUndefined();s=advanceSession(q,s,command(s,'option2'));expect(s.currentStep).toBe('extra');expect(resultFor(q,s.answers).id).toBe('general');});
 });
 describe('quiz persistence and checkout',()=>{
- it('publishes independently, keeps classic compatibility, shared amount and direct checkout',async()=>{const f=await fixture();await f.admin.mutation(api.landings.saveDraft,{storeId:f.storeId,subdomain:'guide',template:'classic',draft:content});await f.admin.mutation(api.landings.publish,{storeId:f.storeId});await publish(f);expect(await f.admin.query(api.landings.list,{storeId:f.storeId})).toHaveLength(2);expect((await f.admin.query(api.landings.getForStore,{storeId:f.storeId})).template).toBe('classic');await f.admin.mutation(api.landings.unpublish,{storeId:f.storeId,type:'classic'});expect(await f.t.query(api.storefront.getLanding,{subdomain:'guide'})).toBeNull();expect((await f.t.query(api.storefront.getCheckout,{subdomain:'guide'})).offer.main.price).toBe(2700);mockStripe();await f.t.action(api.checkout.start,{subdomain:'guide',upsellProductIds:[],attemptId:crypto.randomUUID(),via:'path'});const orders=await f.t.run(ctx=>ctx.db.query('orders').collect());expect(orders[0]).toMatchObject({origin:'direct',total:2700});});
- it('recovers privately, deduplicates retries, pins publication, blocks unpublished sessions',async()=>{const f=await fixture();await publish(f);const key=token();let data=await f.t.mutation(api.quizzes.start,{subdomain:'guide',token:key});const args={token:key,...command(data.session,'option1')};data=await f.t.mutation(api.quizzes.saveAnswer,args);expect(await f.t.mutation(api.quizzes.saveAnswer,args)).toEqual(data);expect(await f.t.query(api.quizzes.recover,{token:key})).toEqual(data);await expect(f.t.query(api.quizzes.recover,{token:token()})).rejects.toThrow();await expect(f.t.mutation(api.quizzes.saveAnswer,{...args,commandId:crypto.randomUUID()})).rejects.toThrow(/session changed/);let q=tiny();q.steps[0].title='Nueva publicación';await publish(f,q);expect((await f.t.query(api.quizzes.recover,{token:key})).quiz.steps[0].title).not.toBe('Nueva publicación');await f.admin.mutation(api.landings.unpublish,{storeId:f.storeId,type:'quiz'});await expect(f.t.query(api.quizzes.recover,{token:key})).rejects.toThrow(/not published/);await expect(f.t.mutation(api.quizzes.start,{subdomain:'guide',token:key})).rejects.toThrow();});
+ it('publishes on its own, is what the store address shows, shares the amount with the checkout and takes direct orders',async()=>{const f=await fixture();await publish(f);expect(await f.admin.query(api.landings.list,{storeId:f.storeId})).toHaveLength(1);expect((await f.admin.query(api.landings.getForStore,{storeId:f.storeId,kind:'quiz'})).publicationId).toBeTruthy();expect(await f.t.query(api.storefront.getHome,{subdomain:'guide'})).toBeNull();expect(await f.t.query(api.storefront.getCheckout,{subdomain:'guide'})).toMatchObject({home:'quiz',offer:{main:{price:2700}}});mockStripe();await f.t.action(api.checkout.start,{subdomain:'guide',upsellProductIds:[],attemptId:crypto.randomUUID(),via:'path'});const orders=await f.t.run(ctx=>ctx.db.query('orders').collect());expect(orders[0]).toMatchObject({origin:'direct',total:2700});});
+ it('recovers privately, deduplicates retries, pins publication, blocks unpublished sessions',async()=>{const f=await fixture();await publish(f);const key=token();let data=await f.t.mutation(api.quizzes.start,{subdomain:'guide',token:key});const args={token:key,...command(data.session,'option1')};data=await f.t.mutation(api.quizzes.saveAnswer,args);expect(await f.t.mutation(api.quizzes.saveAnswer,args)).toEqual(data);expect(await f.t.query(api.quizzes.recover,{token:key})).toEqual(data);await expect(f.t.query(api.quizzes.recover,{token:token()})).rejects.toThrow();await expect(f.t.mutation(api.quizzes.saveAnswer,{...args,commandId:crypto.randomUUID()})).rejects.toThrow(/session changed/);let q=tiny();q.steps[0].title='Nueva publicación';await publish(f,q);expect((await f.t.query(api.quizzes.recover,{token:key})).quiz.steps[0].title).not.toBe('Nueva publicación');await f.admin.mutation(api.landings.unpublish,{storeId:f.storeId,kind:'quiz'});await expect(f.t.query(api.quizzes.recover,{token:key})).rejects.toThrow(/not published/);await expect(f.t.mutation(api.quizzes.start,{subdomain:'guide',token:key})).rejects.toThrow();});
  it('moves a visitor who reopens the quiz to the version published since, keeping answers that still fit',async()=>{const f=await fixture();await publish(f);const key=token();let data=await f.t.mutation(api.quizzes.start,{subdomain:'guide',token:key});data=await f.t.mutation(api.quizzes.saveAnswer,{token:key,...command(data.session,'option1')});expect(data.session.currentStep).toBe('contact');let q=tiny();q.results[0].title='Nuevo resultado';await publish(f,q);const again=await f.t.mutation(api.quizzes.start,{subdomain:'guide',token:key});expect(again.quiz.results[0].title).toBe('Nuevo resultado');expect(again.session.answers.choice).toBe('option1');expect(again.session.currentStep).toBe('contact');expect(again.session.revision).toBeGreaterThan(data.session.revision);q=tiny();q.steps[0].id='renamed';await publish(f,q);const reset=await f.t.mutation(api.quizzes.start,{subdomain:'guide',token:key});expect(reset.session.currentStep).toBe('renamed');expect(reset.session.answers).toEqual({});expect(reset.session.history).toEqual([]);await f.t.mutation(api.quizzes.saveAnswer,{token:key,...command(reset.session,'option1')});});
  it('stores contact without marketing consent, attributes paid orders without leaking answers to Stripe, deletes answers',async()=>{const f=await fixture();await publish(f);const key=token();const completed=await complete(f,key);expect(completed.session.resultId).toBe('general');const stripe=mockStripe();const args={subdomain:'guide',origin:'quiz',quizToken:key,upsellProductIds:[],attemptId:crypto.randomUUID(),via:'path'};await f.t.action(api.checkout.start,args);await f.t.action(api.checkout.start,args);let orders=await f.t.run(ctx=>ctx.db.query('orders').collect());expect(orders).toHaveLength(1);expect(orders[0]).toMatchObject({origin:'quiz',total:2700});expect(JSON.stringify(stripe.requests)).not.toContain('ana@example.com');expect(JSON.stringify(stripe.requests)).not.toContain(key);const list=await f.admin.query(api.quizzes.sessions,{storeId:f.storeId,cursor:null});expect(list.page[0].consent.accepted).toBe(false);expect(list.page[0].contact.email).toBe('ana@example.com');expect(list.page[0].tokenHash).toBeUndefined();await sendWebhook(f.t,stripeEvent('checkout.session.completed',{id:'cs_test_1',payment_status:'paid',amount_total:2700,currency:'usd',customer_details:{email:'buyer@example.com',name:'Buyer'}}));const detail=await f.admin.query(api.quizzes.detail,{sessionId:list.page[0]._id});expect(detail.orders[0].status).toBe('paid');await f.admin.mutation(api.quizzes.remove,{sessionId:detail._id});await expect(f.t.query(api.quizzes.recover,{token:key})).rejects.toThrow();orders=await f.t.run(ctx=>ctx.db.query('orders').collect());expect(orders[0]).toMatchObject({origin:'quiz',status:'paid'});expect(orders[0].quizSessionId).toBeUndefined();});
  it('prefills the checkout with the quiz contact only for the token holder and its store',async()=>{const f=await fixture();await publish(f);const key=token();expect(await f.t.query(api.quizzes.checkoutContact,{subdomain:'guide',token:key})).toBeNull();await complete(f,key);expect(await f.t.query(api.quizzes.checkoutContact,{subdomain:'guide',token:key})).toEqual({name:'Ana',email:'ana@example.com'});expect(await f.t.query(api.quizzes.checkoutContact,{subdomain:'guide',token:token()})).toBeNull();expect(await f.t.query(api.quizzes.checkoutContact,{subdomain:'nope',token:key})).toBeNull();});
- it('rejects forged origin, incomplete session, cross-store token, and anonymous admin operations',async()=>{const f=await fixture({languages:['en','es']});await publish(f);await expect(f.t.action(api.quizzes.funnel,{storeId:f.storeId})).rejects.toThrow();const key=token();await f.t.mutation(api.quizzes.start,{subdomain:'guide',token:key});mockStripe();const args={subdomain:'guide',origin:'quiz',quizToken:key,upsellProductIds:[],attemptId:crypto.randomUUID(),via:'path'};await expect(f.t.action(api.checkout.start,args)).rejects.toThrow(/Completá/);await expect(f.t.action(api.checkout.start,{...args,quizToken:undefined})).rejects.toThrow();for(const [name,payload]of [['get',{storeId:f.storeId}],['sessions',{storeId:f.storeId,cursor:null}]])await expect(f.t.query(api.quizzes[name],payload)).rejects.toThrow();await expect(f.t.mutation(api.quizzes.save,{storeId:f.storeId,subdomain:'guide',quiz:tiny()})).rejects.toThrow();await expect(f.t.mutation(api.quizzes.publish,{storeId:f.storeId})).rejects.toThrow();await f.admin.mutation(api.stores.create,{offerId:f.offerId,language:'es',currency:'usd',status:'active',subdomain:'other',prices:[{productId:f.main,price:2700}]});await expect(f.t.mutation(api.quizzes.start,{subdomain:'other',token:key})).rejects.toThrow(/another store/);});
+ it('rejects forged origin, incomplete session, cross-store token, and anonymous admin operations',async()=>{const f=await fixture({languages:['en','es']});await publish(f);await expect(f.t.action(api.quizzes.funnel,{storeId:f.storeId})).rejects.toThrow();const key=token();await f.t.mutation(api.quizzes.start,{subdomain:'guide',token:key});mockStripe();const args={subdomain:'guide',origin:'quiz',quizToken:key,upsellProductIds:[],attemptId:crypto.randomUUID(),via:'path'};await expect(f.t.action(api.checkout.start,args)).rejects.toThrow(/Completá/);await expect(f.t.action(api.checkout.start,{...args,quizToken:undefined})).rejects.toThrow();for(const [name,payload]of [['get',{storeId:f.storeId}],['sessions',{storeId:f.storeId,cursor:null}]])await expect(f.t.query(api.quizzes[name],payload)).rejects.toThrow();await expect(f.t.mutation(api.quizzes.save,{storeId:f.storeId,quiz:tiny()})).rejects.toThrow();await expect(f.t.mutation(api.quizzes.publish,{storeId:f.storeId})).rejects.toThrow();const other=await f.admin.mutation(api.stores.create,{offerId:f.offerId,language:'es',status:'active',subdomain:'other',prices:[{productId:f.main,price:2700}]});await publish(f,tiny(),other);await expect(f.t.mutation(api.quizzes.start,{subdomain:'other',token:key})).rejects.toThrow(/another store/);});
  it('AI returns validated review-only proposal, handles invalid output and provider failure',async()=>{const f=await fixture();const q=tiny();const args={storeId:f.storeId,quiz:q,audience:'Lectores',goal:'Aprender',tone:'Cercano',length:3};await expect(f.admin.action(api.quiz_wizard.generate,args)).rejects.toThrow(/configurada/);vi.stubEnv('ANTHROPIC_API_KEY','test');const result={title:'Inicio',description:'Conocé tu guía',steps:[{type:'single',title:'¿Qué buscás?',description:'Elegí',options:[{label:'Aprender',description:''},{label:'Practicar',description:''}]}],results:[{id:'general',title:'Tu propuesta',description:'Revisá el contenido'}]};vi.stubGlobal('fetch',async()=>claudeReply(JSON.stringify(result)));const proposal=await f.admin.action(api.quiz_wizard.generate,args);expect(validateQuiz(proposal,true)).toEqual([]);expect(proposal.steps).toHaveLength(3);expect(await f.admin.query(api.landings.list,{storeId:f.storeId})).toHaveLength(0);result.steps[0].type='javascript';await expect(f.admin.action(api.quiz_wizard.generate,args)).rejects.toThrow();vi.stubGlobal('fetch',async()=>{throw new Error('offline');});await expect(f.admin.action(api.quiz_wizard.generate,args)).rejects.toThrow(/válida/);});
 });
 
-describe('subdomain is edited only from the store settings', () => {
-  it('quiz and landing saves cannot change it; stores.setSubdomain can', async () => {
-    const f = await fixture();
-    await f.admin.mutation(api.quizzes.save, { storeId: f.storeId, subdomain: 'guide', quiz: tiny() });
-    await expect(f.admin.mutation(api.quizzes.save, { storeId: f.storeId, subdomain: 'otro', quiz: tiny() })).rejects.toThrow(/Configuración/);
-    await expect(f.admin.mutation(api.landings.saveDraft, { storeId: f.storeId, subdomain: 'otro', template: 'classic', draft: content })).rejects.toThrow(/Configuración/);
-    await f.admin.mutation(api.quizzes.save, { storeId: f.storeId, quiz: tiny() });
-    await f.admin.mutation(api.stores.setSubdomain, { id: f.storeId, subdomain: 'nuevo' });
-    expect((await f.admin.query(api.stores.get, { id: f.storeId })).subdomain).toBe('nuevo');
-    expect((await f.admin.query(api.quizzes.get, { storeId: f.storeId })).subdomain).toBe('nuevo');
-    await expect(f.t.mutation(api.stores.setSubdomain, { id: f.storeId, subdomain: 'hack' })).rejects.toThrow();
-  });
-  it('a store without an address saves its quiz: the quiz is the offer\'s, the address the store\'s', async () => {
-    const f = await fixture();
-    await f.admin.mutation(api.quizzes.save, { storeId: f.storeId, quiz: tiny() });
-    const saved = await f.admin.query(api.quizzes.get, { storeId: f.storeId });
-    expect(saved.landing.quizDraft.steps).toHaveLength(tiny().steps.length);
-    expect(saved.subdomain).toBe('');
-  });
-});
 describe('simplified quiz authoring and shared presentation', () => {
  it('generates a replacement proposal without accumulating questions or touching the published version', async () => {
   const f=await fixture();const q=createQuizTemplate('Guía');q.identity={...q.identity,name:'Mi marca',backText:'Volver',skipText:'Pasar'};await publish(f,q);
@@ -68,12 +50,42 @@ describe('simplified quiz authoring and shared presentation', () => {
   expect((await f.admin.query(api.quizzes.get,{storeId:f.storeId})).quiz.steps).toEqual(q.steps);
   output.steps.pop();await expect(f.admin.action(api.quiz_wizard.generate,args)).rejects.toThrow(/cantidad/);
  });
- it('supports type-aware operations while legacy calls still resolve classic',async()=>{
-  const f=await fixture();await f.admin.mutation(api.landings.saveDraft,{storeId:f.storeId,subdomain:'guide',type:'quiz',quiz:tiny()});
-  await f.admin.mutation(api.landings.publish,{storeId:f.storeId,type:'quiz'});
-  expect((await f.admin.query(api.landings.getForStore,{storeId:f.storeId,type:'quiz'})).publicationId).toBeTruthy();
-  expect(await f.admin.query(api.landings.getForStore,{storeId:f.storeId})).toBeNull();
-  expect((await f.admin.query(api.landings.preview,{storeId:f.storeId,type:'quiz'})).quiz).toEqual(tiny());
+ it('writes in the language of the market it is called from',async()=>{
+  // An offer written in Spanish with a Portuguese market: the product has its own name there.
+  const f=await fixture({language:'es',languages:['es','pt']});
+  await f.admin.mutation(api.products.setTexts,{id:f.main,language:'pt',name:'Guia de bolso',description:'Um guia para começar'});
+  const pt=await f.admin.mutation(api.stores.create,{offerId:f.offerId,language:'pt',status:'active',subdomain:'guide-pt',prices:f.prices});
+  vi.stubEnv('ANTHROPIC_API_KEY','test');
+  const output={title:'Encontre o seu caminho',description:'Responda algumas perguntas',steps:Array.from({length:3},(_,i)=>({type:'single',title:`Pergunta ${i+1}`,description:'Escolha uma opção',options:[{label:'A',description:''},{label:'B',description:''}]})),results:[{id:'general',title:'A sua proposta',description:'Conheça o conteúdo'}]};
+  const fetch=vi.fn(async()=>claudeReply(JSON.stringify(output)));vi.stubGlobal('fetch',fetch);
+  const sent=()=>{const body=JSON.parse(fetch.mock.calls.at(-1)[1].body);return {system:body.system,context:JSON.parse(body.messages[0].content)};};
+  const variant=code=>STORE_LANGUAGES.find(language=>language.code===code).variant;
+  const generate=storeId=>f.admin.action(api.quiz_wizard.generate,{storeId,quiz:createQuizTemplate('Guía'),audience:'Principiantes',goal:'Conocer sus objetivos',tone:'Cercano',length:3,mode:'replace'});
+  const portuguese=await generate(pt);
+  expect(sent().system).toContain(`Escribí un quiz comercial en ${variant('pt')}`);
+  expect(sent().system).not.toContain(variant('es'));
+  expect(sent().context.product).toEqual({language:'pt',name:'Guia de bolso',description:'Um guia para começar'});
+  expect(JSON.stringify(sent().context.product)).not.toContain('Guía');
+  // What the wizard fills in on its own is in that language too.
+  expect(validateQuiz(portuguese,true)).toEqual([]);
+  expect(portuguese.identity.name).toBe('Guia de bolso');
+  expect(portuguese.identity).toMatchObject({backText:quizCopy({},'pt').back,skipText:quizCopy({},'pt').skip});
+  expect(portuguese.identity.backText).not.toBe('Atrás');
+  // The original market gets the same proposal in the offer's language, with the product as written.
+  const spanish=await generate(f.storeId);
+  expect(sent().system).toContain(`Escribí un quiz comercial en ${variant('es')}`);
+  expect(sent().system).not.toContain(variant('pt'));
+  expect(sent().context.product).toEqual({language:'es',name:'Guía',description:'Descripción de Guía'});
+  expect(spanish.identity.name).toBe('Guía');
+  expect(spanish.identity).toMatchObject({backText:'Atrás',skipText:'Omitir'});
+  expect(fetch).toHaveBeenCalledTimes(2);
+ });
+ it('reads the quiz and the custom landing of a store each by its kind',async()=>{
+  const f=await fixture();await publish(f);
+  expect((await f.admin.query(api.landings.getForStore,{storeId:f.storeId,kind:'quiz'})).publicationId).toBeTruthy();
+  expect(await f.admin.query(api.landings.getForStore,{storeId:f.storeId,kind:'custom'})).toBeNull();
+  await expect(f.admin.query(api.landings.getForStore,{storeId:f.storeId})).rejects.toThrow();
+  expect((await f.admin.query(api.quizzes.get,{storeId:f.storeId})).quiz).toEqual(tiny());
  });
  it('counts each step and completion once despite retries, going back and recompleting',async()=>{
   vi.stubEnv('BETTER_AUTH_SECRET','test-only-secret');
@@ -173,7 +185,7 @@ describe('funnel quiz: images, live feedback, loading and final page', () => {
   expect(completed.quiz.results[0].blocks[0]).toEqual(vsl);
   const draft = structuredClone(q);
   draft.results[0].blocks[0].videoUrl = '';
-  await f.admin.mutation(api.quizzes.save, { storeId: f.storeId, subdomain: 'guide', quiz: draft });
+  await f.admin.mutation(api.quizzes.save, { storeId: f.storeId, quiz: draft });
   expect((await f.t.query(api.quizzes.publicConfig, { subdomain: 'guide' })).results[0].blocks[0]).toEqual(vsl);
   await f.admin.mutation(api.quizzes.publish, { storeId: f.storeId });
   expect((await f.t.query(api.quizzes.publicConfig, { subdomain: 'guide' })).results[0].blocks[0].videoUrl).toBe('');

@@ -30,9 +30,9 @@ describe('the direct upload of a custom landing', () => {
     expect(await response.json()).toEqual({ ok: true, status: 'draft', bytes, sha256: createHash('sha256').update(HTML).digest('hex'), live: false, pending: false, hidden: ['{{original_price}}'] });
     expect(await f.editor()).toMatchObject({ html: HTML, live: false, store: { id: f.storeId } });
     // Buyers see nothing until an admin publishes in the panel.
-    expect(await f.t.query(api.storefront.getCustom, { subdomain: 'guide' })).toBeNull();
+    expect(await f.t.query(api.storefront.getHome, { subdomain: 'guide' })).toBeNull();
     await f.admin.mutation(api.custom_landings.publish, { storeId: f.storeId });
-    expect(await f.t.query(api.storefront.getCustom, { subdomain: 'guide' })).toMatchObject({ html: HTML });
+    expect(await f.t.query(api.storefront.getHome, { subdomain: 'guide' })).toMatchObject({ html: HTML });
   });
 
   it('leaves the live landing alone when a new file arrives', async () => {
@@ -42,7 +42,7 @@ describe('the direct upload of a custom landing', () => {
     const next = HTML.replace('Guía', 'Guía nueva');
     expect(await (await f.send(next)).json()).toMatchObject({ ok: true, live: true, pending: true });
     expect(await f.editor()).toMatchObject({ html: next, live: true, pending: true });
-    expect(await f.t.query(api.storefront.getCustom, { subdomain: 'guide' })).toMatchObject({ html: HTML });
+    expect(await f.t.query(api.storefront.getHome, { subdomain: 'guide' })).toMatchObject({ html: HTML });
     // The same file again is not a change.
     expect(await (await f.send(HTML)).json()).toMatchObject({ ok: true, live: true, pending: false });
   });

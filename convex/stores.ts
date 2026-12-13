@@ -1,44 +1,14 @@
-import { homeOf, offerRows, setAddress, storedPurchase, publishPurchase } from './lib/landing_records';
+import { queueProducts } from './lib/product_texts';
+import { homeOf, offerRows, removeMarketRows } from './lib/landing_records';
+import { setAddress } from './lib/address';
+import { cleanPrices, isOriginalMarket, openStore } from './lib/markets';
 import { v } from 'convex/values';
-import { mutation, query, type Doc, type QueryCtx } from './lib/functions';
+import { mutation, query, type Doc } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
-import { checkNewCurrency, cleanAmount, cleanCurrency, fail } from './lib/validation';
+import { fail } from './lib/validation';
 import { storeLanguage, storePrice } from './schema';
-import { isSelling, marketName, maxCharge, offerName, offerProducts, overStripeLimit, resolveSale, storeProblems, withRole } from './lib/sale';
+import { isSelling, marketName, offerName, offerProducts, resolveSale, storeProblems, withRole } from './lib/sale';
 import { storeProductName } from '../shared/product-copy.js';
-
-type Price = typeof storePrice.type;
-
-// One entry per product of the offer, each cleaned by its role. An extra or a post-purchase
-// product without a price is not offered in this store; a bonus is free and only has a value.
-function cleanPrices(prices: Price[], products: Doc<'products'>[], currency: string) {
-  const seen = new Set<string>();
-  // The most Stripe charges in this currency, which is not the same amount in every one.
-  const most = maxCharge(currency);
-  const cleaned = prices.flatMap(entry => {
-    const product = products.find(item => item._id === entry.productId);
-    if (!product) fail('Uno de los productos ya no está en la oferta. Recargá la página.');
-    if (seen.has(entry.productId)) fail('Precios: cada producto va una sola vez.');
-    seen.add(entry.productId);
-    const name = storeProductName(product, undefined);
-    // A struck-through amount is never charged, but it is shown as money: it has the same ceiling.
-    if (entry.reference !== undefined && Number.isSafeInteger(entry.reference) && entry.reference > most) fail(`«${name}»: el valor de referencia supera el máximo de cobro en ${currency}.`);
-    if (product.role === 'bonus') {
-      return entry.reference === undefined ? [] : [{ productId: entry.productId, reference: cleanAmount(entry.reference, `Valor de «${name}»`, 0, most) }];
-    }
-    // A price above what Stripe charges is told apart below, with the basket it belongs to.
-    const price = entry.price === undefined ? undefined : cleanAmount(entry.price, `Precio de «${name}»`, 1, Number.MAX_SAFE_INTEGER);
-    const reference = entry.reference === undefined || product.role === 'post_purchase' ? undefined : cleanAmount(entry.reference, `Precio de referencia de «${name}»`, 1, most);
-    if (price !== undefined && reference !== undefined && reference <= price) fail('El precio de referencia debe ser mayor al precio de venta.');
-    return price === undefined && reference === undefined ? [] : [{ productId: entry.productId, ...(price !== undefined ? { price } : {}), ...(reference !== undefined ? { reference } : {}) }];
-  });
-  // Each potential payment on its own: the basket with every extra, and the post-purchase offer.
-  const priceOf = (role: Doc<'products'>['role']) => withRole(products, role).reduce((sum, product) => sum + (cleaned.find(entry => entry.productId === product._id)?.price ?? 0), 0);
-  if (overStripeLimit(priceOf('main') + priceOf('upsell'), currency) || overStripeLimit(priceOf('post_purchase'), currency)) {
-    fail('El total con extras o la oferta post-compra supera el máximo de cobro en ' + currency + '.');
-  }
-  return cleaned;
-}
 
 const mainPrice = (store: Doc<'stores'>, main?: Doc<'products'>) => (main && store.prices.find(entry => entry.productId === main._id)?.price) ?? null;
 
@@ -49,7 +19,7 @@ export const list = query({
     const stores = await ctx.db.query('stores').order('desc').collect();
     return await Promise.all(stores.map(async store => {
       const main = withRole(await offerProducts(ctx, store.offerId), 'main')[0];
-      // What the store's address shows, among what its offer published.
+      // What the store's address shows, among what its market published.
       const shown = homeOf(await offerRows(ctx, store.offerId), store);
       return {
         _id: store._id,
@@ -58,7 +28,6 @@ export const list = query({
         name: await offerName(ctx, store),
         label: await marketName(ctx, store),
         status: store.status,
-        currency: store.currency,
         language: store.language,
         price: mainPrice(store, main),
         mainProductName: main ? storeProductName(main, store.language) : '',
@@ -82,28 +51,19 @@ export const get = query({
 
 const status = v.union(v.literal('draft'), v.literal('active'));
 
-// Opening a store: the offer in one market. Language and currency are the market and stay; the
-// prices, the address and the status are edited afterwards.
+// Opening a store: the offer in one market, which is a language and stays. Its prices, its
+// address and its status are edited afterwards (lib/markets.ts openStore).
 export const create = mutation({
-  args: { offerId: v.id('offers'), language: storeLanguage, currency: v.string(), subdomain: v.optional(v.string()), prices: v.optional(v.array(storePrice)), status: v.optional(status) },
-  handler: async (ctx, args) => {
+  args: { offerId: v.id('offers'), language: storeLanguage, subdomain: v.optional(v.string()), prices: v.optional(v.array(storePrice)), status: v.optional(status) },
+  handler: async (ctx, { offerId, ...market }) => {
     await requireAdmin(ctx);
-    const offer = await ctx.db.get(args.offerId);
+    const offer = await ctx.db.get(offerId);
     if (!offer) fail('La oferta ya no existe.');
-    const currency = cleanCurrency(args.currency);
-    await checkNewCurrency(ctx, currency);
-    const siblings = await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', args.offerId)).collect();
-    if (siblings.some(store => store.language === args.language && store.currency === currency)) fail('Esta oferta ya tiene una tienda en ese idioma y esa moneda.');
-    const prices = cleanPrices(args.prices ?? [], await offerProducts(ctx, args.offerId), currency);
-    // Born active: it starts selling on its own once it lacks nothing (lib/sale.ts isSelling).
-    const store = { offerId: args.offerId, language: args.language, currency, status: args.status ?? 'active' as const, prices };
-    const id = await ctx.db.insert('stores', store);
-    if (args.subdomain?.trim()) await setAddress(ctx, id, args.subdomain);
-    return id;
+    return await openStore(ctx, offer, market);
   },
 });
 
-// The only place the public address changes: landing and quiz editors reuse it.
+// Changes the public address of a store that is already open (lib/address.ts).
 export const setSubdomain = mutation({
   args: { id: v.id('stores'), subdomain: v.string() },
   handler: async (ctx, { id, subdomain }) => {
@@ -122,6 +82,10 @@ export const setStatus = mutation({
     // The seller's switch: 'draft' takes the store off the air, 'active' puts it back. What it
     // still lacks is shown next to it and keeps it from selling, not from being switched on.
     await ctx.db.patch(id, { status });
+    if (status === 'active') {
+      const offer = await ctx.db.get(store.offerId);
+      if (offer) await queueProducts(ctx, offer, store.language);
+    }
     return id;
   },
 });
@@ -133,19 +97,21 @@ export const setPrices = mutation({
     await requireAdmin(ctx);
     const store = await ctx.db.get(id);
     if (!store) fail('La tienda ya no existe.');
-    const cleaned = cleanPrices(prices, await offerProducts(ctx, store.offerId), store.currency);
+    const cleaned = cleanPrices(prices, await offerProducts(ctx, store.offerId));
     // A store that is selling is not left, by its own price table, without something to sell.
     if (await isSelling(ctx, store)) {
       const [problem] = await storeProblems(ctx, { ...store, prices: cleaned });
       if (problem) fail(problem);
     }
     await ctx.db.patch(id, { prices: cleaned });
+    const offer = await ctx.db.get(store.offerId);
+    if (offer) await queueProducts(ctx, offer, store.language);
     return id;
   },
 });
 
-// A store that sold keeps its orders: only one without any can be deleted. The landing, the
-// quiz and the checkout texts belong to the offer and stay.
+// A store that sold keeps its orders: only one without any can be deleted. Its quiz and its
+// custom landing go with it; the products and the checkout belong to the offer and stay.
 export const remove = mutation({
   args: { id: v.id('stores') },
   handler: async (ctx, { id }) => {
@@ -158,12 +124,14 @@ export const remove = mutation({
       ?? await ctx.db.query('contactRequests').withIndex('by_store', q => q.eq('storeId', id)).first()
       ?? await ctx.db.query('pageViews').withIndex('by_store', q => q.eq('storeId', id)).first();
     if (used) fail('Esta tienda ya tiene visitas, contactos o compras registradas: pasala a borrador en lugar de eliminarla.');
-    // The offer is edited from a store in its own language: the last one stays while other markets sell it.
+    // The original market is where the others take their prices and their quiz from: it stays
+    // while there are others.
     const offer = await ctx.db.get(store.offerId);
     const others = (await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', store.offerId)).collect()).filter(other => other._id !== id);
-    if (offer && store.language === offer.sourceLanguage && others.length > 0 && !others.some(other => other.language === offer.sourceLanguage)) {
-      fail('Desde esta tienda se edita la oferta: es la única en su idioma original. Eliminá primero los otros mercados, o abrí otro en ese idioma.');
+    if (offer && isOriginalMarket(store, offer) && others.length > 0) {
+      fail('Este es el mercado original de la oferta: de él toman sus precios y su quiz los demás. Eliminá primero los otros mercados.');
     }
+    await removeMarketRows(ctx, store);
     for (const row of await ctx.db.query('adTotals').withIndex('by_store_campaign', q => q.eq('storeId', id)).collect()) await ctx.db.delete(row._id);
     for (const row of await ctx.db.query('checkoutPresence').withIndex('by_store_seen', q => q.eq('storeId', id)).collect()) await ctx.db.delete(row._id);
     await ctx.db.delete(id);
@@ -171,37 +139,17 @@ export const remove = mutation({
   },
 });
 
-// The checkout on its own: /checkout stays open while neither the landing nor the quiz is
-// published. Orders point to a landing, so a store that never saved one gets its draft row here.
+// The checkout on its own: /checkout stays open while neither the custom landing nor the quiz
+// is published.
 export const setDirectCheckout = mutation({
   args: { id: v.id('stores'), enabled: v.boolean() },
   handler: async (ctx, { id, enabled }) => {
     await requireAdmin(ctx);
     const store = await ctx.db.get(id);
     if (!store) fail('La tienda ya no existe.');
-    if (enabled) {
-      // The link to the checkout is the store's address plus /checkout.
-      if (!store.subdomain) fail('Definí el subdominio en Configuración antes de guardar.');
-      const rows = await offerRows(ctx, store.offerId);
-      const offer = await ctx.db.get(store.offerId);
-      // The custom landing's row never takes the orders of the checkout on its own.
-      if (rows.every(row => row.template === 'custom')) await ctx.db.insert('landings', { offerId: store.offerId, template: 'classic', draft: await storedPurchase(ctx, store, true) });
-      // The first time, the saved checkout texts go live with it.
-      if (!offer?.purchasePublished) await publishPurchase(ctx, store);
-    }
+    // The link to the checkout is the store's address plus /checkout.
+    if (enabled && !store.subdomain) fail('Definí el subdominio en Configuración antes de guardar.');
     await ctx.db.patch(id, { directCheckout: enabled });
-    return id;
-  },
-});
-
-// Publishes the offer's saved checkout, /oferta and /gracias texts without publishing a landing.
-export const publishCheckoutTexts = mutation({
-  args: { id: v.id('stores') },
-  handler: async (ctx, { id }) => {
-    await requireAdmin(ctx);
-    const store = await ctx.db.get(id);
-    if (!store) fail('La tienda ya no existe.');
-    await publishPurchase(ctx, store);
     return id;
   },
 });
@@ -212,6 +160,7 @@ export const sale = query({
   handler: async (ctx, { id }) => {
     await requireAdmin(ctx);
     const store = await ctx.db.get(id);
-    return store ? await resolveSale(ctx, store) : null;
+    const sale = store && await resolveSale(ctx, store);
+    return sale && { ...sale, name: await offerName(ctx, store) };
   },
 });
