@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { UploadContext, VideoField, useMediaUpload } from './ImageField.jsx';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
-import { MarketFields, marketArgs, useMarketCurrencies } from './MarketFields.jsx';
+import { MarketFields, marketArgs } from './MarketFields.jsx';
 import { useStoreWorkspace } from './StoreWorkspace.jsx';
 
 const TITLES = { settings: 'Configuración de la oferta', post: 'Oferta post-compra', downsell: 'Downsell' };
@@ -63,12 +63,11 @@ export default function OfferFormPage({ section = 'settings' }) {
   const existing = useQuery(api.offers.get, offerId ? { id: offerId } : 'skip');
   const products = useQuery(api.products.list, offerId ? { offerId } : 'skip');
   const open = useMutation(api.offers.open);
-  const { ready, currencies, suggested } = useMarketCurrencies();
   const update = useMutation(api.offers.update);
   const remove = useMutation(api.offers.remove);
   // The offer as the panel lists it, with its stores.
   const { offer: listed } = useStoreWorkspace();
-  const [form, setForm] = useState(offerId ? null : { name: '', language: browserLanguage(), currency: '', subdomain: '' });
+  const [form, setForm] = useState(offerId ? null : { name: '', language: browserLanguage(), subdomain: '' });
   const [removing, setRemoving] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -78,7 +77,7 @@ export default function OfferFormPage({ section = 'settings' }) {
   useEffect(() => { if (existing && !form) setForm(fromOffer(existing)); }, [existing, form]);
 
   if (offerId && existing === null) return <EmptyState title="Esta oferta ya no existe"><Button asChild variant="outline"><Link to={offersPath}>Volver a ofertas</Link></Button></EmptyState>;
-  if (!form || (offerId ? products === undefined : !ready)) return <PageSkeleton label="Cargando oferta" />;
+  if (!form || (offerId && products === undefined)) return <PageSkeleton label="Cargando oferta" />;
 
   const set = change => { setSaved(false); setForm(current => ({ ...current, ...change })); };
   const postProduct = products?.find(product => product.role === 'post_purchase');
@@ -91,7 +90,7 @@ export default function OfferFormPage({ section = 'settings' }) {
     if (!offerId) {
       setBusy(true);
       try {
-        const created = await open({ name: form.name, ...marketArgs(form, suggested) });
+        const created = await open({ name: form.name, ...marketArgs(form) });
         navigate(productsPath(created.offerId));
       }
       catch (failure) { setError(errorText(failure, 'No se pudo crear la oferta. Volvé a intentar.')); setBusy(false); }
@@ -124,19 +123,19 @@ export default function OfferFormPage({ section = 'settings' }) {
 
     {!offerId && <>
       <Card>
-        <CardHeader><CardTitle>Oferta</CardTitle><CardDescription>Lo que vendés, armado una sola vez: productos, landing, quiz y checkout. Después abrís un mercado por cada idioma y moneda donde quieras venderla.</CardDescription></CardHeader>
+        <CardHeader><CardTitle>Oferta</CardTitle><CardDescription>Lo que vendés, armado una sola vez: productos, landing, quiz y checkout. Después abrís un mercado por cada idioma en que quieras venderla.</CardDescription></CardHeader>
         <CardContent><Field label="Nombre" hint="Lo ven tus compradores en los emails y vos en el panel.">{props => <Input {...props} value={form.name} onChange={event => set({ name: event.target.value })} maxLength={120} required disabled={busy} />}</Field></CardContent>
       </Card>
       <Card>
         <CardHeader><CardTitle>Primer mercado</CardTitle><CardDescription>La tienda donde armás la oferta. Su idioma queda como el original: ahí escribís la landing, el quiz y el checkout, y cada mercado que abras después los recibe traducidos.</CardDescription></CardHeader>
         <CardContent className="grid gap-5 sm:grid-cols-2">
-          <MarketFields market={form} onChange={set} currencies={currencies} suggested={suggested} disabled={busy} />
+          <MarketFields market={form} onChange={set} disabled={busy} />
         </CardContent>
       </Card>
     </>}
 
     {offerId && section === 'settings' && <Card>
-      <CardHeader><CardTitle>Oferta</CardTitle><CardDescription>Lo que vendés, armado una sola vez. Cada mercado la vende en su idioma y su moneda.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>Oferta</CardTitle><CardDescription>Lo que vendés, armado una sola vez. Cada mercado la vende en su idioma.</CardDescription></CardHeader>
       <CardContent className="grid gap-5">
         <Field label="Nombre" hint="Lo ven tus compradores en los emails y vos en el panel.">{props => <Input {...props} value={form.name} onChange={event => set({ name: event.target.value })} maxLength={120} required disabled={busy} />}</Field>
         <p className="text-sm leading-6 text-muted-foreground">Idioma original: <span className="font-medium text-foreground">{original?.flag} {original?.name}</span>. Es el de su primer mercado: en él se escriben la landing, el quiz y el checkout, y no se cambia.</p>

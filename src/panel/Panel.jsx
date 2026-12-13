@@ -132,8 +132,8 @@ function NotificationsBell() {
   </DropdownMenu.Root>;
 }
 
-// Flag of the store's language (its shopping bag without one) and its currency, so the seller
-// sees at a glance which store they are editing: stores of the same book differ only in these.
+// Flag of the store's language (its shopping bag without one), so the seller sees at a glance
+// which store they are editing: stores of the same book differ in it.
 function StoreMark({ store, className }) {
   const language = findLanguage(store?.language);
   return language
@@ -141,7 +141,6 @@ function StoreMark({ store, className }) {
     : <ShoppingBag className={cn('shrink-0', className)} aria-hidden="true" />;
 }
 const StoreMeta = ({ store, fallback }) => <span className="workspace-store-meta">
-  {store?.currency && <span className="workspace-store-currency">{store.currency}</span>}
   <span className="truncate">{store?.subdomain || fallback}</span>
 </span>;
 
@@ -150,9 +149,9 @@ const StoreMeta = ({ store, fallback }) => <span className="workspace-store-meta
 function CurrentMarket({ store }) {
   const language = findLanguage(store.language);
   const name = language?.name ?? store.language;
-  return <p className="workspace-market" aria-label={`Estás en el mercado ${name}, ${store.currency}`}>
+  return <p className="workspace-market" aria-label={`Estás en el mercado ${name}`}>
     <span className="workspace-market-flag" aria-hidden="true">{language?.flag ?? '🏳️'}</span>
-    <span className="min-w-0"><span className="workspace-market-name">{name}</span><span className="workspace-market-currency">{store.currency}</span></span>
+    <span className="min-w-0"><span className="workspace-market-name">{name}</span></span>
   </p>;
 }
 

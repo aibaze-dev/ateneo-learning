@@ -154,8 +154,6 @@ export const itemRole = v.union(
 );
 
 export default defineSchema({
-  // One Stripe account for this installation, never a key or raw account response.
-  stripeCurrencies: defineTable({ country: v.string(), codes: v.array(v.string()), checkedAt: v.number() }),
   // Minimal view history. _creationTime is the server timestamp; no UA.
   // `attribution` is the campaign of the ad link, when the visit came from one.
   // `ip` is the visitor's address as Convex saw it, kept to look up city/region later.
@@ -175,7 +173,7 @@ export default defineSchema({
     .index('by_store_ip', ['storeId', 'ipHash']),
 
   // What is sold once, in every market: the products with their roles, the discounts and the
-  // pixels. Each store of the offer sells it in one language and one currency.
+  // pixels. Each store of the offer sells it in one language.
   offers: defineTable({
     name: v.string(),
     // The language the landing, the quiz and the product texts are written in.
@@ -222,8 +220,10 @@ export default defineSchema({
     updatedAt: v.number(),
   }).index('by_store_campaign', ['storeId', 'campaign']),
 
-  // A store sells one offer in one market: a language and a currency, at its own address and
-  // prices. Neither the language nor the currency changes afterwards.
+  // A store sells one offer in one market: a language, at its own address and prices. An offer
+  // has one store per language, and the language does not change afterwards. Prices are in
+  // `currency`, always the base one (shared/currencies.js BASE_CURRENCY); a buyer elsewhere pays
+  // in their own through Stripe.
   stores: defineTable({
     offerId: v.id('offers'),
     language: storeLanguage,
@@ -312,6 +312,10 @@ export default defineSchema({
     paidAt: v.optional(v.number()),
     // What Stripe actually charged when it did not match the order (status needs_review).
     charged: v.optional(v.object({ amount: v.number(), currency: v.string() })),
+    // What the buyer paid in their own currency when Stripe converted the price (Adaptive
+    // Pricing), in Stripe's minor unit of that currency. `amount` and `currency` above stay
+    // what the store charges and receives.
+    presentment: v.optional(v.object({ amount: v.number(), currency: v.string() })),
     // Why the charge is held: wrong amount, a second purchase of the same post-purchase
     // offer, or a payment reported for an order that had already expired or failed.
     reviewReason: v.optional(v.union(v.literal('amount'), v.literal('duplicate'), v.literal('late'))),

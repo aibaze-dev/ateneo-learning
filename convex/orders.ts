@@ -82,6 +82,7 @@ export const list = query({
         stripePaymentIntentId: transaction?.stripePaymentIntentId ?? '',
         deliveries: await liveDeliveries(ctx, order, transaction?.deliveries ?? []),
         charged: transaction?.charged ?? null,
+        presentment: transaction?.presentment ?? null,
         reviewReason: transaction?.reviewReason ?? null,
         email: transaction?.email ? { status: transaction.email.status, error: transaction.email.error ?? '' } : null,
       };

@@ -1,7 +1,7 @@
 import { v } from 'convex/values';
 import { mutation, query, type Doc } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
-import { checkNewCurrency, cleanCurrency, cleanPercent, cleanText, fail } from './lib/validation';
+import { cleanPercent, cleanText, fail } from './lib/validation';
 import { homeOf, offerRows, setAddress } from './lib/landing_records';
 import { offerSources, pendingFor } from './lib/localize';
 import { offerDownsell, offerPostPurchase, storeLanguage } from './schema';
@@ -9,6 +9,7 @@ import { keepSelling, offerProducts, storeProblems, withRole } from './lib/sale'
 import { storeProductName } from '../shared/product-copy.js';
 import { videoSource } from '../shared/post-purchase.js';
 import { MAX_PIXELS } from '../shared/pixels.js';
+import { BASE_CURRENCY } from '../shared/currencies.js';
 import { moveContent } from '../shared/locales/index.js';
 import { downsellTexts } from './lib/localize';
 
@@ -95,14 +96,12 @@ export const create = mutation({
 // An offer with its first market: the store where its landing, quiz and checkout are written.
 // That store's language is the offer's own; opening a store in another one translates them.
 export const open = mutation({
-  args: { name: v.string(), language: storeLanguage, currency: v.string(), subdomain: v.optional(v.string()) },
+  args: { name: v.string(), language: storeLanguage, subdomain: v.optional(v.string()) },
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
     const name = cleanText(args.name, 'Nombre', 120, true);
-    const currency = cleanCurrency(args.currency);
-    await checkNewCurrency(ctx, currency);
     const offerId = await ctx.db.insert('offers', { name, sourceLanguage: args.language, postPurchase: { enabled: false }, tracking: { metaPixelIds: [] } });
-    const storeId = await ctx.db.insert('stores', { offerId, language: args.language, currency, status: 'active', prices: [] });
+    const storeId = await ctx.db.insert('stores', { offerId, language: args.language, currency: BASE_CURRENCY, status: 'active', prices: [] });
     if (args.subdomain?.trim()) await setAddress(ctx, storeId, args.subdomain);
     return { offerId, storeId };
   },

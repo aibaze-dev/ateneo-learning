@@ -10,53 +10,52 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState, ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
 import { MarketLabel } from './StoreWorkspace.jsx';
-import { MarketFields, marketArgs, marketCurrency, useMarketCurrencies } from './MarketFields.jsx';
+import { MarketFields, marketArgs } from './MarketFields.jsx';
+import { BASE_CURRENCY } from '../../shared/currencies.js';
 import { PRODUCT_ROLES } from './ProductsPage.jsx';
 import OpenMarketDialog from './OpenMarketDialog.jsx';
 
-// Opening a market: the offer in a language and a currency, which do not change afterwards.
+// Opening a market: the offer in a language it does not sell in yet, which does not change
+// afterwards. Its prices are in the base currency.
 // Once it is created, a dialog takes over: it translates the offer into a language it does not
 // speak yet and asks for the price and the texts of the main product (OpenMarketDialog).
 function OpenMarket({ offer, markets, products }) {
   const create = useMutation(api.stores.create);
-  const { ready, currencies, suggested } = useMarketCurrencies();
   const [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [opened, setOpened] = useState(null);
-  if (!ready) return null;
+  const taken = markets.map(market => market.language);
+  const free = STORE_LANGUAGES.find(item => !taken.includes(item.code));
   const dialog = opened && <OpenMarketDialog key={opened.storeId} offer={offer} market={opened} products={products} onClose={() => setOpened(null)} />;
   if (!form) return <>
-    <Button type="button" onClick={() => { setError(''); setForm({ language: STORE_LANGUAGES.find(item => !markets.some(market => market.language === item.code))?.code ?? offer.sourceLanguage, currency: '', subdomain: '' }); }}><Plus aria-hidden="true" />Abrir un mercado</Button>
+    {free && <Button type="button" onClick={() => { setError(''); setForm({ language: taken.includes(offer.sourceLanguage) ? free.code : offer.sourceLanguage, subdomain: '' }); }}><Plus aria-hidden="true" />Abrir un mercado</Button>}
     {dialog}
   </>;
-  const currency = marketCurrency(form, suggested);
-  const taken = markets.some(market => market.language === form.language && market.currency === currency);
-  // A language the offer already sells in has its translation: nothing is asked again.
-  const known = form.language === offer.sourceLanguage || markets.some(market => market.language === form.language);
+  // The offer is already written in its own language: nothing is translated there.
+  const known = form.language === offer.sourceLanguage;
   const name = findLanguage(form.language)?.name.toLowerCase() ?? form.language;
   async function submit(event) {
     event.preventDefault();
     if (busy) return;
     setError(''); setBusy(true);
     try {
-      const market = marketArgs(form, suggested);
+      const market = marketArgs(form);
       const storeId = await create({ offerId: offer._id, ...market });
-      setOpened({ storeId, language: market.language, currency: market.currency, known });
+      setOpened({ storeId, language: market.language, currency: BASE_CURRENCY, known });
       setForm(null);
     } catch (failure) { setError(errorText(failure, 'No se pudo abrir el mercado. Volvé a intentar.')); }
     finally { setBusy(false); }
   }
   return <form onSubmit={submit} className="grid gap-4 rounded-xl border p-4 sm:grid-cols-2" aria-busy={busy}>
     <h3 className="text-sm font-semibold sm:col-span-2">Abrir un mercado</h3>
-    <MarketFields market={form} onChange={change => setForm(current => ({ ...current, ...change }))} currencies={currencies} suggested={suggested} disabled={busy} />
+    <MarketFields market={form} onChange={change => setForm(current => ({ ...current, ...change }))} taken={taken} disabled={busy} />
     <p className="text-sm leading-6 text-muted-foreground sm:col-span-2">{known
       ? `La oferta ya está en ${name}: este mercado usa los mismos textos y archivos. Al abrirlo te pedimos su precio.`
       : `Al abrirlo se traducen a ${name} la landing, el quiz, el checkout y los productos. Mientras se traduce, cargás el precio y los textos del producto principal.`}</p>
-    {taken && <p className="text-sm text-destructive sm:col-span-2" role="alert">Esta oferta ya tiene un mercado en ese idioma y esa moneda.</p>}
     <div className="sm:col-span-2"><ErrorAlert>{error}</ErrorAlert></div>
     <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-      <Button type="submit" disabled={busy || taken}>{busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}{busy ? 'Abriendo…' : 'Abrir mercado'}</Button>
+      <Button type="submit" disabled={busy}>{busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}{busy ? 'Abriendo…' : 'Abrir mercado'}</Button>
       <Button type="button" variant="ghost" disabled={busy} onClick={() => setForm(null)}>Cancelar</Button>
     </div>
   </form>;
@@ -125,14 +124,14 @@ export default function OfferDashboardPage() {
     <div className="space-y-2">
       <p className="text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">Oferta</p>
       <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{offer.name}</h1>
-      <p className="text-sm leading-6 text-muted-foreground">Se arma una vez, en su primer mercado. Cada mercado que abrís la vende en su idioma y su moneda, con la landing, el quiz y el checkout ya traducidos.</p>
+      <p className="text-sm leading-6 text-muted-foreground">Se arma una vez, en su primer mercado. Cada mercado que abrís la vende en su idioma, con la landing, el quiz y el checkout ya traducidos.</p>
     </div>
     <div className="dashboard-columns">
       <div className="space-y-6">
         <section className="dashboard-card space-y-4 p-5 sm:p-7" aria-labelledby="markets-heading">
           <h2 id="markets-heading" className="text-lg font-semibold">Mercados</h2>
           {markets.length === 0
-            ? <p className="text-sm leading-6 text-muted-foreground">Todavía no abriste ningún mercado. Un mercado es la oferta en un idioma y una moneda, con su dirección y sus precios.</p>
+            ? <p className="text-sm leading-6 text-muted-foreground">Todavía no abriste ningún mercado. Un mercado es la oferta en un idioma, con su dirección y sus precios.</p>
             : <ul className="divide-y border-y">{markets.map(market => <MarketRow key={market.storeId} market={market} offerId={offerId} />)}</ul>}
           <OpenMarket offer={offer} markets={markets} products={products} />
         </section>

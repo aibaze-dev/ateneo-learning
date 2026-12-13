@@ -62,7 +62,7 @@ describe('POST /api/orders/paid-exists', () => {
 
   it('is scoped to the offer, whichever of its stores sold', async () => {
     const { t, admin, offerId, storeId, ids } = await campaign();
-    const spanish = await admin.mutation(api.stores.create, { offerId, language: 'es', currency: 'usd', status: 'active', subdomain: 'inversion-es', prices: [{ productId: ids.main, price: 2700 }] });
+    const spanish = await admin.mutation(api.stores.create, { offerId, language: 'es', status: 'active', subdomain: 'inversion-es', prices: [{ productId: ids.main, price: 2700 }] });
     // The landing published from the first store is the offer's: the Spanish store shows it too.
     mockStripe(); mockResend(); mockDiscord();
     const { sessionId } = await start(t, 'inversion-es');

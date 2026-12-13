@@ -2,10 +2,11 @@ import { homeOf, offerRows, setAddress, storedPurchase, publishPurchase } from '
 import { v } from 'convex/values';
 import { mutation, query, type Doc, type QueryCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
-import { checkNewCurrency, cleanAmount, cleanCurrency, fail } from './lib/validation';
+import { cleanAmount, fail } from './lib/validation';
 import { storeLanguage, storePrice } from './schema';
 import { isSelling, marketName, maxCharge, offerName, offerProducts, overStripeLimit, resolveSale, storeProblems, withRole } from './lib/sale';
 import { storeProductName } from '../shared/product-copy.js';
+import { BASE_CURRENCY } from '../shared/currencies.js';
 
 type Price = typeof storePrice.type;
 
@@ -82,18 +83,17 @@ export const get = query({
 
 const status = v.union(v.literal('draft'), v.literal('active'));
 
-// Opening a store: the offer in one market. Language and currency are the market and stay; the
-// prices, the address and the status are edited afterwards.
+// Opening a store: the offer in one market, which is a language and stays. Its prices are in
+// the base currency; they, the address and the status are edited afterwards.
 export const create = mutation({
-  args: { offerId: v.id('offers'), language: storeLanguage, currency: v.string(), subdomain: v.optional(v.string()), prices: v.optional(v.array(storePrice)), status: v.optional(status) },
+  args: { offerId: v.id('offers'), language: storeLanguage, subdomain: v.optional(v.string()), prices: v.optional(v.array(storePrice)), status: v.optional(status) },
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
     const offer = await ctx.db.get(args.offerId);
     if (!offer) fail('La oferta ya no existe.');
-    const currency = cleanCurrency(args.currency);
-    await checkNewCurrency(ctx, currency);
+    const currency = BASE_CURRENCY;
     const siblings = await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', args.offerId)).collect();
-    if (siblings.some(store => store.language === args.language && store.currency === currency)) fail('Esta oferta ya tiene una tienda en ese idioma y esa moneda.');
+    if (siblings.some(store => store.language === args.language)) fail('Esta oferta ya tiene un mercado en ese idioma.');
     const prices = cleanPrices(args.prices ?? [], await offerProducts(ctx, args.offerId), currency);
     // Born active: it starts selling on its own once it lacks nothing (lib/sale.ts isSelling).
     const store = { offerId: args.offerId, language: args.language, currency, status: args.status ?? 'active' as const, prices };
@@ -158,11 +158,11 @@ export const remove = mutation({
       ?? await ctx.db.query('contactRequests').withIndex('by_store', q => q.eq('storeId', id)).first()
       ?? await ctx.db.query('pageViews').withIndex('by_store', q => q.eq('storeId', id)).first();
     if (used) fail('Esta tienda ya tiene visitas, contactos o compras registradas: pasala a borrador en lugar de eliminarla.');
-    // The offer is edited from a store in its own language: the last one stays while other markets sell it.
+    // The offer is edited from the store in its own language: it stays while other markets sell it.
     const offer = await ctx.db.get(store.offerId);
     const others = (await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', store.offerId)).collect()).filter(other => other._id !== id);
-    if (offer && store.language === offer.sourceLanguage && others.length > 0 && !others.some(other => other.language === offer.sourceLanguage)) {
-      fail('Desde esta tienda se edita la oferta: es la única en su idioma original. Eliminá primero los otros mercados, o abrí otro en ese idioma.');
+    if (offer && store.language === offer.sourceLanguage && others.length > 0) {
+      fail('Desde esta tienda se edita la oferta: es la de su idioma original. Eliminá primero los otros mercados.');
     }
     for (const row of await ctx.db.query('adTotals').withIndex('by_store_campaign', q => q.eq('storeId', id)).collect()) await ctx.db.delete(row._id);
     for (const row of await ctx.db.query('checkoutPresence').withIndex('by_store_seen', q => q.eq('storeId', id)).collect()) await ctx.db.delete(row._id);

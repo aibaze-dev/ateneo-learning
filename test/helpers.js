@@ -5,6 +5,7 @@ import betterAuth from '@convex-dev/better-auth/test';
 import staticHosting from '@convex-dev/static-hosting/test';
 import schema from '../convex/schema';
 import { api } from './api';
+import { BASE_CURRENCY } from '../shared/currencies.js';
 
 const modules = { ...import.meta.glob('../convex/**/*.ts'), '../convex/_generated/api.js': () => import('./api') };
 export const origin = 'https://auth-test.convex.site';
@@ -116,7 +117,10 @@ export const product = (name, slug, role = 'main', languages = ['en'], extra = {
 // `languages`, when the offer will open more stores). Returns { offerId, storeId, ids } with
 // ids[key] the product of that key. The store has no landing yet: save and publish one, or
 // open its checkout on its own, as the test needs.
-export async function openStore(admin, { name = 'Oferta de prueba', language = 'en', languages = [language], currency = 'usd', status = 'active', subdomain,
+// Every store opens in the base currency. `currency` writes another one on it: amounts are
+// counted, capped and sent to Stripe by the rules of their currency, and the tests of those
+// rules need a store in each.
+export async function openStore(admin, { name = 'Oferta de prueba', language = 'en', languages = [language], currency, status = 'active', subdomain,
   main = { key: 'main', name: 'Ebook principal', price: 2700 }, bonuses = [], upsells = [], post, pixels = [], downsell } = {}) {
   const offerId = await admin.mutation(api.offers.create, { name, sourceLanguage: language });
   const ids = {};
@@ -137,7 +141,12 @@ export async function openStore(admin, { name = 'Oferta de prueba', language = '
     ...(post ? { postPurchase: { enabled: post.enabled ?? true, ...(post.downsellPercent ? { downsellPercent: post.downsellPercent } : {}) } } : {}),
     ...(downsell ? { downsell } : {}),
   });
-  const storeId = await admin.mutation(api.stores.create, { offerId, language, currency, status, prices, ...(subdomain ? { subdomain } : {}) });
+  const own = Boolean(currency) && currency.toUpperCase() !== BASE_CURRENCY;
+  const storeId = await admin.mutation(api.stores.create, { offerId, language, status, prices: own ? [] : prices, ...(subdomain ? { subdomain } : {}) });
+  if (own) {
+    await admin.run(ctx => ctx.db.patch(storeId, { currency: currency.trim().toUpperCase() }));
+    await admin.mutation(api.stores.setPrices, { id: storeId, prices });
+  }
   return { offerId, storeId, ids, prices };
 }
 

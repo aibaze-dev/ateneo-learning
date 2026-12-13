@@ -16,14 +16,13 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 // A published, active campaign: main ebook $27, one bonus, two extras and a post-purchase offer.
-// A store never changes its market: `language` and `currency` open it in another one, and
-// `verified` lists the currencies Stripe confirmed for the account.
-async function campaign({ language = 'en', currency = 'usd', verified = [] } = {}) {
+// A store never changes its market: `language` opens it in another one, and `languages` are
+// the ones its products have files in. `currency` is for the rules of each currency (helpers.js).
+async function campaign({ language = 'en', languages = [language], currency } = {}) {
   const t = backend();
   const admin = await signedIn(t, ADMIN);
-  if (verified.length) await t.run(ctx => ctx.db.insert('stripeCurrencies', { country: 'US', codes: verified, checkedAt: Date.now() }));
   const { offerId, storeId, ids, prices } = await openStore(admin, {
-    name: 'Campaña inversión', language, currency, status: 'active', pixels: ['1234567890'],
+    name: 'Campaña inversión', language, languages, currency, status: 'active', pixels: ['1234567890'],
     main: { key: 'main', name: 'Ebook principal', price: 2700 },
     bonuses: [{ key: 'bonus', name: 'Plantillas' }],
     upsells: [{ key: 'upsellA', name: 'Audiolibro', price: 900 }, { key: 'upsellB', name: 'Checklist', price: 500 }],
@@ -62,7 +61,7 @@ describe('panel access', () => {
       () => client.mutation(api.products.update, { id: ids.main, ...product('Intruso', 'x') }),
       () => client.query(api.stores.list, {}),
       () => client.query(api.stores.get, { id: storeId }),
-      () => client.mutation(api.stores.create, { offerId, language: 'en', currency: 'eur', status: 'active', prices }),
+      () => client.mutation(api.stores.create, { offerId, language: 'es', status: 'active', prices }),
       () => client.mutation(api.stores.setPrices, { id: storeId, prices }),
       () => client.query(api.landings.getForStore, { storeId }),
       () => client.query(api.landings.preview, { storeId }),
@@ -197,12 +196,12 @@ describe('public landing', () => {
       { activity: { ...draft.activity, viewersText: 'x'.repeat(241) } },
     ]) await expect(admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'inversion', template: 'classic', draft: { ...draft, ...patch } })).rejects.toThrow();
   });
-  it('accepts only currencies from the shared list', async () => {
+  it('opens every store in the base currency, and takes none from the caller', async () => {
     const { admin, offerId, prices } = await campaign();
-    const store = { offerId, language: 'en', status: 'active', prices };
-    for (const currency of ['XYZ', 'JPY', 'US']) await expect(admin.mutation(api.stores.create, { ...store, currency })).rejects.toThrow('Moneda');
-    const id = await admin.mutation(api.stores.create, { ...store, currency: ' ars ' });
-    expect((await admin.query(api.stores.get, { id })).currency).toBe('ARS');
+    const store = { offerId, language: 'es', status: 'active', prices };
+    await expect(admin.mutation(api.stores.create, { ...store, currency: 'ARS' })).rejects.toThrow();
+    const id = await admin.mutation(api.stores.create, store);
+    expect((await admin.query(api.stores.get, { id })).currency).toBe('USD');
   });
   it('does not serve a landing that was never published and keeps subdomains unique', async () => {
     const { t, admin } = await campaign();
@@ -872,18 +871,17 @@ describe('store validation', () => {
   it('rejects invalid prices and repeated products, and tells what an active store still lacks', async () => {
     const { admin, ids, offerId, prices } = await campaign();
     // Another market of the same offer, so only the change under test can fail.
-    const create = change => admin.mutation(api.stores.create, { offerId, language: 'en', currency: 'eur', status: 'active', prices, ...change });
+    const create = change => admin.mutation(api.stores.create, { offerId, language: 'es', status: 'active', prices, ...change });
     await expect(create({ prices: repriced(prices, ids.main, { price: 0 }) })).rejects.toThrow('importe válido');
     await expect(create({ prices: repriced(prices, ids.main, { price: 19.99 }) })).rejects.toThrow('importe válido');
     await expect(create({ prices: [...prices, { productId: ids.main, price: 2700 }] })).rejects.toThrow('una sola vez');
-    await expect(create({ currency: 'dolar' })).rejects.toThrow('Moneda');
     await expect(admin.mutation(api.offers.update, { id: offerId, tracking: { metaPixelIds: ['<script>'] } })).rejects.toThrow('Meta Pixel');
     // An offer whose main product has nothing to deliver: no post-purchase offer, and its store,
     // born active, says what it lacks before it sells.
     const emptyOffer = await admin.mutation(api.offers.create, { name: 'Sin links', sourceLanguage: 'en' });
     const empty = await admin.mutation(api.products.create, { offerId: emptyOffer, ...product('Sin links', 'x', 'main', []) });
     await expect(admin.mutation(api.offers.update, { id: emptyOffer, postPurchase: { enabled: true } })).rejects.toThrow('post-compra');
-    const opened = await admin.mutation(api.stores.create, { offerId: emptyOffer, language: 'en', currency: 'usd', prices: [{ productId: empty, price: 2700 }] });
+    const opened = await admin.mutation(api.stores.create, { offerId: emptyOffer, language: 'en', prices: [{ productId: empty, price: 2700 }] });
     expect(await admin.query(api.stores.get, { id: opened })).toMatchObject({ status: 'active', problems: ['«Sin links» no tiene archivo en Inglés.'] });
     await expect(admin.mutation(api.products.create, { offerId, ...product('Link malo', 'x', 'bonus'), files: [{ language: 'en', deliverables: [{ title: 'PDF', url: 'javascript:alert(1)' }] }] })).rejects.toThrow('Entregable 1');
   });
@@ -948,8 +946,8 @@ describe('store workspace', () => {
     });
     const sales = await admin.query(api.orders.recentSales, {});
     expect(sales.map(sale => [sale.storeName, sale.storeId, sale.paidAt])).toEqual([
-      ['Segunda campaña · EN USD', secondId, transaction.paidAt + 1000],
-      ['Campaña inversión · EN USD', storeId, transaction.paidAt],
+      ['Segunda campaña · EN', secondId, transaction.paidAt + 1000],
+      ['Campaña inversión · EN', storeId, transaction.paidAt],
     ]);
     expect(sales[1]).toMatchObject({ _id: order._id, amount: 3600, currency: 'USD', isPostPurchase: false, buyer: { email: 'buyer@example.com', name: 'Compradora' } });
     expect(sales[1].items.map(item => item.name)).toEqual(expect.arrayContaining(['Ebook principal', 'Audiolibro']));
@@ -1626,14 +1624,12 @@ describe('product presentation shared by the purchase cards', () => {
     expect((await t.query(api.storefront.getLanding, { subdomain: 'inversion' })).offer.upsells[0]).toMatchObject({ name: 'Audio actualizado', compareAtPrice: 2400 });
   });
 
-  it('does not invent discounts across currencies or restore a reference after an explicit clear', async () => {
-    const { t, admin, ids, offerId, storeId, prices } = await campaign();
+  it('does not invent discounts across markets or restore a reference after an explicit clear', async () => {
+    const { t, admin, ids, offerId, storeId, prices } = await campaign({ languages: ['en', 'es'] });
     const view = async subdomain => (await t.query(api.storefront.getLanding, { subdomain })).offer.upsells[0].compareAtPrice;
-    // The same offer in euros has its own reference for the extra.
-    const euros = await admin.mutation(api.stores.create, { offerId, language: 'en', currency: 'eur', status: 'active', subdomain: 'inversion-eur', prices: repriced(prices, ids.upsellA, { reference: 5000 }) });
-    await admin.mutation(api.landings.saveDraft, { storeId: euros, subdomain: 'inversion-eur', template: 'classic', draft: content });
-    await admin.mutation(api.landings.publish, { storeId: euros });
-    expect(await view('inversion-eur')).toBe(5000);
+    // The same offer in its Spanish market has its own reference for the extra.
+    await admin.mutation(api.stores.create, { offerId, language: 'es', status: 'active', subdomain: 'inversion-es', prices: repriced(prices, ids.upsellA, { reference: 5000 }) });
+    expect(await view('inversion-es')).toBe(5000);
     expect(await view('inversion')).toBeUndefined();
     await admin.mutation(api.stores.setPrices, { id: storeId, prices: repriced(prices, ids.upsellA, { reference: 1800 }) });
     expect(await view('inversion')).toBe(1800);
@@ -1642,7 +1638,7 @@ describe('product presentation shared by the purchase cards', () => {
     }
     await admin.mutation(api.stores.setPrices, { id: storeId, prices });
     expect(await view('inversion')).toBeUndefined();
-    expect(await view('inversion-eur')).toBe(5000);
+    expect(await view('inversion-es')).toBe(5000);
   });
 
   it('validates and protects product presentation fields on the server', async () => {
@@ -1706,7 +1702,7 @@ describe('sale alerts on Discord and Pushover', () => {
 
   it('names the market the sale came from: its language, and the price in its currency', async () => {
     vi.stubEnv('DISCORD_SALE_BOT_URL', HOOK);
-    const { t, admin, offerId } = await campaign({ language: 'pt', currency: 'BRL', verified: ['BRL'] });
+    const { t, admin, offerId } = await campaign({ language: 'pt', currency: 'BRL' });
     mockStripe();
     vi.useFakeTimers();
     const discord = mockDiscord(HOOK);
@@ -1743,32 +1739,9 @@ describe('sale alerts on Discord and Pushover', () => {
   });
 });
 
-describe('new storefront languages and merchant currencies', () => {
-  it('only an admin can refresh, only supported codes are enabled, and failures preserve the last check', async () => {
-    const { t, admin, offerId, prices } = await campaign();
-    const fetch = vi.fn(async url => {
-      if (url === 'https://api.stripe.com/v1/account') return Response.json({ country: 'US', id: 'private' });
-      if (url === 'https://api.stripe.com/v1/country_specs/US') return Response.json({ id: 'US', supported_payment_currencies: ['usd','jpy','vnd','xyz'] });
-      throw Error('unexpected request');
-    });
-    vi.stubGlobal('fetch', fetch);
-    await expect(t.action(api.currencies.refresh, {})).rejects.toThrow();
-    expect(fetch).not.toHaveBeenCalled();
-    await admin.action(api.currencies.refresh, {});
-    const saved = await admin.query(api.currencies.status, {});
-    expect(saved.codes.sort()).toEqual(['JPY', 'VND']);
-    expect(JSON.stringify(saved)).not.toContain('private');
-    // A new market of the offer opens only in a currency Stripe confirmed.
-    const open = currency => admin.mutation(api.stores.create, { offerId, language: 'en', currency, status: 'active', prices });
-    await expect(open('ISK')).rejects.toThrow('Moneda');
-    expect((await admin.query(api.stores.get, { id: await open('JPY') })).currency).toBe('JPY');
-    fetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
-    await expect(admin.action(api.currencies.refresh, {})).rejects.toThrow('Stripe');
-    expect((await admin.query(api.currencies.status, {})).checkedAt).toBe(saved.checkedAt);
-  });
-
+describe('storefront languages and the rules of each currency', () => {
   it('displays and charges the post-purchase offer of a JPY store in yen', async () => {
-    const { t, admin, ids, offerId, storeId, prices } = await campaign({ currency: 'JPY', verified: ['JPY'] });
+    const { t, admin, ids, offerId, storeId, prices } = await campaign({ currency: 'JPY' });
     const stripe = mockStripe();
     await admin.mutation(api.stores.setPrices, { id: storeId, prices: repriced(prices, ids.post, { price: 2990 }) });
     await admin.mutation(api.offers.update, { id: offerId, postPurchase: { enabled: true, downsellPercent: 20 } });
@@ -1792,7 +1765,7 @@ describe('new storefront languages and merchant currencies', () => {
   });
 
   it('checks the encoded maximum for the basket and the independent post-purchase offer', async () => {
-    const { admin, ids, storeId, prices } = await campaign({ currency: 'ISK', verified: ['ISK'] });
+    const { admin, ids, storeId, prices } = await campaign({ currency: 'ISK' });
     const save = (price, postPrice) => admin.mutation(api.stores.setPrices, { id: storeId, prices: repriced(repriced(prices, ids.main, { price }), ids.post, { price: postPrice }) });
     await expect(save(998600, 1000)).rejects.toThrow('máximo');
     await expect(save(998599, 1000000)).rejects.toThrow('máximo');
@@ -1800,8 +1773,10 @@ describe('new storefront languages and merchant currencies', () => {
   });
 
   const fallback = new Set(['ca','sr','uk','mk','sq','is','hy','ka','kk','hi','bn']);
-  it.each(STORE_LANGUAGES.map(({code, currency}) => [code, currency, fallback.has(code) ? 'en' : code, currency === 'ISK' ? 100 : 1]))('%s keeps its own copy through payment, extras, delivery and the follow-up order', async (language, currency, locale, scale) => {
-    const { t, ids } = await campaign({ language, currency, verified: [currency] });
+  // Some of them in another currency: the amounts of each go to Stripe in its minor unit.
+  const own = { ja: 'JPY', is: 'ISK', ko: 'KRW', vi: 'VND', pl: 'PLN', pt: 'BRL', de: 'EUR', hu: 'HUF', id: 'IDR' };
+  it.each(STORE_LANGUAGES.map(({ code }) => [code, own[code] ?? 'USD', fallback.has(code) ? 'en' : code, own[code] === 'ISK' ? 100 : 1]))('%s keeps its own copy through payment, extras, delivery and the follow-up order', async (language, currency, locale, scale) => {
+    const { t, ids } = await campaign({ language, currency });
     const stripe = mockStripe();
     const args = { subdomain: 'inversion', upsellProductIds: [ids.upsellB], attemptId: attempt(), via: 'path', elements: true };
     await t.action(api.checkout.start, args);

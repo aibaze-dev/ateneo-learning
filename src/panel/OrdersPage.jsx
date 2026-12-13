@@ -3,6 +3,7 @@ import { useQuery } from 'convex/react';
 import { api } from '@/lib/api.js';
 import { EMAIL_ERRORS, EMAIL_LABELS, formatDate, formatMoney } from '@/lib/format.js';
 import OrderStatusBadge from '@/components/OrderStatusBadge.jsx';
+import { formatStripeAmount } from '../../shared/currencies.js';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState, PageSkeleton } from '@/components/Field.jsx';
 import { useStoreWorkspace } from './StoreWorkspace.jsx';
@@ -54,7 +55,9 @@ export default function OrdersPage() {
               <ul className="space-y-1 pb-1 text-xs">{order.deliveries.map((link, index) => <li key={index}>{link.productName} · <a className="break-all underline underline-offset-4" href={link.url} target="_blank" rel="noreferrer">{link.title}</a></li>)}</ul>
             </details>}
           </TableCell>
-          <TableCell className="font-medium whitespace-nowrap">{formatMoney(order.total, order.currency)}</TableCell>
+          <TableCell className="font-medium whitespace-nowrap">{formatMoney(order.total, order.currency)}
+            {/* The order is in the store's currency; a buyer elsewhere paid it in their own. */}
+            {order.presentment && <span className="block text-xs font-normal text-muted-foreground">El comprador pagó {formatStripeAmount(order.presentment.amount, order.presentment.currency, { code: true })}</span>}</TableCell>
           <TableCell className="min-w-32"><OrderStatusBadge status={order.status} />
             {order.status === 'needs_review' && order.charged && <p className="mt-2 text-xs leading-5 text-muted-foreground">Stripe cobró {formatMoney(order.charged.amount, order.charged.currency)}{REVIEW_REASONS[order.reviewReason] ?? ''}. Revisá el pago {order.stripePaymentIntentId} en Stripe: reembolsalo o entregá a mano.</p>}</TableCell>
         </TableRow>)}</TableBody>

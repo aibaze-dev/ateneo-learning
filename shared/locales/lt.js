@@ -9,7 +9,6 @@ export default {
     flag: '🇱🇹',
     nativeName: 'Lietuvių',
     locale: 'lt-LT',
-    currency: 'EUR',
     variant: 'lituano, con el trato formal «jūs» habitual en el comercio',
     translationNote: 'En lituano los sustantivos se declinan y los marcadores no: armá la frase para que el valor vaya en nominativo, por ejemplo «Ką tik įsigijote: {producto}» o «{nombre} įsigijo el. knygą ({ciudad})», nunca «iš {ciudad}». Después de un número no pongas un sustantivo que cambie de forma (10 žmonių, 21 žmogus): escribí la cantidad después de dos puntos, «Jau įsigijo: {cantidad}».',
     noticeRegion: {

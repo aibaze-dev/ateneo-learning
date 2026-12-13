@@ -3,7 +3,7 @@
 // page shows what each language still lacks (status.js).
 //
 //   meta            name (in Spanish, for the panel), flag, nativeName, locale (BCP 47: dates and
-//                   numbers a buyer reads), currency (suggested for its stores), variant and
+//                   numbers a buyer reads), variant and
 //                   translationNote (how the translation prompt names the language and a rule
 //                   of its own), noticeRegion (names and cities of the example purchase notices).
 //   storefront      loading and unavailable pages, and texts no seller edits.

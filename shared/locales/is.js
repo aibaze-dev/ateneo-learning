@@ -5,7 +5,6 @@ export default {
     "flag": "🇮🇸",
     "nativeName": "Íslenska",
     "locale": "is-IS",
-    "currency": "ISK",
     "variant": "islandés de Islandia, con trato cordial y natural",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
     "noticeRegion": {

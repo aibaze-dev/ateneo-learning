@@ -392,7 +392,7 @@ describe('automatic recovery emails', () => {
     vi.stubEnv('RESEND_API_KEY', '');
     await send(t, orderId, 2);
     expect(await admin.query(api.recovery.automation, { storeId: mine.storeId })).toMatchObject({ configured: false, rows: [{ emails: [{}, { status: 'skipped', error: 'not_configured' }, {}] }] });
-    expect(await errors()).toEqual(['automatica · EN USD']);
+    expect(await errors()).toEqual(['automatica · EN']);
 
     vi.stubEnv('RESEND_API_KEY', 're_test_only');
     mockResend([422]);
@@ -400,7 +400,7 @@ describe('automatic recovery emails', () => {
     await send(t, eva.orderId, 1);
     await pass(0);
     expect((await list())[0].emails[0]).toMatchObject({ status: 'failed', error: 'application_error' });
-    expect(await errors()).toEqual(['automatica · EN USD']);
+    expect(await errors()).toEqual(['automatica · EN']);
     // Nothing to do by hand about them: they leave the notifications on their own.
     vi.advanceTimersByTime(8 * 24 * HOUR);
     admin = await signedIn(t, ADMIN); // The session expires in that time.

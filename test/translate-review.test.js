@@ -41,7 +41,7 @@ async function fixture(offer = {}) {
 const save = (f, draft = content) => f.admin.mutation(api.landings.saveDraft, { storeId: f.storeId, subdomain: 'tienda', template: 'classic', draft: normalizeContent(draft, 'es') });
 const publish = async (f, draft) => { await save(f, draft); await f.admin.mutation(api.landings.publish, { storeId: f.storeId }); };
 // Another store of the offer, live at «tienda-<language>».
-const open = (f, language, extra = {}) => f.admin.mutation(api.stores.create, { offerId: f.offerId, language, currency: 'usd', status: 'active', subdomain: `tienda-${language}`, prices: [{ productId: f.main, price: 2700 }], ...extra });
+const open = (f, language, extra = {}) => f.admin.mutation(api.stores.create, { offerId: f.offerId, language, status: 'active', subdomain: `tienda-${language}`, prices: [{ productId: f.main, price: 2700 }], ...extra });
 const status = async (f, language = 'pt') => (await f.admin.query(api.translations.status, { offerId: f.offerId })).languages.find(row => row.language === language);
 const list = (f, language = 'pt') => f.admin.query(api.translations.list, { offerId: f.offerId, language });
 const row = async (f, source, language = 'pt') => (await list(f, language)).texts.find(item => item.source === source);

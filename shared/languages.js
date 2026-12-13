@@ -4,7 +4,7 @@ import { LOCALES } from './locales/index.js';
 // store form, the quiz, the translator, the product texts, Stripe's payment form and the server
 // validators read it. To add one, follow «Agregar un idioma de tienda» in README.md.
 export const STORE_LANGUAGE_CODES = /** @type {(keyof typeof LOCALES)[]} */ (Object.keys(LOCALES));
-// { code, name, flag, nativeName, locale, currency, variant, translationNote?, noticeRegion }:
+// { code, name, flag, nativeName, locale, variant, translationNote?, noticeRegion }:
 // the `meta` of each language, with the code of its region of purchase notices.
 export const STORE_LANGUAGES = STORE_LANGUAGE_CODES.map(code => ({ code, ...LOCALES[code].meta, noticeRegion: LOCALES[code].meta.noticeRegion.code }));
 // All catalog languages now have storefronts. Keep one entry per code.

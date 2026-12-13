@@ -110,10 +110,10 @@ describe('support inbox in the panel', () => {
     expect(open[1].order).toMatchObject({ status: 'paid', total: 1000, buyerName: 'Ana', items: ['Libro'] });
     expect(open[0].order).toBeNull();
     expect(await admin.query(api.contact_requests.counts, { storeId })).toEqual({ open: 2, closed: 0, limit: 100 });
-    expect(await admin.query(api.contact_requests.openByStore, {})).toEqual({ stores: [{ storeId, name: 'Ateneo · EN USD', open: 2 }], limit: 100 });
+    expect(await admin.query(api.contact_requests.openByStore, {})).toEqual({ stores: [{ storeId, name: 'Ateneo · EN', open: 2 }], limit: 100 });
 
     await admin.mutation(api.contact_requests.setStatus, { id: open[1]._id, status: 'closed' });
-    expect((await admin.query(api.contact_requests.openByStore, {})).stores).toEqual([{ storeId, name: 'Ateneo · EN USD', open: 1 }]);
+    expect((await admin.query(api.contact_requests.openByStore, {})).stores).toEqual([{ storeId, name: 'Ateneo · EN', open: 1 }]);
     await admin.mutation(api.contact_requests.setStatus, { id: open[0]._id, status: 'closed' });
     expect((await admin.query(api.contact_requests.openByStore, {})).stores).toEqual([]);
     await admin.mutation(api.contact_requests.setStatus, { id: open[0]._id, status: 'open' });

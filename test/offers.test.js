@@ -28,9 +28,8 @@ const pay = (t, sessionId, amount, currency, email = 'buyer@example.com') => sen
 async function offer() {
   const t = backend();
   const admin = await signedIn(t, ADMIN);
-  await t.run(ctx => ctx.db.insert('stripeCurrencies', { country: 'US', codes: ['MXN', 'BRL'], checkedAt: Date.now() }));
   const first = await openStore(admin, {
-    name: 'Baja de peso en 7 días', language: 'es', languages: ['es', 'pt'], currency: 'usd', subdomain: 'peso-us', pixels: ['1234567890'],
+    name: 'Baja de peso en 7 días', language: 'es', languages: ['es', 'pt'], subdomain: 'peso-us', pixels: ['1234567890'],
     main: { key: 'main', name: 'Guía', price: 2700, reference: 5400 },
     bonuses: [{ key: 'bonus', name: 'Recetario', value: 1500 }],
     upsells: [{ key: 'extra', name: 'Plan de 30 días', price: 900 }],
@@ -41,40 +40,38 @@ async function offer() {
 }
 
 describe('an offer and its stores', () => {
-  it('sells the same products at each store\'s own prices and currency', async () => {
+  it('sells the same products at each store\'s own prices', async () => {
     const { t, admin, offerId, ids } = await offer();
-    const mx = await admin.mutation(api.stores.create, { offerId, language: 'es', currency: 'MXN', subdomain: 'peso-mx', status: 'active',
+    const pt = await admin.mutation(api.stores.create, { offerId, language: 'pt', subdomain: 'peso-pt', status: 'active',
       prices: [{ productId: ids.main, price: 49900 }, { productId: ids.extra, price: 14900 }] });
-    await publish(admin, mx, 'peso-mx');
 
     const us = await t.query(api.storefront.getCheckout, { subdomain: 'peso-us' });
-    const mxView = await t.query(api.storefront.getCheckout, { subdomain: 'peso-mx' });
+    const ptView = await t.query(api.storefront.getCheckout, { subdomain: 'peso-pt' });
     expect(us.store).toMatchObject({ currency: 'USD', language: 'es', name: 'Baja de peso en 7 días', metaPixelIds: ['1234567890'] });
     expect(us.offer.main).toMatchObject({ name: 'Guía', price: 2700, compareAtPrice: 5400 });
     expect(us.offer.bonuses).toMatchObject([{ name: 'Recetario', referenceValue: 1500 }]);
     expect(us.offer.upsells).toMatchObject([{ name: 'Plan de 30 días', price: 900 }]);
-    expect(mxView.store).toMatchObject({ currency: 'MXN', language: 'es', metaPixelIds: ['1234567890'] });
-    expect(mxView.offer.main).toMatchObject({ name: 'Guía', price: 49900 });
-    expect(mxView.offer.main.compareAtPrice).toBeUndefined();
-    expect(mxView.offer.upsells).toMatchObject([{ price: 14900 }]);
+    expect(ptView.store).toMatchObject({ currency: 'USD', language: 'pt', metaPixelIds: ['1234567890'] });
+    expect(ptView.offer.main).toMatchObject({ name: 'Guía', price: 49900 });
+    expect(ptView.offer.main.compareAtPrice).toBeUndefined();
+    expect(ptView.offer.upsells).toMatchObject([{ price: 14900 }]);
 
     mockStripe();
-    await start(t, 'peso-mx', [ids.extra]);
+    await start(t, 'peso-pt', [ids.extra]);
     const [order] = await rows(t, 'orders');
-    expect(order).toMatchObject({ offerId, storeId: mx, currency: 'MXN', total: 64800, storeLanguage: 'es' });
+    expect(order).toMatchObject({ offerId, storeId: pt, currency: 'USD', total: 64800, storeLanguage: 'pt' });
     expect(order.items.map(item => [item.role, item.price])).toEqual([['main', 49900], ['bonus', 0], ['upsell', 14900]]);
   });
 
   it('leaves out of a store the extra and the post-purchase offer it has no price for', async () => {
     const { t, admin, offerId, ids } = await offer();
-    const mx = await admin.mutation(api.stores.create, { offerId, language: 'es', currency: 'MXN', subdomain: 'peso-mx', status: 'active', prices: [{ productId: ids.main, price: 49900 }] });
-    await publish(admin, mx, 'peso-mx');
-    const view = await t.query(api.storefront.getCheckout, { subdomain: 'peso-mx' });
+    await admin.mutation(api.stores.create, { offerId, language: 'pt', subdomain: 'peso-pt', status: 'active', prices: [{ productId: ids.main, price: 49900 }] });
+    const view = await t.query(api.storefront.getCheckout, { subdomain: 'peso-pt' });
     expect(view.offer.upsells).toEqual([]);
     mockStripe();
-    await expect(start(t, 'peso-mx', [ids.extra])).rejects.toThrow('no pertenece a esta oferta');
-    const session = await start(t, 'peso-mx');
-    await pay(t, session.sessionId, 49900, 'mxn');
+    await expect(start(t, 'peso-pt', [ids.extra])).rejects.toThrow('no pertenece a esta oferta');
+    const session = await start(t, 'peso-pt');
+    await pay(t, session.sessionId, 49900, 'usd');
     expect((await t.query(api.storefront.getDelivery, { sessionId: session.sessionId })).postPurchaseOffer).toBeNull();
   });
 
@@ -89,20 +86,20 @@ describe('an offer and its stores', () => {
         { language: 'pt', deliverables: [{ title: 'PDF', url: `https://files.example.com/${key}-pt.pdf` }] },
       ] });
     }
-    const br = await admin.mutation(api.stores.create, { offerId, language: 'pt', currency: 'BRL', subdomain: 'peso-br', status: 'active',
+    const br = await admin.mutation(api.stores.create, { offerId, language: 'pt', subdomain: 'peso-br', status: 'active',
       prices: [{ productId: ids.main, price: 9700 }, { productId: ids.app, price: 19700 }] });
     // The landing is written from the Spanish store; publishing it there publishes it for every store.
     await expect(admin.mutation(api.landings.saveDraft, { storeId: br, template: 'classic', draft: content })).rejects.toThrow('Este contenido se edita desde una tienda en español');
     await publish(admin, storeId, 'peso-us');
     mockStripe(); mockResend();
     const session = await start(t, 'peso-br');
-    await pay(t, session.sessionId, 9700, 'brl');
+    await pay(t, session.sessionId, 9700, 'usd');
     const delivery = await t.query(api.storefront.getDelivery, { sessionId: session.sessionId });
     expect(delivery.deliveries.map(link => link.url)).toEqual(['https://files.example.com/main-pt.pdf', 'https://files.example.com/bonus-pt.pdf']);
-    expect(delivery.postPurchaseOffer).toMatchObject({ name: 'App de seguimiento', price: 19700, currency: 'BRL' });
+    expect(delivery.postPurchaseOffer).toMatchObject({ name: 'App de seguimiento', price: 19700, currency: 'USD' });
 
     const post = await t.action(api.checkout.startPostPurchase, { parentSessionId: session.sessionId, attemptId: crypto.randomUUID(), via: 'path' });
-    await pay(t, post.sessionId, 19700, 'brl');
+    await pay(t, post.sessionId, 19700, 'usd');
     const after = await t.query(api.storefront.getDelivery, { sessionId: post.sessionId });
     expect(after.deliveries.at(-1)).toMatchObject({ productName: 'App de seguimiento', title: 'App de seguimiento', url: 'https://app.example.com/', kind: 'link' });
 
@@ -114,12 +111,12 @@ describe('an offer and its stores', () => {
 
   it('opens an offer together with its first store: active, in the offer\'s language, where its content is written', async () => {
     const { t, admin } = await offer();
-    const { offerId, storeId } = await admin.mutation(api.offers.open, { name: ' Curso de huerta ', language: 'pt', currency: 'brl', subdomain: 'Huerta' });
+    const { offerId, storeId } = await admin.mutation(api.offers.open, { name: ' Curso de huerta ', language: 'pt', subdomain: 'Huerta' });
     expect(await admin.query(api.offers.get, { id: offerId })).toMatchObject({ name: 'Curso de huerta', sourceLanguage: 'pt', postPurchase: { enabled: false }, tracking: { metaPixelIds: [] } });
     expect(await admin.query(api.stores.get, { id: storeId })).toMatchObject({
-      offerId, name: 'Curso de huerta', language: 'pt', currency: 'BRL', status: 'active', subdomain: 'huerta', prices: [], problems: ['Agregá el producto principal de la oferta.'],
+      offerId, name: 'Curso de huerta', language: 'pt', currency: 'USD', status: 'active', subdomain: 'huerta', prices: [], problems: ['Agregá el producto principal de la oferta.'],
     });
-    expect((await admin.query(api.offers.list, {}))[0]).toMatchObject({ _id: offerId, name: 'Curso de huerta', sourceLanguage: 'pt', products: 0, stores: [{ _id: storeId, language: 'pt', currency: 'BRL', status: 'active', subdomain: 'huerta', price: null }] });
+    expect((await admin.query(api.offers.list, {}))[0]).toMatchObject({ _id: offerId, name: 'Curso de huerta', sourceLanguage: 'pt', products: 0, stores: [{ _id: storeId, language: 'pt', currency: 'USD', status: 'active', subdomain: 'huerta', price: null }] });
     expect(await admin.query(api.offers.checklist, { id: offerId })).toMatchObject([{ storeId, source: true, pendingTexts: 0 }]);
     // That store is where the landing, the checkout texts and the quiz of the offer are written.
     await admin.mutation(api.landings.saveDraft, { storeId, template: 'classic', draft: content });
@@ -133,28 +130,28 @@ describe('an offer and its stores', () => {
     await admin.mutation(api.stores.setPrices, { id: storeId, prices: [{ productId: main, price: 9700 }] });
     await admin.mutation(api.stores.setStatus, { id: storeId, status: 'active' });
     await admin.mutation(api.landings.publish, { storeId });
-    expect((await t.query(api.storefront.getHome, { subdomain: 'huerta' })).view).toMatchObject({ store: { language: 'pt', currency: 'BRL' }, content: { hero: { title: content.hero.title } }, offer: { main: { name: 'Huerta en casa', price: 9700 } } });
+    expect((await t.query(api.storefront.getHome, { subdomain: 'huerta' })).view).toMatchObject({ store: { language: 'pt', currency: 'USD' }, content: { hero: { title: content.hero.title } }, offer: { main: { name: 'Huerta en casa', price: 9700 } } });
 
     // Without an address the store has none yet. Nothing is created when a value is refused.
-    const bare = await admin.mutation(api.offers.open, { name: 'Sin dirección', language: 'en', currency: 'usd' });
+    const bare = await admin.mutation(api.offers.open, { name: 'Sin dirección', language: 'en' });
     expect((await admin.query(api.stores.get, { id: bare.storeId })).subdomain).toBeUndefined();
     const count = (await rows(t, 'offers')).length;
     for (const [args, message] of [
-      [{ name: ' ', language: 'es', currency: 'usd' }, 'Nombre: completá este campo.'],
-      [{ name: 'Otra', language: 'es', currency: 'zzz' }, 'Moneda: elegí una de las monedas de la lista.'],
-      [{ name: 'Otra', language: 'es', currency: 'jpy' }, 'Moneda: verificá su disponibilidad en Stripe'],
-      [{ name: 'Otra', language: 'es', currency: 'usd', subdomain: 'peso-us' }, 'Subdominio: ya lo usa otra tienda.'],
+      [{ name: ' ', language: 'es' }, 'Nombre: completá este campo.'],
+      [{ name: 'Otra', language: 'es', subdomain: 'peso-us' }, 'Subdominio: ya lo usa otra tienda.'],
     ]) await expect(admin.mutation(api.offers.open, args)).rejects.toThrow(message);
-    await expect(admin.mutation(api.offers.open, { name: 'Otra', language: 'xx', currency: 'usd' })).rejects.toThrow();
+    // The currency is not the caller's to choose: every store opens in the base one.
+    await expect(admin.mutation(api.offers.open, { name: 'Otra', language: 'es', currency: 'MXN' })).rejects.toThrow();
+    await expect(admin.mutation(api.offers.open, { name: 'Otra', language: 'xx' })).rejects.toThrow();
     expect(await rows(t, 'offers')).toHaveLength(count);
     expect((await rows(t, 'stores')).filter(store => store.name === 'Otra')).toEqual([]);
   });
 
   it('lists every store of the offer with what it still needs: its own problems and the texts pending in its language', async () => {
     const { admin, offerId, storeId, ids } = await offer();
-    const br = await admin.mutation(api.stores.create, { offerId, language: 'pt', currency: 'BRL', subdomain: 'peso-br', status: 'active', prices: [{ productId: ids.main, price: 9700 }] });
+    const br = await admin.mutation(api.stores.create, { offerId, language: 'pt', subdomain: 'peso-br', status: 'active', prices: [{ productId: ids.main, price: 9700 }] });
     // A store in a language no product has a file in, and without a price: born active, not selling.
-    const en = await admin.mutation(api.stores.create, { offerId, language: 'en', currency: 'usd' });
+    const en = await admin.mutation(api.stores.create, { offerId, language: 'en' });
     const status = async language => (await admin.query(api.translations.status, { offerId })).languages.find(row => row.language === language);
     const checklist = () => admin.query(api.offers.checklist, { id: offerId });
     // Nothing is translated yet: every text the seller wrote in the landing, and the four products.
@@ -164,29 +161,27 @@ describe('an offer and its stores', () => {
     expect((await status('en')).pending).toBe(all);
     expect(await checklist()).toEqual([
       { storeId, language: 'es', currency: 'USD', status: 'active', subdomain: 'peso-us', source: true, priced: true, published: true, problems: [], pendingTexts: 0 },
-      { storeId: br, language: 'pt', currency: 'BRL', status: 'active', subdomain: 'peso-br', source: false, priced: true, published: true, problems: [], pendingTexts: all },
+      { storeId: br, language: 'pt', currency: 'USD', status: 'active', subdomain: 'peso-br', source: false, priced: true, published: true, problems: [], pendingTexts: all },
       { storeId: en, language: 'en', currency: 'USD', status: 'active', subdomain: '', source: false, priced: false, published: true, pendingTexts: all,
         problems: ['Cargá el precio del producto principal en esta tienda.', '«Guía» no tiene archivo en Inglés.', '«Recetario» no tiene archivo en Inglés.'] },
     ]);
     // Each language counts its own: a text translated to Portuguese is still pending in English.
     const { texts } = await admin.query(api.translations.list, { offerId, language: 'pt' });
     await admin.mutation(api.translations.saveText, { offerId, language: 'pt', key: texts.find(row => row.source === content.hero.title).key, text: 'Aprenda a investir' });
-    // A second Portuguese store shares the translation of the first one.
-    await admin.mutation(api.stores.create, { offerId, language: 'pt', currency: 'usd', status: 'draft' });
     expect((await checklist()).map(row => [row.language, row.currency, row.pendingTexts, row.problems.length])).toEqual([
-      ['es', 'USD', 0, 0], ['pt', 'BRL', all - 1, 0], ['en', 'USD', all, 3], ['pt', 'USD', all - 1, 1],
+      ['es', 'USD', 0, 0], ['pt', 'USD', all - 1, 0], ['en', 'USD', all, 3],
     ]);
   });
 
   it('opens a store active, and tells what it still needs before it sells', async () => {
     const { t, admin, offerId, ids } = await offer();
-    const base = { offerId, language: 'en', currency: 'usd' };
+    const base = { offerId, language: 'en' };
     const storeId = await admin.mutation(api.stores.create, { ...base, subdomain: 'peso-en', prices: [{ productId: ids.main, price: 2700 }] });
     expect(await admin.query(api.stores.get, { id: storeId })).toMatchObject({ status: 'active', problems: ['«Guía» no tiene archivo en Inglés.', '«Recetario» no tiene archivo en Inglés.'] });
     // The offer's landing is published, but this store cannot deliver yet: it is not public.
     expect(await t.query(api.storefront.getCheckout, { subdomain: 'peso-en' })).toBeNull();
-    // The same market cannot be opened twice.
-    await expect(admin.mutation(api.stores.create, base)).rejects.toThrow('ya tiene una tienda en ese idioma y esa moneda');
+    // An offer has one market per language.
+    await expect(admin.mutation(api.stores.create, base)).rejects.toThrow('Esta oferta ya tiene un mercado en ese idioma.');
   });
 
   it('checks the price table against the offer and the store\'s currency', async () => {
@@ -228,12 +223,11 @@ describe('an offer and its stores', () => {
 
   it('answers paid-exists for a buyer of any store of the offer', async () => {
     const { t, admin, offerId, ids } = await offer();
-    const mx = await admin.mutation(api.stores.create, { offerId, language: 'es', currency: 'MXN', subdomain: 'peso-mx', status: 'active', prices: [{ productId: ids.main, price: 49900 }] });
-    await publish(admin, mx, 'peso-mx');
+    await admin.mutation(api.stores.create, { offerId, language: 'pt', subdomain: 'peso-pt', status: 'active', prices: [{ productId: ids.main, price: 49900 }] });
     const other = await openStore(admin, { name: 'Otra', subdomain: 'otra' });
     mockStripe(); mockResend();
-    const session = await start(t, 'peso-mx');
-    await pay(t, session.sessionId, 49900, 'mxn', 'Ana@Example.com');
+    const session = await start(t, 'peso-pt');
+    await pay(t, session.sessionId, 49900, 'usd', 'Ana@Example.com');
     const check = body => t.fetch('/api/orders/paid-exists', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${KEY}` }, body: JSON.stringify(body) }).then(response => response.json());
     expect(await check({ offerId, email: 'ana@example.com' })).toEqual({ exists: true });
     expect(await check({ offerId: other.offerId, email: 'ana@example.com' })).toEqual({ exists: false });
@@ -247,13 +241,13 @@ describe('an offer and its stores', () => {
       for (const call of [
         () => client.query(api.offers.list, {}), () => client.query(api.offers.get, { id: offerId }),
         () => client.mutation(api.offers.create, { name: 'X', sourceLanguage: 'en' }), () => client.mutation(api.offers.update, { id: offerId, name: 'X' }),
-        () => client.mutation(api.offers.open, { name: 'X', language: 'en', currency: 'usd' }), () => client.query(api.offers.checklist, { id: offerId }),
+        () => client.mutation(api.offers.open, { name: 'X', language: 'en' }), () => client.query(api.offers.checklist, { id: offerId }),
         () => client.mutation(api.offers.remove, { id: offerId }),
         () => client.query(api.products.list, { offerId }), () => client.query(api.products.get, { id: ids.main }),
         () => client.mutation(api.products.create, { offerId, ...product('X', 'x', 'bonus') }), () => client.mutation(api.products.remove, { id: ids.bonus }),
         () => client.mutation(api.products.reorder, { offerId, role: 'bonus', ids: [ids.bonus] }),
         () => client.query(api.stores.list, {}), () => client.query(api.stores.get, { id: storeId }), () => client.query(api.stores.sale, { id: storeId }),
-        () => client.mutation(api.stores.create, { offerId, language: 'en', currency: 'usd' }), () => client.mutation(api.stores.setPrices, { id: storeId, prices: [] }),
+        () => client.mutation(api.stores.create, { offerId, language: 'en' }), () => client.mutation(api.stores.setPrices, { id: storeId, prices: [] }),
         () => client.mutation(api.stores.setStatus, { id: storeId, status: 'draft' }), () => client.mutation(api.stores.remove, { id: storeId }),
       ]) await expect(call()).rejects.toThrow();
     }

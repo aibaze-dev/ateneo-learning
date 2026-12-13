@@ -2,7 +2,7 @@
 // the Convex runtime, and pins the API version these parameters were written against.
 import type { PAYMENT_LOCALES } from '../../shared/languages.js';
 
-import { LOCAL_CURRENCIES, stripeAmount } from '../../shared/currencies.js';
+import { stripeAmount } from '../../shared/currencies.js';
 
 const API = 'https://api.stripe.com/v1';
 const API_VERSION = '2026-10-28.endive';
@@ -66,27 +66,25 @@ export async function createEmbeddedCheckoutSession(secretKey: string, input: {
   return { id: session.id as string, clientSecret: session.client_secret as string, expiresAt };
 }
 
+// What the store charged and what the buyer paid, read from the Checkout Session of a webhook.
+// Stripe keeps the session in the currency it was created in and reports a buyer's own currency
+// (Adaptive Pricing) under `presentment_details`. An endpoint on an API version before
+// 2025-03-31 gets it the other way round: the session carries the buyer's currency, and the
+// store's amounts come under `currency_conversion`.
+export function sessionAmounts(session: any) {
+  const amount = (value: unknown) => (typeof value === 'number' ? value : undefined);
+  const code = (value: unknown) => (typeof value === 'string' ? value : undefined);
+  const converted = session?.currency_conversion;
+  if (code(converted?.source_currency)) {
+    return { amountTotal: amount(converted.amount_total), currency: code(converted.source_currency), presentmentAmount: amount(session.amount_total), presentmentCurrency: code(session.currency) };
+  }
+  const local = session?.presentment_details;
+  return { amountTotal: amount(session?.amount_total), currency: code(session?.currency), presentmentAmount: amount(local?.presentment_amount), presentmentCurrency: code(local?.presentment_currency) };
+}
+
 export function timingSafeEqual(a: string, b: string) {
   if (a.length !== b.length) return false;
   let diff = 0;
   for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
-}
-
-// The account country, not the buyer's language, determines presentment support.
-// Return only the candidate codes, never the account object or any credentials.
-export async function readStripeCurrencies(secret: string) {
-  const read = async (path: string) => {
-    const result = await fetch(API + path, {
-      headers: { Authorization: `Bearer ${secret}`, 'Stripe-Version': API_VERSION },
-    });
-    if (!result.ok) throw new Error('Stripe configuration unavailable');
-    return result.json();
-  };
-  const { country } = await read('/account');
-  if (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country)) throw new Error('Invalid country');
-  const spec = await read('/country_specs/' + country);
-  if (spec.id !== country || !Array.isArray(spec.supported_payment_currencies)) throw new Error('Invalid currency list');
-  const supported = new Set(spec.supported_payment_currencies.map((code: string) => code.toUpperCase()));
-  return { country, codes: LOCAL_CURRENCIES.map(row => row.code).filter(code => supported.has(code)) };
 }

@@ -5,7 +5,6 @@ export default {
     "flag": "🇮🇹",
     "nativeName": "Italiano",
     "locale": "it-IT",
-    "currency": "EUR",
     "variant": "italiano de Italia, con trato cordial y natural",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
     "noticeRegion": {

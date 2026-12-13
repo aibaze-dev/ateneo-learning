@@ -30,7 +30,7 @@ const buy = f => f.t.action(api.checkout.start, { subdomain: 'guide', upsellProd
 // The checkout texts belong to the offer.
 const savedOffer = f => f.admin.query(api.offers.get, { id: f.offerId });
 // A second store of the same offer, in Portuguese (the fixture needs languages: ['es', 'pt']).
-const openPortuguese = f => f.admin.mutation(api.stores.create, { offerId: f.offerId, language: 'pt', currency: 'usd', status: 'active', subdomain: 'guide-pt', prices: f.prices });
+const openPortuguese = f => f.admin.mutation(api.stores.create, { offerId: f.offerId, language: 'pt', status: 'active', subdomain: 'guide-pt', prices: f.prices });
 // Claude answering every text it is sent with "PT " in front.
 const mockTranslator = () => vi.stubGlobal('fetch', async (url, init) => claudeReply(JSON.stringify({ items: JSON.parse(JSON.parse(init.body).messages[0].content).map(({ index, text }) => ({ index, text: `PT ${text}` })) })));
 

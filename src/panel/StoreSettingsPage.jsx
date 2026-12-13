@@ -14,8 +14,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
 import { MarketLabel } from './StoreWorkspace.jsx';
 
-// A store's own settings: its address and whether it sells. Its language and currency are the
-// market it was opened for; the name, the products and the pixel belong to the offer.
+// A store's own settings: its address and whether it sells. Its language is the market it was
+// opened for; the name, the products and the pixel belong to the offer.
 export default function StoreSettingsPage() {
   const { storeId } = useParams();
   const navigate = useNavigate();
@@ -60,7 +60,7 @@ export default function StoreSettingsPage() {
       <h1 className="text-3xl font-semibold tracking-tight">Configuración de la tienda</h1>
     </div>
     <Card>
-      <CardHeader><CardTitle>Mercado</CardTitle><CardDescription>Esta tienda vende la oferta <Link className="underline underline-offset-4" to={offerPath(store.offerId)}>{store.name}</Link> en un idioma y una moneda. Para vender en otro mercado, abrí otra tienda desde la oferta.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>Mercado</CardTitle><CardDescription>Esta tienda vende la oferta <Link className="underline underline-offset-4" to={offerPath(store.offerId)}>{store.name}</Link> en un idioma. Para venderla en otro, abrí otro mercado desde la oferta.</CardDescription></CardHeader>
       <CardContent className="space-y-2 text-sm">
         <p className="font-medium"><MarketLabel store={store} /></p>
         {stripeLanguage(store.language) !== store.language && <p className="text-muted-foreground">Los campos de Stripe se muestran en inglés. El resto del checkout sigue el idioma de la tienda.</p>}

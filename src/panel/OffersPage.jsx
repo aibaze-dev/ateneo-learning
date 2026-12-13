@@ -16,7 +16,7 @@ export default function OffersPage() {
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 id="offers-title" className="text-3xl font-semibold tracking-tight">Ofertas</h1>
-        <p className="mt-2 text-sm leading-6 text-muted-foreground">Cada oferta se arma una vez (productos, landing, quiz) y se vende en una tienda por mercado: un idioma y una moneda.</p>
+        <p className="mt-2 text-sm leading-6 text-muted-foreground">Cada oferta se arma una vez (productos, landing, quiz) y se vende en una tienda por mercado, que es un idioma.</p>
       </div>
       <Button asChild><Link to={`${offersPath}/nueva`}><Plus aria-hidden="true" />Nueva oferta</Link></Button>
     </div>

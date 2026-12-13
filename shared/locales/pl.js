@@ -9,7 +9,6 @@ export default {
     flag: '🇵🇱',
     nativeName: 'Polski',
     locale: 'pl-PL',
-    currency: 'PLN',
     variant: 'polaco, tuteando al lector (forma «ty») y con los pronombres de cortesía en mayúscula (Ty, Twój, Ci), como es habitual en el comercio electrónico polaco',
     translationNote: 'En polaco el verbo en pasado lleva el género de la persona (kupił/kupiła, kupiłeś/kupiłaś): cuando el sujeto es el lector o un marcador como {nombre}, usá el presente o un sustantivo, por ejemplo «{nombre} kupuje e-booka» o «Twój nowy zakup: {producto}». Una ciudad va entre paréntesis, «({ciudad})», nunca «z {ciudad}». Después de un número no pongas un sustantivo que cambie de forma (2 osoby, 5 osób): escribí «Liczba kupujących: {cantidad}».',
     noticeRegion: {

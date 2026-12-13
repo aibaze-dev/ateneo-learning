@@ -63,7 +63,7 @@ function RoleCards({ value, onChange, available, disabled }) {
         </span>
       </label>;
     })}</div>
-    <p className="text-xs leading-5 text-muted-foreground">El precio no se carga acá: cada tienda le pone el suyo, en su moneda.</p>
+    <p className="text-xs leading-5 text-muted-foreground">El precio no se carga acá: cada mercado le pone el suyo.</p>
   </fieldset>;
 }
 

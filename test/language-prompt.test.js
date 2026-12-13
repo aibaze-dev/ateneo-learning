@@ -7,13 +7,14 @@ import { TEXT_SECTIONS, addLanguagePrompt, newLanguageErrors } from '../shared/l
 import { LanguagesView } from '../src/panel/LanguagesPage.jsx';
 
 describe('the prompt to add a store language', () => {
-  const prompt = addLanguagePrompt({ name: ' Klingon ', code: 'ZZ', variant: 'Qo’noS', address: 'formal', currency: 'eur', notes: 'Usar «offert»\npara gratis' });
+  const prompt = addLanguagePrompt({ name: ' Klingon ', code: 'ZZ', variant: 'Qo’noS', address: 'formal', notes: 'Usar «offert»\npara gratis' });
 
   it('carries what the seller chose', () => {
     expect(prompt).toContain('Agregá el idioma Klingon (código `zz`)');
     expect(prompt).toContain('- País o variante: Qo’noS');
     expect(prompt).toContain('- Trato al lector: formal (usted)');
-    expect(prompt).toContain('- Moneda sugerida para sus tiendas: EUR');
+    // A store's currency is not a matter of its language any more: the prompt asks for none.
+    expect(prompt).not.toMatch(/moneda/i);
     expect(prompt).toContain('- Notas: Usar «offert» para gratis');
     expect(prompt).toContain('`shared/locales/zz.js`');
     expect(prompt).toContain('acepta `zz` como `locale`');
@@ -48,7 +49,7 @@ describe('the prompt to add a store language', () => {
 describe('the «Idiomas» page of the panel', () => {
   it('shows what every store language has, and the stores selling in each', () => {
     const html = renderToStaticMarkup(createElement(LanguagesView, { stores: [{ _id: 'a', name: 'Guía Fit', language: 'pl' }, { _id: 'b', name: 'Tienda sin idioma', language: '' }] }));
-    for (const text of ['Español', 'Inglés', 'Portugués', 'Lituano', 'Polaco', 'Polski', 'pl-PL', 'PLN', 'Polonia', 'Completo', '1 tienda', 'Guía Fit', 'Ninguna', 'Agregar un idioma', 'Armar el prompt']) expect(html, text).toContain(text);
+    for (const text of ['Español', 'Inglés', 'Portugués', 'Lituano', 'Polaco', 'Polski', 'pl-PL', 'Polonia', 'Completo', '1 tienda', 'Guía Fit', 'Ninguna', 'Agregar un idioma', 'Armar el prompt']) expect(html, text).toContain(text);
     expect(html).not.toContain('Faltan');
     expect(html).not.toContain('Tienda sin idioma');
     // Before the stores arrive, nothing is claimed about them.

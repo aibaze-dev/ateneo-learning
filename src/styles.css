@@ -61,11 +61,10 @@
 .workspace-store-item { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 10px; border-radius: 9px; font-size: 13px; outline: none; cursor: pointer; }
 .workspace-store-item[data-highlighted] { background: var(--accent); color: var(--accent-foreground); }
 .workspace-support-menu { width: 280px; }
-/* Language flag and currency of a store in the switcher. */
+/* Language flag of a store in the switcher. */
 .workspace-store-flag { display: inline-grid; flex: none; place-items: center; font-size: 18px; line-height: 1; }
 .workspace-store-icon .workspace-store-flag { font-size: 24px; }
 .workspace-store-meta { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 3px; color: var(--muted-foreground); font-size: 12px; }
-.workspace-store-currency { flex: none; padding: 1px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); color: var(--foreground); font-size: 10.5px; font-weight: 700; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
 .workspace-navigation { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 14px 24px; }
 .workspace-global-link { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 12px 14px; border-radius: 10px; background: var(--primary); color: var(--primary-foreground); font-size: 14px; font-weight: 650; }
 .workspace-global-link:hover { background: color-mix(in srgb, var(--primary) 88%, white); }
@@ -108,7 +107,6 @@
 .workspace-market { display: flex; flex: 0 1 auto; align-items: center; gap: 10px; min-width: 0; padding: 6px 14px 6px 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--accent); color: var(--accent-foreground); }
 .workspace-market-flag { flex: none; font-size: 30px; line-height: 1; }
 .workspace-market-name { display: block; overflow: hidden; font-size: 15px; font-weight: 700; line-height: 1.2; white-space: nowrap; text-overflow: ellipsis; }
-.workspace-market-currency { display: block; margin-top: 1px; font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .workspace-content { flex: 1; width: 100%; max-width: 1640px; margin: 0 auto; padding: 32px; }
 .workspace-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; padding: 20px 32px; font-size: 10px; color: var(--muted-foreground); }
 .dashboard-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }

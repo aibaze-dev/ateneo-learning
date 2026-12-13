@@ -5,7 +5,6 @@ export default {
     "flag": "🇭🇷",
     "nativeName": "Hrvatski",
     "locale": "hr-HR",
-    "currency": "EUR",
     "variant": "croata de Croacia, con trato cordial y natural",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
     "noticeRegion": {

@@ -15,8 +15,8 @@ import { postLabels, purchaseText, recoveryCopy, RECOVERY_COPY, supportReplyCopy
 import { groupDeliveries } from '../src/storefront/delivery-groups.js';
 import { isDownloadable } from '../src/storefront/download.js';
 import { storefrontMoney } from '../src/lib/storefront-money.js';
-import { formatCurrency } from '../shared/currencies.js';
-import { STORE_LANGUAGE_CODES } from '../shared/languages.js';
+import { formatCurrency, formatStripeAmount } from '../shared/currencies.js';
+import { STORE_LANGUAGE_CODES, storeLocale } from '../shared/languages.js';
 
 // Transactional emails sent after a verified Stripe event:
 // - paid: the buyer receives their delivery links.
@@ -62,6 +62,7 @@ export const context = internalQuery({
       items: order.items.map(item => ({ name: item.name, role: item.role, price: item.price })),
       deliveries: await liveDeliveries(ctx, order, transaction.deliveries),
       charged: transaction.charged ?? null,
+      presentment: transaction.presentment ?? null,
       reviewReason: transaction.reviewReason ?? 'amount',
       paymentIntentId: transaction.stripePaymentIntentId ?? '',
     };
@@ -90,6 +91,8 @@ type Context = {
   presentation?: Presentation; supportUrl?: string;
   currency: string; total: number; items: { name: string; role?: string; price: number }[]; deliveries: Delivery[];
   charged: { amount: number; currency: string } | null; reviewReason: 'amount' | 'duplicate' | 'late'; paymentIntentId: string;
+  // What the buyer paid in their own currency, when Stripe converted the price for them.
+  presentment?: { amount: number; currency: string } | null;
 };
 
 export const send = internalAction({
@@ -236,17 +239,23 @@ function library(links: Delivery[], labels: Record<string, string>, c: ReturnTyp
 
 const ROLE_ORDER: Record<string, number> = { main: 0, bonus: 1, upsell: 2, post_purchase: 3 };
 
+// A buyer who paid in their own currency reads the total they paid, the one on their card. The
+// prices of the products are the store's, in its currency, so they are left out next to it.
+const paidTotal = (data: Context) => data.presentment
+  ? formatStripeAmount(data.presentment.amount, data.presentment.currency, { locale: storeLocale(data.presentation?.language) })
+  : storefrontMoney(data.total, data.currency);
+const itemPrice = (data: Context, item: Context['items'][number]) => data.presentment ? '' : storefrontMoney(item.price, data.currency);
+
 function receipt(data: Context, labels: Record<string, string>, c: ReturnType<typeof palette>) {
-  const price = (amount: number) => escapeHtml(storefrontMoney(amount, data.currency));
   const items = [...data.items].sort((a, b) => (ROLE_ORDER[a.role ?? ''] ?? 9) - (ROLE_ORDER[b.role ?? ''] ?? 9));
   const rows = items.map(item => `<tr><td style="padding:7px 12px 7px 0;font-family:${FONT};font-size:14px;line-height:1.4;color:${c.ink};overflow-wrap:anywhere;word-wrap:break-word">${escapeHtml(item.name)}</td>
-<td align="right" style="padding:7px 0;font-family:${FONT};white-space:nowrap;${item.price > 0 ? `font-size:14px;font-weight:800;color:${c.ink}` : `font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:${c.action}`}">${item.price > 0 ? price(item.price) : escapeHtml(labels.free)}</td></tr>`).join('');
+<td align="right" style="padding:7px 0;font-family:${FONT};white-space:nowrap;${item.price > 0 ? `font-size:14px;font-weight:800;color:${c.ink}` : `font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:${c.action}`}">${escapeHtml(item.price > 0 ? itemPrice(data, item) : labels.free)}</td></tr>`).join('');
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:separate;margin-top:16px"><tr><td class="email-pad" bgcolor="${c.paper}" style="padding:28px 32px;border:1px solid ${c.line};border-radius:24px">
 <div style="margin:0 0 14px;font-family:${FONT};font-size:18px;line-height:1.3;font-weight:800;color:${c.ink}">&#129534;&nbsp; ${escapeHtml(labels.summaryTitle)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed"><col><col width="110">${rows}</table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin-top:16px;border-top:2px dashed ${c.line}"><tr>
 <td style="padding-top:18px;font-family:${FONT};font-size:14px;font-weight:700;color:${c.muted}">${escapeHtml(labels.summaryTotal)}</td>
-<td align="right" style="padding-top:14px;font-family:${FONT};font-size:28px;line-height:1;font-weight:900;letter-spacing:-.5px;color:${c.ink};white-space:nowrap">${price(data.total)}</td></tr></table>
+<td align="right" style="padding-top:14px;font-family:${FONT};font-size:28px;line-height:1;font-weight:900;letter-spacing:-.5px;color:${c.ink};white-space:nowrap">${escapeHtml(paidTotal(data))}</td></tr></table>
 </td></tr></table>`;
 }
 
@@ -328,8 +337,8 @@ ${legal ? `<p style="margin:6px 0 0">${legal}</p>` : ''}
       ...group.links.map(link => `- ${link.productName}${link.title && link.title !== link.productName ? ` · ${link.title}` : ''}${group.key === 'bonus' ? ` (${labels.free})` : ''}${isDownloadable(link) ? '' : ` [${labels.webBadge}]`}: ${link.url}`),
     ]),
     '', labels.summaryTitle.toUpperCase(),
-    ...[...data.items].sort((a, b) => (ROLE_ORDER[a.role ?? ''] ?? 9) - (ROLE_ORDER[b.role ?? ''] ?? 9)).map(item => `${item.name}: ${item.price > 0 ? storefrontMoney(item.price, data.currency) : labels.free}`),
-    `${labels.summaryTotal}: ${storefrontMoney(data.total, data.currency)}`, '',
+    ...[...data.items].sort((a, b) => (ROLE_ORDER[a.role ?? ''] ?? 9) - (ROLE_ORDER[b.role ?? ''] ?? 9)).map(item => [item.name, item.price > 0 ? itemPrice(data, item) : labels.free].filter(Boolean).join(': ')),
+    `${labels.summaryTotal}: ${paidTotal(data)}`, '',
     ...(data.supportUrl && safeUrl(data.supportUrl) ? [`${labels.supportTitle} ${labels.supportText}`.trim(), `${labels.supportLink}: ${data.supportUrl}`, ''] : []),
     labels.emailKeep,
   ].join('\n');

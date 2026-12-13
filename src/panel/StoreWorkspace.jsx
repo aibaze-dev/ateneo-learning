@@ -10,10 +10,10 @@ import { findLanguage } from '../../shared/languages.js';
 export const StoreWorkspaceContext = createContext({ store: null, offer: null, basePath: '/panel' });
 export const useStoreWorkspace = () => useContext(StoreWorkspaceContext);
 
-// A store of an offer, as every list names it: its language and its currency.
+// A store of an offer, as every list names it: its language.
 export function MarketLabel({ store }) {
   const language = findLanguage(store.language);
-  return <span className="inline-flex items-center gap-2"><span aria-hidden="true">{language?.flag ?? '🏳️'}</span><span>{language?.name ?? store.language} · {store.currency}</span></span>;
+  return <span className="inline-flex items-center gap-2"><span aria-hidden="true">{language?.flag ?? '🏳️'}</span><span>{language?.name ?? store.language}</span></span>;
 }
 
 // The store the offer is written in: its landing, quiz and checkout are edited there, and the

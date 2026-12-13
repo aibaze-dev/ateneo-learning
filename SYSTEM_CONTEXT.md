@@ -4,13 +4,13 @@ Documento de referencia de la implementación local. Escrito el 16 de noviembre 
 
 ## Explicado simple
 
-La **oferta** es la caja que contiene qué vendemos: los productos, la landing, el quiz y los textos del checkout. Cada **tienda** es esa oferta en un mercado: un idioma y una moneda, con su dirección y sus precios. Las **landings** son las puertas de entrada a esa caja. El **checkout** es la caja registradora compartida.
+La **oferta** es la caja que contiene qué vendemos: los productos, la landing, el quiz y los textos del checkout. Cada **tienda** es esa oferta en un mercado, que es un idioma, con su dirección y sus precios (en USD; quien compra desde otro país paga en su moneda en el checkout). Las **landings** son las puertas de entrada a esa caja. El **checkout** es la caja registradora compartida.
 
 1. Se crea la oferta con su primer mercado. El idioma de ese mercado queda como el original de la oferta.
 2. En la oferta se cargan los productos con su lugar (principal, bonos, extras y post-compra) y sus archivos de entrega por idioma. En la tienda se cargan sus precios.
 3. Se prepara una landing clásica, un quiz o ambas experiencias, en el idioma original.
 4. Cada landing se guarda y publica por separado, para todas las tiendas de la oferta.
-5. Para vender en otro idioma o cobrar en otra moneda se abre otro mercado: el contenido se traduce solo y se cargan los precios y los archivos de ese idioma.
+5. Para vender en otro idioma se abre otro mercado: el contenido se traduce solo y se cargan los precios y los archivos de ese idioma.
 6. El visitante entra directamente a la oferta o responde el quiz y ve su resultado.
 7. Ambos caminos llegan al mismo checkout, con los precios de esa tienda calculados en el servidor.
 8. El webhook de pago confirma la compra; después se habilitan entrega y post-compra.

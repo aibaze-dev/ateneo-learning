@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from 'react';
-import { useAction, useQuery } from 'convex/react';
+import { useQuery } from 'convex/react';
 import { Check, CircleCheck, Copy, Languages, TriangleAlert } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { Badge } from '@/components/ui/badge';
@@ -9,7 +9,6 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ErrorAlert, Field } from '@/components/Field.jsx';
-import { CURRENCIES, storeCurrencies } from '../../shared/currencies.js';
 import { NOTICE_REGIONS } from '../../shared/landing-copy.js';
 import { STORE_LANGUAGES, stripeLanguage } from '../../shared/languages.js';
 import { ADDRESS_FORMS, addLanguagePrompt, newLanguageErrors } from '../../shared/locales/prompt.js';
@@ -20,23 +19,11 @@ import { languageStatus } from '../../shared/locales/status.js';
 // prompt that asks Claude Code to do it.
 export default function LanguagesPage() {
   const stores = useQuery(api.stores.list, {});
-  const verification = useQuery(api.currencies.status, {});
-  const refresh = useAction(api.currencies.refresh);
-  return <LanguagesView stores={stores} verification={verification} refresh={refresh} />;
+  return <LanguagesView stores={stores} />;
 }
 
 // Presentational: receives the stores, so it renders without a backend.
-export function LanguagesView({ stores, verification, refresh }) {
-  const [checking, setChecking] = useState(false);
-  const [error, setError] = useState('');
-  const currencies = storeCurrencies(verification?.codes);
-  async function check() {
-    setChecking(true);
-    setError('');
-    try { await refresh({}); }
-    catch (e) { setError(typeof e.data === 'string' ? e.data : 'No se pudieron consultar las monedas de Stripe.'); }
-    finally { setChecking(false); }
-  }
+export function LanguagesView({ stores }) {
   const rows = useMemo(() => STORE_LANGUAGES.map(language => ({ ...language, status: languageStatus(language.code) })), []);
   return <div className="space-y-8">
     <header>
@@ -44,14 +31,6 @@ export function LanguagesView({ stores, verification, refresh }) {
       <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Cada tienda vende en un idioma. Los textos que nunca cambiaste en la landing, el checkout, los pop-ups, /gracias, el soporte y los emails ya están escritos en cada uno y siguen al idioma de la tienda.</p>
     </header>
 
-    {refresh && <section className="dashboard-card space-y-3 p-5 sm:p-6">
-      <h2 className="text-lg font-semibold">Monedas de cobro</h2>
-      <p className="text-sm text-muted-foreground" role="status">{verification
-        ? `Cuenta de ${verification.country} · ${verification.codes.length} monedas adicionales según Stripe. Consulta del ${new Date(verification.checkedAt).toLocaleDateString('es')}.`
-        : 'Consultá la cuenta para habilitar las monedas adicionales disponibles en su país.'} Cada medio de pago puede tener otras restricciones.</p>
-      <Button type="button" variant="outline" disabled={checking} onClick={check}>{checking ? 'Consultando…' : 'Consultar monedas en Stripe'}</Button>
-      <ErrorAlert>{error}</ErrorAlert>
-    </section>}
     <section className="dashboard-card" aria-labelledby="languages-status">
       <div className="p-5 sm:p-6">
         <h2 id="languages-status" className="text-lg font-semibold">Idiomas disponibles</h2>
@@ -61,9 +40,9 @@ export function LanguagesView({ stores, verification, refresh }) {
         <Table>
           <TableHeader><TableRow>
             <TableHead>Idioma</TableHead><TableHead>Código</TableHead><TableHead>Textos fijos</TableHead><TableHead>Avisos de compra</TableHead>
-            <TableHead>Moneda sugerida</TableHead><TableHead>Campos de Stripe</TableHead><TableHead>Tiendas</TableHead>
+            <TableHead>Campos de Stripe</TableHead><TableHead>Tiendas</TableHead>
           </TableRow></TableHeader>
-          <TableBody>{rows.map(language => <LanguageRow key={language.code} language={language} currencies={currencies} stores={stores} />)}</TableBody>
+          <TableBody>{rows.map(language => <LanguageRow key={language.code} language={language} stores={stores} />)}</TableBody>
         </Table>
       </div>
     </section>
@@ -72,11 +51,10 @@ export function LanguagesView({ stores, verification, refresh }) {
   </div>;
 }
 
-function LanguageRow({ language, stores, currencies }) {
+function LanguageRow({ language, stores }) {
   const { status } = language;
   const complete = status.missing.length === 0;
   const using = stores?.filter(store => store.language === language.code) ?? [];
-  const currencyReady = currencies.some(row => row.code === language.currency);
   return <TableRow>
     <TableCell className="min-w-44 font-medium"><span aria-hidden="true">{language.flag}</span> {language.name}<span className="block text-xs font-normal text-muted-foreground" lang={language.code}>{language.nativeName}</span></TableCell>
     <TableCell className="whitespace-nowrap"><code>{language.code}</code><span className="block text-xs text-muted-foreground">{language.locale}</span></TableCell>
@@ -87,7 +65,6 @@ function LanguageRow({ language, stores, currencies }) {
           <ul className="mt-2 max-h-48 list-disc space-y-1 overflow-y-auto pl-4 text-xs leading-5 text-muted-foreground">{status.missing.map(problem => <li key={problem}>{problem}</li>)}</ul></details>}
     </TableCell>
     <TableCell className="min-w-36">{NOTICE_REGIONS[language.noticeRegion]?.label}</TableCell>
-    <TableCell className="whitespace-nowrap">{language.currency}{!currencyReady && <span className="block text-xs text-destructive">Sin habilitar</span>}</TableCell>
     <TableCell>{stripeLanguage(language.code) === language.code ? language.name : 'Inglés'}</TableCell>
     <TableCell className="min-w-32">{stores === undefined ? <span className="text-muted-foreground">…</span>
       : using.length === 0 ? <span className="text-muted-foreground">Ninguna</span>
@@ -96,7 +73,7 @@ function LanguageRow({ language, stores, currencies }) {
   </TableRow>;
 }
 
-const EMPTY = { name: '', code: '', variant: '', address: 'informal', currency: '', notes: '' };
+const EMPTY = { name: '', code: '', variant: '', address: 'informal', notes: '' };
 
 function AddLanguage() {
   const id = useId();
@@ -127,10 +104,7 @@ function AddLanguage() {
       <Field label="Trato al lector">{ids => <NativeSelect {...ids} value={form.address} onChange={event => set({ address: event.target.value })}>
         {Object.entries(ADDRESS_FORMS).map(([value, label]) => <option key={value} value={value}>{label[0].toUpperCase() + label.slice(1)}</option>)}
       </NativeSelect>}</Field>
-      <Field label="Moneda (opcional)" hint="La que usarían sus tiendas. Si no está en la lista, escribila en las notas.">{ids => <NativeSelect {...ids} value={form.currency} onChange={event => set({ currency: event.target.value })}>
-        <option value="">Que la proponga</option>{CURRENCIES.map(currency => <option key={currency.code} value={currency.code}>{currency.code} · {currency.name}</option>)}
-      </NativeSelect>}</Field>
-      <Field label="Notas (opcional)" hint="Términos que querés usar, cosas a evitar, otra moneda.">{ids => <Textarea {...ids} value={form.notes} onChange={event => set({ notes: event.target.value })} maxLength={600} rows={2} />}</Field>
+      <Field label="Notas (opcional)" hint="Términos que querés usar, cosas a evitar.">{ids => <Textarea {...ids} value={form.notes} onChange={event => set({ notes: event.target.value })} maxLength={600} rows={2} />}</Field>
       <div className="sm:col-span-2"><Button type="submit"><Languages aria-hidden="true" />Armar el prompt</Button></div>
     </form>
     {prompt && <div className="mt-6 space-y-3">

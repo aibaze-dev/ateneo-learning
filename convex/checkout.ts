@@ -316,7 +316,7 @@ async function setStatus(ctx: MutationCtx, transaction: Doc<'transactions'>, sta
 }
 
 type Outcome = 'processed' | 'ignored' | 'rejected' | 'deferred';
-type PaidEvent = { eventId: string; sessionId?: string; paymentIntentId?: string; amountTotal?: number; currency?: string; email?: string; name?: string };
+type PaidEvent = { eventId: string; sessionId?: string; paymentIntentId?: string; amountTotal?: number; currency?: string; presentmentAmount?: number; presentmentCurrency?: string; apiVersion?: string; email?: string; name?: string };
 
 // A post-purchase offer can be bought once. Two tabs can still end up paying two separate
 // orders for it, so the second one is held for review (and refunded) instead of delivered.
@@ -329,6 +329,10 @@ async function offerAlreadyBought(ctx: MutationCtx, order: Doc<'orders'> | null)
 async function applyPayment(ctx: MutationCtx, transaction: Doc<'transactions'>, event: PaidEvent): Promise<Outcome> {
   const stripeIds = { stripeCheckoutSessionId: event.sessionId, stripePaymentIntentId: event.paymentIntentId };
   const charged = { amount: fromStripeAmount(event.amountTotal ?? 0, event.currency), currency: (event.currency ?? '').toUpperCase() };
+  // What the buyer paid in their own currency, when Stripe converted the price for them. The
+  // order is still checked, charged and reported in the store's currency.
+  const local = event.presentmentCurrency?.toUpperCase();
+  const presentment = local && local !== transaction.currency.toUpperCase() && event.presentmentAmount !== undefined ? { amount: event.presentmentAmount, currency: local } : undefined;
   const order = await ctx.db.get(transaction.orderId);
   let status: 'paid' | 'needs_review' | 'refunded';
   let reviewReason: Doc<'transactions'>['reviewReason'];
@@ -359,11 +363,13 @@ async function applyPayment(ctx: MutationCtx, transaction: Doc<'transactions'>, 
     await ctx.db.patch(refund._id, { status: 'processed' });
   }
 
-  if (status === 'needs_review') console.error('Stripe charge held for review', reviewReason, event.eventId);
+  // The API version of the endpoint decides where the session carries each amount (lib/stripe.ts sessionAmounts).
+  if (status === 'needs_review') console.error('Stripe charge held for review', reviewReason, event.eventId, event.apiVersion);
   await setStatus(ctx, transaction, status, {
     ...stripeIds,
     ...(status === 'paid' ? { paidAt: Date.now() } : {}),
     ...(status === 'needs_review' ? { charged, reviewReason } : {}),
+    ...(presentment ? { presentment } : {}),
   });
   // Post-purchase sessions do not ask for a name again: it is taken from the parent order.
   const parent = !event.name && order?.parentOrderId ? await ctx.db.get(order.parentOrderId) : null;
@@ -389,6 +395,9 @@ export const handleStripeEvent = internalMutation({
     paymentIntentId: v.optional(v.string()),
     amountTotal: v.optional(v.number()),
     currency: v.optional(v.string()),
+    presentmentAmount: v.optional(v.number()),
+    presentmentCurrency: v.optional(v.string()),
+    apiVersion: v.optional(v.string()),
     email: v.optional(v.string()),
     name: v.optional(v.string()),
     refunded: v.optional(v.boolean()),

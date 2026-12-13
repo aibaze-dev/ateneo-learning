@@ -4,7 +4,7 @@ import { registerStaticRoutes } from '@convex-dev/static-hosting';
 import { components, internal } from './_generated/api';
 import { authComponent, createAuth } from './auth';
 import { httpAction } from './lib/functions';
-import { timingSafeEqual } from './lib/stripe';
+import { sessionAmounts, timingSafeEqual } from './lib/stripe';
 import { FILE_ROUTE, MEDIA_ROUTE, storageUrl } from './lib/email_media';
 import { MEDIA } from '../shared/media.js';
 import { CUSTOM_MAX_BYTES, CUSTOM_STORE_VIEW, CUSTOM_TOO_BIG, CUSTOM_UPLOAD_PATH, cleanCustomHtml, customPriceValues, customStorePage, validateCustomHtml } from '../shared/custom-landing.js';
@@ -135,8 +135,9 @@ http.route({
       orderId: text(session?.client_reference_id),
       paymentStatus: text(session?.payment_status),
       paymentIntentId: text(session?.payment_intent ?? charge?.payment_intent),
-      amountTotal: typeof session?.amount_total === 'number' ? session.amount_total : undefined,
-      currency: text(session?.currency ?? charge?.currency),
+      // The store's own amount and currency, and the buyer's when Stripe converted the price.
+      ...(session ? sessionAmounts(session) : { currency: text(charge?.currency) }),
+      apiVersion: text(event.api_version),
       email: text(session?.customer_details?.email),
       name: text(session?.customer_details?.name),
       refunded: charge ? charge.refunded === true : undefined,

@@ -85,9 +85,9 @@ export async function offerName(ctx: QueryCtx, store: Pick<Doc<'stores'>, 'offer
   return store ? (await ctx.db.get(store.offerId))?.name ?? '' : '';
 }
 // A store as the panel names it next to others: stores of one offer share its name and differ
-// in their market.
-export async function marketName(ctx: QueryCtx, store: Pick<Doc<'stores'>, 'offerId' | 'language' | 'currency'>) {
-  return `${await offerName(ctx, store)} · ${store.language.toUpperCase()} ${store.currency}`;
+// in their market, which is their language.
+export async function marketName(ctx: QueryCtx, store: Pick<Doc<'stores'>, 'offerId' | 'language'>) {
+  return `${await offerName(ctx, store)} · ${store.language.toUpperCase()}`;
 }
 
 // Stripe refuses charges above a maximum that depends on the currency.

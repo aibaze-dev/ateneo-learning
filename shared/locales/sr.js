@@ -5,7 +5,6 @@ export default {
     "flag": "🇷🇸",
     "nativeName": "Српски",
     "locale": "sr-RS",
-    "currency": "RSD",
     "variant": "serbio de Serbia en alfabeto cirílico",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
     "noticeRegion": {

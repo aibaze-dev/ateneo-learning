@@ -6,7 +6,6 @@ export default {
     flag: '🇺🇸',
     nativeName: 'English',
     locale: 'en-US',
-    currency: 'USD',
     variant: 'inglés de Estados Unidos',
     noticeRegion: {
       code: 'en',

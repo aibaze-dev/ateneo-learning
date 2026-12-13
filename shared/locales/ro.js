@@ -5,7 +5,6 @@ export default {
     "flag": "🇷🇴",
     "nativeName": "Română",
     "locale": "ro-RO",
-    "currency": "RON",
     "variant": "rumano de Rumania, con trato cordial y natural",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
     "noticeRegion": {

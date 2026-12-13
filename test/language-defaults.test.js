@@ -142,7 +142,7 @@ describe('one store, one language', () => {
     const admin = await signedIn(t, ADMIN);
     const { offerId, storeId, ids } = await openStore(admin, { name: 'Tienda', language, languages, main: { key: 'main', name: 'Ebook', price: 2700 } });
     const live = (subdomain = 'tienda') => t.query(api.storefront.getCheckout, { subdomain });
-    const open = (code, subdomain) => admin.mutation(api.stores.create, { offerId, language: code, currency: 'usd', status: 'active', subdomain, prices: [{ productId: ids.main, price: 2700 }] });
+    const open = (code, subdomain) => admin.mutation(api.stores.create, { offerId, language: code, status: 'active', subdomain, prices: [{ productId: ids.main, price: 2700 }] });
     return { t, admin, storeId, store: (id = storeId) => t.run(ctx => ctx.db.get(id)), live, open };
   }
 
@@ -250,7 +250,7 @@ describe('a store is born in its language', () => {
     const admin = await signedIn(t, ADMIN);
     const offerId = await admin.mutation(api.offers.create, { name: 'Tienda', sourceLanguage: 'en' });
     const main = await admin.mutation(api.products.create, { offerId, ...product('Ebook', 'main') });
-    const args = { offerId, subdomain: 'tienda', status: 'active', currency: 'usd', prices: [{ productId: main, price: 2700 }] };
+    const args = { offerId, subdomain: 'tienda', status: 'active', prices: [{ productId: main, price: 2700 }] };
     // The language is a required argument now: the validator refuses the call.
     await expect(admin.mutation(api.stores.create, args)).rejects.toThrow('language');
     await expect(admin.mutation(api.stores.create, { ...args, language: 'xx' })).rejects.toThrow();

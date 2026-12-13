@@ -6,7 +6,6 @@ export default {
     flag: '🇧🇷',
     nativeName: 'Português',
     locale: 'pt-BR',
-    currency: 'BRL',
     variant: 'portugués de Brasil, tratando al lector de «você»',
     noticeRegion: {
       code: 'br',

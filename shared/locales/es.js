@@ -6,7 +6,6 @@ export default {
     flag: '🇪🇸',
     nativeName: 'Español',
     locale: 'es',
-    currency: 'USD',
     variant: 'español neutro de Latinoamérica, tuteando al lector (tú, nunca vos ni usted)',
     noticeRegion: {
       code: 'es',

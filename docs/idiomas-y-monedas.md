@@ -1,18 +1,18 @@
 # Idiomas y monedas de Ateneo
 
-## Cómo vender en otro idioma o en otra moneda
+## Cómo vender en otro idioma
 
-Una oferta se arma una sola vez, en el idioma de su primer mercado: ese es su idioma original. Para venderla en otro idioma o cobrarla en otra moneda no se clona nada ni se cambia la tienda que ya existe: se abre otro mercado desde la oferta. Un mercado es una tienda de esa oferta, con un idioma, una moneda, una dirección y sus precios. El idioma y la moneda de una tienda no se cambian después.
+Una oferta se arma una sola vez, en el idioma de su primer mercado: ese es su idioma original. Para venderla en otro idioma no se clona nada ni se cambia la tienda que ya existe: se abre otro mercado desde la oferta. Un mercado es una tienda de esa oferta en un idioma, con su dirección y sus precios. Una oferta tiene un mercado por idioma, y el idioma de una tienda no se cambia después.
 
-1. **Abrí el mercado.** En el inicio de la oferta, «Abrir un mercado»: elegí el idioma, la moneda y, si querés, el subdominio. La tienda nace activa, pero no vende hasta que no le falte nada: empieza sola cuando tiene precio, archivos, dirección y algo publicado.
-2. **Completá la ventana que se abre.** Apenas se crea el mercado aparece una ventana. Si el idioma es nuevo para la oferta, avisa que se está traduciendo (puede tardar uno o dos minutos; no la cierres) y, mientras tanto, pide el precio del producto principal en la moneda del mercado y su nombre y su descripción en ese idioma. Los textos que no toques los completa la traducción; los que escribas quedan como los dejaste. Si el idioma ya estaba en la oferta, solo pide el precio.
-3. **Cargá los demás precios** de esa tienda (bonos, extras y post-compra), en su moneda.
+La moneda no se elige: todas las tiendas cargan sus precios en USD (la moneda de `src/config/businessData.json`) y quien compra desde otro país paga en la suya en el checkout. Ver «Monedas: Adaptive Pricing».
+
+1. **Abrí el mercado.** En el inicio de la oferta, «Abrir un mercado»: elegí el idioma y, si querés, el subdominio. Los idiomas en que la oferta ya vende no se pueden volver a elegir. La tienda nace activa, pero no vende hasta que no le falte nada: empieza sola cuando tiene precio, archivos, dirección y algo publicado.
+2. **Completá la ventana que se abre.** Apenas se crea el mercado aparece una ventana. Si el idioma es nuevo para la oferta, avisa que se está traduciendo (puede tardar uno o dos minutos; no la cierres) y, mientras tanto, pide el precio del producto principal (en USD) y su nombre y su descripción en ese idioma. Los textos que no toques los completa la traducción; los que escribas quedan como los dejaste. Si el idioma ya estaba en la oferta, solo pide el precio.
+3. **Cargá los demás precios** de esa tienda (bonos, extras y post-compra).
 4. **Cargá el archivo de cada ebook en ese idioma**, en Productos.
 5. **Revisá la traducción** en Idiomas y en la vista previa de la tienda.
 6. **Definí la dirección** desde su Configuración. El inicio de la oferta lista lo que le falta a cada mercado; cuando no le falta nada, vende. Si querés revisarla con calma antes, pasala a borrador mientras tanto y activala al terminar.
-7. **Probá.** Hacé un pago de prueba por moneda y medio previsto, incluidos los casos de descuento y postcompra. Verificá que el importe coincida con la orden, que lleguen los correos en el idioma de la tienda con el archivo de ese idioma, y que se pueda volver a la compra y responder desde soporte.
-
-Una oferta no admite dos mercados con el mismo idioma y la misma moneda. Sí admite varios en el mismo idioma con monedas distintas (por ejemplo, español en USD y español en MXN) y varios idiomas en la misma moneda.
+7. **Probá.** Hacé un pago de prueba por medio previsto, incluidos los casos de descuento y postcompra. Verificá que el importe coincida con la orden, que lleguen los correos en el idioma de la tienda con el archivo de ese idioma, y que se pueda volver a la compra y responder desde soporte.
 
 ## Qué se traduce solo
 
@@ -55,18 +55,40 @@ Una tienda no vende mientras algún producto que entrega (el principal, los bono
 
 ## Precios por mercado
 
-Cada tienda tiene su tabla en **Precios**, en su moneda:
+Cada tienda tiene su tabla en **Precios**, en USD:
 
 - producto principal: precio (obligatorio para vender) y precio tachado opcional, que tiene que ser mayor al precio;
 - extras: precio y precio tachado opcional. Un extra sin precio no se ofrece en esa tienda;
 - bonos: valor de referencia opcional. Es informativo y nunca se cobra;
 - post-compra: precio. Sin precio, esa tienda no muestra la oferta post-compra.
 
-Ateneo no convierte importes entre monedas: se cargan a mano en cada mercado. Los descuentos de downsell son porcentajes de la oferta y valen para todos sus mercados; revisá cómo quedan en cada moneda. Los cambios de precio se aplican sin volver a publicar. El precio tachado del bloque de oferta del quiz se escribe en la moneda del mercado original y solo vale en las tiendas de esa moneda; las demás usan el precio tachado del producto principal de su tabla.
+Cada mercado tiene sus propios precios, así que el mismo producto puede costar distinto en cada idioma. Los descuentos de downsell son porcentajes de la oferta y valen para todos sus mercados. Los cambios de precio se aplican sin volver a publicar. El precio tachado del bloque de oferta del quiz se escribe en la moneda del mercado original y solo vale en las tiendas de esa moneda; las demás usan el precio tachado del producto principal de su tabla.
 
-## Monedas disponibles al abrir un mercado
+## Monedas: Adaptive Pricing
 
-Las 18 monedas originales se pueden elegir siempre. Las 24 candidatas aparecen recién después de verificarlas: en **Recursos globales → Idiomas → Consultar monedas en Stripe**, un administrador consulta la cuenta y quedan habilitadas las que admite su país. El servidor rechaza un mercado en una moneda sin verificar. El panel sugiere la moneda del idioma elegido si está habilitada y, si no, la de `src/config/businessData.json` (hoy USD). Se puede elegir cualquier otra habilitada.
+Ateneo no detecta el país del comprador ni convierte importes: lo hace Stripe con [Adaptive Pricing](https://docs.stripe.com/payments/currencies/localize-prices/adaptive-pricing).
+
+- **Qué ve el comprador.** La landing, el quiz y el resumen del pedido muestran el precio en USD. En el checkout, arriba del formulario de pago, Stripe muestra un selector con su moneda local y USD; el botón de pagar dice el importe en la moneda elegida. Si Stripe no convierte para ese comprador (está en EE.UU., o su moneda no está disponible), el selector no aparece y todo queda en USD.
+- **Qué recibe el vendedor.** Siempre el importe en USD de la orden. Stripe garantiza el tipo de cambio 24 horas y le cobra la conversión al comprador (2–4%, incluida en el importe que ve); pagando en USD no la paga.
+- **Qué guarda la orden.** `orders` y `transactions` quedan en USD: analíticas, ROAS, pixel de Meta, Discord y Pushover no cambian. Lo que pagó el comprador en su moneda se guarda en `transactions.presentment` (`amount` en la unidad mínima de Stripe, `currency`). «Cobros y entregas» lo muestra debajo del total («El comprador pagó MXN 350.00») y el email de recibo lo usa como total, sin precios por producto, para que coincida con su tarjeta.
+- **Cómo se prende.** En Stripe: Settings → Payments → Adaptive Pricing. Sandbox y live tienen cada uno su interruptor. Con el interruptor apagado el checkout funciona igual que antes, en USD. Requiere que USD sea moneda de liquidación de la cuenta.
+- **Medios de pago.** En moneda local Stripe puede ofrecer medios propios del país (Pix, iDEAL, SEPA, Klarna…) si están activos en Settings → Payment methods. Los de confirmación demorada ya están contemplados: la orden se paga cuando llega `async_payment_succeeded`.
+- **Reembolsos.** Se hacen en Stripe sobre el importe en USD; Stripe le devuelve al comprador en la moneda en que pagó, al mismo tipo de cambio.
+
+### El webhook y la versión de API
+
+El importe que se valida contra la orden es el de la moneda de la tienda. Stripe lo manda en `amount_total` / `currency` y lo del comprador en `presentment_details`. Un endpoint de webhook con una versión de API anterior a `2025-03-31` lo recibe al revés (la moneda local en `currency`, lo de la tienda en `currency_conversion`); `sessionAmounts` (`convex/lib/stripe.ts`) lee las dos formas. Si el importe en la moneda de la tienda no coincide, la orden queda en «revisar» como cualquier cobro distinto a la orden, y el log incluye la versión de API del evento.
+
+### Prueba antes de producción
+
+No hay forma de probar la conversión con las pruebas automáticas: Stripe está simulado. Antes de activar en live, en el sandbox:
+
+1. Mirá la versión de API del endpoint (Developers → Webhooks) y prendé Adaptive Pricing.
+2. Abrí el checkout de una tienda con las claves de prueba. En sandbox, Stripe.js muestra solo su asistente de pruebas abajo a la derecha de cualquier página con el formulario de pago: ahí se elige el país del comprador (por ejemplo, México). Tiene que aparecer el selector MXN / USD, la orden tiene que quedar **pagada** en USD con «El comprador pagó MXN…», y el recibo tiene que llegar con el total en MXN.
+3. Repetí eligiendo USD en el selector, y aceptando la oferta de post-compra.
+4. Si alguna orden cae en «revisar», no actives en live: el log del webhook dice con qué versión de API llegó.
+
+Stripe no documenta con qué decide la moneda («varias características de la sesión»), así que una VPN suele servir para verlo en live pero no está garantizado. El truco del email `algo+location_MX@example.com` solo vale si la sesión se **crea** con ese email, y el checkout de Ateneo lo pide después de crearla: sirve para la oferta de post-compra (que hereda el email de la compra), no para el primer pago.
 
 ## Matriz de las seis etapas
 
@@ -123,13 +145,11 @@ La columna Stripe indica el código solicitado en el formulario por defecto seg�
 
 ## Monedas y pagos
 
-Las 18 monedas existentes son USD, EUR, GBP, PLN, CAD, AUD, MXN, ARS, BRL, CLP, COP, PEN, UYU, PYG, BOB, CRC, DOP, GTQ. Se comprobó la precisión y el formato de las 18 y de las 24 candidatas. Las 24 siguen pendientes de la consulta de cuenta. No se descartó ninguna por una respuesta real de Stripe porque no se dispuso de la clave del servidor en este entorno.
-
-La acción de administración consulta la cuenta y la [lista de monedas de cobro del país](https://docs.stripe.com/api/country_specs/object) mediante dos lecturas. Guarda país, fecha y códigos coincidentes. Las candidatas ausentes quedan fuera del selector de moneda. Ante un error conserva la última consulta correcta. Si cambia la cuenta hay que actualizar la lista. La disponibilidad por país no garantiza cada método ni cada operación. Para RUB en particular hay que revisar las [restricciones de Stripe](https://support.stripe.com/questions/sanctions-on-russia-and-belarus) antes de ofrecer el cobro. El idioma ruso es independiente del lugar de compra.
+Lo que sigue viene de cuando cada tienda elegía su moneda (18 monedas siempre disponibles y 24 que se habilitaban consultando la cuenta de Stripe). Esa elección y la consulta ya no existen; la lista de `shared/currencies.js` se conserva para escribir lo que pagó cada comprador en su moneda y el gasto publicitario. La columna «Moneda sugerida» de la matriz es histórica.
 
 Los importes siguen las [reglas por moneda de Stripe](https://docs.stripe.com/currencies). JPY, KRW y VND se cobran en unidades enteras. ISK usa coronas enteras, multiplicadas por 100 solo al comunicarse con Stripe. HUF admite dos decimales para cobros. Se comprueban los máximos del carrito y de la postcompra por separado, además del límite de Ateneo de 99.999.999 unidades internas por precio. Los mínimos y restricciones propios del medio y la liquidación requieren una prueba con la cuenta. No hay conversión de divisas automática.
 
-El recibo conserva la moneda de la compra. La moneda de una tienda no cambia, así que la oferta de postcompra se muestra y se cobra en la misma moneda que el pago original.
+La orden conserva la moneda de la tienda. La oferta de postcompra es otra sesión de Stripe de la misma tienda: se muestra en la moneda de la tienda y Stripe vuelve a ofrecerle al comprador pagar en la suya.
 
 ## Verificación local y pendientes
 

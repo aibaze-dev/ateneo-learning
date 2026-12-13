@@ -16,7 +16,7 @@ async function fixture(main = {}) {
   return { t, admin, offerId, storeId, prices, mainProductId: ids.main };
 }
 // A second store of the same offer, in another language.
-const openPortuguese = f => f.admin.mutation(api.stores.create, { offerId: f.offerId, language: 'pt', currency: 'usd', status: 'active', subdomain: 'guide-pt', prices: f.prices });
+const openPortuguese = f => f.admin.mutation(api.stores.create, { offerId: f.offerId, language: 'pt', status: 'active', subdomain: 'guide-pt', prices: f.prices });
 const saveCustom = (f, html = BIBLIA) => f.admin.mutation(api.custom_landings.save, { storeId: f.storeId, html });
 const publishCustom = f => f.admin.mutation(api.custom_landings.publish, { storeId: f.storeId });
 const publishClassic = f => f.admin.mutation(api.landings.publish, { storeId: f.storeId });

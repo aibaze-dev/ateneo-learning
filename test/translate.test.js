@@ -49,7 +49,7 @@ const form = (draft = content) => normalizeContent(draft, 'es');
 const save = (f, draft) => f.admin.mutation(api.landings.saveDraft, { storeId: f.storeId, subdomain: 'tienda', template: 'classic', draft: form(draft) });
 const publish = async (f, draft) => { await save(f, draft); await f.admin.mutation(api.landings.publish, { storeId: f.storeId }); };
 // Another store of the offer, live at «tienda-<language>».
-const open = (f, language, extra = {}) => f.admin.mutation(api.stores.create, { offerId: f.offerId, language, currency: 'usd', status: 'active', subdomain: `tienda-${language}`, prices: [{ productId: f.main, price: 2700 }], ...extra });
+const open = (f, language, extra = {}) => f.admin.mutation(api.stores.create, { offerId: f.offerId, language, status: 'active', subdomain: `tienda-${language}`, prices: [{ productId: f.main, price: 2700 }], ...extra });
 const status = async (f, language = 'pt') => (await f.admin.query(api.translations.status, { offerId: f.offerId })).languages.find(row => row.language === language);
 const list = (f, language = 'pt') => f.admin.query(api.translations.list, { offerId: f.offerId, language });
 const row = async (f, source, language = 'pt') => (await list(f, language)).texts.find(item => item.source === source);
@@ -426,26 +426,6 @@ describe('a store in another language', () => {
     expect((await list(f)).media).toEqual(media);
     expect((await home(f, 'tienda-pt')).content.hero).toMatchObject({ title: 'PT Aprendé a invertir', imageUrl: IMAGE });
     expect((await checkout(f, 'tienda-pt')).downsell.videoUrl).toBe(VIDEO);
-  });
-
-  it('shares its texts with the other stores of that language: opening one more leaves nothing pending', async () => {
-    const f = await fixture();
-    await publish(f, { ...content, checkout: { pay: PAY } });
-    await open(f, 'pt');
-    mockClaude();
-    await translate(f);
-    const calls = mockClaude({ translate: text => `OUTRO ${text}` });
-    await open(f, 'pt', { currency: 'BRL', subdomain: 'tienda-br', prices: [{ productId: f.main, price: 9700 }] });
-    expect(await status(f)).toMatchObject({ language: 'pt', stores: 2, pending: 0 });
-    expect(await translate(f)).toEqual({ translated: 0, kept: 0 });
-    expect(calls).toHaveLength(0);
-    const [usd, brl] = [await checkout(f, 'tienda-pt'), await checkout(f, 'tienda-br')];
-    expect(brl.store).toMatchObject({ language: 'pt', currency: 'BRL' });
-    expect(brl.offer.main).toMatchObject({ name: 'PT Ebook', price: 9700 });
-    expect(checkoutConfig(brl).pay).toBe(`PT ${PAY}`);
-    expect(brl.content).toEqual(usd.content);
-    expect((await home(f, 'tienda-br')).content).toEqual((await home(f, 'tienda-pt')).content);
-    expect((await home(f, 'tienda-br')).content.hero.title).toBe('PT Aprendé a invertir');
   });
 
   it('needs ANTHROPIC_API_KEY, and changes nothing when the provider fails', async () => {

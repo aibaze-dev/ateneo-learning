@@ -14,7 +14,7 @@ async function fixture() {
     const offerId = await admin.mutation(api.offers.create, { name, sourceLanguage: 'en' });
     const main = await admin.mutation(api.products.create, { offerId, ...product('Guía', 'guide') });
     return admin.mutation(api.stores.create, {
-      offerId, language: 'en', status: 'draft', currency: 'usd', prices: [{ productId: main, price: 2700 }], ...(subdomain === undefined ? {} : { subdomain }),
+      offerId, language: 'en', status: 'draft', prices: [{ productId: main, price: 2700 }], ...(subdomain === undefined ? {} : { subdomain }),
     });
   };
   const stores = () => t.run(ctx => ctx.db.query('stores').collect());
