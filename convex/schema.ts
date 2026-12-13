@@ -56,7 +56,7 @@ export const checkoutContent = v.object({
   footer: v.optional(v.object({ brandName: v.string(), termsUrl: v.string(), privacyUrl: v.string() })),
 });
 
-// What a store charges for one product of its offer, in the store's currency (minor unit, cents
+// What a store charges for one product of its offer, in the base currency (minor unit, cents
 // for USD). `price` is what is charged (main product, extras, post-purchase); bonuses have none.
 // `reference` is the regular price shown struck through, or the value of a free bonus.
 export const storePrice = v.object({ productId: v.id('products'), price: v.optional(v.number()), reference: v.optional(v.number()) });
@@ -177,14 +177,13 @@ export default defineSchema({
   }).index('by_store_campaign', ['storeId', 'campaign']),
 
   // A store sells one offer in one market: a language, at its own address and prices. An offer
-  // has one store per language, and the language does not change afterwards. Prices are in
-  // `currency`, the base one (shared/currencies.js BASE_CURRENCY); a buyer elsewhere is shown
-  // and charged them in their own, converted by us at the day's rate (shared/local-prices.js).
+  // has one store per language, and the language does not change afterwards. Its prices are in
+  // the base currency (shared/currencies.js BASE_CURRENCY); a buyer elsewhere is shown and
+  // charged them in their own, converted by us at the day's rate (shared/local-prices.js).
   stores: defineTable({
     offerId: v.id('offers'),
     language: storeLanguage,
     status: v.union(v.literal('draft'), v.literal('active')),
-    currency: v.string(),
     prices: v.array(storePrice),
     subdomain: v.optional(v.string()),
     // Keeps /checkout open while neither the landing nor the quiz is published.

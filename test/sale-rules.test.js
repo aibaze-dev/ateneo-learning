@@ -521,15 +521,8 @@ describe('the price table and the most Stripe charges', () => {
     expect((await get(t, storeId)).prices).toEqual(most);
   });
 
-  it('uses the maximum of the store\'s currency, also when the store is opened', async () => {
-    const COP_MAX = 9_999_999_999;
-    const { t, admin, offerId, storeId, ids } = await setup({ currency: 'cop', main: { key: 'main', name: 'Ebook principal', price: USD_MAX + 1, reference: COP_MAX } });
-    expect((await get(t, storeId)).prices).toEqual([{ productId: ids.main, price: USD_MAX + 1, reference: COP_MAX }]);
-    const set = table => admin.mutation(api.stores.setPrices, { id: storeId, prices: table });
-    await set([{ productId: ids.main, price: COP_MAX }]);
-    await expect(set([{ productId: ids.main, price: COP_MAX + 1 }])).rejects.toThrow(over('COP'));
-    await expect(set([{ productId: ids.main, price: 2700, reference: COP_MAX + 1 }])).rejects.toThrow('«Ebook principal»: el valor de referencia supera el máximo de cobro en COP.');
-    // A store opened now is in the base currency, with its maximum.
+  it('holds a store to the maximum also when it is opened', async () => {
+    const { t, admin, offerId, ids } = await setup();
     const open = price => admin.mutation(api.stores.create, { offerId, language: 'es', prices: [{ productId: ids.main, price }] });
     await expect(open(USD_MAX + 1)).rejects.toThrow(over('USD'));
     await open(USD_MAX);

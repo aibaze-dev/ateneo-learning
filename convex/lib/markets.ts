@@ -1,20 +1,21 @@
 import type { Doc, MutationCtx } from './functions';
 import { setAddress } from './address';
 import { queueProducts } from './product_texts';
-import { maxCharge, offerProducts, overStripeLimit, withRole } from './sale';
+import { offerProducts, withRole } from './sale';
 import { cleanAmount, fail } from './validation';
 import type { storePrice } from '../schema';
 import { storeProductName } from '../../shared/product-copy.js';
-import { BASE_CURRENCY } from '../../shared/currencies.js';
+import { BASE_CURRENCY, maxCharge, overStripeLimit } from '../../shared/currencies.js';
 
 // A market of an offer is a store: the offer in one language, with its own address and prices.
 type Price = typeof storePrice.type;
 
 // One entry per product of the offer, each cleaned by its role. An extra or a post-purchase
 // product without a price is not offered in this store; a bonus is free and only has a value.
-export function cleanPrices(prices: Price[], products: Doc<'products'>[], currency: string) {
+// Every store prices in the base currency: the most Stripe charges in it is the ceiling.
+export function cleanPrices(prices: Price[], products: Doc<'products'>[]) {
   const seen = new Set<string>();
-  // The most Stripe charges in this currency, which is not the same amount in every one.
+  const currency = BASE_CURRENCY;
   const most = maxCharge(currency);
   const cleaned = prices.flatMap(entry => {
     const product = products.find(item => item._id === entry.productId);
@@ -42,22 +43,21 @@ export function cleanPrices(prices: Price[], products: Doc<'products'>[], curren
 }
 
 type Market = { language: Doc<'stores'>['language']; subdomain?: string; prices?: Price[]; status?: Doc<'stores'>['status'] };
-// Opens a store: the only place one is created. Its prices are in the base currency. Without
+// Opens a store: the only place one is created. Without
 // `prices`, it starts with what the offer's original market has of its own: the price table,
 // which decides the extras, the post-purchase offer and the struck-through prices its checkout
 // shows, and the checkout opened on its own. With `prices`, the caller sets the store up itself
 // and nothing is copied.
 export async function openStore(ctx: MutationCtx, offer: Doc<'offers'>, market: Market) {
-  const currency = BASE_CURRENCY;
   const siblings = await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', offer._id)).collect();
   if (siblings.some(store => store.language === market.language)) fail('Esta oferta ya tiene un mercado en ese idioma.');
   const products = await offerProducts(ctx, offer._id);
   const original = market.prices ? undefined : siblings.find(store => store.language === offer.sourceLanguage);
-  // Amounts only mean the same in the same currency; a product the offer no longer has is left out.
-  const inherited = original?.currency === currency ? original.prices.filter(entry => products.some(product => product._id === entry.productId)) : [];
-  const prices = cleanPrices(market.prices ?? inherited, products, currency);
+  // A product the offer no longer has is left out.
+  const inherited = original?.prices.filter(entry => products.some(product => product._id === entry.productId)) ?? [];
+  const prices = cleanPrices(market.prices ?? inherited, products);
   // Born active: it starts selling on its own once it lacks nothing (lib/sale.ts isSelling).
-  const id = await ctx.db.insert('stores', { offerId: offer._id, language: market.language, currency, status: market.status ?? 'active', prices, ...(original?.directCheckout ? { directCheckout: true } : {}) });
+  const id = await ctx.db.insert('stores', { offerId: offer._id, language: market.language, status: market.status ?? 'active', prices, ...(original?.directCheckout ? { directCheckout: true } : {}) });
   await queueProducts(ctx, offer, market.language, 60000);
   if (market.subdomain?.trim()) await setAddress(ctx, id, market.subdomain);
   return id;

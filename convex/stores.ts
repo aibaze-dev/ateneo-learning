@@ -28,7 +28,6 @@ export const list = query({
         name: await offerName(ctx, store),
         label: await marketName(ctx, store),
         status: store.status,
-        currency: store.currency,
         language: store.language,
         price: mainPrice(store, main),
         mainProductName: main ? storeProductName(main, store.language) : '',
@@ -98,7 +97,7 @@ export const setPrices = mutation({
     await requireAdmin(ctx);
     const store = await ctx.db.get(id);
     if (!store) fail('La tienda ya no existe.');
-    const cleaned = cleanPrices(prices, await offerProducts(ctx, store.offerId), store.currency);
+    const cleaned = cleanPrices(prices, await offerProducts(ctx, store.offerId));
     // A store that is selling is not left, by its own price table, without something to sell.
     if (await isSelling(ctx, store)) {
       const [problem] = await storeProblems(ctx, { ...store, prices: cleaned });

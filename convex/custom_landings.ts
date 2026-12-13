@@ -6,6 +6,7 @@ import { mainOffer } from './lib/sale_view';
 import { resolveSale } from './lib/sale';
 import { fail } from './lib/validation';
 import { storeProductName } from '../shared/product-copy.js';
+import { BASE_CURRENCY } from '../shared/currencies.js';
 import { cleanCustomHtml, customPending, customPriceValues, discountParts, validateCustomHtml } from '../shared/custom-landing.js';
 
 // Custom landing: HTML pasted by the seller (shared/custom-landing.js holds its contract).
@@ -56,7 +57,7 @@ export const get = query({
       // The language the prompt asks for: each language of the offer has its own HTML.
       language: store.language,
       subdomain: store.subdomain ?? '',
-      store: { id: store._id, name: sale?.mainProductName ?? '', language: store.language ?? 'en', currency: store.currency },
+      store: { id: store._id, name: sale?.mainProductName ?? '', language: store.language ?? 'en', currency: BASE_CURRENCY },
       productName: sale?.mainProductName ?? '',
       bonuses,
       images,
@@ -116,7 +117,7 @@ export const upload = internalMutation({
     const store = await storeAt(ctx, storeId);
     if (!store) return null;
     const landing = await ctx.db.get(await saveDraft(ctx, store._id, html));
-    const { hasDiscount } = customPriceValues({ ...await storePrices(ctx, store), currency: store.currency });
+    const { hasDiscount } = customPriceValues({ ...await storePrices(ctx, store), currency: BASE_CURRENCY });
     return {
       live: Boolean(landing?.customPublicationId),
       pending: customPending(landing),
@@ -139,7 +140,7 @@ export const draft = internalQuery({
     return {
       html: saved?.html ?? null,
       language: store.language,
-      currency: store.currency,
+      currency: BASE_CURRENCY,
       price,
       compareAtPrice,
       title: offer ? storeProductName(offer.product, store.language) ?? offer.product.name : '',

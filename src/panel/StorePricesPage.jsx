@@ -11,6 +11,7 @@ import AmountInput from '@/components/AmountInput.jsx';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
 import { MarketLabel } from './StoreWorkspace.jsx';
+import { BASE_CURRENCY } from '../../shared/currencies.js';
 
 // What each role asks for. A bonus is free: its only amount is the value shown struck through.
 const ROLES = {
@@ -35,7 +36,7 @@ export default function StorePricesPage() {
     if (!store || !products || form) return;
     setForm(Object.fromEntries(products.map(product => {
       const entry = store.prices.find(row => row.productId === product._id);
-      return [product._id, { price: fromMinor(entry?.price, store.currency), reference: fromMinor(entry?.reference, store.currency) }];
+      return [product._id, { price: fromMinor(entry?.price, BASE_CURRENCY), reference: fromMinor(entry?.reference, BASE_CURRENCY) }];
     })));
   }, [store, products, form]);
 
@@ -46,7 +47,7 @@ export default function StorePricesPage() {
     <Button asChild><Link to={productsPath(store.offerId)}>Productos de la oferta</Link></Button>
   </EmptyState>;
 
-  const currency = store.currency;
+  const currency = BASE_CURRENCY;
   const set = (id, change) => { setSaved(false); setForm(current => ({ ...current, [id]: { ...current[id], ...change } })); };
   const input = (props, value, onChange) => <AmountInput {...props} currency={currency} value={value} onChange={onChange} disabled={busy} />;
 

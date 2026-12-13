@@ -5,6 +5,7 @@ import { offerPath, productsPath, storePath, storeSwitchPath } from '@/lib/panel
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { findLanguage } from '../../shared/languages.js';
+import { BASE_CURRENCY } from '../../shared/currencies.js';
 
 const roleName = { main: 'producto principal', bonus: 'bono', upsell: 'extra', post_purchase: 'post-compra' };
 
@@ -17,7 +18,7 @@ export function marketTasks(market, offerId) {
   const blocked = new Set();
   for (const issue of market.issues) {
     if (issue.kind === 'main') required.push({ label: 'Crear el producto principal', to: `${productsPath(offerId)}/nuevo?rol=main` });
-    if (issue.kind === 'price') required.push({ label: `Cargar el precio principal en ${market.currency}`, to: `${base}/precios` });
+    if (issue.kind === 'price') required.push({ label: `Cargar el precio principal en ${BASE_CURRENCY}`, to: `${base}/precios` });
     if (issue.kind === 'file') required.push({ label: `Subir archivo de «${issue.name}»`, to: `${productsPath(offerId)}/${issue.productId}?idioma=${market.language}` });
     if (issue.kind === 'translation') {
       blocked.add(issue.productId);
@@ -95,7 +96,7 @@ export function MarketNavigation({ store, market, pathname, selected, onNavigate
     </div>
     <div id={id} hidden={!expanded} className="mb-3 ml-3 space-y-3 border-l-2 py-2 pl-1">
       {expanded && tasks && <>
-        <p className="px-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">{market.subdomain || 'Sin dirección'} · {market.currency}</p>
+        <p className="px-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">{market.subdomain || 'Sin dirección'} · {BASE_CURRENCY}</p>
         <MarketChecklist tasks={tasks} compact onNavigate={onNavigate} />
       </>}
     </div>

@@ -1,7 +1,7 @@
 import type { Doc, Id, QueryCtx } from './functions';
 import { fail } from './validation';
 import { productDeliverables } from './deliveries';
-import { maxCharge, overStripeLimit } from '../../shared/currencies.js';
+import { BASE_CURRENCY } from '../../shared/currencies.js';
 import { findLanguage } from '../../shared/languages.js';
 import { readyProduct, storeProductName } from '../../shared/product-copy.js';
 import { downsellTexts, localized, translationOf } from './localize';
@@ -10,8 +10,10 @@ type Product = Doc<'products'>;
 type Role = Product['role'];
 
 // A store with what it sells today: the structure of its offer (products by role, discounts,
-// pixels) and this store's own prices. Every amount is in the store's currency.
+// pixels) and this store's own prices. Every amount is in `currency`: the base one, which every
+// store prices in (shared/currencies.js).
 export type Sale = Doc<'stores'> & {
+  currency: string;
   // Safe for public views. The offer's internal name belongs only in the panel.
   mainProductName: string;
   offer: {
@@ -60,6 +62,7 @@ export async function resolveSale(ctx: QueryCtx, store: Doc<'stores'>): Promise<
   }, translation);
   return {
     ...store,
+    currency: BASE_CURRENCY,
     mainProductName: storeProductName(main, store.language) ?? main.name,
     offer: {
       mainProductId: main._id,
@@ -104,9 +107,6 @@ export async function offerName(ctx: QueryCtx, store: Pick<Doc<'stores'>, 'offer
 export async function marketName(ctx: QueryCtx, store: Pick<Doc<'stores'>, 'offerId' | 'language'>) {
   return `${await offerName(ctx, store)} · ${store.language.toUpperCase()}`;
 }
-
-// Stripe refuses charges above a maximum that depends on the currency (shared/currencies.js).
-export { maxCharge, overStripeLimit };
 
 type StoreSetup = Pick<Doc<'stores'>, 'offerId' | 'language' | 'prices'> & { _id?: Id<'stores'> };
 type SaleIssue = { kind: 'main' | 'price' | 'translation' | 'file'; message: string; productId?: Id<'products'>; name?: string };

@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState, PageSkeleton } from '@/components/Field.jsx';
 import { MarketLabel } from './StoreWorkspace.jsx';
+import { BASE_CURRENCY } from '../../shared/currencies.js';
 
 export default function OffersPage() {
   const offers = useQuery(api.offers.list, {});
@@ -37,7 +38,7 @@ export default function OffersPage() {
           <Link to={storePath(store._id)} className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-sm hover:text-primary">
             <span className="font-medium"><MarketLabel store={store} /></span>
             <span className="flex flex-wrap items-center gap-3 text-muted-foreground">
-              <span>{store.price ? formatMoney(store.price, store.currency) : 'Sin precio'}</span>
+              <span>{store.price ? formatMoney(store.price, BASE_CURRENCY) : 'Sin precio'}</span>
               <span>{store.subdomain || 'Sin dirección'}</span>
               <Badge variant={store.status === 'active' ? 'secondary' : 'outline'}>{store.status === 'active' ? 'Activa' : 'Borrador'}</Badge>
             </span>

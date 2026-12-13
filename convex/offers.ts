@@ -64,7 +64,7 @@ export const list = query({
         products: products.length,
         mainProductName: main ? storeProductName(main, offer.sourceLanguage) : '',
         stores: stores.map(store => ({
-          _id: store._id, language: store.language, currency: store.currency, status: store.status, subdomain: store.subdomain ?? '',
+          _id: store._id, language: store.language, status: store.status, subdomain: store.subdomain ?? '',
           price: (main && store.prices.find(entry => entry.productId === main._id)?.price) ?? null,
         })),
       };
@@ -134,7 +134,7 @@ export const checklist = query({
         productId: product._id, role: product.role, name: storeProductName(product, store.language),
       });
       return {
-        storeId: store._id, language: store.language, currency: store.currency, status: store.status, subdomain: store.subdomain ?? '',
+        storeId: store._id, language: store.language, status: store.status, subdomain: store.subdomain ?? '',
         source: store.language === offer.sourceLanguage,
         priced: Boolean(main && priced.has(main._id)),
         published: Boolean(homeOf(rows, store)),
