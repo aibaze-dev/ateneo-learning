@@ -1,8 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, openStore, openCheckout, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, openStore, openCheckout, WEBHOOK_SECRET, ADMIN, startCheckout } from './helpers';
 
-const ADMIN = 'owner@example.com';
 beforeEach(() => {
   vi.stubEnv('ADMIN_EMAILS', ADMIN);
   vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_only');
@@ -18,7 +17,7 @@ async function campaign() {
   return { t, admin, storeId };
 }
 
-const start = t => t.action(api.checkout.start, { subdomain: 'inversion', upsellProductIds: [], attemptId: crypto.randomUUID(), via: 'path', elements: true });
+const start = t => startCheckout(t, { elements: true });
 const save = (t, sessionId, email, name = '') => t.mutation(api.checkout.saveBuyerDraft, { sessionId, email, name });
 const orders = t => t.run(ctx => ctx.db.query('orders').collect());
 

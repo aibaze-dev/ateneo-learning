@@ -3,6 +3,7 @@ import { POST_PURCHASE_CONTENT } from './post-purchase.js';
 import { tieTexts } from './locales/index.js';
 import { DEFAULT_ACCENT } from './purchase-theme.js';
 import { NOTICE_REGION_BY_LANGUAGE } from './purchase-notices.js';
+import { isHexColor } from './limits.js';
 
 // The checkout of an offer: what its seller sets for /checkout, /oferta, /gracias, their popups
 // and the post-purchase offer. It is saved on the offer and every market shows it. The fixed
@@ -31,8 +32,8 @@ export function normalizeCheckout(content = {}, language) {
 const comparable = content => JSON.stringify(normalizeCheckout(content, 'en'));
 export const checkoutPending = (draft, published) => Boolean(draft) && comparable(draft) !== comparable(published);
 
-// A color as the purchase pages take it: a six-digit hex.
-export const isHexColor = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+// A color as the purchase pages take it: a six-digit hex (shared/limits.js).
+export { isHexColor };
 // The checkout as one market shows it: the document, the color that paints its pages (its own
 // or the default) and the region its example purchase notices come from.
 export const shownCheckout = (content, language) => ({

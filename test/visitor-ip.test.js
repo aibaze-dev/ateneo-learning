@@ -1,13 +1,12 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, openStore, openCheckout, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, openStore, openCheckout, WEBHOOK_SECRET, ADMIN, startCheckout } from './helpers';
 import { clientIp } from '../convex/lib/request_ip';
 
 // convex-test does not implement the native getRequestMetadata syscall; only the transport
 // metadata is replaced, everything else runs.
 vi.mock('../convex/lib/request_ip', () => ({ clientIp: vi.fn(async () => null) }));
 
-const ADMIN = 'owner@example.com';
 beforeEach(() => {
   vi.stubEnv('ADMIN_EMAILS', ADMIN);
   vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_only');
@@ -24,7 +23,7 @@ async function campaign() {
   return { t, admin };
 }
 
-const start = (t, extra = {}) => t.action(api.checkout.start, { subdomain: 'inversion', upsellProductIds: [], attemptId: crypto.randomUUID(), via: 'path', ...extra });
+const start = startCheckout;
 const orders = t => t.run(ctx => ctx.db.query('orders').collect());
 
 describe('visitor IP on orders', () => {

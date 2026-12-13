@@ -37,6 +37,7 @@ import { attributionArgs } from './attribution.js';
 import { detectDeviceType } from './deviceType.js';
 import { backPath } from './store-paths.js';
 import { useStoreDocument } from './useStoreDocument.js';
+import { local as localStore, session as tabStore, storageKeys } from './storage.js';
 
 // The purchase pages: checkout, downsell offer and thank-you page. Storefront.jsx loads this
 // file on demand, so a visit to the custom landing or the quiz does not download them.
@@ -383,14 +384,8 @@ export function DownsellOfferView({ view, origin = 'direct', payment, busy = fal
 
 // The celebration plays once per purchase in this browser: a reload of /gracias goes straight
 // to the page.
-const celebratedKey = sessionId => `purchase-celebrated:${sessionId}`;
-function readCelebrated(sessionId) {
-  if (!sessionId) return false;
-  for (const storage of ['localStorage', 'sessionStorage']) {
-    try { if (window[storage].getItem(celebratedKey(sessionId)) === '1') return true; } catch { /* blocked */ }
-  }
-  return false;
-}
+const celebratedIn = [localStore, tabStore];
+const readCelebrated = sessionId => Boolean(sessionId) && celebratedIn.some(storage => storage.get(storageKeys.purchaseCelebrated(sessionId)) === '1');
 export function ThankYou({ via, subdomain }) {
   useStorePresence(subdomain, 'thanks');
   const [params] = useSearchParams();
@@ -422,10 +417,8 @@ function PurchaseThankYou({ sessionId, via, subdomain }) {
     if (delivery?.status === 'paid') trackPixelOnce(`purchase-${sessionId}`, delivery.metaPixelIds, 'Purchase', { value: majorAmount(delivery.total, delivery.currency), currency: delivery.currency });
   }, [delivery, sessionId, preview]);
   function finishCelebration() {
-    // The celebration plays every time a test purchase is opened.
-    for (const storage of preview ? [] : ['localStorage', 'sessionStorage']) {
-      try { window[storage].setItem(celebratedKey(sessionId), '1'); } catch { /* private mode: it may play again */ }
-    }
+    // The celebration plays every time a test purchase is opened; in a private mode it may play again.
+    for (const storage of preview ? [] : celebratedIn) storage.set(storageKeys.purchaseCelebrated(sessionId), '1');
     setPhase('done');
   }
   const presentation = delivery?.presentation ?? { accentColor: context?.content?.style?.accentColor, ...context?.content?.footer, language: context?.store?.language ?? '' };

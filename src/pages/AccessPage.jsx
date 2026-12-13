@@ -5,6 +5,7 @@ import { useAction, useConvexAuth, useQuery } from 'convex/react';
 import AuthPanel from '../components/AuthPanel.jsx';
 import brand from '../config/brandData.json';
 import { api } from '../lib/api.js';
+import { panelPath } from '../lib/panel-routes.js';
 import { InternalTheme, ThemeToggle } from '../components/InternalTheme.jsx';
 
 export default function AccessPage() {
@@ -17,7 +18,7 @@ export default function AccessPage() {
     checkAccess({}).then(result => live && setAllowed(result === true), () => live && setAllowed(false));
     return () => { live = false; };
   }, [checkAccess]);
-  if (user?.isAdmin) return <Navigate to="/panel" replace />;
+  if (user?.isAdmin) return <Navigate to={panelPath} replace />;
   // Outside ADMIN_ALLOWED_IPS the root stays empty. The server also refuses sign-in there.
   if (!allowed) return null;
 

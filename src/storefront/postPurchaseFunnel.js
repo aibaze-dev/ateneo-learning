@@ -1,4 +1,5 @@
 import { popupOptions } from '../../shared/purchase-copy.js';
+import { session, storageKeys } from './storage.js';
 // Steps of the post-purchase modal on the thank-you page. Pure, so the rules can be tested.
 //
 // First opening: offer → (declined) downsell, when the store set one → (declined) closed.
@@ -11,12 +12,11 @@ export const REOPEN_LIMITS = { visibility: 1, mouse: 2 };
 export function postOfferDeadline(sessionId) {
   const deadline = Date.now() + 5 * 60_000;
   if (!sessionId) return deadline;
-  const key = `post-offer-deadline:${sessionId}`;
-  try {
-    const saved = Number(sessionStorage.getItem(key));
-    if (Number.isSafeInteger(saved) && saved > 0 && saved <= deadline) return saved;
-    sessionStorage.setItem(key, String(deadline));
-  } catch { /* The modal holds the deadline in memory while this page is open. */ }
+  const key = storageKeys.postOfferDeadline(sessionId);
+  const saved = Number(session.get(key));
+  if (Number.isSafeInteger(saved) && saved > 0 && saved <= deadline) return saved;
+  // Blocked storage: the modal holds the deadline in memory while this page is open.
+  session.set(key, String(deadline));
   return deadline;
 }
 
@@ -51,18 +51,16 @@ export function claimReopen(offer, funnel, trigger) {
 // Each page load starts at the initial offer. Only the tab-return and mouse
 // reopen counts carry across loads for this purchase, including from older records.
 const memory = new Map();
-const key = sessionId => `post-offer:${sessionId}`;
 export const funnelStore = {
   read(sessionId) {
     const fresh = initialFunnel();
-    try {
-      const counts = JSON.parse(sessionStorage.getItem(key(sessionId)) || 'null')?.reopens;
-      if (counts) return { ...fresh, reopens: { ...fresh.reopens, ...counts } };
-    } catch { /* falls back to memory */ }
-    return { ...fresh, reopens: { ...fresh.reopens, ...memory.get(sessionId) } };
+    let counts;
+    try { counts = JSON.parse(session.get(storageKeys.postOffer(sessionId)) || 'null')?.reopens; } catch { /* damaged record */ }
+    // Nothing usable in the tab's storage: what this page counted.
+    return { ...fresh, reopens: { ...fresh.reopens, ...(counts || memory.get(sessionId)) } };
   },
   write(sessionId, { reopens }) {
     memory.set(sessionId, reopens);
-    try { sessionStorage.setItem(key(sessionId), JSON.stringify({ reopens })); } catch { /* memory already holds it */ }
+    session.set(storageKeys.postOffer(sessionId), JSON.stringify({ reopens }));
   },
 };

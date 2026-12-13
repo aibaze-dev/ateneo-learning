@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Tabs } from 'radix-ui';
 import { Check, ChevronDown, Copy, Eye, LoaderCircle, Map as MapIcon, Monitor, Plus, RotateCcw, Smartphone, Trash2 } from 'lucide-react';
-import { offerPath, productsPath, storePath } from '@/lib/panel-routes.js';
+import { OFFER_SECTIONS, STORE_SECTIONS, offerSectionPath, productsPath, storeSectionPath } from '@/lib/panel-routes.js';
 import { errorText } from '@/lib/format.js';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -181,7 +181,7 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
       </Section>
       <Section id="postPurchase" description="La oferta que se muestra después del pago">
         <p className="text-sm leading-6 text-muted-foreground">{store.postPurchase.enabled && postProduct ? `Producto: ${postProduct.name}. El precio se toma de los precios de este mercado.` : 'La oferta post-compra está desactivada o no tiene un producto. Revisá la activación y el precio del mercado.'}</p>
-        <Link to={`${offerPath(offer._id)}/post-compra`} target="_blank" rel="noreferrer" className="text-sm underline">Configurar producto y activación</Link>
+        <Link to={offerSectionPath(offer._id, OFFER_SECTIONS.postPurchase)} target="_blank" rel="noreferrer" className="text-sm underline">Configurar producto y activación</Link>
         <Button type="button" variant="outline" onClick={() => { setPreviewTarget('post'); setShowPreview(true); }}><Eye aria-hidden="true" />Ver post-compra</Button>
       </Section>
       <Section id="postPurchaseBenefits" description="Qué incluye el producto adicional">
@@ -222,7 +222,7 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
         <h2 className="text-lg font-semibold">Después del pago</h2>
         <p className="text-sm text-muted-foreground">La oferta post-compra activa se abre al terminar la animación de /gracias.</p>
         <OptionFields fields={Object.fromEntries(['postOnReturn', 'postOnExit', 'postDownsell', 'postFinal'].map(key => [key, POPUP_OPTION_FIELDS[key]]))} value={popupOptions(content)} onChange={patch => change('popupOptions', patch)} disabled={Boolean(busy)} />
-        <Link className="inline-block text-sm underline underline-offset-4" to={`${offerPath(offer._id)}/downsell`}>Configurar descuento y video de la oferta principal</Link>
+        <Link className="inline-block text-sm underline underline-offset-4" to={offerSectionPath(offer._id, OFFER_SECTIONS.downsell)}>Configurar descuento y video de la oferta principal</Link>
       </section>
       <Section id="popupCheckout" description="Aviso cuando el mouse sale del checkout" defaultOpen>
         <OptionFields fields={{ showExit: CHECKOUT_FLAGS.showExit }} value={content.checkout} onChange={patch => change('checkout', patch)} disabled={Boolean(busy)} />
@@ -235,7 +235,7 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
         <Button type="button" variant="outline" onClick={() => selectTab('post')}>Configurar post-compra</Button>
       </Section>
     </>,
-    checkout: <CheckoutContentFields copy={content.checkout} onChange={patch => change('checkout', patch)} disabled={Boolean(busy)} pricesPath={storeId ? `${storePath(storeId)}/precios` : undefined} onOpenPopups={() => openSection('popupCheckout')}>
+    checkout: <CheckoutContentFields copy={content.checkout} onChange={patch => change('checkout', patch)} disabled={Boolean(busy)} pricesPath={storeId ? storeSectionPath(storeId, STORE_SECTIONS.prices) : undefined} onOpenPopups={() => openSection('popupCheckout')}>
       <section id="checkoutColor" className="dashboard-card space-y-4 p-5 sm:p-6">
         <h2 className="text-lg font-semibold">Color del checkout</h2>
         <Field label="Color" hint="Pinta el checkout, sus popups, /oferta, /gracias y los emails de compra, en todos los mercados. El texto de los botones ajusta su contraste solo.">{ids => <div className="flex flex-wrap items-center gap-3">

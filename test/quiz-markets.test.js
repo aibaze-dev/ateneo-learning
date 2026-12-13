@@ -1,29 +1,14 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api, internal } from './api';
-import { backend, signedIn, openStore, claudeReply } from './helpers';
+import { backend, signedIn, openStore, claudeReply, ADMIN, mockTranslator } from './helpers';
 import { createAdvancedQuizTemplate, createQuizTemplate, newStep, validateQuiz } from '../shared/quiz.js';
 import { STORE_LANGUAGES } from '../shared/languages.js';
 
 vi.mock('../convex/lib/analytics_ip', async original => ({ ...await original(), requestIp: vi.fn(async () => '192.0.2.1') }));
-const ADMIN = 'owner@example.com';
 beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', ADMIN); vi.stubEnv('ANTHROPIC_API_KEY', 'test-only'); });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-// A fake translator: "PT " in front of every text, markers kept, like the model is told to.
-// A text `translate` returns undefined for is left out of the answer; `broken` answers no JSON.
-function mockClaude({ translate = text => `PT ${text}`, broken = false } = {}) {
-  const calls = [];
-  vi.stubGlobal('fetch', async (url, init) => {
-    const body = JSON.parse(init.body);
-    calls.push(body);
-    const items = JSON.parse(body.messages[0].content).flatMap(({ index, text }) => {
-      const answer = translate(text);
-      return answer === undefined ? [] : [{ index, text: answer }];
-    });
-    return claudeReply(broken ? 'not json' : JSON.stringify({ items }));
-  });
-  return calls;
-}
+const mockClaude = mockTranslator;
 
 // An offer written in Spanish and its Spanish store, the original market, at «tienda». Its
 // products are ready in Portuguese too: a Portuguese store sells once its address shows something.

@@ -1,12 +1,9 @@
 import { useId } from 'react';
 import { Activity, BarChart3, CalendarDays, ChartNoAxesColumnIncreasing } from 'lucide-react';
 import { Area, Bar, BarChart, Brush, CartesianGrid, Cell, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import business from '@/config/businessData.json';
+import { formatCompact, formatDay, formatNumber } from '@/lib/format.js';
 
-const number = value => new Intl.NumberFormat(business.locale).format(value);
-const compact = value => new Intl.NumberFormat(business.locale, { notation: 'compact', maximumFractionDigits: 1 }).format(value);
 const shortDate = day => `${day.slice(8)}/${day.slice(5, 7)}`;
-const fullDate = day => new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
 const colors = { landing: 'var(--chart-1)', checkout: 'var(--chart-2)', total: 'var(--chart-3)', purchases: 'var(--order-paid)' };
 const tick = { fill: 'var(--muted-foreground)', fontSize: 11 };
 const axis = { axisLine: false, tickLine: false, tick, tickMargin: 12 };
@@ -14,10 +11,10 @@ const axis = { axisLine: false, tickLine: false, tick, tickMargin: 12 };
 function ChartTooltip({ active, payload, label, dates = false }) {
   if (!active || !payload?.length) return null;
   return <div className="min-w-44 rounded-xl border bg-popover px-4 py-3 text-popover-foreground shadow-lg">
-    <p className="mb-3 text-xs font-medium text-muted-foreground">{dates && /^\d{4}-\d{2}-\d{2}$/.test(label) ? fullDate(label) : label}</p>
+    <p className="mb-3 text-xs font-medium text-muted-foreground">{dates && /^\d{4}-\d{2}-\d{2}$/.test(label) ? formatDay(label) : label}</p>
     <div className="space-y-2">{payload.map(item => <div key={item.dataKey} className="flex items-center justify-between gap-6 text-xs">
       <span className="flex items-center gap-2"><span className="size-2 shrink-0 rounded-full" style={{ background: item.color?.startsWith('url(') ? colors.checkout : item.color }} />{item.name}</span>
-      <strong className="font-semibold tabular-nums">{number(item.value)}</strong>
+      <strong className="font-semibold tabular-nums">{formatNumber(item.value)}</strong>
     </div>)}</div>
   </div>;
 }
@@ -66,7 +63,7 @@ export default function AnalyticsCharts({ data }) {
           <ComposedChart key={`${first}-${last}`} data={days} margin={{ top: 8, right: 12, bottom: 8, left: 0 }} accessibilityLayer>
             <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 5" />
             <XAxis {...axis} dataKey="day" tickFormatter={shortDate} minTickGap={32} padding={{ left: 12, right: 12 }} />
-            <YAxis {...axis} width={42} allowDecimals={false} tickFormatter={compact} domain={[0, 'auto']} />
+            <YAxis {...axis} width={42} allowDecimals={false} tickFormatter={formatCompact} domain={[0, 'auto']} />
             <Tooltip content={<ChartTooltip dates />} cursor={{ stroke: 'var(--muted-foreground)', strokeDasharray: '3 4' }} />
             <Area type="monotoneX" dataKey="uniques" name={'En la tienda'} color={colors.total} stroke={colors.total} strokeDasharray="5 4" strokeWidth={2} fill={colors.total} fillOpacity={0.07} dot={data.days.length === 1 ? { r: 4 } : false} activeDot={{ r: 5, stroke: 'var(--card)', strokeWidth: 2 }} isAnimationActive={false} />
             <Line type="monotoneX" dataKey="landingUniques" name="Landing" color={colors.landing} stroke={colors.landing} strokeWidth={2.5} dot={data.days.length < 8 ? { r: 3, strokeWidth: 0 } : false} activeDot={{ r: 5, stroke: 'var(--card)', strokeWidth: 2 }} isAnimationActive={false} />
@@ -88,7 +85,7 @@ export default function AnalyticsCharts({ data }) {
             <defs><pattern id={`${id}-checkout`} width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill={colors.checkout} /><path d="M0 6L6 0" stroke="var(--card)" strokeWidth="1" strokeOpacity="0.4" /></pattern></defs>
             <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 5" />
             <XAxis {...axis} dataKey="day" minTickGap={28} tickFormatter={shortDate} />
-            <YAxis {...axis} width={40} allowDecimals={false} tickFormatter={compact} />
+            <YAxis {...axis} width={40} allowDecimals={false} tickFormatter={formatCompact} />
             <Tooltip content={<ChartTooltip dates />} cursor={{ fill: 'var(--muted)', opacity: 0.5 }} />
             <Bar dataKey="landingUniques" name="Landing" fill={colors.landing} radius={[3, 3, 0, 0]} maxBarSize={28} isAnimationActive={false} />
             <Bar dataKey="checkoutUniques" name="Checkout" fill={`url(#${id}-checkout)`} stroke={colors.checkout} radius={[3, 3, 0, 0]} maxBarSize={28} isAnimationActive={false} />
@@ -103,7 +100,7 @@ export default function AnalyticsCharts({ data }) {
         <ResponsiveContainer width="100%" height={240} minWidth={0}>
           <BarChart data={comparison} layout="vertical" margin={{ top: 8, right: 16, bottom: 8, left: 0 }} barGap={6} accessibilityLayer>
             <CartesianGrid horizontal={false} stroke="var(--border)" strokeDasharray="3 5" />
-            <XAxis {...axis} type="number" allowDecimals={false} tickFormatter={compact} />
+            <XAxis {...axis} type="number" allowDecimals={false} tickFormatter={formatCompact} />
             <YAxis {...axis} type="category" dataKey="page" width={76} tickMargin={8} />
             <Tooltip content={<ChartTooltip />} cursor={{ fill: 'var(--muted)', opacity: 0.5 }} />
             <Bar dataKey="people" name="Personas" fill={colors.landing} radius={[0, 4, 4, 0]} maxBarSize={32} isAnimationActive={false}>

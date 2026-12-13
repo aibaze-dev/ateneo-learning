@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useMutation, useQuery } from 'convex/react';
-import { ArrowRight, BookOpen, Check, CircleCheck, CircleDashed, Copy, ExternalLink, Gift, Globe, Link2, ListChecks, ShoppingCart, Sparkles, Tag } from 'lucide-react';
-import { MarketChecklist, marketTasks } from './MarketChecklist.jsx';
+import { ArrowRight, BookOpen, Check, CircleCheck, CircleDashed, Copy, ExternalLink, Globe, Link2, ListChecks, ShoppingCart, Sparkles } from 'lucide-react';
+import { MarketChecklist } from './MarketChecklist.jsx';
+import { marketStatus } from './market-status.js';
+import { PRODUCT_ROLE } from './product-roles.js';
 import { MarketLabel } from './PanelContext.jsx';
 import { api } from '@/lib/api.js';
 import { customPending } from '../../shared/custom-landing.js';
 import { isLive } from '../../shared/landing-rows.js';
 import { landingUrls } from '@/lib/site.js';
-import { offerPath, offersPath, storePath, offerCheckoutPath } from '@/lib/panel-routes.js';
+import { DIRECT_CHECKOUT_ID, OFFER_SECTIONS, STORE_SECTIONS, offerCheckoutPath, offerSectionPath, offersPath, storeSectionPath } from '@/lib/panel-routes.js';
 import { Switch } from '@/components/ui/switch';
 import { errorText, formatDate, formatMoney } from '@/lib/format.js';
 import { Button } from '@/components/ui/button';
@@ -52,12 +54,12 @@ export function ShareLink({ label, url, icon: Icon, enabled: live }) {
 }
 
 // `store` carries what it sells (`offer`, from the offer and this store's prices) once it has a
-// main product with a price; until then `problems` says what is missing.
+// main product with a price.
 export function DirectCheckout({ store, onDirect }) {
   const { hash, key } = useLocation();
   const section = useRef(null);
   useEffect(() => {
-    if (hash === '#checkout-directo') {
+    if (hash === `#${DIRECT_CHECKOUT_ID}`) {
       section.current?.focus({ preventScroll: true });
       section.current?.scrollIntoView({ block: 'center' });
     }
@@ -71,7 +73,7 @@ export function DirectCheckout({ store, onDirect }) {
     catch (failure) { setError(errorText(failure, 'No se pudo cambiar el acceso. Volvé a intentar.')); }
     finally { setBusy(false); }
   }
-  return <div ref={section} id="checkout-directo" tabIndex={-1} className="space-y-2 rounded-lg text-sm target:ring-2 target:ring-ring target:ring-offset-4">
+  return <div ref={section} id={DIRECT_CHECKOUT_ID} tabIndex={-1} className="space-y-2 rounded-lg text-sm target:ring-2 target:ring-ring target:ring-offset-4">
     <label className="flex min-h-11 items-center gap-3 font-medium">
       <Switch checked={Boolean(store.directCheckout)} disabled={busy || (!store.subdomain && !store.directCheckout)} onCheckedChange={change} />
       Abrir el checkout sin landing ni quiz
@@ -83,25 +85,24 @@ export function DirectCheckout({ store, onDirect }) {
 }
 
 export function StoreDashboardView({ store, market, onDirect, summary, custom = null, quiz, orders, products }) {
-  const basePath = storePath(store._id);
+  const sectionPath = name => storeSectionPath(store._id, name);
   const address = store.subdomain;
   const publicUrl = address ? landingUrls(address).path : '';
   const active = store.status === 'active';
   const customPublished = isLive(custom);
   const quizPublished = isLive(quiz);
+  // Whether the market sells and what it lacks is decided once, from what the server says of it
+  // (market-status.js). `market` is its row of offers.checklist: without it nothing counts as live.
+  const tasks = market && marketStatus(market, store.offerId);
+  const available = Boolean(tasks?.selling);
   // The store sells through its custom landing, its quiz or a checkout opened on its own.
-  const selling = customPublished || quizPublished || Boolean(store.directCheckout);
-  // Without an address nobody reaches the store, and one that still lacks something (a price,
-  // a file) is not public, whatever it has published.
-  const complete = (store.problems ?? []).length === 0;
-  const available = selling && active && complete && Boolean(address);
-  const landingAvailable = customPublished && active && complete;
+  const published = Boolean(market?.published);
+  const landingAvailable = customPublished && available;
   const quizUrl = publicUrl ? `${publicUrl}/quiz` : '';
-  const quizAvailable = quizPublished && active && complete;
+  const quizAvailable = quizPublished && available;
   const pendingChanges = customPending(custom);
   const live = customPublished ? 'Tu landing custom ya está publicada.' : quizPublished ? 'Tu quiz ya está publicado.' : 'Tu checkout ya está abierto.';
-  const edit = customPublished ? ['custom', 'Editar landing custom'] : quizPublished ? ['quiz', 'Editar quiz'] : ['landings', 'Preparar landing o quiz'];
-  const tasks = market && marketTasks(market, store.offerId);
+  const edit = customPublished ? [STORE_SECTIONS.custom, 'Editar landing custom'] : quizPublished ? [STORE_SECTIONS.quiz, 'Editar quiz'] : [STORE_SECTIONS.landings, 'Preparar landing o quiz'];
   const pixel = pixelIds(store.tracking).length > 0;
 
   return <div className="space-y-7">
@@ -122,7 +123,7 @@ export function StoreDashboardView({ store, market, onDirect, summary, custom = 
               <span className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary uppercase"><Sparkles className="size-4" aria-hidden="true" />Una campaña. Todo conectado.</span>
               <h2 className="text-2xl leading-tight font-semibold tracking-tight sm:text-3xl">{available ? live : 'Dale forma a tu próxima venta.'}</h2>
               <p className="max-w-lg text-sm leading-7 text-muted-foreground">{available ? 'Compartí tu landing, tu quiz o llevá a tus compradores directamente al checkout. Administrá todo desde esta tienda.' : 'Configurá tu oferta, publicá la landing o el quiz y activá la tienda para empezar a compartirla.'}</p>
-              <Button asChild variant="outline"><Link to={`${basePath}/${edit[0]}`}>{edit[1]}<ArrowRight aria-hidden="true" /></Link></Button>
+              <Button asChild variant="outline"><Link to={sectionPath(edit[0])}>{edit[1]}<ArrowRight aria-hidden="true" /></Link></Button>
             </div>
             <div className="dashboard-product" aria-hidden="true"><BookOpen strokeWidth={1.2} /><span>Tu ebook</span></div>
           </div>
@@ -133,25 +134,28 @@ export function StoreDashboardView({ store, market, onDirect, summary, custom = 
             <ShareLink key={`checkout-${publicUrl}`} label="Checkout" url={publicUrl ? `${publicUrl}/checkout` : ''} icon={ShoppingCart} enabled={available} />
             {onDirect && <DirectCheckout store={store} onDirect={onDirect} />}
             {publicUrl && <p className="text-xs leading-6 text-muted-foreground">Solo para vos: <a className="font-medium underline underline-offset-4" href={`${publicUrl}/gracias?session_id=preview`} target="_blank" rel="noreferrer">ver la página de gracias con una compra de prueba</a>. Muestra los textos publicados y los accesos reales de la oferta, sin crear una orden; funciona con tu sesión del panel abierta.</p>}
-            {!address && <p className="text-xs leading-6 text-muted-foreground">Esta tienda todavía no tiene dirección pública. <Link to={`${basePath}/configuracion`} className="font-medium underline underline-offset-4">Definir el subdominio</Link></p>}
-            {!active && <p className="text-xs leading-6 text-muted-foreground">Los links se habilitan cuando la tienda está activa. <Link to={`${basePath}/configuracion`} className="font-medium underline underline-offset-4">Activar tienda</Link></p>}
-            {active && !selling && <p className="text-xs leading-6 text-muted-foreground">Publicá la landing o el quiz para habilitar sus links y el checkout. También podés abrir solo el checkout. <Link to={`${basePath}/landings`} className="font-medium underline underline-offset-4">Ver landings</Link></p>}
-            {active && selling && !customPublished && <p className="text-xs leading-6 text-muted-foreground">Sin landing custom publicada, la dirección de la tienda lleva {quizPublished ? 'al quiz' : 'al checkout'}.</p>}
-            {active && selling && !quizPublished && <p className="text-xs leading-6 text-muted-foreground">El link del quiz se habilita cuando lo publicás. <Link to={`${basePath}/quiz`} className="font-medium underline underline-offset-4">Configurar quiz</Link></p>}
+            {!address && <p className="text-xs leading-6 text-muted-foreground">Esta tienda todavía no tiene dirección pública. <Link to={sectionPath(STORE_SECTIONS.settings)} className="font-medium underline underline-offset-4">Definir el subdominio</Link></p>}
+            {!active && <p className="text-xs leading-6 text-muted-foreground">Los links se habilitan cuando la tienda está activa. <Link to={sectionPath(STORE_SECTIONS.settings)} className="font-medium underline underline-offset-4">Activar tienda</Link></p>}
+            {active && !published && <p className="text-xs leading-6 text-muted-foreground">Publicá la landing o el quiz para habilitar sus links y el checkout. También podés abrir solo el checkout. <Link to={sectionPath(STORE_SECTIONS.landings)} className="font-medium underline underline-offset-4">Ver landings</Link></p>}
+            {active && published && !customPublished && <p className="text-xs leading-6 text-muted-foreground">Sin landing custom publicada, la dirección de la tienda lleva {quizPublished ? 'al quiz' : 'al checkout'}.</p>}
+            {active && published && !quizPublished && <p className="text-xs leading-6 text-muted-foreground">El link del quiz se habilita cuando lo publicás. <Link to={sectionPath(STORE_SECTIONS.quiz)} className="font-medium underline underline-offset-4">Configurar quiz</Link></p>}
             {pendingChanges && <p className="text-xs leading-6 text-muted-foreground">Tenés cambios guardados sin publicar. Los links muestran la última versión publicada.</p>}
           </div>
         </section>
 
         {store.offer && <section className="grid gap-4 sm:grid-cols-3" aria-label="Resumen de la oferta">
           {[
-            { label: 'Producto principal', value: formatMoney(store.offer.price, BASE_CURRENCY), path: 'precios', detail: summary?.mainProductName || 'Ebook principal', icon: BookOpen },
-            { label: 'Bonos incluidos', value: store.offer.bonuses.length, path: 'precios', detail: 'Sin costo adicional', icon: Gift },
-            { label: 'Extras en checkout', value: store.offer.upsells.length, path: 'precios', detail: 'Opcionales para el comprador', icon: Tag },
-          ].map(({ label, value, detail, icon: Icon, path }) => <Link key={label} to={`${basePath}/${path}`} className="dashboard-card space-y-4 p-5 transition-colors hover:border-ring">
-            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span>{label}</span><Icon className="size-4" aria-hidden="true" /></div>
-            <p className="text-2xl font-semibold tracking-tight">{value}</p>
-            <p className="text-xs leading-5 text-muted-foreground">{detail}</p>
-          </Link>)}
+            { role: 'main', value: formatMoney(store.offer.price, BASE_CURRENCY), detail: summary?.mainProductName || 'Ebook principal' },
+            { role: 'bonus', value: store.offer.bonuses.length, detail: 'Sin costo adicional' },
+            { role: 'upsell', value: store.offer.upsells.length, detail: 'Opcionales para el comprador' },
+          ].map(({ role, value, detail }) => {
+            const { title, icon: Icon } = PRODUCT_ROLE[role];
+            return <Link key={role} to={sectionPath(STORE_SECTIONS.prices)} className="dashboard-card space-y-4 p-5 transition-colors hover:border-ring">
+              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span>{title}</span><Icon className="size-4" aria-hidden="true" /></div>
+              <p className="text-2xl font-semibold tracking-tight">{value}</p>
+              <p className="text-xs leading-5 text-muted-foreground">{detail}</p>
+            </Link>;
+          })}
         </section>}
         {store.offer && <MarketPricesSummary store={store} products={products} />}
       </div>
@@ -160,7 +164,7 @@ export function StoreDashboardView({ store, market, onDirect, summary, custom = 
         {tasks && <section className="order-first dashboard-card space-y-4 p-5 sm:p-6" aria-labelledby="setup-heading">
           <h2 id="setup-heading" className="text-lg font-semibold">Estado del mercado</h2>
           <MarketChecklist tasks={tasks} />
-          <Link to={`${offerPath(store.offerId)}/configuracion`} className="flex min-h-11 items-center gap-2 border-t pt-3 text-sm hover:underline">
+          <Link to={offerSectionPath(store.offerId, OFFER_SECTIONS.settings)} className="flex min-h-11 items-center gap-2 border-t pt-3 text-sm hover:underline">
             {pixel ? <CircleCheck className="size-4 shrink-0 text-primary" aria-hidden="true" /> : <CircleDashed className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
             {pixel ? 'Meta Pixel configurado' : 'Meta Pixel (opcional)'}<ArrowRight className="ml-auto size-4 shrink-0" aria-hidden="true" />
           </Link>
@@ -168,7 +172,7 @@ export function StoreDashboardView({ store, market, onDirect, summary, custom = 
         <section className="dashboard-card p-5 sm:p-6" aria-labelledby="activity-heading">
           <div className="flex items-center justify-between gap-3">
             <h2 id="activity-heading" className="text-base font-semibold">Actividad reciente</h2>
-            <Link to={`${basePath}/cobros`} className="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-primary">Ver todo<ArrowRight className="size-3.5" aria-hidden="true" /></Link>
+            <Link to={sectionPath(STORE_SECTIONS.orders)} className="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-primary">Ver todo<ArrowRight className="size-3.5" aria-hidden="true" /></Link>
           </div>
           {orders === undefined ? <div className="pt-4"><PageSkeleton label="Cargando actividad" /></div> : orders.length === 0 ? <div className="flex min-h-52 flex-col items-center justify-center gap-3 text-center">
             <span className="dashboard-icon"><ShoppingCart aria-hidden="true" /></span>
@@ -199,6 +203,6 @@ export default function StoreDashboardPage() {
   const orders = useQuery(api.orders.list, { storeId });
   if ((summary && markets === undefined) || saved === undefined || sale === undefined || quiz === undefined || custom === undefined || (saved && (products === undefined || offer === undefined))) return <PageSkeleton label="Cargando inicio de la tienda" />;
   if (!saved) return <EmptyState title="Esta tienda ya no está disponible"><Link to={offersPath}>Ver ofertas</Link></EmptyState>;
-  const store = { ...saved, ...(sale ?? {}), problems: saved.problems, tracking: offer?.tracking };
+  const store = { ...saved, ...(sale ?? {}), tracking: offer?.tracking };
   return <StoreDashboardView key={storeId} market={market} onDirect={onDirect} store={store} summary={summary} custom={custom} quiz={quiz} orders={orders} products={products} />;
 }

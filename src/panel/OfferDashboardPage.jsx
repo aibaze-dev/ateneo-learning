@@ -4,15 +4,16 @@ import { useAction, useMutation, useQuery } from 'convex/react';
 import { ArrowRight, CircleCheck, CircleDashed, Languages, LoaderCircle, Plus } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { errorText } from '@/lib/format.js';
-import { offerPath, offersPath, productsPath, storePath } from '@/lib/panel-routes.js';
+import { OFFER_SECTIONS, STORE_SECTIONS, offerPath, offerSectionPath, offersPath, productPath, productsPath, storePath, storeSectionPath } from '@/lib/panel-routes.js';
 import { STORE_LANGUAGES, languageLabel } from '../../shared/languages.js';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState, ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
-import { marketTasks, MarketChecklist, taskSummary } from './MarketChecklist.jsx';
+import { MarketChecklist } from './MarketChecklist.jsx';
+import { marketStatus, taskSummary } from './market-status.js';
 import { MarketLabel } from './PanelContext.jsx';
 import { MarketFields, marketArgs } from './MarketFields.jsx';
-import { PRODUCT_ROLES } from './ProductsPage.jsx';
+import { PRODUCT_ROLES } from './product-roles.js';
 import OpenMarketDialog from './OpenMarketDialog.jsx';
 
 // Opening a market: the offer in a language it does not sell in yet, which does not change
@@ -67,7 +68,7 @@ function MarketRow({ market, offerId }) {
   const translate = useAction(api.translations.translatePending);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const tasks = marketTasks(market, offerId);
+  const tasks = marketStatus(market, offerId);
   async function translatePending() {
     setBusy(true); setError('');
     try { await translate({ offerId, language: market.language }); } catch (failure) { setError(errorText(failure, 'No se pudo traducir. Volvé a intentar.')); } finally { setBusy(false); }
@@ -80,7 +81,7 @@ function MarketRow({ market, offerId }) {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant={tasks.selling ? 'secondary' : 'outline'}>{taskSummary(tasks)}</Badge>
-        <Button asChild variant="outline"><Link to={`${storePath(market.storeId)}/precios`}>Precios</Link></Button>
+        <Button asChild variant="outline"><Link to={storeSectionPath(market.storeId, STORE_SECTIONS.prices)}>Precios</Link></Button>
         <Button asChild><Link to={storePath(market.storeId)}>Entrar<ArrowRight aria-hidden="true" /></Link></Button>
       </div>
     </div>
@@ -102,15 +103,15 @@ export default function OfferDashboardPage() {
   if (!offer || !markets) return <EmptyState title="Esta oferta ya no existe"><Button asChild variant="outline"><Link to={offersPath}>Ver ofertas</Link></Button></EmptyState>;
   const main = products.find(product => product.role === 'main');
   const original = markets.find(market => market.source);
-  // A market sells when it is active and lacks nothing; the step leads to the first that does not.
-  const sells = market => marketTasks(market, offerId).selling;
+  // The step leads to the first market that does not sell yet.
+  const sells = market => marketStatus(market, offerId).selling;
   const pending = markets.find(market => !sells(market));
   const checks = [
     { label: 'Producto principal cargado', done: Boolean(main), to: productsPath(offerId) },
-    { label: 'Precios en el primer mercado', done: Boolean(original?.priced), to: original ? `${storePath(original.storeId)}/precios` : offerPath(offerId) },
-    { label: 'Landing, quiz o checkout publicados', done: markets.some(market => market.published), to: original ? `${storePath(original.storeId)}/landings` : offerPath(offerId) },
+    { label: 'Precios en el primer mercado', done: Boolean(original?.priced), to: original ? storeSectionPath(original.storeId, STORE_SECTIONS.prices) : offerPath(offerId) },
+    { label: 'Landing, quiz o checkout publicados', done: markets.some(market => market.published), to: original ? storeSectionPath(original.storeId, STORE_SECTIONS.landings) : offerPath(offerId) },
     { label: 'Un mercado vendiendo', done: markets.some(sells), to: pending ? storePath(pending.storeId) : offerPath(offerId) },
-    { label: 'Meta Pixel configurado', done: offer.tracking.metaPixelIds.length > 0, optional: true, to: `${offerPath(offerId)}/configuracion` },
+    { label: 'Meta Pixel configurado', done: offer.tracking.metaPixelIds.length > 0, optional: true, to: offerSectionPath(offerId, OFFER_SECTIONS.settings) },
   ];
   return <div className="space-y-7">
     <div className="space-y-2">
@@ -129,11 +130,11 @@ export default function OfferDashboardPage() {
         </section>
         <section className="dashboard-card p-5 sm:p-7" aria-labelledby="products-heading">
           <div className="flex flex-wrap items-center justify-between gap-3"><h2 id="products-heading" className="text-lg font-semibold">Productos</h2><Button asChild variant="outline"><Link to={productsPath(offerId)}>Gestionar productos</Link></Button></div>
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">{PRODUCT_ROLES.map(({ role, label, icon: Icon, empty }) => {
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">{PRODUCT_ROLES.map(({ role, title, icon: Icon, empty }) => {
             const items = products.filter(product => product.role === role);
             return <div key={role} className="min-w-0 rounded-xl border p-4">
-              <p className="flex items-center gap-2 text-sm font-semibold"><Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />{label}</p>
-              {items.length ? <ul className="mt-2 divide-y">{items.map(product => <li key={product._id} className="py-2 text-sm"><Link className="break-words underline decoration-border underline-offset-4 hover:text-primary" to={`${productsPath(offerId)}/${product._id}`}>{product.name}</Link></li>)}</ul> : <p className="py-2 text-sm text-muted-foreground">{empty}</p>}
+              <p className="flex items-center gap-2 text-sm font-semibold"><Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />{title}</p>
+              {items.length ? <ul className="mt-2 divide-y">{items.map(product => <li key={product._id} className="py-2 text-sm"><Link className="break-words underline decoration-border underline-offset-4 hover:text-primary" to={productPath(offerId, product._id)}>{product.name}</Link></li>)}</ul> : <p className="py-2 text-sm text-muted-foreground">{empty}</p>}
             </div>;
           })}</div>
         </section>

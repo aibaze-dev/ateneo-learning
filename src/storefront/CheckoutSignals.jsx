@@ -3,9 +3,7 @@ import { PROMOTION_COPY } from '../../shared/purchase-notices.js';
 import { useEffect, useState } from 'react';
 import { Clock, Users } from 'lucide-react';
 import { checkoutDeadline, checkoutTimeLeft, randomShoppers } from './checkoutSignals.js';
-
-const fallbackDeadlines = new Map();
-const memoryStorage = { getItem: key => fallbackDeadlines.get(key), setItem: (key, value) => fallbackDeadlines.set(key, value) };
+import { sessionOrMemory as storage } from './storage.js';
 
 // The countdown is always a random ~15 minute cycle per visitor; `promotion` is kept for callers.
 export function useSimulatedCheckoutSignals(subdomain, { preview = false } = {}) {
@@ -15,8 +13,6 @@ export function useSimulatedCheckoutSignals(subdomain, { preview = false } = {})
 
   useEffect(() => {
     if (preview) { setDeadline(null); return; }
-    let storage;
-    try { storage = window.sessionStorage; storage.getItem('checkout-simulation:probe'); } catch { storage = memoryStorage; }
     let current = checkoutDeadline(subdomain, storage);
     setDeadline(current);
     setNow(Date.now());

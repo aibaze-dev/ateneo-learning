@@ -1,4 +1,4 @@
-import { offeredIn } from './product_texts';
+import { soldIn } from './sold';
 import type { Doc, Id, QueryCtx } from './functions';
 import { collectMedia, followsLanguage, localizeContent, sourceKey, sourceTexts } from '../../shared/localize.js';
 import { pendingProductFields } from '../../shared/product-copy.js';
@@ -64,7 +64,7 @@ export async function pendingFor(ctx: QueryCtx, offer: Doc<'offers'>, language: 
     .filter(q => q.eq(q.field('language'), language)).collect();
   const available = loaded?.products ?? await ctx.db.query('products').withIndex('by_offer', q => q.eq('offerId', offer._id)).collect();
   const products = available.flatMap(product => {
-    if (!markets.some(market => offeredIn(product, market, offer))) return [];
+    if (!markets.some(market => soldIn(product, market, offer))) return [];
     const missing = Object.fromEntries(pendingProductFields(product, language));
     return Object.keys(missing).length ? [{ productId: product._id, ...missing } as PendingProduct] : [];
   });

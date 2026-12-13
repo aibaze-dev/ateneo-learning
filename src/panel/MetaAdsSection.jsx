@@ -5,15 +5,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { api } from '@/lib/api.js';
-import { amountHint, errorText, formatDate, formatMoney } from '@/lib/format.js';
+import { amountHint, errorText, formatDate, formatDecimal, formatMoney, formatNumber, formatRate } from '@/lib/format.js';
 import { adDraftFrom, parseAdDraft, sameAsSaved } from '@/lib/ad-totals.js';
 import { funnelMetrics } from '@/lib/funnel-metrics.js';
 import { groupSources } from '../../shared/attribution.js';
 import Metric from './AnalyticsMetric.jsx';
 import { BASE_CURRENCY } from '../../shared/currencies.js';
 
-const percent = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 2 });
-const number = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
 const adFields = [['impressions', 'Impresiones'], ['clicks', 'Clics en el enlace']];
 
 export function useMetaAds(store, history, enabled) {
@@ -148,11 +146,11 @@ export function MarketAdSummary({ ads, history }) {
       <p className="text-xs text-muted-foreground">{ready && purchases === 0
         ? 'El CPA aparece con la primera compra principal pagada.'
         : 'Gasto total dividido por las compras principales pagadas de este mercado.'}</p>
-      {ready && purchases > 0 && <p className="text-sm text-muted-foreground">Compras principales en todo el historial · {number.format(purchases)}</p>}
+      {ready && purchases > 0 && <p className="text-sm text-muted-foreground">Compras principales en todo el historial · {formatNumber(purchases)}</p>}
     </div>
     <div className="dashboard-card space-y-3 p-5">
       <h2 className="text-sm font-medium">ROAS estimado</h2>
-      <p className="text-3xl font-semibold tabular-nums">{ready && m.roas != null ? number.format(m.roas) + '×' : '—'}</p>
+      <p className="text-3xl font-semibold tabular-nums">{ready && m.roas != null ? formatDecimal(m.roas) + '×' : '—'}</p>
       <p className="text-xs text-muted-foreground">Facturación histórica en {spendCurrency} dividida por el gasto total.{mixed && ' Hay cobros en otras monedas.'}</p>
       {ads.loading ? <p role="status">Cargando el gasto guardado…</p> : <>
         <SpendField form={form} busy={ads.busy} label="Gasto total de la oferta en este mercado" />
@@ -175,8 +173,8 @@ export default function MetaAdsSection({ ads, history }) {
   const spend = values.spend?.amount;
   const { ticket, targetConversion, requiredSales, maxPersonCost } = m;
   const money = value => value == null ? '—' : formatMoney(value, spendCurrency);
-  const visits = history.data ? number.format(landingPeople) : '…';
-  const checkouts = number.format(checkoutPeople), orders = number.format(purchases);
+  const visits = history.data ? formatNumber(landingPeople) : '…';
+  const checkouts = formatNumber(checkoutPeople), orders = formatNumber(purchases);
   return <section aria-label="Meta Ads" className="dashboard-card space-y-4 p-5 sm:p-6">
     <header className="flex flex-wrap items-end justify-between gap-3">
       <div>
@@ -208,13 +206,13 @@ export default function MetaAdsSection({ ads, history }) {
       <dl className="grid gap-x-5 sm:grid-cols-2 lg:grid-cols-3">
         {m.costPerPerson != null && <Metric label="Costo por persona en la landing" value={money(m.costPerPerson)} formula={`Gasto (${money(spend)}) ÷ personas en la landing (${visits})`}>Cuánto gastaste en publicidad por cada persona que llegó. Comparalo con el ingreso por persona para ver si cubre su costo.</Metric>}
         {scope && m.cpa != null && <Metric label="Costo por compra (CPA)" value={money(m.cpa)} formula={`Gasto (${money(spend)}) ÷ compras principales (${orders})`}>Cuánto costó conseguir un pedido principal pagado. Comparalo con el CPA máximo para ver cuánto margen queda para otros costos.</Metric>}
-        {scope && history.data && m.roas != null && <Metric label="ROAS estimado" value={number.format(m.roas) + '×'} formula={`Facturación (${money(amount)}) ÷ gasto (${money(spend)})`}>Cuánto facturaste por cada unidad monetaria invertida. A 1× cubrís exactamente la publicidad, antes de comisiones y otros costos.</Metric>}
+        {scope && history.data && m.roas != null && <Metric label="ROAS estimado" value={formatDecimal(m.roas) + '×'} formula={`Facturación (${money(amount)}) ÷ gasto (${money(spend)})`}>Cuánto facturaste por cada unidad monetaria invertida. A 1× cubrís exactamente la publicidad, antes de comisiones y otros costos.</Metric>}
         {m.checkoutCost != null && <Metric label="Costo por persona en el checkout" value={money(m.checkoutCost)} formula={`Gasto (${money(spend)}) ÷ personas en el checkout (${checkouts})`}>Cuánto gastaste por cada persona que llegó a la página de pago. Usalo para comparar cuánto le cuesta a cada campaña llevar gente hasta allí.</Metric>}
-        {clicks != null && impressions > 0 && <Metric label="CTR del enlace" value={percent.format(clicks / impressions)} formula="Clics en el enlace ÷ impresiones × 100">Indica cuántos clics recibió el enlace por cada 100 impresiones. Compará anuncios de la misma campaña para ver cuál invita mejor a entrar.</Metric>}
-        {history.data && clicks > 0 && <Metric label="Personas por clic" value={percent.format(landingPeople / clicks)} formula={`Personas en la página de destino (${visits}, landing y quiz) ÷ clics en el enlace × 100`}>Compara las personas que midió la tienda con los clics que informa Meta. Una persona que hace clic varias veces cuenta una sola vez. Si hay muchos clics y pocas personas, comprobá el enlace, la carga en móvil y la medición de la página. Incluye personas que no vienen de anuncios, así que puede superar el 100 %.</Metric>}
+        {clicks != null && impressions > 0 && <Metric label="CTR del enlace" value={formatRate(clicks / impressions)} formula="Clics en el enlace ÷ impresiones × 100">Indica cuántos clics recibió el enlace por cada 100 impresiones. Compará anuncios de la misma campaña para ver cuál invita mejor a entrar.</Metric>}
+        {history.data && clicks > 0 && <Metric label="Personas por clic" value={formatRate(landingPeople / clicks)} formula={`Personas en la página de destino (${visits}, landing y quiz) ÷ clics en el enlace × 100`}>Compara las personas que midió la tienda con los clics que informa Meta. Una persona que hace clic varias veces cuenta una sola vez. Si hay muchos clics y pocas personas, comprobá el enlace, la carga en móvil y la medición de la página. Incluye personas que no vienen de anuncios, así que puede superar el 100 %.</Metric>}
         {ticket != null && <Metric label="CPA máximo" value={money(ticket)} formula="Facturación ÷ compras principales">Es el ingreso medio por pedido, incluidas las ofertas post-compra. Si el CPA supera este importe, la facturación no alcanza para cubrir publicidad.</Metric>}
-        {targetConversion != null && <Metric label="Conversión necesaria" value={percent.format(targetConversion)} formula="Costo por persona ÷ ingreso medio por pedido">Porcentaje de personas que tendrían que comprar si mantenés el costo por persona y el ingreso por pedido actuales.</Metric>}
-        {requiredSales != null && <Metric label="Ventas necesarias" value={number.format(requiredSales)} formula="Gasto ÷ ingreso medio por pedido">Cantidad total de pedidos para cubrir el gasto del período al ingreso medio actual. Se redondea hacia arriba a una venta entera.</Metric>}
+        {targetConversion != null && <Metric label="Conversión necesaria" value={formatRate(targetConversion)} formula="Costo por persona ÷ ingreso medio por pedido">Porcentaje de personas que tendrían que comprar si mantenés el costo por persona y el ingreso por pedido actuales.</Metric>}
+        {requiredSales != null && <Metric label="Ventas necesarias" value={formatDecimal(requiredSales)} formula="Gasto ÷ ingreso medio por pedido">Cantidad total de pedidos para cubrir el gasto del período al ingreso medio actual. Se redondea hacia arriba a una venta entera.</Metric>}
         {maxPersonCost != null && <Metric label="Costo máximo por persona" value={money(maxPersonCost)} formula="Conversión actual × ingreso medio por pedido">Si la conversión y el ingreso por pedido se mantienen, este es el máximo que podés gastar por cada persona que llega a la landing.</Metric>}
       </dl>
       {scope && mixed && <p className="text-sm text-muted-foreground">El ROAS incluye los cobros en {spendCurrency}. Hay cobros en otras monedas.</p>}

@@ -1,14 +1,11 @@
 import { useState } from 'react';
 import { Field } from '@/components/Field.jsx';
 import { NativeSelect } from '@/components/ui/native-select';
-import { formatMoney } from '@/lib/format.js';
+import { formatMoney, formatNumber, formatPercent, formatRate } from '@/lib/format.js';
 import { funnelMetrics } from '@/lib/funnel-metrics.js';
 import { groupSources } from '../../shared/attribution.js';
 import Metric from './AnalyticsMetric.jsx';
 
-const percent = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 2 });
-const stagePercent = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 1 });
-const number = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
 
 export default function ConversionSummary({ total, sources = [], currencies }) {
   const [scope, setScope] = useState('');
@@ -28,8 +25,8 @@ export default function ConversionSummary({ total, sources = [], currencies }) {
   const mixed = codes.some(currency => currency !== code);
   const m = funnelMetrics({ landingPeople, checkoutPeople, purchases, revenue: amount, singleCurrency: !mixed });
   const money = value => value == null ? '—' : formatMoney(value, code);
-  const rate = (value, formatter = stagePercent) => value == null ? '—' : formatter.format(value);
-  const visits = number.format(landingPeople), checkouts = number.format(checkoutPeople), orders = number.format(purchases);
+  const rate = (value, format = formatPercent) => value == null ? '—' : format(value);
+  const visits = formatNumber(landingPeople), checkouts = formatNumber(checkoutPeople), orders = formatNumber(purchases);
 
   return <section className="dashboard-card space-y-6 p-5 sm:p-6" aria-label="Rendimiento del embudo">
     <header className="flex flex-wrap items-end justify-between gap-3">
@@ -49,7 +46,7 @@ export default function ConversionSummary({ total, sources = [], currencies }) {
     <div className="space-y-3">
       <dl className="grid gap-3 sm:grid-cols-2">
         <Metric featured label="Ingreso por persona en la landing" value={money(m.incomePerPerson)} formula={`Facturación (${money(amount)}) ÷ personas en la landing (${visits})`}>Cuánto generó en promedio cada persona que llegó, contando pedidos principales y ofertas post-compra.</Metric>
-        <Metric featured label="Conversión a compra" value={rate(m.conversion, percent)} formula={`Compras principales (${orders}) ÷ personas en la landing (${visits}) × 100`}>Cuántas compras pagas hubo por cada 100 personas, contando el quiz como parte de la landing.</Metric>
+        <Metric featured label="Conversión a compra" value={rate(m.conversion, formatRate)} formula={`Compras principales (${orders}) ÷ personas en la landing (${visits}) × 100`}>Cuántas compras pagas hubo por cada 100 personas, contando el quiz como parte de la landing.</Metric>
       </dl>
       <p className="text-sm leading-6 text-muted-foreground">{visits} personas en la landing (landing y quiz de esta tienda) · {checkouts} personas en el checkout · {orders} compras principales · {money(amount)} facturados en {code}.</p>
       {mixed && <p className="text-sm">La facturación incluye los cobros en {code}. Las personas y compras abarcan todas las monedas.</p>}

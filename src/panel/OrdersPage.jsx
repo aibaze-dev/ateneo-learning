@@ -6,8 +6,8 @@ import OrderStatusBadge from '@/components/OrderStatusBadge.jsx';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState, PageSkeleton } from '@/components/Field.jsx';
 import { usePanelContext } from './PanelContext.jsx';
+import { PRODUCT_ROLE } from './product-roles.js';
 
-const ROLE_LABELS = { main: 'Principal', bonus: 'Bono', upsell: 'Extra', post_purchase: 'Post-compra' };
 const STATUS_FILTERS = { paid: 'Pagadas', pending: 'Pendientes', refunded: 'Reembolsadas', all: 'Todas' };
 const REVIEW_REASONS = { amount: ' y no coincide con la orden', duplicate: ' por una oferta post-compra que ya estaba pagada', late: ' por una orden vencida o rechazada' };
 
@@ -48,7 +48,7 @@ export default function OrdersPage() {
             : <span className="text-muted-foreground">Sin datos todavía</span>}
             {order.email && <span className="mt-1 block text-xs text-muted-foreground">{order.status === 'needs_review' ? 'Aviso a administradores' : EMAIL_LABELS[order.email.status]}{order.email.status !== 'sent' && order.email.status !== 'pending' && EMAIL_ERRORS[order.email.error] ? `: ${EMAIL_ERRORS[order.email.error]}` : ''}</span>}</TableCell>
           <TableCell className="min-w-64">
-            <ul className="space-y-1">{order.items.map((item, index) => <li key={index}>{item.name} <span className="text-xs text-muted-foreground">· {ROLE_LABELS[item.role]}{item.price > 0 && ` · ${formatMoney(item.price, order.currency)}`}</span></li>)}</ul>
+            <ul className="space-y-1">{order.items.map((item, index) => <li key={index}>{item.name} <span className="text-xs text-muted-foreground">· {PRODUCT_ROLE[item.role]?.short}{item.price > 0 && ` · ${formatMoney(item.price, order.currency)}`}</span></li>)}</ul>
             {order.deliveries.length > 0 && <details className="mt-2">
               <summary className="flex min-h-11 cursor-pointer items-center text-xs font-medium text-primary">Ver {order.deliveries.length === 1 ? '1 entregable' : `${order.deliveries.length} entregables`}</summary>
               <ul className="space-y-1 pb-1 text-xs">{order.deliveries.map((link, index) => <li key={index}>{link.productName} · <a className="break-all underline underline-offset-4" href={link.url} target="_blank" rel="noreferrer">{link.title}</a></li>)}</ul>

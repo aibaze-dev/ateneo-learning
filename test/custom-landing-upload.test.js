@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, openStore } from './helpers';
+import { backend, signedIn, openStore, ADMIN } from './helpers';
 import { CUSTOM_MAX_BYTES, CUSTOM_UPLOAD_PATH } from '../shared/custom-landing.js';
 
-const ADMIN = 'owner@example.com';
 const token = 'test-upload-token';
 const HTML = '<div class="hero"><style>.hero{color:#111}</style><h1>Guía — ñandú</h1><s>{{original_price}}</s><a href="/checkout">Comprar por {{price}}</a></div>\n';
 beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', ADMIN); vi.stubEnv('UPLOAD_TOKEN', token); });

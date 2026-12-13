@@ -1,21 +1,15 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery } from 'convex/react';
-import { AppWindow, ArrowDown, ArrowLeft, ArrowUp, BookOpen, Gift, Pencil, Plus, Sparkles, Tag, Trash2 } from 'lucide-react';
+import { AppWindow, ArrowDown, ArrowLeft, ArrowUp, Pencil, Plus, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { errorText } from '@/lib/format.js';
-import { offerPath, productsPath, offerLanguagesPath } from '@/lib/panel-routes.js';
+import { newProductPath, offerLanguagesPath, offerPath, productPath } from '@/lib/panel-routes.js';
 import { findLanguage } from '../../shared/languages.js';
 import { Button } from '@/components/ui/button';
 import { EmptyState, ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
 import { CoverArt } from './ProductParts.jsx';
-
-export const PRODUCT_ROLES = [
-  { role: 'main', label: 'Producto principal', one: 'producto principal', icon: BookOpen, limit: 1, description: 'Lo que vende la oferta. Cada tienda le pone su precio.', empty: 'Falta el producto principal.' },
-  { role: 'bonus', label: 'Bonos gratis', one: 'bono', icon: Gift, limit: 20, description: 'Se entregan sin costo con el producto principal.', empty: 'Sin bonos.' },
-  { role: 'upsell', label: 'Extras en el checkout', one: 'extra', icon: Tag, limit: 10, description: 'Opcionales con precio propio. El comprador los suma al mismo pago, en este orden.', empty: 'Sin extras.' },
-  { role: 'post_purchase', label: 'Oferta post-compra', one: 'producto de post-compra', icon: Sparkles, limit: 1, description: 'Se ofrece después del primer pago, con un segundo cobro.', empty: 'Sin producto de post-compra.' },
-];
+import { PRODUCT_ROLES } from './product-roles.js';
 
 // The languages an offer sells in: the one it is written in and the ones of its stores.
 export const offerLanguages = (offer, stores) => [...new Set([offer.sourceLanguage, ...stores.map(store => store.language)])];
@@ -64,15 +58,15 @@ export default function ProductsPage() {
       <p className="text-sm leading-6 text-muted-foreground">Los productos de «{offer.name}». Se cargan una vez para todas sus tiendas: cada e-book lleva un archivo por idioma, y el precio se define en cada tienda.</p>
     </div>
     <ErrorAlert>{error}</ErrorAlert>
-    {PRODUCT_ROLES.map(({ role, label, one, icon: Icon, limit, description }) => {
+    {PRODUCT_ROLES.map(({ role, title, singular, icon: Icon, limit, description }) => {
       const items = products.filter(product => product.role === role);
       return <section key={role} className="product-panel" aria-labelledby={`role-${role}`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
-            <h2 id={`role-${role}`} className="flex items-center gap-2 text-lg font-semibold tracking-tight"><Icon className="size-5 shrink-0 text-primary" aria-hidden="true" />{label}</h2>
+            <h2 id={`role-${role}`} className="flex items-center gap-2 text-lg font-semibold tracking-tight"><Icon className="size-5 shrink-0 text-primary" aria-hidden="true" />{title}</h2>
             <p className="text-sm leading-6 text-muted-foreground">{description}</p>
           </div>
-          {items.length < limit && <Button asChild variant={items.length ? 'outline' : 'default'}><Link to={`${productsPath(offerId)}/nuevo?rol=${role}`}><Plus aria-hidden="true" />Agregar {one}</Link></Button>}
+          {items.length < limit && <Button asChild variant={items.length ? 'outline' : 'default'}><Link to={newProductPath(offerId, role)}><Plus aria-hidden="true" />Agregar {singular}</Link></Button>}
         </div>
         {items.length === 0 ? <p className="text-sm text-muted-foreground">{role === 'main' ? 'Todavía no cargaste el producto principal: sin él la oferta no se puede vender.' : 'Ninguno.'}</p>
           : <ul className="space-y-3">{items.map((product, index) => <li key={product._id} className="flex flex-wrap items-center gap-4 rounded-xl border p-3">
@@ -91,7 +85,7 @@ export default function ProductsPage() {
                 <Button type="button" variant="ghost" size="icon" disabled={busy || index === 0} aria-label={`Subir ${product.name}`} onClick={() => move(items, index, -1)}><ArrowUp aria-hidden="true" /></Button>
                 <Button type="button" variant="ghost" size="icon" disabled={busy || index === items.length - 1} aria-label={`Bajar ${product.name}`} onClick={() => move(items, index, 1)}><ArrowDown aria-hidden="true" /></Button>
               </>}
-              <Button asChild variant="outline"><Link to={`${productsPath(offerId)}/${product._id}`}><Pencil aria-hidden="true" />Editar<span className="sr-only"> {product.name}</span></Link></Button>
+              <Button asChild variant="outline"><Link to={productPath(offerId, product._id)}><Pencil aria-hidden="true" />Editar<span className="sr-only"> {product.name}</span></Link></Button>
               <Button type="button" variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive" disabled={busy} aria-label={`Quitar ${product.name}`}
                 onClick={() => { if (window.confirm(`¿Quitar «${product.name}» de la oferta? También se borran sus precios en cada tienda.`)) run(() => remove({ id: product._id })); }}><Trash2 aria-hidden="true" /></Button>
             </div>

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { checkoutDeadline, checkoutTimeLeft, randomShoppers } from '../src/storefront/checkoutSignals.js';
+import { safeStorage } from '../src/storefront/storage.js';
 
 const memoryStorage = () => {
   const values = new Map();
-  return { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  return safeStorage(() => ({ getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) }));
 };
 
 describe('temporary checkout simulation', () => {
@@ -40,11 +41,11 @@ describe('temporary checkout simulation', () => {
   });
 
   it('works with blocked storage and replaces corrupt or out-of-range values', () => {
-    const blocked = { getItem() { throw Error(); }, setItem() { throw Error(); } };
+    const blocked = safeStorage(() => ({ getItem() { throw Error(); }, setItem() { throw Error(); } }));
     expect(checkoutDeadline('a', blocked, 1000, () => 0)).toBe(841000);
     for (const value of ['bad', '-4', 'Infinity', '99999999']) {
       const storage = memoryStorage();
-      storage.setItem('checkout-simulation:v2:a', value);
+      storage.set('checkout-simulation:v2:a', value);
       expect(checkoutDeadline('a', storage, 1000, () => 0)).toBe(841000);
     }
   });

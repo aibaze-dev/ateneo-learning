@@ -1,10 +1,10 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, BarChart3, Languages, LayoutGrid } from 'lucide-react';
-import { offersPath } from '@/lib/panel-routes.js';
+import { globalAnalyticsPath, languagesPath, offersPath } from '@/lib/panel-routes.js';
 
 export const globalResources = [
-  { path: '/panel/global/analiticas', label: 'Analíticas generales', icon: BarChart3, description: 'Compará las personas que llegaron, las ventas y la facturación por moneda de todas tus tiendas.' },
-  { path: '/panel/idiomas', label: 'Idiomas', icon: Languages, description: 'Mirá en qué idiomas pueden vender tus tiendas y qué hace falta para agregar otro.' },
+  { path: globalAnalyticsPath, label: 'Analíticas generales', icon: BarChart3, description: 'Compará las personas que llegaron, las ventas y la facturación por moneda de todas tus tiendas.' },
+  { path: languagesPath, label: 'Idiomas', icon: Languages, description: 'Mirá en qué idiomas pueden vender tus tiendas y qué hace falta para agregar otro.' },
   { path: offersPath, label: 'Ofertas', icon: LayoutGrid, description: 'Entrá a una oferta para gestionar sus productos y sus tiendas, o creá una nueva.' },
 ];
 

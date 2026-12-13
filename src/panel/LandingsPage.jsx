@@ -4,7 +4,7 @@ import { useQuery, useMutation } from 'convex/react';
 import { Code, Eye, ListChecks, LoaderCircle, PenLine, Rocket, X } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { landingUrls } from '@/lib/site.js';
-import { storePath } from '@/lib/panel-routes.js';
+import { STORE_SECTIONS, storeSectionPath } from '@/lib/panel-routes.js';
 import { errorText, formatDate } from '@/lib/format.js';
 import { Button } from '@/components/ui/button';
 import { ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
@@ -14,10 +14,10 @@ import { customPending } from '../../shared/custom-landing.js';
 import { languageLabel } from '../../shared/languages.js';
 import { isLive } from '../../shared/landing-rows.js';
 
-// What leads a visitor to the checkout, by the `kind` of its row. `edit` is its editor's path.
+// What leads a visitor to the checkout, by the `kind` of its row. `edit` is its editor's section.
 const KINDS = {
-  custom: { title: 'Landing custom', icon: Code, description: 'Una página de venta en HTML propio, pegada tal cual, con los precios de la tienda.', edit: 'custom' },
-  quiz: { title: 'Quiz', icon: ListChecks, description: 'Preguntas y resultados personalizados antes de la compra.', edit: 'quiz' },
+  custom: { title: 'Landing custom', icon: Code, description: 'Una página de venta en HTML propio, pegada tal cual, con los precios de la tienda.', edit: STORE_SECTIONS.custom },
+  quiz: { title: 'Quiz', icon: ListChecks, description: 'Preguntas y resultados personalizados antes de la compra.', edit: STORE_SECTIONS.quiz },
 };
 
 export default function LandingsPage() {
@@ -39,7 +39,6 @@ export function LandingsView({ storeId, rows, quiz, address = '', onPublish, onU
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
   const [preview, setPreview] = useState(false);
-  const base = storePath(storeId);
   const run = async (key, action) => {
     setBusy(key); setError('');
     try { await action(); } catch (failure) { setError(errorText(failure, 'No se pudo cambiar la publicación.')); } finally { setBusy(''); }
@@ -56,7 +55,7 @@ export function LandingsView({ storeId, rows, quiz, address = '', onPublish, onU
     </header>
     <ErrorAlert>{error}</ErrorAlert>
     <div className="landings-grid">
-      {Object.keys(KINDS).map(kind => <LandingCard key={kind} kind={kind} row={rows.find(item => item.kind === kind)} base={base} address={address} busy={busy} originalName={quiz?.original ? languageLabel(quiz.original) : ''}
+      {Object.keys(KINDS).map(kind => <LandingCard key={kind} kind={kind} row={rows.find(item => item.kind === kind)} storeId={storeId} address={address} busy={busy} originalName={quiz?.original ? languageLabel(quiz.original) : ''}
         previewOpen={kind === 'quiz' && preview} canPreviewQuiz={Boolean(quiz?.view)} onTogglePreview={() => setPreview(value => !value)}
         onPublish={() => run(`publish:${kind}`, () => onPublish(kind))} onUnpublish={() => run(`unpublish:${kind}`, async () => { await onUnpublish(kind); })} />)}
     </div>
@@ -69,7 +68,7 @@ export function LandingsView({ storeId, rows, quiz, address = '', onPublish, onU
 }
 
 // `originalName`: the language of the offer's original market, when its quiz can be copied here.
-function LandingCard({ kind, row, base, address, busy, originalName = '', previewOpen, canPreviewQuiz, onTogglePreview, onPublish, onUnpublish }) {
+function LandingCard({ kind, row, storeId, address, busy, originalName = '', previewOpen, canPreviewQuiz, onTogglePreview, onPublish, onUnpublish }) {
   const [confirming, setConfirming] = useState(false);
   const config = KINDS[kind];
   const Icon = config.icon;
@@ -107,7 +106,7 @@ function LandingCard({ kind, row, base, address, busy, originalName = '', previe
 
     <div className="landing-card-actions">
       <div className="flex flex-wrap gap-2">
-        <Button asChild variant={needsPublish ? 'outline' : 'default'}><Link to={`${base}/${config.edit}`}><PenLine aria-hidden="true" />{row ? 'Editar' : 'Empezar a configurar'}</Link></Button>
+        <Button asChild variant={needsPublish ? 'outline' : 'default'}><Link to={storeSectionPath(storeId, config.edit)}><PenLine aria-hidden="true" />{row ? 'Editar' : 'Empezar a configurar'}</Link></Button>
         {row && kind === 'quiz' && <Button type="button" variant="outline" aria-expanded={previewOpen} disabled={!canPreviewQuiz} onClick={onTogglePreview}><Eye aria-hidden="true" />{previewOpen ? 'Ocultar vista previa' : 'Vista previa'}</Button>}
       </div>
       {row && <Button type="button" variant={needsPublish ? 'default' : 'outline'} disabled={Boolean(busy)} onClick={onPublish}>

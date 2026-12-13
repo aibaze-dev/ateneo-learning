@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { sessionDeadline, sessionEnded, sessionTimeLeft } from '../../shared/checkout-session.js';
+import { EMAIL_MAX, EMAIL_PATTERN, NAME_MAX } from '../../shared/limits.js';
 import { confirmCheckout } from './confirmCheckout.js';
 import { attributionArgs } from './attribution.js';
 import { detectDeviceType } from './deviceType.js';
@@ -39,7 +40,7 @@ const stepIcon = (copy, Icon, step) => copy.numberedSteps && step ? <StepNumber 
 
 // Only email and name: card, wallets and anything else are Stripe's own Payment Element.
 export function PersonalDetails({ buyer, setBuyer, disabled, formId, onBlur, copy = CHECKOUT_DEFAULTS }) {
-  const field = (key, label, autocomplete, type, placeholder, hint) => <Field label={label} hint={hint}>{ids => <Input {...ids} form={formId} name={key} type={type} placeholder={placeholder} autoComplete={autocomplete} required maxLength={key === 'email' ? 254 : 100} value={buyer[key]} disabled={disabled} onChange={event => setBuyer(current => ({ ...current, [key]: event.target.value }))} />}</Field>;
+  const field = (key, label, autocomplete, type, placeholder, hint) => <Field label={label} hint={hint}>{ids => <Input {...ids} form={formId} name={key} type={type} placeholder={placeholder} autoComplete={autocomplete} required maxLength={key === 'email' ? EMAIL_MAX : NAME_MAX} value={buyer[key]} disabled={disabled} onChange={event => setBuyer(current => ({ ...current, [key]: event.target.value }))} />}</Field>;
   return <fieldset disabled={disabled} onBlur={onBlur} className="checkout-personal space-y-3">
     <legend className="mb-6 flex items-center gap-3 text-2xl font-bold">{stepIcon(copy, UserRound, 1)}{copy.personalTitle}</legend>
     <div className="grid gap-5 sm:grid-cols-2">
@@ -65,7 +66,6 @@ function useBuyer(initialBuyer) {
 // Keeps what the visitor typed on the pending order of `sessionId`, so a checkout abandoned
 // before paying still has its contact. Saved shortly after typing stops (autofill included)
 // and when the fields lose focus; the server ignores anything that is not an email.
-const DRAFT_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function useBuyerDraft(sessionId, buyer) {
   const save = useMutation(api.checkout.saveBuyerDraft);
   const latest = useRef({ sessionId, buyer });
@@ -75,7 +75,7 @@ function useBuyerDraft(sessionId, buyer) {
     const { sessionId: id, buyer: current } = latest.current;
     const email = current.email.trim();
     const name = current.name.trim();
-    if (!id || !DRAFT_EMAIL.test(email)) return;
+    if (!id || !EMAIL_PATTERN.test(email)) return;
     const key = JSON.stringify([id, email, name]);
     if (key === sent.current) return;
     sent.current = key;
@@ -144,7 +144,7 @@ function PaymentForm({ buyer, total, currency, totalLabel, onPayingChange, onIni
   return <form id="checkout-payment" onSubmit={submit} className="space-y-6" aria-busy={busy}>
     <h2 className="flex items-center gap-3 text-2xl font-bold">{stepIcon(copy, CreditCard, buyer ? 2 : 0)}{copy.paymentTitle}</h2>
     <ErrorAlert>{state.type === 'error' ? copy.loadError : error}</ErrorAlert>
-    {askEmail && <Field label={copy.emailLabel} hint={copy.emailHint}>{ids => <Input {...ids} type="email" name="email" autoComplete="email" required maxLength={254} placeholder={copy.emailPlaceholder} value={email} disabled={busy} onChange={event => setEmail(event.target.value)} />}</Field>}
+    {askEmail && <Field label={copy.emailLabel} hint={copy.emailHint}>{ids => <Input {...ids} type="email" name="email" autoComplete="email" required maxLength={EMAIL_MAX} placeholder={copy.emailPlaceholder} value={email} disabled={busy} onChange={event => setEmail(event.target.value)} />}</Field>}
     {state.type === 'success' && <PaymentElement options={PAYMENT_ELEMENT_OPTIONS} onReady={() => setReady(true)} onLoadError={() => setLoadError(true)} />}
     {loadError && <ErrorAlert>{copy.methodError}</ErrorAlert>}
     {!ready && state.type !== 'error' && !loadError && <p role="status" className="text-sm text-muted-foreground">{copy.loading}</p>}

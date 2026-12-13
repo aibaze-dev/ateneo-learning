@@ -2,10 +2,10 @@ import { createContext, useContext } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/Field.jsx';
-import { productsPath, storePath } from '@/lib/panel-routes.js';
+import { STORE_SECTIONS, productsPath, storeSectionPath } from '@/lib/panel-routes.js';
 import { findLanguage } from '../../shared/languages.js';
 
-export const PanelContext = createContext({ store: null, offer: null, basePath: '/panel' });
+export const PanelContext = createContext({ store: null, offer: null });
 export const usePanelContext = () => useContext(PanelContext);
 
 // A store of an offer, as every list names it: its language.
@@ -21,7 +21,7 @@ export function StoreNotReady({ store }) {
     <p>Cargá el producto principal de la oferta y su precio en esta tienda para armar su quiz y su landing.</p>
     <div className="flex flex-wrap justify-center gap-2">
       <Button asChild><Link to={productsPath(store.offerId)}>Productos de la oferta</Link></Button>
-      <Button asChild variant="outline"><Link to={`${storePath(store._id)}/precios`}>Precios de esta tienda</Link></Button>
+      <Button asChild variant="outline"><Link to={storeSectionPath(store._id, STORE_SECTIONS.prices)}>Precios de esta tienda</Link></Button>
     </div>
   </EmptyState>;
 }

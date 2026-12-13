@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, product, openStore, openCheckout, content } from './helpers';
+import { backend, signedIn, product, openStore, openCheckout, content, ADMIN } from './helpers';
 import { checkoutConfig, checkoutDefaults } from '../shared/checkout-copy.js';
 import { backPopupConfig, postLabels } from '../shared/purchase-copy.js';
 import { postPurchaseContent } from '../shared/post-purchase.js';
@@ -9,7 +9,6 @@ import { ENGLISH, LOCALES, TEXT_PARTS, defaultTexts, isDefaultText, moveContent,
 import { EMPTY_CHECKOUT, normalizeCheckout } from '../shared/checkout-content.js';
 import { deliveryEmail } from '../convex/emails';
 
-const ADMIN = 'owner@example.com';
 beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', ADMIN); });
 afterEach(() => { vi.unstubAllEnvs(); });
 const view = (language, saved = {}) => ({ store: { language }, content: saved });

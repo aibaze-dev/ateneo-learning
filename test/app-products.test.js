@@ -1,8 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, product, openStore, openCheckout, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, product, openStore, openCheckout, WEBHOOK_SECRET, ADMIN } from './helpers';
 
-const ADMIN = 'owner@example.com';
 beforeEach(() => {
   vi.stubEnv('ADMIN_EMAILS', ADMIN);
   vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_only');

@@ -1,12 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, openStore, openCheckout, content } from './helpers';
+import { backend, signedIn, openStore, openCheckout, content, ADMIN } from './helpers';
 import { createQuizTemplate } from '../shared/quiz.js';
 import { customAdjustPrompt, customLandingPrompt } from '../shared/custom-landing.js';
 import { CHECKOUT_COLOR_ERROR, CHECKOUT_COLOR_PATH, checkoutColorPrompt, cleanCheckoutColor } from '../shared/checkout-content.js';
 import { DEFAULT_ACCENT } from '../shared/purchase-theme.js';
 
-const ADMIN = 'owner@example.com';
 const token = 'test-upload-token';
 const HTML = '<div class="hero"><h1>Guía</h1><a href="/checkout">Comprar por {{price}}</a></div>';
 const PURPLE = '#7c3aed';

@@ -10,7 +10,7 @@ import AnalyticsCharts from './AnalyticsCharts.jsx';
 import CampaignAnalytics from './CampaignAnalytics.jsx';
 import MetaAdsSection, { MarketAdSummary, useMetaAds } from './MetaAdsSection.jsx';
 import { api } from '@/lib/api.js';
-import { errorText, formatDate } from '@/lib/format.js';
+import { errorText, formatDate, formatDay, formatNumber } from '@/lib/format.js';
 import business from '@/config/businessData.json';
 import { dateKey, shiftDate, validRange } from '../../shared/analytics.js';
 import { Button } from '@/components/ui/button';
@@ -21,31 +21,27 @@ import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.
 import { usePanelContext } from './PanelContext.jsx';
 import { BASE_CURRENCY } from '../../shared/currencies.js';
 
-const number = value => new Intl.NumberFormat(business.locale).format(value);
 function presetRange(days) {
   const to = dateKey(Date.now(), business.timeZone);
   return { from: shiftDate(to, 1 - days), to };
 }
-// Business days are YYYY-MM-DD keys already in business.timeZone; noon UTC keeps the same date.
-const dayFormat = new Intl.DateTimeFormat(business.locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-const dayLabel = day => dayFormat.format(new Date(`${day}T12:00:00Z`));
-const rangeLabel = (from, to) => from === to ? dayLabel(from) : `${dayLabel(from)} — ${dayLabel(to)}`;
+const rangeLabel = (from, to) => from === to ? formatDay(from) : `${formatDay(from)} — ${formatDay(to)}`;
 
 const rollingHours = { '3h': 3, '12h': 12 };
 
 // One line under the buttons so each period says exactly which dates it covers.
 function periodNote(preset, custom, valid) {
   if (rollingHours[preset]) return 'Personas y compras por hora. Se actualiza cada minuto.';
-  if (preset === '1') return `${dayLabel(presetRange(1).to)}, desde las 00:00. Se actualiza cada minuto.`;
+  if (preset === '1') return `${formatDay(presetRange(1).to)}, desde las 00:00. Se actualiza cada minuto.`;
   if (preset === 'all') return 'Desde el día en que se creó la tienda hasta hoy.';
-  if (preset === 'custom') return valid ? `Del ${dayLabel(custom.from)} al ${dayLabel(custom.to)}, ambos incluidos.` : '';
+  if (preset === 'custom') return valid ? `Del ${formatDay(custom.from)} al ${formatDay(custom.to)}, ambos incluidos.` : '';
   const { from, to } = presetRange(Number(preset));
-  return `Del ${dayLabel(from)} al ${dayLabel(to)}, hoy incluido.`;
+  return `Del ${formatDay(from)} al ${formatDay(to)}, hoy incluido.`;
 }
 
 export function AnalyticsResults({ data, currency }) {
   const { total } = data;
-  const count = (uniques, views) => views > 0 && uniques === 0 ? '—' : number(uniques);
+  const count = (uniques, views) => views > 0 && uniques === 0 ? '—' : formatNumber(uniques);
   const intervals = data.hours ?? data.days;
   const cards = [
     { label: 'Personas en tu tienda', people: 'uniques', views: 'views', icon: Users, color: 'var(--primary)' },
@@ -87,7 +83,7 @@ export function AnalyticsResults({ data, currency }) {
       <section className="dashboard-card p-5 sm:p-6" aria-label="Detalle diario de personas y compras">
         <details><summary className="cursor-pointer text-sm font-medium">Ver personas y compras por día</summary>
           <div className="mt-4 max-h-96 overflow-auto"><Table><TableHeader><TableRow><TableHead>Fecha</TableHead><TableHead>En la tienda</TableHead><TableHead>En la landing</TableHead><TableHead>En el checkout</TableHead><TableHead>Compras pagadas</TableHead></TableRow></TableHeader>
-            <TableBody>{data.days.map(day => <TableRow key={day.day}><TableCell className="whitespace-nowrap">{day.day}</TableCell><TableCell>{count(day.uniques, day.views)}</TableCell><TableCell>{count(day.landingUniques, day.landingViews)}</TableCell><TableCell>{count(day.checkoutUniques, day.checkoutViews)}</TableCell><TableCell className="font-semibold text-[var(--order-paid)]">{day.purchases === undefined ? '—' : number(day.purchases)}</TableCell></TableRow>)}</TableBody>
+            <TableBody>{data.days.map(day => <TableRow key={day.day}><TableCell className="whitespace-nowrap">{day.day}</TableCell><TableCell>{count(day.uniques, day.views)}</TableCell><TableCell>{count(day.landingUniques, day.landingViews)}</TableCell><TableCell>{count(day.checkoutUniques, day.checkoutViews)}</TableCell><TableCell className="font-semibold text-[var(--order-paid)]">{day.purchases === undefined ? '—' : formatNumber(day.purchases)}</TableCell></TableRow>)}</TableBody>
           </Table></div>
         </details>
       </section>

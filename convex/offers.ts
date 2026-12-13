@@ -8,6 +8,7 @@ import { isOriginalMarket, openStore } from './lib/markets';
 import { offerSources, pendingFor } from './lib/localize';
 import { offerDownsell, offerPostPurchase, storeLanguage } from './schema';
 import { keepSelling, offerProducts, saleIssues, withRole } from './lib/sale';
+import { lacksPrice, pricedIds } from './lib/sold';
 import { storeProductName } from '../shared/product-copy.js';
 import { videoSource } from '../shared/post-purchase.js';
 import { MAX_PIXELS } from '../shared/pixels.js';
@@ -116,7 +117,7 @@ export const checklist = query({
     }
     return stores.map(store => {
       const todo = pending.get(store.language)!;
-      const priced = new Set(store.prices.filter(entry => entry.price).map(entry => entry.productId));
+      const priced = pricedIds(store);
       const issues = saleIssues(store, products, offer);
       const waiting = new Set(todo.products.map(item => item.productId));
       const item = (product: Doc<'products'>) => ({
@@ -130,8 +131,7 @@ export const checklist = query({
         problems: issues.map(issue => issue.message), issues,
         pendingTexts: todo.texts.length + todo.products.length,
         pendingProducts: products.filter(product => waiting.has(product._id)).map(item),
-        unpriced: products.filter(product => !priced.has(product._id) && (product.role === 'upsell'
-          || (product.role === 'post_purchase' && offer.postPurchase.enabled))).map(item),
+        unpriced: products.filter(product => lacksPrice(product, store, offer, priced)).map(item),
       };
     });
   },

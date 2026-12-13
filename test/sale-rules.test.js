@@ -1,9 +1,8 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api, internal } from './api';
 import { createQuizTemplate } from '../shared/quiz.js';
-import { backend, signedIn, mockStripe, mockResend, stripeEvent, sendWebhook, product, openStore, openCheckout, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, mockStripe, mockResend, stripeEvent, sendWebhook, product, openStore, openCheckout, WEBHOOK_SECRET, ADMIN, rows } from './helpers';
 
-const ADMIN = 'owner@example.com';
 const KEY = 'lookup-key-test-only';
 beforeEach(() => {
   vi.stubEnv('ADMIN_EMAILS', ADMIN);
@@ -13,7 +12,6 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-const rows = (t, table) => t.run(ctx => ctx.db.query(table).collect());
 const get = (t, id) => t.run(ctx => ctx.db.get(id));
 const pdf = (language, slug) => ({ language, deliverables: [{ title: 'PDF', url: `https://files.example.com/${slug}.pdf` }] });
 

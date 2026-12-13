@@ -8,6 +8,7 @@ import { presencePage } from './schema';
 import { mutation, query, type Doc, type QueryCtx } from './lib/functions';
 import { buildSaleView, buildPostPurchaseView, mainOffer } from './lib/sale_view';
 import { liveDeliveries, productDeliverables } from './lib/deliveries';
+import { hasBought } from './lib/buyer_orders';
 import { liveSale, publicStoreName, resolveSale, type Sale } from './lib/sale';
 import { requireAdmin } from './lib/permissions';
 import { storeProductCover, storeProductName } from '../shared/product-copy.js';
@@ -108,7 +109,7 @@ export const getDelivery = query({
     let postPurchaseOffer = null;
     if (paid && !order.parentOrderId && sale?.postPurchase.enabled && sale.postPurchase.productId) {
       const children = await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', order._id)).collect();
-      if (!children.some(child => child.status === 'paid' || child.status === 'refunded' || child.status === 'needs_review')) {
+      if (!hasBought(children)) {
         postPurchaseOffer = await buildPostPurchaseView(ctx, sale, content ?? undefined);
       }
     }

@@ -1,52 +1,11 @@
 import { useId, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { ArrowUpRight, ChevronDown, CircleCheck, CircleDashed, Languages, Tag } from 'lucide-react';
-import { productsPath, storePath, storeSwitchPath, offerLanguagesPath } from '@/lib/panel-routes.js';
+import { storeSwitchPath } from '@/lib/panel-routes.js';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { findLanguage } from '../../shared/languages.js';
-import { BASE_CURRENCY } from '../../shared/currencies.js';
-
-const roleName = { main: 'producto principal', bonus: 'bono', upsell: 'extra', post_purchase: 'post-compra' };
-
-// Count actions, not strings. A required product translation is already a sales
-// blocker, so it must not be listed a second time under translations.
-export function marketTasks(market, offerId) {
-  const base = storePath(market.storeId);
-  const languages = offerLanguagesPath(offerId, market.language);
-  const required = [];
-  const blocked = new Set();
-  for (const issue of market.issues) {
-    if (issue.kind === 'main') required.push({ label: 'Crear el producto principal', to: `${productsPath(offerId)}/nuevo?rol=main` });
-    if (issue.kind === 'price') required.push({ label: `Cargar el precio principal en ${BASE_CURRENCY}`, to: `${base}/precios` });
-    if (issue.kind === 'file') required.push({ label: `Subir archivo de «${issue.name}»`, to: `${productsPath(offerId)}/${issue.productId}?idioma=${market.language}` });
-    if (issue.kind === 'translation') {
-      blocked.add(issue.productId);
-      required.push({ label: `Traducir «${issue.name}»`, to: languages });
-    }
-  }
-  if (!market.subdomain) required.push({ label: 'Definir el subdominio', to: `${base}/configuracion` });
-  if (!market.published) required.push({
-    label: 'Publicar una landing o un quiz', to: `${base}/landings`, checkout: `${base}#checkout-directo`,
-  });
-  if (market.status !== 'active') required.push({ label: 'Activar el mercado en borrador', to: `${base}/configuracion` });
-
-  const pending = market.pendingProducts.filter(item => !blocked.has(item.productId)).map(item => ({
-    label: `Traducir ${roleName[item.role]} «${item.name}»`, to: languages,
-  }));
-  const texts = market.pendingTexts - market.pendingProducts.length;
-  if (texts) pending.push({ label: `Traducir ${texts} ${texts === 1 ? 'texto' : 'textos'} de la oferta`, to: languages });
-  const optional = market.unpriced.map(item => ({
-    label: `Poner precio a ${item.role === 'upsell' ? 'un extra' : 'la post-compra'} · ${item.name}`, to: `${base}/precios`,
-  }));
-  return { required, pending, optional, count: required.length + pending.length, selling: required.length === 0 };
-}
-
-export function taskSummary({ selling, count }) {
-  if (!count) return 'En venta';
-  if (selling) return `En venta · ${count} ${count === 1 ? 'tarea' : 'tareas'}`;
-  return `${count} ${count === 1 ? 'pendiente' : 'pendientes'}`;
-}
+import { marketStatus, taskSummary } from './market-status.js';
 
 function TaskGroup({ title, icon: Icon, tasks, onNavigate }) {
   if (!tasks.length) return null;
@@ -60,6 +19,7 @@ function TaskGroup({ title, icon: Icon, tasks, onNavigate }) {
   </div>;
 }
 
+// `tasks`: the status of a market (market-status.js marketStatus).
 export function MarketChecklist({ tasks, onNavigate, compact = false }) {
   return <div className={cn('space-y-3 leading-5', compact ? 'text-xs' : 'text-sm')}>
     {tasks.selling && <p className="flex items-center gap-2 px-2 font-medium"><CircleCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />El mercado ya puede vender.</p>}
@@ -76,7 +36,7 @@ export function MarketNavigation({ store, market, pathname, selected, onNavigate
   const id = useId();
   const language = findLanguage(store.language);
   const name = language?.name ?? store.language;
-  const tasks = market && marketTasks(market, store.offerId);
+  const tasks = market && marketStatus(market, store.offerId);
   const summary = tasks ? taskSummary(tasks) : 'Cargando estado…';
   return <div>
     <div className="flex items-center gap-1">

@@ -7,10 +7,10 @@ import { hashIp, normalizeIp, requestIp } from './lib/analytics_ip';
 import { createDeviceCounts, createIntervalReport, createReport, dateKey, shiftDate, startOfDate, validRange, PRESENCE_WINDOW_MS } from '../shared/analytics';
 import business from '../src/config/businessData.json';
 import { cleanAttribution } from '../shared/attribution.js';
-import { attribution as attributionArg, deviceType, saleOrigin } from './schema';
+import { attribution as attributionArg, deviceType, saleOrigin, viewPage } from './schema';
 
 export const recordView = mutation({
-  args: { subdomain: v.string(), page: v.union(v.literal('landing'), v.literal('checkout')), eventId: v.string(), deviceType, origin:v.optional(saleOrigin), attribution: v.optional(attributionArg) },
+  args: { subdomain: v.string(), page: viewPage, eventId: v.string(), deviceType, origin:v.optional(saleOrigin), attribution: v.optional(attributionArg) },
   handler: async (ctx, { subdomain, page, eventId, deviceType, origin, attribution }) => {
     if (!/^[a-z0-9-]{1,63}$/.test(subdomain) || !/^[a-zA-Z0-9-]{16,64}$/.test(eventId)) return null;
     const store=await liveStore(ctx,subdomain);

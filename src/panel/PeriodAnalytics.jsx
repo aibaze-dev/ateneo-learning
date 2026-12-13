@@ -2,15 +2,11 @@ import { useId, useState } from 'react';
 import { Banknote, ListFilter, ShoppingBag, TrendingUp } from 'lucide-react';
 import { Area, Bar, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button } from '@/components/ui/button';
-import { formatMoney } from '@/lib/format.js';
+import { formatClock, formatMoney, formatNumber, formatPercent, formatRate } from '@/lib/format.js';
 import business from '@/config/businessData.json';
 import DeviceBreakdown from './DeviceBreakdown.jsx';
 import ConversionSummary from './ConversionSummary.jsx';
 
-const number = new Intl.NumberFormat(business.locale);
-const percent = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 1 });
-const conversionPercent = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 2 });
-const clock = new Intl.DateTimeFormat('es-AR', { timeZone: business.timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const axis = { axisLine: false, tickLine: false, tick: { fill: 'var(--muted-foreground)', fontSize: 11 } };
 // Unique people of each hour or day. The figure next to the label is the period's own count:
 // someone who comes back on another day is one person, so the points do not add up to it.
@@ -39,7 +35,7 @@ function ActivityChart({ points, total, unit, syncId }) {
             className="h-auto min-h-11 gap-2 rounded-xl px-3 py-2 shadow-none aria-pressed:bg-muted/50 aria-pressed:border-foreground/25 disabled:opacity-100">
             <span aria-hidden="true" className={s.key === visits.key ? 'h-0.5 w-3' : 'h-3 w-2 rounded-t-sm'} style={{ backgroundColor: visible ? s.color : 'var(--muted-foreground)' }} />
             <span className={visible ? 'text-xs' : 'text-xs text-muted-foreground line-through'}>{s.label}</span>
-            <strong className="text-base tabular-nums">{number.format(total[s.key])}</strong>
+            <strong className="text-base tabular-nums">{formatNumber(total[s.key])}</strong>
           </Button>;
         })}
       </div>
@@ -54,7 +50,7 @@ function ActivityChart({ points, total, unit, syncId }) {
           <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 5" />
           <XAxis {...axis} dataKey="label" minTickGap={26} tickMargin={8} />
           <YAxis {...axis} allowDecimals={false} domain={countDomain} width="auto" tickMargin={6} />
-          <Tooltip labelFormatter={(label, payload) => payload?.[0]?.payload.interval ?? label} formatter={(n, name) => [number.format(n), name]}
+          <Tooltip labelFormatter={(label, payload) => payload?.[0]?.payload.interval ?? label} formatter={(n, name) => [formatNumber(n), name]}
             cursor={{ stroke: 'var(--muted-foreground)', strokeDasharray: '3 4' }} contentStyle={tooltipStyle} />
           {solo !== sales.key && <Area type="monotoneX" dataKey={visits.key} name={visits.label} color={visits.color} stroke={visits.color} fill={`url(#${fillId})`} fillOpacity={1} strokeWidth={2.5}
             dot={points.length <= 12 ? { r: 3, fill: 'var(--card)' } : false} activeDot={{ r: 5 }} isAnimationActive={false} />}
@@ -65,7 +61,7 @@ function ActivityChart({ points, total, unit, syncId }) {
   </section>;
 }
 
-function Trend({ title, icon: Icon, value, series, points, format = number.format, unit, syncId }) {
+function Trend({ title, icon: Icon, value, series, points, format = formatNumber, unit, syncId }) {
   return <section className="dashboard-card min-w-0 overflow-hidden" aria-label={title}>
     <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5 sm:px-6">
       <div><h2 className="flex items-center gap-2 text-sm font-semibold"><Icon size={16} aria-hidden="true" />{title}</h2>
@@ -103,13 +99,13 @@ function Funnel({ total }) {
     <ol className="my-5 grid gap-4">{stages.map((stage, i) => <li key={stage.label} className="grid items-center gap-x-4 gap-y-1.5 sm:grid-cols-[10rem_1fr_5rem]">
       <span className="text-sm font-medium">{stage.label}</span>
       <span className="order-last col-span-2 h-3 overflow-hidden rounded-full bg-muted sm:order-none sm:col-span-1" aria-hidden="true"><span className="block h-full rounded-full" style={{ background: stage.color, width: stage.value / max * 100 + '%' }} /></span>
-      <strong className="text-right text-lg tabular-nums">{number.format(stage.value)}</strong>
-      {i > 0 && stages[i - 1].value > 0 && <small className="order-last col-span-2 text-xs text-muted-foreground sm:col-span-2 sm:col-start-2">{percent.format(stage.value / stages[i - 1].value)} de la etapa anterior</small>}
+      <strong className="text-right text-lg tabular-nums">{formatNumber(stage.value)}</strong>
+      {i > 0 && stages[i - 1].value > 0 && <small className="order-last col-span-2 text-xs text-muted-foreground sm:col-span-2 sm:col-start-2">{formatPercent(stage.value / stages[i - 1].value)} de la etapa anterior</small>}
     </li>)}</ol>
     <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-xl bg-muted/50 px-4 py-3">
       <span className="text-sm font-medium">Conversión a compra</span>
-      <strong className="text-2xl tabular-nums">{conversion == null ? '—' : conversionPercent.format(conversion)}</strong>
-      <small className="w-full text-xs text-muted-foreground">Compras pagas ({number.format(total.checkoutPurchases)}) ÷ personas que vieron la landing ({number.format(total.landingUniques)})</small>
+      <strong className="text-2xl tabular-nums">{conversion == null ? '—' : formatRate(conversion)}</strong>
+      <small className="w-full text-xs text-muted-foreground">Compras pagas ({formatNumber(total.checkoutPurchases)}) ÷ personas que vieron la landing ({formatNumber(total.landingUniques)})</small>
     </div>
     <p className="border-t pt-3 text-xs leading-5 text-muted-foreground">La landing incluye el quiz. Las dos primeras etapas cuentan personas únicas del período, incluidos los accesos directos al checkout. La última cuenta pedidos principales pagados.</p>
   </section>;
@@ -121,7 +117,7 @@ export default function PeriodAnalytics({ data, currency }) {
   const hourly = Boolean(data.hours);
   const unit = hourly ? 'Por hora' : 'Por día';
   const points = (data.hours ?? data.days).map(row => {
-    if (hourly) return { ...row, label: clock.format(row.end), interval: clock.format(row.start) + ' – ' + clock.format(row.end) };
+    if (hourly) return { ...row, label: formatClock(row.end), interval: formatClock(row.start) + ' – ' + formatClock(row.end) };
     return { ...row, label: row.day.slice(8) + '/' + row.day.slice(5, 7), interval: row.day };
   });
   const currencies = Object.keys(total.revenue).sort();

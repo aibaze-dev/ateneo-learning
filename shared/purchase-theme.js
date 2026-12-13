@@ -1,10 +1,11 @@
 import brand from '../src/config/brandData.json';
+import { HEX_COLOR } from './limits.js';
 
 // The palette of the purchase pages (checkout, /oferta, /gracias, their popups) and of the
 // purchase emails. It is built from one color: the checkout's own, or the default of the brand
 // config (`checkoutColor`), the only place that names it.
 const TUNED_ACCENT = '#f56b20';
-export const DEFAULT_ACCENT = /^#[0-9a-f]{6}$/i.test(brand.checkoutColor ?? '') ? brand.checkoutColor.toLowerCase() : TUNED_ACCENT;
+export const DEFAULT_ACCENT = HEX_COLOR.test(brand.checkoutColor ?? '') ? brand.checkoutColor.toLowerCase() : TUNED_ACCENT;
 
 export function readableOn(hex) {
   const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
@@ -19,7 +20,6 @@ export function buttonInk(hex) {
   return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05) >= 3 ? '#ffffff' : '#111827';
 }
 
-const HEX = /^#[0-9a-f]{6}$/i;
 // Darker versions of one color, as hex so their contrast can be measured.
 function tones(color) {
   const channels = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16));
@@ -28,7 +28,7 @@ function tones(color) {
 }
 // Every surface, ink and shadow is a mix of the chosen color, so no page keeps the default orange.
 export function purchaseTheme(value) {
-  const accent = HEX.test(value || '') ? value : DEFAULT_ACCENT;
+  const accent = HEX_COLOR.test(value || '') ? value : DEFAULT_ACCENT;
   // The hand-tuned tones below belong to this exact orange: another default is mixed like any color.
   const standard = accent.toLowerCase() === TUNED_ACCENT;
   const { shade } = tones(accent);

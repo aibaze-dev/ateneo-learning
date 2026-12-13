@@ -1,11 +1,10 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, mockStripe, stripeEvent, sendWebhook, openStore, openCheckout, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, mockStripe, stripeEvent, sendWebhook, openStore, openCheckout, WEBHOOK_SECRET, ADMIN, rows, paidSession, startCheckout } from './helpers';
 import { watchBackIntent } from '../src/storefront/downsell.js';
 import { discountedPrice } from '../shared/post-purchase.js';
 import { afterDecline, claimReopen, initialFunnel, nextStage } from '../src/storefront/postPurchaseFunnel.js';
 
-const ADMIN = 'owner@example.com';
 beforeEach(() => {
   vi.stubEnv('ADMIN_EMAILS', ADMIN);
   vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_only');
@@ -28,12 +27,9 @@ async function campaign() {
   return { t, admin, downsell, ...store };
 }
 
-const start = (t, extra = {}) => t.action(api.checkout.start, { subdomain: 'inversion', upsellProductIds: [], attemptId: crypto.randomUUID(), via: 'path', ...extra });
+const start = startCheckout;
 const startPost = (t, extra = {}) => t.action(api.checkout.startPostPurchase, { parentSessionId: 'cs_test_1', attemptId: crypto.randomUUID(), via: 'path', ...extra });
-const paid = (sessionId, amount) => stripeEvent('checkout.session.completed', {
-  id: sessionId, payment_status: 'paid', payment_intent: `pi_${sessionId}`, amount_total: amount, currency: 'usd', customer_details: { email: 'buyer@example.com', name: 'Ana' },
-});
-const rows = (t, table) => t.run(ctx => ctx.db.query(table).collect());
+const paid = paidSession;
 
 describe('main product downsell', () => {
   it('publishes the discounted price only while the store has it on', async () => {

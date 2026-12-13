@@ -6,6 +6,7 @@ import { adminEmails } from './lib/admin_emails';
 import { liveDeliveries } from './lib/deliveries';
 import { emailFileUrl, emailImageUrl } from './lib/email_media';
 import { escapeHtml, resendSettings, safeUrl, sendEmail, type EmailMessage } from './lib/resend';
+import { nextDelivery } from './lib/email_delivery';
 import { emailStatus } from './schema';
 import type { RecoveryCopy } from './lib/recovery_ai';
 import { purchaseContent } from './lib/purchase';
@@ -22,8 +23,6 @@ import { isHexColor, purchasePresentation } from '../shared/checkout-content.js'
 // Transactional emails sent after a verified Stripe event:
 // - paid: the buyer receives their delivery links.
 // - needs_review: the admins learn that Stripe charged an amount that differs from the order.
-const MAX_ATTEMPTS = 5;
-const RETRY_BASE_MS = 60_000;
 
 // Called inside the webhook mutation, so the email is queued only if the payment state commits.
 export async function queueEmail(ctx: MutationCtx, transactionId: Id<'transactions'>) {
@@ -95,8 +94,8 @@ export const send = internalAction({
     const data: Context | null = await ctx.runQuery(internal.emails.context, { transactionId });
     if (!data || data.email?.status !== 'pending') return;
     const attempts = data.email.attempts + 1;
-    const done = (status: 'sent' | 'failed' | 'skipped', error?: string, retryInMs?: number) =>
-      ctx.runMutation(internal.emails.record, { transactionId, status, attempts, error, retryInMs });
+    const done = (status: 'skipped', error: string) =>
+      ctx.runMutation(internal.emails.record, { transactionId, status, attempts, error });
 
     const settings = resendSettings();
     if (!settings) return await done('skipped', 'not_configured');
@@ -106,12 +105,8 @@ export const send = internalAction({
     if (message.to.length === 0) return await done('skipped', 'no_recipient');
 
     const result = await sendEmail(settings.apiKey, { ...message, from: settings.from, replyTo: settings.replyTo }, `${data.status}-${transactionId}`);
-    if (result.ok === true) return await done('sent');
-    console.error('Resend email failed', result.error, attempts);
-    if (result.retryable && attempts < MAX_ATTEMPTS) {
-      return await ctx.runMutation(internal.emails.record, { transactionId, status: 'pending', attempts, error: result.error, retryInMs: RETRY_BASE_MS * 2 ** (attempts - 1) });
-    }
-    return await done('failed', result.error);
+    if (result.ok === false) console.error('Resend email failed', result.error, attempts);
+    return await ctx.runMutation(internal.emails.record, { transactionId, attempts, ...nextDelivery(result, attempts) });
   },
 });
 

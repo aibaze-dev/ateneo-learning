@@ -1,9 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, product } from './helpers';
+import { backend, signedIn, product, ADMIN } from './helpers';
 import { sentSubdomain, typedSubdomain } from '../shared/subdomain.js';
 
-const ADMIN = 'owner@example.com';
 beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', ADMIN); });
 afterEach(() => { vi.unstubAllEnvs(); });
 

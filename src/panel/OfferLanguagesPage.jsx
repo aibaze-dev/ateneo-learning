@@ -4,7 +4,7 @@ import { useAction, useMutation, useQuery } from 'convex/react';
 import { ArrowLeft, Languages, LoaderCircle, Sparkles } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { errorText } from '@/lib/format.js';
-import { offerPath, productsPath } from '@/lib/panel-routes.js';
+import { QUERY, offerPath, productPath } from '@/lib/panel-routes.js';
 import { findLanguage } from '../../shared/languages.js';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -77,7 +77,7 @@ export default function OfferLanguagesPage() {
   const { offerId } = useParams();
   const [search, setSearch] = useSearchParams();
   const status = useQuery(api.translations.status, { offerId });
-  const requested = search.get('idioma');
+  const requested = search.get(QUERY.language);
   const code = status?.languages.some(row => row.language === requested) ? requested : status?.languages[0]?.language;
   const list = useQuery(api.translations.list, code ? { offerId, language: code } : 'skip');
   const translate = useAction(api.translations.translatePending);
@@ -128,7 +128,7 @@ export default function OfferLanguagesPage() {
 
     <div className="segmented" role="group" aria-label="Idiomas de la oferta">{status.languages.map(row => {
       const item = findLanguage(row.language);
-      return <button key={row.language} type="button" aria-pressed={row.language === code} className={cn(row.language === code && 'is-active')} onClick={() => { setSearch({ idioma: row.language }); setNotice(''); setError(''); }}>
+      return <button key={row.language} type="button" aria-pressed={row.language === code} className={cn(row.language === code && 'is-active')} onClick={() => { setSearch({ [QUERY.language]: row.language }); setNotice(''); setError(''); }}>
         <span aria-hidden="true">{item?.flag}</span>{item?.name ?? row.language}{row.pending > 0 && <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground" aria-label={`${row.pending} pendientes`}>{row.pending}</span>}
       </button>;
     })}</div>
@@ -137,7 +137,7 @@ export default function OfferLanguagesPage() {
       <div className="min-w-0 space-y-1">
         <p className="flex items-center gap-2 font-medium"><Languages className="size-5 text-primary" aria-hidden="true" />{current.pending ? `${current.pending} ${current.pending === 1 ? 'texto sin traducir' : 'textos sin traducir'} a ${name}` : `Todo traducido a ${name}`}</p>
         <p className="text-sm text-muted-foreground">{current.texts} textos en la oferta · {current.stores} {current.stores === 1 ? 'tienda' : 'tiendas'} en este idioma. Los productos conservan su última traducción mientras se prepara la nueva.</p>
-        {list?.products.length > 0 && <p className="text-sm text-muted-foreground">Incluye {list.products.length === 1 ? 'un producto' : `${list.products.length} productos`} sin su nombre o su descripción en {name}: {list.products.map((product, index) => <span key={product.productId}>{index > 0 && ', '}<Link className="underline underline-offset-4" to={`${productsPath(offerId)}/${product.productId}?idioma=${code}`}>{product.text}</Link></span>)}. Podés reintentar la traducción o corregir la ficha.</p>}
+        {list?.products.length > 0 && <p className="text-sm text-muted-foreground">Incluye {list.products.length === 1 ? 'un producto' : `${list.products.length} productos`} sin su nombre o su descripción en {name}: {list.products.map((product, index) => <span key={product.productId}>{index > 0 && ', '}<Link className="underline underline-offset-4" to={productPath(offerId, product.productId, code)}>{product.text}</Link></span>)}. Podés reintentar la traducción o corregir la ficha.</p>}
       </div>
       <Button type="button" onClick={translatePending} disabled={busy || !current.pending}>{busy ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}{busy ? 'Traduciendo…' : 'Traducir lo pendiente'}</Button>
       <div className="basis-full"><ErrorAlert>{error}</ErrorAlert>{notice && <p className="text-sm text-muted-foreground" role="status">{notice}</p>}</div>

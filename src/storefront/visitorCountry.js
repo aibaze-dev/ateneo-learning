@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
+import { browserStorage, safeStorage, storageKeys } from './storage.js';
 
 // The country the visitor is in, asked once per tab to country.is (their IP to its ISO code).
 // It is asked from the browser, not from the server: the service limits requests per IP, and
@@ -6,19 +7,21 @@ import { useEffect, useSyncExternalStore } from 'react';
 // landing estimates its prices in, so anything unexpected (a blocker, a timeout, an odd answer)
 // is «unknown»: the landing then shows the store's own prices.
 const SOURCE = 'https://api.country.is/';
-const KEY = 'visitor_country';
+const KEY = storageKeys.visitorCountry;
 // How long the answer is waited for: the custom landing holds its page that long at most.
 export const COUNTRY_WAIT_MS = 3000;
 const valid = code => typeof code === 'string' && /^[A-Z]{2}$/.test(code);
 
 // `read()`: undefined while nobody has answered, null when the country is unknown, else its code.
 export function createCountryLookup({ getStorage, request, timeoutMs = COUNTRY_WAIT_MS }) {
+  const storage = safeStorage(getStorage);
   const listeners = new Set();
   let value, pending = null;
-  const saved = () => { try { const code = getStorage()?.getItem(KEY); return valid(code) ? code : undefined; } catch { return undefined; } };
+  const saved = () => { const code = storage.get(KEY); return valid(code) ? code : undefined; };
   const settle = country => {
     value = country;
-    if (country) try { getStorage()?.setItem(KEY, country); } catch { /* blocked/quota: memory holds it for this visit */ }
+    // Blocked or full storage: `value` holds it for this visit.
+    if (country) storage.set(KEY, country);
     for (const listener of listeners) listener();
     return country;
   };
@@ -48,7 +51,7 @@ export function createCountryLookup({ getStorage, request, timeoutMs = COUNTRY_W
   };
 }
 
-const lookup = createCountryLookup({ getStorage: () => (typeof window === 'undefined' ? null : window.sessionStorage), request: (url, init) => fetch(url, init) });
+const lookup = createCountryLookup({ getStorage: browserStorage.session, request: (url, init) => fetch(url, init) });
 const nothing = () => undefined;
 
 // Asks ahead of the page that needs it, so the answer is there when the landing arrives.

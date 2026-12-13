@@ -8,12 +8,10 @@ import { PurchaseLanding } from '@/templates/PostPurchaseContent.jsx';
 import { postLabels, purchaseText, supportChatCopy } from '../../shared/purchase-copy.js';
 import { browserLanguage, storeLocale } from '../../shared/languages.js';
 import { storefrontCopy } from '../../shared/storefront-copy.js';
+import { EMAIL_MAX, EMAIL_PATTERN, MESSAGE_MAX, MESSAGE_MIN } from '../../shared/limits.js';
 import { forgetChat, isChatKey, readChat, readEmail, saveChat, saveEmail } from './support-chat.js';
 import { useStoreDocument } from './useStoreDocument.js';
 
-const MESSAGE_MIN = 10;
-const MESSAGE_MAX = 2000;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Public support page of a store, linked from the purchase email and the thank-you page.
 // The first message opens a conversation (contactRequests); from then on it is a chat with the
@@ -82,7 +80,7 @@ export function SupportView({ data, thread = null, initialEmail = '', onSend, on
   </main>;
 
   const trimmed = message.trim();
-  const emailOk = EMAIL.test(email.trim());
+  const emailOk = EMAIL_PATTERN.test(email.trim());
   const messageOk = trimmed.length >= MESSAGE_MIN && trimmed.length <= MESSAGE_MAX;
   const emailError = tried && !emailOk ? fixed.emailInvalid : '';
   const messageError = tried && !messageOk ? purchaseText(fixed, 'messageShort', { minimo: MESSAGE_MIN, faltan: MESSAGE_MIN - trimmed.length }) : '';
@@ -129,7 +127,7 @@ export function SupportView({ data, thread = null, initialEmail = '', onSend, on
           <label className="support-field" htmlFor={`${ids}-email`}>
             <span>{labels.supportEmail}</span>
             <span className="support-input"><Mail aria-hidden="true" />
-              <input ref={emailField} id={`${ids}-email`} aria-invalid={Boolean(emailError)} aria-describedby={emailError ? `${ids}-email-error` : undefined} type="email" inputMode="email" autoComplete="email" required maxLength={254} value={email} onChange={event => setEmail(event.target.value)} placeholder={fixed.emailPlaceholder} />
+              <input ref={emailField} id={`${ids}-email`} aria-invalid={Boolean(emailError)} aria-describedby={emailError ? `${ids}-email-error` : undefined} type="email" inputMode="email" autoComplete="email" required maxLength={EMAIL_MAX} value={email} onChange={event => setEmail(event.target.value)} placeholder={fixed.emailPlaceholder} />
             </span>
             {emailError && <small id={`${ids}-email-error`} className="support-field-error">{emailError}</small>}
           </label>

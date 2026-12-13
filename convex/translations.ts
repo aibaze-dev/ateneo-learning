@@ -11,6 +11,7 @@ import { sourceKey } from '../shared/localize.js';
 import { offerSources, pendingFor, translationOf, type PendingProduct, type ProductField } from './lib/localize';
 import { previousCopies, queueProducts } from './lib/product_texts';
 import { pendingProductFields, PRODUCT_TEXT_FIELDS } from '../shared/product-copy.js';
+import { PRODUCT_DESCRIPTION_MAX, PRODUCT_NAME_MAX } from '../shared/limits.js';
 
 // An offer's checkout, downsell and products are written in one language. Every other language
 // its stores sell in has a translation: one text per text of the original, found by its hash.
@@ -160,7 +161,7 @@ async function applyProducts(ctx: MutationCtx, offerId: Id<'offers'>, target: La
     const missing = pendingProductFields(product, target) as [ProductField, string][];
     if (!missing.length || !missing.every(([field, original]) => {
       const text = translated[field];
-      return source[field] === original && text?.trim() && text.length <= (field === 'name' ? 120 : 2000) && keepsMarkers(original, text);
+      return source[field] === original && text?.trim() && text.length <= (field === 'name' ? PRODUCT_NAME_MAX : PRODUCT_DESCRIPTION_MAX) && keepsMarkers(original, text);
     })) continue;
     const own = product.texts?.[target];
     const next = { ...own, source: { ...own?.source } };

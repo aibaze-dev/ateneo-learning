@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { useQuery } from 'convex/react';
 import { ChevronRight, Plus, Store } from 'lucide-react';
 import { api } from '@/lib/api.js';
-import { offerPath, offersPath, storePath } from '@/lib/panel-routes.js';
+import { newOfferPath, offerPath, storePath } from '@/lib/panel-routes.js';
 import { formatMoney } from '@/lib/format.js';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -19,11 +19,11 @@ export default function OffersPage() {
         <h1 id="offers-title" className="text-3xl font-semibold tracking-tight">Ofertas</h1>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">Cada oferta se arma una vez (productos y checkout) y se vende en una tienda por mercado, que es un idioma, con su quiz, su landing, sus precios y su dirección.</p>
       </div>
-      <Button asChild><Link to={`${offersPath}/nueva`}><Plus aria-hidden="true" />Nueva oferta</Link></Button>
+      <Button asChild><Link to={newOfferPath}><Plus aria-hidden="true" />Nueva oferta</Link></Button>
     </div>
     {offers.length === 0 ? <EmptyState title="Todavía no hay ofertas">
       <p>Creá la primera: después le cargás sus productos y abrís una tienda en cada mercado.</p>
-      <Button asChild><Link to={`${offersPath}/nueva`}><Plus aria-hidden="true" />Nueva oferta</Link></Button>
+      <Button asChild><Link to={newOfferPath}><Plus aria-hidden="true" />Nueva oferta</Link></Button>
     </EmptyState> : <ul className="space-y-4">{offers.map(offer => <li key={offer._id} className="dashboard-card p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">

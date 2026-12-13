@@ -1,11 +1,10 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api, internal } from './api';
 import { deliveryEmail } from '../convex/emails';
-import { backend, signedIn, mockStripe, mockResend, stripeEvent, sendWebhook, content, product, openStore, openCheckout, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, mockStripe, mockResend, stripeEvent, sendWebhook, content, product, openStore, openCheckout, WEBHOOK_SECRET, ADMIN, rows, startCheckout } from './helpers';
 import { createQuizTemplate } from '../shared/quiz.js';
 import { withMainPrice } from '../src/panel/OpenMarketDialog.jsx';
 
-const ADMIN = 'owner@example.com';
 const KEY = 'lookup-key-test-only';
 beforeEach(() => {
   vi.stubEnv('ADMIN_EMAILS', ADMIN);
@@ -15,8 +14,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-const rows = (t, table) => t.run(ctx => ctx.db.query(table).collect());
-const start = (t, subdomain, upsellProductIds = []) => t.action(api.checkout.start, { subdomain, upsellProductIds, attemptId: crypto.randomUUID(), via: 'path' });
+const start = (t, subdomain, upsellProductIds = []) => startCheckout(t, { subdomain, upsellProductIds });
 const pay = (t, sessionId, amount, currency, email = 'buyer@example.com') => sendWebhook(t, stripeEvent('checkout.session.completed', {
   id: sessionId, payment_status: 'paid', payment_intent: `pi_${sessionId}`, amount_total: amount, currency,
   customer_details: { email, name: 'Compradora' },

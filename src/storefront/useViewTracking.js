@@ -5,9 +5,10 @@ import business from '@/config/businessData.json';
 import { createVisitTracker } from './visitTracking.js';
 import { attributionArgs } from './attribution.js';
 import { detectDeviceType } from './deviceType.js';
+import { browserStorage } from './storage.js';
 
 const tracker = createVisitTracker({
-  getStorage: () => window.localStorage,
+  getStorage: browserStorage.local,
   getLocks: () => navigator.locks,
   timeZone: business.timeZone,
 });

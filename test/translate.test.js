@@ -14,65 +14,25 @@ import { sourceKey } from '../shared/localize.js';
 import { STORE_LANGUAGE_CODES } from '../shared/languages.js';
 import { LOCALES, defaultTexts } from '../shared/locales/index.js';
 import { NOTICE_REGION_BY_LANGUAGE } from '../shared/purchase-notices.js';
-import { backend, signedIn, product, openStore, openCheckout, content, claudeReply } from './helpers';
+import { backend, signedIn, product, openStore, openCheckout, content, claudeReply, ADMIN, mockTranslator } from './helpers';
+import { sent, spanishOffer, saveCheckout, publishCheckout, open, status, list, row, translate, saveText, setMedia, checkout, PAY, BRAND, footer } from './translate-fixture';
 
-const ADMIN = 'owner@example.com';
 beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); vi.stubEnv('ADMIN_EMAILS', ADMIN); vi.stubEnv('ANTHROPIC_API_KEY', 'test-only'); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-// A fake translator: prefixes every text and keeps its placeholders, like the model is told to.
-// `broken` makes every request fail, or the ones it picks by their number.
-function mockClaude({ translate = text => `PT ${text}`, broken = false } = {}) {
-  const calls = [];
-  vi.stubGlobal('fetch', async (url, init) => {
-    const body = JSON.parse(init.body);
-    const fails = typeof broken === 'function' ? broken(calls.length) : broken;
-    calls.push(body);
-    const items = JSON.parse(body.messages[0].content).map(({ index, text }) => ({ index, text: translate(text) }));
-    return claudeReply(fails ? 'not json' : JSON.stringify({ items }));
-  });
-  return calls;
-}
-// Every text the translator was asked for.
-const sent = calls => calls.flatMap(call => JSON.parse(call.messages[0].content));
-
-// An offer written in Spanish and its Spanish store, selling at «tienda» with its checkout on its
-// own. Every product has a file in each of these languages.
+const mockClaude = mockTranslator;
+// Every product has a file in each of these languages.
 const LANGUAGES = ['es', 'pt', 'pl', 'lt', 'en'];
-async function fixture(offer = {}) {
-  const t = backend();
-  const admin = await signedIn(t, ADMIN);
-  const { offerId, storeId, ids } = await openStore(admin, { name: 'Tienda', language: 'es', languages: LANGUAGES, main: { key: 'main', name: 'Ebook', price: 2700 }, ...offer });
-  await openCheckout(admin, storeId, 'tienda');
-  return { t, admin, offerId, storeId, ids, main: ids.main };
-}
+const fixture = spanishOffer(LANGUAGES);
 // What the seller wrote in the checkout: the benefits of the post-purchase offer.
 const benefit = (title, description = '') => ({ title, description, icon: 'check' });
 const BENEFITS = { enabled: true, title: 'Qué vas a aprender', subtitle: 'Una guía práctica', items: [benefit('Presupuesto'), benefit('Ahorro', 'Sin planillas')] };
 const written = { ...content, postPurchaseBenefits: BENEFITS };
-// What the checkout's editor sends: its defaults in Spanish, plus what the seller wrote.
-const form = (draft = written) => normalizeCheckout(draft, 'es');
-const save = (f, draft) => f.admin.mutation(api.offer_checkout.saveDraft, { offerId: f.offerId, content: form(draft) });
-const publish = async (f, draft) => { await save(f, draft); await f.admin.mutation(api.offer_checkout.publish, { offerId: f.offerId }); };
-// Another store of the offer, selling at «tienda-<language>» once its products are translated.
-const open = async (f, language, extra = {}) => {
-  const id = await f.admin.mutation(api.stores.create, { offerId: f.offerId, language, status: 'active', subdomain: `tienda-${language}`, prices: [{ productId: f.main, price: 2700 }], ...extra });
-  await openCheckout(f.admin, id);
-  return id;
-};
-const status = async (f, language = 'pt') => (await f.admin.query(api.translations.status, { offerId: f.offerId })).languages.find(row => row.language === language);
-const list = (f, language = 'pt') => f.admin.query(api.translations.list, { offerId: f.offerId, language });
-const row = async (f, source, language = 'pt') => (await list(f, language)).texts.find(item => item.source === source);
-const translate = (f, language = 'pt') => f.admin.action(api.translations.translatePending, { offerId: f.offerId, language });
-const saveText = (f, key, text, language = 'pt') => f.admin.mutation(api.translations.saveText, { offerId: f.offerId, language, key, text });
-const setMedia = (f, key, url, language = 'pt') => f.admin.mutation(api.translations.setMedia, { offerId: f.offerId, language, key, url });
-const checkout = (f, subdomain) => f.t.query(api.storefront.getCheckout, { subdomain });
+const save = (f, draft = written) => saveCheckout(f, draft);
+const publish = async (f, draft) => { await save(f, draft); await publishCheckout(f); };
 // The benefits of the post-purchase offer as a store shows them.
 const benefits = async (f, subdomain) => (await checkout(f, subdomain)).content.postPurchaseBenefits;
 
-const PAY = 'Comprar por {importe}';
-const BRAND = 'Finanzas claras';
-const footer = (brandName, termsUrl = '') => ({ brandName, termsUrl, privacyUrl: '' });
 // A store sells once its main product has a name in its language: the seller writes it here,
 // so the store is public before anything is translated.
 const nameProduct = f => f.admin.mutation(api.products.setTexts, { id: f.main, language: 'pt', name: 'Livro', description: 'Livro digital' });

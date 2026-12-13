@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { api, internal } from './api';
 import { backend, openStore, product, signedIn } from './helpers';
-import { MarketChecklist, MarketNavigation, marketTasks, taskSummary } from '../src/panel/MarketChecklist.jsx';
+import { MarketChecklist, MarketNavigation } from '../src/panel/MarketChecklist.jsx';
+import { marketStatus, taskSummary } from '../src/panel/market-status.js';
 
 const email = 'admin@example.com';
 const render = (component, props) => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(component, props)));
@@ -17,7 +18,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 it('shows the next actions for a draft and clears them as the direct checkout becomes reachable', async () => {
   const admin = await signedIn(backend(), email);
   const { offerId, storeId } = await admin.mutation(api.offers.open, { name: 'Curso', language: 'es' });
-  const tasks = async () => marketTasks((await admin.query(api.offers.checklist, { id: offerId }))[0], offerId);
+  const tasks = async () => marketStatus((await admin.query(api.offers.checklist, { id: offerId }))[0], offerId);
   await admin.mutation(api.stores.setStatus, { id: storeId, status: 'draft' });
   const first = await tasks();
   expect(first.count).toBe(4);
@@ -43,9 +44,11 @@ it('links the missing file to the right product tab and counts a blocking transl
   await admin.mutation(api.stores.setDirectCheckout, { id: storeId, enabled: true });
   const id = await admin.mutation(api.stores.create, { offerId, language: 'pt', subdomain: 'guia-pt' });
   const [source, market] = await admin.query(api.offers.checklist, { id: offerId });
-  expect(taskSummary(marketTasks(source, offerId))).toBe('En venta');
-  const tasks = marketTasks(market, offerId);
+  expect(taskSummary(marketStatus(source, offerId))).toBe('En venta');
+  const tasks = marketStatus(market, offerId);
   expect(tasks.required).toHaveLength(2);
+  // What keeps a market from selling is said in the server's own words.
+  expect(tasks.required.map(item => item.label)).toEqual(market.issues.map(issue => issue.message));
   expect(tasks.pending).toEqual([]);
   const links = render(MarketChecklist, { tasks });
   expect(links).toContain(`/panel/ofertas/${offerId}/productos/${ids.main}?idioma=pt`);
@@ -67,7 +70,7 @@ it('keeps live markets live while translating a new bonus and lists optional pri
   });
   await admin.mutation(api.stores.setDirectCheckout, { id: storeId, enabled: true });
   await admin.mutation(api.stores.create, { offerId, language: 'pt', subdomain: 'guia-pt' });
-  const tasks = async () => marketTasks((await admin.query(api.offers.checklist, { id: offerId }))[1], offerId);
+  const tasks = async () => marketStatus((await admin.query(api.offers.checklist, { id: offerId }))[1], offerId);
   expect((await tasks()).selling).toBe(true);
   const productId = await admin.mutation(api.products.create, { offerId, ...product('Bono', 'bonus', 'bonus', ['es', 'pt']) });
   const waiting = await tasks();

@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api, internal } from './api';
-import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, openStore, openCheckout, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, openStore, openCheckout, WEBHOOK_SECRET, ADMIN, paidSession } from './helpers';
 import { readRates } from '../convex/fx';
 import { COUNTRIES, COUNTRY_CURRENCIES, countryCurrency } from '../shared/country-currency.js';
 import { currencyDigits } from '../shared/currencies.js';
@@ -17,7 +17,6 @@ import { VisitorMoneyProvider, visitorPrices } from '../src/storefront/visitorPr
 // A visitor elsewhere reads and pays the store's prices in their own currency: the currency of
 // the country they are in (country.is), each price at the day's rate (Frankfurter), rounded down
 // to a whole amount. The page and the server price with the same rule and the same rates.
-const ADMIN = 'owner@example.com';
 beforeEach(() => {
   vi.stubEnv('ADMIN_EMAILS', ADMIN);
   vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_only');
@@ -335,7 +334,7 @@ describe('an order of a buyer elsewhere', () => {
     return { t, admin, ...opened };
   }
   const start = (t, args = {}) => t.action(api.checkout.start, { subdomain: 'curso', upsellProductIds: [], attemptId: crypto.randomUUID(), via: 'path', elements: true, ...args });
-  const paid = (sessionId, amount, currency) => stripeEvent('checkout.session.completed', { id: sessionId, payment_status: 'paid', payment_intent: `pi_${sessionId}`, amount_total: amount, currency, customer_details: { email: 'ana@example.com', name: 'Ana' } });
+  const paid = (sessionId, amount, currency) => paidSession(sessionId, amount, { currency, customer_details: { email: 'ana@example.com', name: 'Ana' } });
   const table = (t, name) => t.run(ctx => ctx.db.query(name).collect());
 
   it('is priced, charged and kept in their currency: each price at the day\'s rate, rounded down', async () => {

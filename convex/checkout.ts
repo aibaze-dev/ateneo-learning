@@ -12,6 +12,7 @@ import { queuePushoverAlert } from './pushover';
 import { fail } from './lib/validation';
 import { liveSale, type Sale } from './lib/sale';
 import { buyerFields } from './lib/buyer_email';
+import { hasBought } from './lib/buyer_orders';
 import { clientIp } from './lib/request_ip';
 import { BASE_CURRENCY, fromStripeAmount, stripeAmount } from '../shared/currencies.js';
 import { localCurrency, localOrder } from '../shared/local-prices.js';
@@ -21,6 +22,7 @@ import { normalizeIp } from './lib/analytics_ip';
 import { attributionMetadata, cleanAttribution } from '../shared/attribution.js';
 import { attribution as attributionArg, deviceType, saleOrigin } from './schema';
 import { sessionExpiresAt } from '../shared/checkout-session.js';
+import { EMAIL_MAX, EMAIL_PATTERN, NAME_MAX } from '../shared/limits.js';
 
 const via = v.union(v.literal('subdomain'), v.literal('path'));
 const attemptId = v.string();
@@ -186,7 +188,7 @@ export const createPostPurchaseOrder = internalMutation({
     const store = await liveSale(ctx, found);
     if (!store) fail('Esta oferta ya no está disponible.');
     const children = await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', parent._id)).collect();
-    if (children.some(child => child.status === 'paid' || child.status === 'refunded' || child.status === 'needs_review')) fail('Ya compraste esta oferta.');
+    if (hasBought(children)) fail('Ya compraste esta oferta.');
     // Another tab (or a reload) that already opened this offer shares its order, and with it
     // the same Stripe session, so the buyer can only pay it once.
     const stage = args.finalDownsell ? 'final' : args.downsell ? 'downsell' : 'offer';
@@ -283,14 +285,13 @@ export const startPostPurchase = action({
 // What the visitor typed in the checkout before paying, kept on the still-pending order so an
 // abandoned checkout keeps its contact. Only the browser that holds the session id can write it,
 // and only while the order is pending: once paid, Stripe's own details replace it.
-const DRAFT_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const saveBuyerDraft = mutation({
   args: { sessionId: v.string(), email: v.string(), name: v.string() },
   handler: async (ctx, args): Promise<null> => {
     if (!/^cs_(test|live)_[A-Za-z0-9]{1,200}$/.test(args.sessionId)) return null;
     const email = args.email.trim();
     const name = args.name.trim().replace(/\s+/g, ' ');
-    if (email.length > 254 || !DRAFT_EMAIL.test(email) || name.length > 100) return null;
+    if (email.length > EMAIL_MAX || !EMAIL_PATTERN.test(email) || name.length > NAME_MAX) return null;
     const transaction = await ctx.db.query('transactions').withIndex('by_session', q => q.eq('stripeCheckoutSessionId', args.sessionId)).first();
     if (!transaction || transaction.status !== 'pending') return null;
     const order = await ctx.db.get(transaction.orderId);
@@ -326,7 +327,7 @@ type PaidEvent = { eventId: string; sessionId?: string; paymentIntentId?: string
 async function offerAlreadyBought(ctx: MutationCtx, order: Doc<'orders'> | null) {
   if (!order?.parentOrderId) return false;
   const siblings = await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', order.parentOrderId)).collect();
-  return siblings.some(sibling => sibling._id !== order._id && (sibling.status === 'paid' || sibling.status === 'refunded' || sibling.status === 'needs_review'));
+  return hasBought(siblings.filter(sibling => sibling._id !== order._id));
 }
 
 async function applyPayment(ctx: MutationCtx, transaction: Doc<'transactions'>, event: PaidEvent): Promise<Outcome> {

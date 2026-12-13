@@ -1,8 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, openStore, openCheckout, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, openStore, openCheckout, WEBHOOK_SECRET, ADMIN, startCheckout } from './helpers';
 
-const ADMIN = 'owner@example.com';
 const KEY = 'lookup-key-test-only';
 beforeEach(() => {
   vi.stubEnv('ADMIN_EMAILS', ADMIN);
@@ -20,7 +19,7 @@ async function campaign(name = 'Campaña', subdomain = 'inversion') {
   return { t, admin, ...store };
 }
 
-const start = (t, subdomain = 'inversion') => t.action(api.checkout.start, { subdomain, upsellProductIds: [], attemptId: crypto.randomUUID(), via: 'path', elements: true });
+const start = (t, subdomain = 'inversion') => startCheckout(t, { subdomain, elements: true });
 const pay = (t, sessionId, email) => sendWebhook(t, stripeEvent('checkout.session.completed', {
   id: sessionId, payment_status: 'paid', payment_intent: `pi_${sessionId}`, amount_total: 2700, currency: 'usd',
   customer_details: { email, name: 'Compradora' },

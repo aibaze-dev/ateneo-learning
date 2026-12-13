@@ -11,7 +11,7 @@ import { ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
 import { StoreNotReady, usePanelContext } from './PanelContext.jsx';
 import { CustomFrame } from '@/storefront/CustomLanding.jsx';
 import { cleanCustomHtml, customAdjustPrompt, customLandingPrompt, customPriceValues, discountParts, validateCustomHtml } from '../../shared/custom-landing.js';
-import { offerCheckoutPath, storePath } from '@/lib/panel-routes.js';
+import { STORE_SECTIONS, offerCheckoutPath, storeSectionPath } from '@/lib/panel-routes.js';
 import { usePromptCopy } from './usePromptCopy.js';
 
 
@@ -25,7 +25,7 @@ export default function CustomLandingPage() {
   if (data === null) return <ErrorAlert>Esta tienda no está disponible.</ErrorAlert>;
   // The page fills the HTML with the store's prices: it needs a main product with a price first.
   if (!data.productName && store) return <StoreNotReady store={store} />;
-  return <CustomLandingEditor key={storeId} data={data} base={storePath(storeId)} checkoutPath={store ? offerCheckoutPath(store.offerId, storeId, '#checkoutColor') : ''}
+  return <CustomLandingEditor key={storeId} data={data} storeId={storeId} checkoutPath={store ? offerCheckoutPath(store.offerId, storeId, '#checkoutColor') : ''}
     onSave={html => save({ storeId, html })} onPublish={() => publish({ storeId })} />;
 }
 
@@ -59,7 +59,7 @@ export function draftArrival({ html, known, saved }) {
 const HIDDEN_SHOWN = 6;
 
 // `checkoutPath`: where the color of the purchase pages is set, in the offer's checkout.
-export function CustomLandingEditor({ data, base, checkoutPath = '', onSave, onPublish }) {
+export function CustomLandingEditor({ data, storeId, checkoutPath = '', onSave, onPublish }) {
   const saved = data.html ?? '';
   const [html, setHtml] = useState(saved);
   const [shown, setShown] = useState(saved);
@@ -113,7 +113,7 @@ export function CustomLandingEditor({ data, base, checkoutPath = '', onSave, onP
   const blocked = Boolean(busy) || !html.trim() || errors.length > 0 || !data.subdomain;
 
   return <div className="space-y-6">
-    <Link to={`${base}/landings`} onClick={event => { if (dirty && !window.confirm('Tenés cambios sin guardar. ¿Salir igual?')) event.preventDefault(); }} className="text-sm text-muted-foreground hover:text-foreground">← Landings</Link>
+    <Link to={storeSectionPath(storeId, STORE_SECTIONS.landings)} onClick={event => { if (dirty && !window.confirm('Tenés cambios sin guardar. ¿Salir igual?')) event.preventDefault(); }} className="text-sm text-muted-foreground hover:text-foreground">← Landings</Link>
     <header className="space-y-2">
       <p className="text-xs font-semibold tracking-widest text-primary uppercase">Landings / Custom</p>
       <h1 className="text-3xl font-semibold tracking-tight">Landing custom</h1>
@@ -134,7 +134,7 @@ export function CustomLandingEditor({ data, base, checkoutPath = '', onSave, onP
         <h2 id="custom-variables-title" className="font-semibold">Dónde configurar las variables</h2>
         <p>Al guardar estos valores, la landing publicada los muestra en la próxima visita.</p>
         <ul className="list-disc space-y-1 pl-5">
-          <li><code>{'{{price}}'}</code> es el precio de venta. Editá el campo «Precio» del producto principal en <Link className="underline" target="_blank" rel="noopener noreferrer" to={`${base}/precios`}>Precios</Link>.</li>
+          <li><code>{'{{price}}'}</code> es el precio de venta. Editá el campo «Precio» del producto principal en <Link className="underline" target="_blank" rel="noopener noreferrer" to={storeSectionPath(storeId, STORE_SECTIONS.prices)}>Precios</Link>.</li>
           <li><code>{'{{original_price}}'}</code> es el precio tachado. En esa misma pantalla, cargá el «Precio tachado» del producto principal.</li>
           <li><code>{'{{savings}}'}</code> se calcula automáticamente restando el precio de venta al precio normal.</li>
           <li><code>{'{{currency}}'}</code> muestra el código de la moneda en que la página escribe sus precios: la moneda base o, para quien visita desde otro país, la suya.</li>
@@ -157,9 +157,9 @@ export function CustomLandingEditor({ data, base, checkoutPath = '', onSave, onP
         {hidden.slice(0, HIDDEN_SHOWN).map((part, index) => <li key={index} className="break-words">{part}</li>)}
         {hidden.length > HIDDEN_SHOWN && <li>y {hidden.length - HIDDEN_SHOWN} más</li>}
       </ul>
-      <p>Para que se vea, cargá el «Precio tachado» del producto principal en <Link className="underline" target="_blank" rel="noopener noreferrer" to={`${base}/precios`}>Precios</Link>. Si algo de la lista tiene que verse siempre (un banner, una cuenta regresiva), pedile al agente que le saque <code>data-if="has_discount"</code> o que deje <code>{'{{original_price}}'}</code> y <code>{'{{savings}}'}</code> en un elemento propio.</p>
+      <p>Para que se vea, cargá el «Precio tachado» del producto principal en <Link className="underline" target="_blank" rel="noopener noreferrer" to={storeSectionPath(storeId, STORE_SECTIONS.prices)}>Precios</Link>. Si algo de la lista tiene que verse siempre (un banner, una cuenta regresiva), pedile al agente que le saque <code>data-if="has_discount"</code> o que deje <code>{'{{original_price}}'}</code> y <code>{'{{savings}}'}</code> en un elemento propio.</p>
     </div>}
-    {!data.subdomain && <p role="note" className="rounded-lg border bg-card p-4 text-sm">Antes de guardar, definí el subdominio de tu tienda en <Link className="underline" to={`${base}/configuracion`}>Configuración</Link>.</p>}
+    {!data.subdomain && <p role="note" className="rounded-lg border bg-card p-4 text-sm">Antes de guardar, definí el subdominio de tu tienda en <Link className="underline" to={storeSectionPath(storeId, STORE_SECTIONS.settings)}>Configuración</Link>.</p>}
 
     <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <section className="space-y-2.5" aria-labelledby="custom-html-label">

@@ -8,3 +8,9 @@ export async function buyerOrders(ctx: QueryCtx, offerId: Id<'offers'>, emailKey
     .withIndex('by_offer_status_email', q => q.eq('offerId', offerId).eq('status', status).eq('buyerEmailKey', emailKey)).collect()));
   return found.flat();
 }
+
+// Someone already bought once Stripe charged them: the order is paid, held for review, or was
+// paid and then refunded. A pending, expired or failed order is not a purchase.
+export const BOUGHT_STATUSES = ['paid', 'needs_review', 'refunded'] as const satisfies readonly Doc<'orders'>['status'][];
+export const hasBought = (orders: Pick<Doc<'orders'>, 'status'>[]) =>
+  orders.some(order => (BOUGHT_STATUSES as readonly string[]).includes(order.status));

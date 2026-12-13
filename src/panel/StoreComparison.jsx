@@ -1,17 +1,13 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowDown, Scale } from 'lucide-react';
-import business from '@/config/businessData.json';
-import { formatMoney } from '@/lib/format.js';
-import { storePath } from '@/lib/panel-routes.js';
+import { formatMoney, formatNumber, formatPercent, formatRate } from '@/lib/format.js';
+import { STORE_SECTIONS, storeSectionPath } from '@/lib/panel-routes.js';
 import { compareStores } from '@/lib/store-comparison.js';
 import { findLanguage } from '../../shared/languages.js';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
-const number = new Intl.NumberFormat(business.locale);
-const percent = new Intl.NumberFormat(business.locale, { style: 'percent', maximumFractionDigits: 1 });
-const conversionPercent = new Intl.NumberFormat(business.locale, { style: 'percent', maximumFractionDigits: 2 });
 const VISITS = 'var(--chart-2)', PURCHASES = 'var(--order-paid)';
 
 // Only descending: the table is a ranking, so the store that leads the chosen measure goes first.
@@ -30,8 +26,8 @@ function SortHead({ id, sort, onSort, children }) {
 function Measure({ value, max, total, color, detail }) {
   return <TableCell className="min-w-[5.5rem] sm:min-w-40" title={detail}>
     <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
-      <span className="text-base font-semibold tabular-nums">{number.format(value)}</span>
-      {total > 0 && <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">{percent.format(value / total)}<span className="hidden sm:inline"> del total</span></span>}
+      <span className="text-base font-semibold tabular-nums">{formatNumber(value)}</span>
+      {total > 0 && <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">{formatPercent(value / total)}<span className="hidden sm:inline"> del total</span></span>}
     </div>
     <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
       <span className="block h-full rounded-full" style={{ background: color, width: value > 0 ? Math.max(2, value / max * 100) + '%' : 0 }} />
@@ -69,16 +65,16 @@ export default function StoreComparison({ stores, data }) {
         const flag = findLanguage(store.language)?.flag;
         return <TableRow key={store._id}>
           <TableHead scope="row" className="h-auto min-w-28 py-3 align-top sm:min-w-44 text-sm whitespace-normal text-foreground">
-            <Link to={storePath(store._id) + '/analiticas'} className="font-medium underline underline-offset-4">{store.name}</Link>
+            <Link to={storeSectionPath(store._id, STORE_SECTIONS.analytics)} className="font-medium underline underline-offset-4">{store.name}</Link>
             {(flag || store.subdomain) && <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{flag && <span aria-hidden="true" className="me-1.5">{flag}</span>}{store.subdomain}</span>}
           </TableHead>
           <Measure value={people} max={maxPeople} total={data.total.uniques} color={VISITS}
-            detail={`Landing y quiz: ${number.format(landingPeople)} · Checkout: ${number.format(checkoutPeople)}`} />
+            detail={`Landing y quiz: ${formatNumber(landingPeople)} · Checkout: ${formatNumber(checkoutPeople)}`} />
           <Measure value={purchases} max={maxPurchases} total={data.total.purchases} color={PURCHASES}
-            detail={`Principales: ${number.format(checkoutPurchases)} · Post-compra: ${number.format(purchases - checkoutPurchases)}`} />
+            detail={`Principales: ${formatNumber(checkoutPurchases)} · Post-compra: ${formatNumber(purchases - checkoutPurchases)}`} />
           <TableCell className="text-base font-semibold tabular-nums"
-            title={`Compras principales (${number.format(checkoutPurchases)}) ÷ personas que vieron la landing (${number.format(landingPeople)})`}>
-            {conversion == null ? <span className="font-normal text-muted-foreground">—</span> : conversionPercent.format(conversion)}
+            title={`Compras principales (${formatNumber(checkoutPurchases)}) ÷ personas que vieron la landing (${formatNumber(landingPeople)})`}>
+            {conversion == null ? <span className="font-normal text-muted-foreground">—</span> : formatRate(conversion)}
           </TableCell>
           <TableCell className="text-right whitespace-nowrap tabular-nums">{purchases
             ? Object.keys(revenue).sort().map(code => <span className="block" key={code}>{formatMoney(revenue[code], code)}</span>)

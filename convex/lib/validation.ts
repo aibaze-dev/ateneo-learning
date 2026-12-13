@@ -1,5 +1,6 @@
 import { ConvexError } from 'convex/values';
 import { isSupportedCurrency } from '../../shared/currencies.js';
+import { MAX_DISCOUNT_PERCENT } from '../../shared/limits.js';
 
 export function fail(message: string): never {
   throw new ConvexError(message);
@@ -39,7 +40,7 @@ export function cleanAmount(value: number, label: string, min = 1, max = 99_999_
 
 // Downsell discounts are whole percentages; 0 is only valid while the downsell is off.
 export function cleanPercent(value: number, label: string, min = 1) {
-  if (!Number.isInteger(value) || value < min || value > 90) fail(`${label}: ingresá un porcentaje entero entre 1 y 90.`);
+  if (!Number.isInteger(value) || value < min || value > MAX_DISCOUNT_PERCENT) fail(`${label}: ingresá un porcentaje entero entre 1 y ${MAX_DISCOUNT_PERCENT}.`);
   return value;
 }
 

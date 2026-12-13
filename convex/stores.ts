@@ -6,7 +6,7 @@ import { v } from 'convex/values';
 import { mutation, query, type Doc } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { fail } from './lib/validation';
-import { storeLanguage, storePrice } from './schema';
+import { storeLanguage, storePrice, storeStatus } from './schema';
 import { isSelling, marketName, offerName, offerProducts, resolveSale, storeProblems, withRole } from './lib/sale';
 import { storeProductName } from '../shared/product-copy.js';
 
@@ -49,12 +49,10 @@ export const get = query({
   },
 });
 
-const status = v.union(v.literal('draft'), v.literal('active'));
-
 // Opening a store: the offer in one market, which is a language and stays. Its prices, its
 // address and its status are edited afterwards (lib/markets.ts openStore).
 export const create = mutation({
-  args: { offerId: v.id('offers'), language: storeLanguage, subdomain: v.optional(v.string()), prices: v.optional(v.array(storePrice)), status: v.optional(status) },
+  args: { offerId: v.id('offers'), language: storeLanguage, subdomain: v.optional(v.string()), prices: v.optional(v.array(storePrice)), status: v.optional(storeStatus) },
   handler: async (ctx, { offerId, ...market }) => {
     await requireAdmin(ctx);
     const offer = await ctx.db.get(offerId);
@@ -74,7 +72,7 @@ export const setSubdomain = mutation({
 });
 
 export const setStatus = mutation({
-  args: { id: v.id('stores'), status },
+  args: { id: v.id('stores'), status: storeStatus },
   handler: async (ctx, { id, status }) => {
     await requireAdmin(ctx);
     const store = await ctx.db.get(id);

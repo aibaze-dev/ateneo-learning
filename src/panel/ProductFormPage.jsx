@@ -5,7 +5,7 @@ import { useMutation, useQuery } from 'convex/react';
 import { AppWindow, ArrowLeft, ArrowUpRight, BookOpen, CircleAlert, CircleCheck, FileText, Languages, Link2, LoaderCircle, PackageOpen, Plus, ShoppingBag, Star, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { errorText } from '@/lib/format.js';
-import { productsPath } from '@/lib/panel-routes.js';
+import { QUERY, productsPath } from '@/lib/panel-routes.js';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -17,20 +17,14 @@ import { productTextChanges, storeProductCopy } from '../../shared/product-copy.
 import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
 import { CoverArt, SectionHeading } from './ProductParts.jsx';
 import { ViewContentButton } from './DeliverableViewer.jsx';
-import { PRODUCT_ROLES, offerLanguages } from './ProductsPage.jsx';
+import { offerLanguages } from './ProductsPage.jsx';
+import { PRODUCT_ROLES } from './product-roles.js';
+import { MAX_DELIVERABLES, PRODUCT_DESCRIPTION_MAX, PRODUCT_NAME_MAX } from '../../shared/limits.js';
 
 // `extra`: languages the offer does not sell in yet that the seller is preparing here.
 const EMPTY = { type: 'e-book', role: 'main', appUrl: '', featured: false, name: '', description: '', coverUrl: '', texts: {}, files: {}, extra: [] };
 const KINDS = [{ value: 'file', label: 'Documento', icon: FileText }, { value: 'link', label: 'Enlace', icon: Link2 }];
 const TYPES = [{ value: 'e-book', label: 'Ebook', icon: BookOpen }, { value: 'app', label: 'App', icon: AppWindow }];
-// One product as the role card names it.
-const ROLE_CARDS = {
-  main: { label: 'Producto principal', note: 'Lo que vende la oferta.' },
-  bonus: { label: 'Bono', note: 'Gratis con el producto principal.' },
-  upsell: { label: 'Extra', note: 'Opcional, con precio propio en el checkout.' },
-  post_purchase: { label: 'Post-compra', note: 'Se ofrece después del pago, con otro cobro.' },
-};
-const DESCRIPTION_MAX = 2000;
 const languageName = code => findLanguage(code)?.name ?? code;
 const lowerName = code => languageName(code).toLowerCase();
 
@@ -52,14 +46,14 @@ function RoleCards({ value, onChange, available, disabled }) {
   const name = useId();
   return <fieldset className="min-w-0 space-y-2.5">
     <legend className="text-sm font-medium">Lugar en la oferta</legend>
-    <div className="product-roles">{PRODUCT_ROLES.map(({ role, icon: Icon, limit }) => {
+    <div className="product-roles">{PRODUCT_ROLES.map(({ role, icon: Icon, limit, label, note }) => {
       const full = !available.includes(role);
       return <label key={role} className={cn('product-role', value === role && 'is-active', full && 'is-full')}>
         <input type="radio" className="sr-only" name={name} value={role} checked={value === role} onChange={() => onChange(role)} disabled={disabled || full} />
         <span className="product-role-icon" aria-hidden="true"><Icon /></span>
         <span className="min-w-0">
-          <span className="block text-sm font-semibold">{ROLE_CARDS[role].label}</span>
-          <span className="block text-xs leading-5 text-muted-foreground">{full ? (limit === 1 ? 'La oferta ya tiene uno.' : `La oferta ya tiene ${limit}.`) : ROLE_CARDS[role].note}</span>
+          <span className="block text-sm font-semibold">{label}</span>
+          <span className="block text-xs leading-5 text-muted-foreground">{full ? (limit === 1 ? 'La oferta ya tiene uno.' : `La oferta ya tiene ${limit}.`) : note}</span>
         </span>
       </label>;
     })}</div>
@@ -89,11 +83,11 @@ function LanguageTabs({ id, languages, original, current, onSelect, issue }) {
   })}</div>;
 }
 
-// What the buyer of one language receives: documents and links, up to 30.
+// What the buyer of one language receives: documents and links, up to MAX_DELIVERABLES.
 function LanguageFiles({ code, items, onChange, disabled, required }) {
   const setItem = (index, change) => onChange(items.map((item, i) => (i === index ? { ...item, ...change } : item)));
   const add = kind => onChange([...items, { title: '', url: '', kind }]);
-  const full = items.length >= 30;
+  const full = items.length >= MAX_DELIVERABLES;
   const heading = <div className="space-y-1">
     <h3 className="text-sm font-semibold">Archivos en {lowerName(code)}</h3>
     <p className="text-xs leading-5 text-muted-foreground">Lo que recibe el comprador después del pago en las tiendas en {lowerName(code)}. No se muestra en la landing.</p>
@@ -136,7 +130,7 @@ function LanguageFiles({ code, items, onChange, disabled, required }) {
       <Button type="button" variant="outline" disabled={disabled || full} onClick={() => add('file')}><Plus aria-hidden="true" />Agregar documento</Button>
       <Button type="button" variant="ghost" disabled={disabled || full} onClick={() => add('link')}><Plus aria-hidden="true" />Agregar enlace</Button>
     </div>
-    {full && <p className="text-xs text-muted-foreground">Llegaste al máximo de 30 entregables en este idioma.</p>}
+    {full && <p className="text-xs text-muted-foreground">Llegaste al máximo de {MAX_DELIVERABLES} entregables en este idioma.</p>}
   </div>;
 }
 
@@ -155,7 +149,7 @@ function ProductForm({ offerId, productId }) {
   const existing = productId ? products?.find(product => product._id === productId) ?? (products ? null : undefined) : undefined;
   const create = useMutation(api.products.create);
   const update = useMutation(api.products.update);
-  const requested = PRODUCT_ROLES.find(item => item.role === search.get('rol'))?.role;
+  const requested = PRODUCT_ROLES.find(item => item.role === search.get(QUERY.role))?.role;
   const [form, setForm] = useState(productId ? null : { ...EMPTY, role: requested ?? 'main' });
   const [active, setActive] = useState(null);
   const [saving, setBusy] = useState(false);
@@ -164,7 +158,7 @@ function ProductForm({ offerId, productId }) {
   const [error, setError] = useState('');
   const tabsId = useId();
   const languageSection = useRef(null);
-  const requestedLanguage = search.get('idioma');
+  const requestedLanguage = search.get(QUERY.language);
   const loaded = Boolean(form);
   useEffect(() => {
     if (!loaded || !requestedLanguage) return;
@@ -308,11 +302,11 @@ function ProductForm({ offerId, productId }) {
               {needed.includes(current) ? `La oferta vende en ${lowerName(current)}.` : `La oferta todavía no vende en ${lowerName(current)}: lo que cargues acá queda listo para cuando abras ese mercado.`} No hace falta escribir nada: lo que dejes vacío se traduce solo.
             </p>}
             <Field label="Nombre" hint={current === original ? undefined : translationHint('name')}>{props => <Input {...props} value={text.name} placeholder={current === original ? (app ? 'Ej.: Planificador de comidas' : 'Ej.: Guía de huerta en casa') : form.name}
-              onChange={event => setText(current, { name: event.target.value })} maxLength={120} required={current === original} disabled={busy} />}</Field>
+              onChange={event => setText(current, { name: event.target.value })} maxLength={PRODUCT_NAME_MAX} required={current === original} disabled={busy} />}</Field>
             <div className="space-y-1.5">
               <Field label="Descripción" hint={current === original ? descriptionHint : translationHint('description')}>{props => <Textarea {...props} rows={5} value={text.description} placeholder={current === original ? undefined : form.description}
-                onChange={event => setText(current, { description: event.target.value })} maxLength={DESCRIPTION_MAX} disabled={busy} />}</Field>
-              {text.description.length >= DESCRIPTION_MAX * 0.8 && <p className="text-right text-xs text-muted-foreground tabular-nums">{text.description.length} de {DESCRIPTION_MAX} caracteres</p>}
+                onChange={event => setText(current, { description: event.target.value })} maxLength={PRODUCT_DESCRIPTION_MAX} disabled={busy} />}</Field>
+              {text.description.length >= PRODUCT_DESCRIPTION_MAX * 0.8 && <p className="text-right text-xs text-muted-foreground tabular-nums">{text.description.length} de {PRODUCT_DESCRIPTION_MAX} caracteres</p>}
             </div>
             {!app && <LanguageFiles code={current} items={filesOf(current)} onChange={items => setFiles(current, items)} disabled={busy} required={needed.includes(current)} />}
             {!needed.includes(current) && <Button type="button" variant="ghost" className="self-start text-muted-foreground hover:text-destructive" disabled={busy} onClick={() => removeLanguage(current)}><Trash2 aria-hidden="true" />Quitar {lowerName(current)}</Button>}

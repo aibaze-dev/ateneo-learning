@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { api } from './api';
-import { backend, signedIn, openStore, content, mockStripe, claudeReply, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, openStore, content, mockStripe, claudeReply, WEBHOOK_SECRET, ADMIN, mockTranslator } from './helpers';
 import { createAdvancedQuizTemplate, createQuizTemplate, initialSession, validateAnswer } from '../shared/quiz.js';
 import { QUIZ_COPY, quizCopy, quizError, quizLanguage } from '../shared/quiz-copy.js';
 import { EMPTY_CHECKOUT } from '../shared/checkout-content.js';
@@ -11,7 +11,6 @@ import { QuizPlayer } from '../src/storefront/Quiz.jsx';
 import { checkoutDefaults, checkoutConfig } from '../shared/checkout-copy.js';
 
 vi.mock('../convex/lib/analytics_ip', async original => ({ ...await original(), requestIp: vi.fn(async () => '192.0.2.1') }));
-const ADMIN = 'owner@example.com';
 beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', ADMIN); vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_only'); vi.stubEnv('STRIPE_WEBHOOK_SECRET', WEBHOOK_SECRET); vi.stubEnv('ANTHROPIC_API_KEY', 'test-only'); });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
@@ -34,8 +33,6 @@ const buy = f => f.t.action(api.checkout.start, { subdomain: 'guide', upsellProd
 const savedOffer = f => f.admin.query(api.offers.get, { id: f.offerId });
 // A second store of the same offer, in Portuguese (the fixture needs languages: ['es', 'pt']).
 const openPortuguese = f => f.admin.mutation(api.stores.create, { offerId: f.offerId, language: 'pt', status: 'active', subdomain: 'guide-pt', prices: f.prices });
-// Claude answering every text it is sent with "PT " in front.
-const mockTranslator = () => vi.stubGlobal('fetch', async (url, init) => claudeReply(JSON.stringify({ items: JSON.parse(JSON.parse(init.body).messages[0].content).map(({ index, text }) => ({ index, text: `PT ${text}` })) })));
 
 describe('a store that sells only through its quiz', () => {
   it('provides the public language before an offer exists and hides draft stores', async () => {

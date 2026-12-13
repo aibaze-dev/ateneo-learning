@@ -1,6 +1,7 @@
 import { storefrontCopy } from '../../shared/storefront-copy.js';
 import { offerTotals } from './offer-totals.js';
 import { checkoutConfig, checkoutText } from '../../shared/checkout-copy.js';
+import { session, storageKeys } from './storage.js';
 // Exit-intent popup of the checkout: copy and trigger rule.
 // Every sentence comes from the offer the visitor is looking at;
 // nothing here states a price, discount, guarantee or deadline the store did not set.
@@ -47,12 +48,9 @@ export function claimExitIntent(scope, now = performance.now()) {
 // The popup shows up to twice per tab in each store.
 const MAX_PER_SESSION = 2;
 const sessionCounts = new Map();
-const sessionKey = store => `exit-intent:v2:${store}:checkout`;
-function sessionCount(key) {
-  const fallback = sessionCounts.get(key) ?? 0;
-  try { return Math.max(fallback, Number(sessionStorage.getItem(key)) || 0); }
-  catch { return fallback; }
-}
+const sessionKey = storageKeys.exitIntent;
+// The larger of what this page counted and what the tab saved: a blocked storage counts in memory.
+const sessionCount = key => Math.max(sessionCounts.get(key) ?? 0, Number(session.get(key)) || 0);
 export function canShowExit(store) {
   return sessionCount(sessionKey(store)) < MAX_PER_SESSION;
 }
@@ -61,6 +59,6 @@ export function claimSessionExit(store) {
   const key = sessionKey(store);
   const count = sessionCount(key) + 1;
   sessionCounts.set(key, count);
-  try { sessionStorage.setItem(key, String(count)); } catch { /* Use memory in this tab. */ }
+  session.set(key, String(count));
   return true;
 }

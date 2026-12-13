@@ -10,22 +10,21 @@ import { cleanText, fail } from './lib/validation';
 import { hashIp } from './lib/analytics_ip';
 import { clientIp } from './lib/request_ip';
 import { resendSettings, sendEmail } from './lib/resend';
+import { nextDelivery } from './lib/email_delivery';
 import { supportReplyEmail, supportReplySubject, supportUrl, type SupportReply } from './emails';
-import { emailStatus } from './schema';
+import { emailStatus, requestStatus } from './schema';
 import { purchasePresentation } from '../shared/checkout-content.js';
+import { EMAIL_MAX, EMAIL_PATTERN, MESSAGE_MAX, MESSAGE_MIN, REPLY_MAX } from '../shared/limits.js';
 
 // Public support form of a store (/soporte). No session: anyone with the link can write,
-// so the server validates every field and bounds how often one email or address can send.
-export const MESSAGE_MIN = 10;
-export const MESSAGE_MAX = 2000;
+// so the server validates every field (lengths in shared/limits.js) and bounds how often one
+// email or address can send.
 const EMAIL_LIMIT = 3; // per email, every 10 minutes
 const EMAIL_WINDOW_MS = 10 * 60_000;
 const IP_LIMIT = 10; // per network address, every hour
 const IP_WINDOW_MS = 60 * 60_000;
 // Recent orders searched for one bought with the same email.
 const ORDER_SCAN = 500;
-
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // ---------------------------------------------------------------------------------------
 // Chat access. The buyer has no account: each conversation has a private key,
@@ -78,7 +77,7 @@ async function conversation(ctx: QueryCtx, request: Doc<'contactRequests'>) {
 
 export function cleanEmail(value: string) {
   const email = value.trim().toLowerCase();
-  if (!email || email.length > 254 || !EMAIL.test(email)) fail('Email: ingresá un email válido.');
+  if (!email || email.length > EMAIL_MAX || !EMAIL_PATTERN.test(email)) fail('Email: ingresá un email válido.');
   return email;
 }
 
@@ -167,11 +166,7 @@ export const send = mutation({
 // Panel: the store's support inbox. Admins only.
 const LIST_LIMIT = 200;
 const COUNT_LIMIT = 100;
-const filter = v.union(v.literal('open'), v.literal('closed'), v.literal('all'));
-// The length of one reply.
-export const REPLY_MAX = 5000;
-const MAX_ATTEMPTS = 5;
-const RETRY_BASE_MS = 60_000;
+const filter = v.union(...requestStatus.members, v.literal('all'));
 
 export const list = query({
   args: { storeId: v.id('stores'), status: v.optional(filter) },
@@ -219,7 +214,7 @@ export const counts = query({
   args: { storeId: v.id('stores') },
   handler: async (ctx, { storeId }) => {
     await requireAdmin(ctx);
-    const count = async (status: 'open' | 'closed') => (await ctx.db.query('contactRequests').withIndex('by_store_status', q => q.eq('storeId', storeId).eq('status', status)).take(COUNT_LIMIT + 1)).length;
+    const count = async (status: typeof requestStatus.type) => (await ctx.db.query('contactRequests').withIndex('by_store_status', q => q.eq('storeId', storeId).eq('status', status)).take(COUNT_LIMIT + 1)).length;
     return { open: await count('open'), closed: await count('closed'), limit: COUNT_LIMIT };
   },
 });
@@ -242,7 +237,7 @@ export const openByStore = query({
 });
 
 export const setStatus = mutation({
-  args: { id: v.id('contactRequests'), status: v.union(v.literal('open'), v.literal('closed')) },
+  args: { id: v.id('contactRequests'), status: requestStatus },
   handler: async (ctx, { id, status }) => {
     await requireAdmin(ctx);
     const row = await ctx.db.get(id);
@@ -358,7 +353,7 @@ export const sendReply = internalAction({
     const data: ReplyContext | null = await ctx.runQuery(internal.contact_requests.replyContext, { replyId });
     if (!data || data.email.status !== 'pending') return;
     const attempts = data.email.attempts + 1;
-    const done = (status: 'sent' | 'failed' | 'skipped', error?: string) =>
+    const done = (status: 'skipped', error: string) =>
       ctx.runMutation(internal.contact_requests.recordReply, { replyId, status, attempts, error });
 
     const settings = resendSettings();
@@ -367,11 +362,7 @@ export const sendReply = internalAction({
     // The email asks the buyer to answer through the support form; a direct answer still
     // goes to EMAIL_REPLY_TO when it is set, like the purchase email.
     const result = await sendEmail(settings.apiKey, { ...message, from: settings.from, replyTo: settings.replyTo }, `support-reply-${replyId}${data.email.round ? `-${data.email.round}` : ''}`);
-    if (result.ok === true) return await done('sent');
-    console.error('Resend support reply failed', result.error, attempts);
-    if (result.retryable && attempts < MAX_ATTEMPTS) {
-      return await ctx.runMutation(internal.contact_requests.recordReply, { replyId, status: 'pending', attempts, error: result.error, retryInMs: RETRY_BASE_MS * 2 ** (attempts - 1) });
-    }
-    return await done('failed', result.error);
+    if (result.ok === false) console.error('Resend support reply failed', result.error, attempts);
+    return await ctx.runMutation(internal.contact_requests.recordReply, { replyId, attempts, ...nextDelivery(result, attempts) });
   },
 });

@@ -39,9 +39,44 @@ export function fromMinor(amount, currency) {
   return amount ? (amount / 10 ** digits(currency)).toFixed(digits(currency)) : '';
 }
 
-export function formatDate(timestamp) {
-  return new Intl.DateTimeFormat(business.locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: business.timeZone }).format(timestamp);
-}
+// The panel is in Spanish: every number and date it shows is written in this one locale, and
+// nobody else in the panel calls Intl. Amounts keep their own formatter (formatMoney).
+export const PANEL_LOCALE = 'es-AR';
+
+const numberFormat = options => new Intl.NumberFormat(PANEL_LOCALE, options);
+const dateFormat = options => new Intl.DateTimeFormat(PANEL_LOCALE, options);
+const formats = {
+  number: numberFormat(),
+  decimal: numberFormat({ maximumFractionDigits: 2 }),
+  compact: numberFormat({ notation: 'compact', maximumFractionDigits: 1 }),
+  percent: numberFormat({ style: 'percent', maximumFractionDigits: 1 }),
+  rate: numberFormat({ style: 'percent', maximumFractionDigits: 2 }),
+  // 24-hour clock, as Spanish writes the time.
+  date: dateFormat({ dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23', timeZone: business.timeZone }),
+  clock: dateFormat({ timeZone: business.timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),
+  day: dateFormat({ day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }),
+  weekday: dateFormat({ weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }),
+};
+
+// A count of people, purchases or anything else that is not money.
+export const formatNumber = value => formats.number.format(value);
+// A ratio that is not a percentage (ROAS, sales needed), with up to two decimals.
+export const formatDecimal = value => formats.decimal.format(value);
+// Chart axes: 1,2 K instead of 1.200.
+export const formatCompact = value => formats.compact.format(value);
+// `value` is a fraction (0.25 is 25 %). A share of a total, with one decimal.
+export const formatPercent = value => formats.percent.format(value);
+// A conversion or click rate, which is small enough to need two decimals.
+export const formatRate = value => formats.rate.format(value);
+
+// A moment, in the time zone of the business: date and time, or the time alone.
+export const formatDate = timestamp => formats.date.format(timestamp);
+export const formatClock = timestamp => formats.clock.format(timestamp);
+// A business day is a YYYY-MM-DD key already in the business time zone; noon UTC keeps the date.
+const dayDate = day => new Date(`${day}T12:00:00Z`);
+export const formatDay = day => formats.day.format(dayDate(day));
+// The same day without the year and with its weekday, for the tooltip of a daily chart.
+export const formatWeekday = day => formats.weekday.format(dayDate(day));
 
 // Server validation messages are written for people; anything else gets the fallback.
 export function errorText(error, fallback = 'No se pudo completar la acción. Volvé a intentar.') {

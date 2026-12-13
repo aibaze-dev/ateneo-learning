@@ -1,6 +1,6 @@
 import { storeProductDescription, storeProductName } from '../shared/product-copy.js';
 import { v } from 'convex/values';
-import { buyerOrders } from './lib/buyer_orders';
+import { BOUGHT_STATUSES, buyerOrders } from './lib/buyer_orders';
 import { isSelling, marketName } from './lib/sale';
 import { internal } from './_generated/api';
 import { internalAction, internalMutation, internalQuery, query } from './lib/functions';
@@ -9,24 +9,23 @@ import { requireAdmin } from './lib/permissions';
 import { emailKey } from './lib/buyer_email';
 import { purchaseContent } from './lib/purchase';
 import { resendSettings, sendEmail } from './lib/resend';
+import { nextDelivery } from './lib/email_delivery';
 import { checkoutUrl, recoveryEmail, type Recovery } from './emails';
 import { emailStatus, recoveryCopy, recoveryStep } from './schema';
 import { plain, quizProfile, type RecoveryProfile } from './lib/recovery_profile';
 import { personalizeRecovery, type RecoveryCopy, type RecoveryInput } from './lib/recovery_ai';
 import { isRecoveryError, RECOVERY_DELAYS_MS, RECOVERY_PAUSE_MS } from '../shared/recovery.js';
 import { purchasePresentation } from '../shared/checkout-content.js';
+import { NAME_MAX } from '../shared/limits.js';
 
 // "Checkouts fallidos" in the panel: people who typed their email in the checkout and never
 // bought, and the recovery emails they get on their own. The panel only watches. One person
 // per email (ignoring case and spaces) with an expired or rejected order in the store and no
 // paid, held or refunded one in any store of its offer. Post-purchase offers are left out: whoever saw one had paid.
 const FAILED_STATUSES = ['expired', 'failed'] as const;
-const BOUGHT_STATUSES = ['paid', 'needs_review', 'refunded'] as const;
 const LIST_LIMIT = 300;
 // The panel shows "100+" past this many.
 const COUNT_LIMIT = 100;
-const MAX_ATTEMPTS = 5;
-const RETRY_BASE_MS = 60_000;
 // An automatic email is left out when another one went out this recently.
 const AUTOMATIC_GAP_MS = 12 * 3_600_000;
 // Emails planned for the orders that started theirs before `recoverySteps` was saved.
@@ -34,7 +33,7 @@ const LEGACY_STEPS = 2;
 
 // Someone who bought the offer in any of its stores already has it: a checkout they left in
 // another market is not chased.
-async function hasBought(ctx: QueryCtx, storeId: Id<'stores'>, key: string) {
+async function boughtOffer(ctx: QueryCtx, storeId: Id<'stores'>, key: string) {
   const store = await ctx.db.get(storeId);
   return store ? (await buyerOrders(ctx, store.offerId, key, [...BOUGHT_STATUSES])).length > 0 : false;
 }
@@ -84,7 +83,7 @@ export const automation = query({
         name: order.buyer?.name ?? '',
         startedAt,
         status: order.status,
-        bought: await hasBought(ctx, storeId, key),
+        bought: await boughtOffer(ctx, storeId, key),
         currency: order.currency,
         total: order.total,
         items: order.items.map(item => ({ name: item.name, role: item.role })),
@@ -106,7 +105,7 @@ export const automation = query({
     let untracked = 0;
     for (const [key, failed] of await failedByEmail(ctx, storeId)) {
       if (untracked > COUNT_LIMIT) break;
-      if (failed.some(order => order.recoveryStartedAt !== undefined) || await hasBought(ctx, storeId, key)) continue;
+      if (failed.some(order => order.recoveryStartedAt !== undefined) || await boughtOffer(ctx, storeId, key)) continue;
       untracked += 1;
     }
     return { rows, limit: LIST_LIMIT, untracked, untrackedLimit: COUNT_LIMIT, configured: Boolean(resendSettings()) };
@@ -142,7 +141,7 @@ export async function scheduleRecovery(ctx: MutationCtx, orderId: Id<'orders'>) 
   // One sequence per person and offer: a checkout left in another of its markets within the
   // pause does not start a second one.
   const started = (await buyerOrders(ctx, order.offerId, key, [...FAILED_STATUSES])).some(other => other.recoveryStartedAt !== undefined && now - other.recoveryStartedAt < RECOVERY_PAUSE_MS);
-  if (started || await hasBought(ctx, order.storeId, key)) return;
+  if (started || await boughtOffer(ctx, order.storeId, key)) return;
   await ctx.db.patch(orderId, { recoveryStartedAt: now, recoverySteps: RECOVERY_DELAYS_MS.length });
   for (const [index, delay] of RECOVERY_DELAYS_MS.entries()) await ctx.scheduler.runAfter(delay, internal.recovery.sendAutomatic, { orderId, step: (index + 1) as RecoveryStep });
 }
@@ -162,7 +161,7 @@ export const sendAutomatic = internalMutation({
     if (previous.some(row => row.sequence?.orderId === orderId && row.sequence.step === step)) return null;
     const [last] = await failedOrders(ctx, storeId, key);
     const store = await ctx.db.get(storeId);
-    const reason = !last || await hasBought(ctx, storeId, key) ? 'status_changed'
+    const reason = !last || await boughtOffer(ctx, storeId, key) ? 'status_changed'
       : !(await isSelling(ctx, store)) ? 'store_inactive'
       : !resendSettings() ? 'not_configured'
       : Date.now() - lastEmailAt(previous) < AUTOMATIC_GAP_MS ? 'recent_email' : undefined;
@@ -198,14 +197,14 @@ async function buildContext(ctx: QueryCtx, storeId: Id<'stores'>, key: string, o
   const description = plain(storeProductDescription(main, language), 600);
   return {
     // Bought in the meantime: the email is not sent.
-    bought: await hasBought(ctx, storeId, key),
+    bought: await boughtOffer(ctx, storeId, key),
     to: order.buyer?.email ?? '', name: order.buyer?.name ?? '',
     storeName: content?.footer?.brandName || storeProductName(main, language) || items[mainIndex]?.name || '', language,
     checkoutUrl: checkoutUrl(store.subdomain || ''),
     items,
     presentation: purchasePresentation(content, language),
     personal: {
-      language, name: (order.buyer?.name ?? '').trim().slice(0, 100),
+      language, name: (order.buyer?.name ?? '').trim().slice(0, NAME_MAX),
       status: order.status === 'failed' ? 'failed' : 'expired',
       attempts: (await failedOrders(ctx, storeId, key)).length,
       product: { name: order.items[mainIndex]?.name ?? '', description },
@@ -275,7 +274,7 @@ export const deliver = internalAction({
     const data: RecoveryContext | null = await ctx.runQuery(internal.recovery.context, { recoveryId });
     if (!data || data.delivery.status !== 'pending') return;
     const attempts = data.delivery.attempts + 1;
-    const done = (status: 'sent' | 'failed' | 'skipped', error?: string) =>
+    const done = (status: 'skipped', error: string) =>
       ctx.runMutation(internal.recovery.record, { recoveryId, status, attempts, error });
     const settings = resendSettings();
     if (!settings) return await done('skipped', 'not_configured');
@@ -290,12 +289,8 @@ export const deliver = internalAction({
     }
     const message = recoveryEmail({ ...data, copy });
     const result = await sendEmail(settings.apiKey, { ...message, from: settings.from, replyTo: settings.replyTo }, `recovery-${recoveryId}`);
-    if (result.ok === true) return await done('sent');
-    console.error('Resend recovery email failed', result.error, attempts);
-    if (result.retryable && attempts < MAX_ATTEMPTS) {
-      return await ctx.runMutation(internal.recovery.record, { recoveryId, status: 'pending', attempts, error: result.error, retryInMs: RETRY_BASE_MS * 2 ** (attempts - 1) });
-    }
-    return await done('failed', result.error);
+    if (result.ok === false) console.error('Resend recovery email failed', result.error, attempts);
+    return await ctx.runMutation(internal.recovery.record, { recoveryId, attempts, ...nextDelivery(result, attempts) });
   },
 });
 

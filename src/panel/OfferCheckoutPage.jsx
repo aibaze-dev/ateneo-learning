@@ -5,7 +5,7 @@ import { api } from '@/lib/api.js';
 import { EmptyState, Field, PageSkeleton } from '@/components/Field.jsx';
 import { NativeSelect } from '@/components/ui/native-select';
 import { usePanelContext } from './PanelContext.jsx';
-import { offerPath, productsPath, storePath } from '@/lib/panel-routes.js';
+import { QUERY, STORE_SECTIONS, marketSearch, offerPath, productsPath, storeSectionPath } from '@/lib/panel-routes.js';
 import { CheckoutEditor } from './CheckoutEditor.jsx';
 import { UploadContext, useMediaUpload } from './ImageField.jsx';
 
@@ -17,7 +17,7 @@ export default function OfferCheckoutPage() {
   const [params] = useSearchParams();
   const { offer } = usePanelContext();
   const markets = offer.stores;
-  const market = markets.find(row => row._id === params.get('mercado'))
+  const market = markets.find(row => row._id === params.get(QUERY.market))
     ?? markets.find(row => row.language === offer.sourceLanguage) ?? markets[0];
   const checkout = useQuery(api.offerCheckout.get, { offerId });
   const products = useQuery(api.products.list, { offerId });
@@ -57,14 +57,14 @@ export default function OfferCheckoutPage() {
         <Link to={productsPath(offerId)} className="text-sm underline underline-offset-4">Editar productos, bonos y extras</Link>
       </div>
       {market && <Field label="Mercado de la vista previa">{ids =>
-        <NativeSelect {...ids} value={market._id} onChange={event => navigate({ pathname, search: '?mercado=' + event.target.value, hash }, { replace: true })}>
+        <NativeSelect {...ids} value={market._id} onChange={event => navigate({ pathname, search: marketSearch(event.target.value), hash }, { replace: true })}>
           {markets.map(row => <option key={row._id} value={row._id}>{findLanguage(row.language)?.name} · {row.subdomain || 'Sin dirección'}</option>)}
         </NativeSelect>}
       </Field>}
     </div>
     {!market ? <p className="text-sm">Podés preparar el diseño. <Link className="underline" to={offerPath(offerId)}>Abrí un mercado para ver la compra.</Link></p>
       : !preview ? <p role="status">Cargando vista previa…</p>
-      : !preview.sale && <p className="text-sm" role="status">Para ver la compra, revisá el producto principal, su traducción y sus <Link className="underline" to={`${storePath(market._id)}/precios`}>precios en este mercado</Link>.</p>}
+      : !preview.sale && <p className="text-sm" role="status">Para ver la compra, revisá el producto principal, su traducción y sus <Link className="underline" to={storeSectionPath(market._id, STORE_SECTIONS.prices)}>precios en este mercado</Link>.</p>}
     <UploadContext.Provider value={upload}>
       <CheckoutEditor key={offerId} offer={offer} checkout={checkout} store={store} products={products} hash={hash}
         uploading={upload.pending} loadingMarket={Boolean(market && !preview)} translation={preview} onSave={save} />

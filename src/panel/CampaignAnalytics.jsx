@@ -4,12 +4,9 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { formatMoney } from '@/lib/format.js';
-import business from '@/config/businessData.json';
+import { formatMoney, formatNumber, formatPercent } from '@/lib/format.js';
 import { SOURCE_DIMENSIONS, filterByCampaign, groupSources, sortSources, topSource } from '../../shared/attribution.js';
 
-const number = new Intl.NumberFormat(business.locale);
-const percent = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 1 });
 const COLUMNS = [
   ['landingPeople', 'Personas en la landing'], ['checkoutPeople', 'Personas en el checkout'], ['purchases', 'Compras'],
   ['conversion', 'Conversión'], ['revenue', 'Facturación'],
@@ -55,7 +52,7 @@ export default function CampaignAnalytics({ sources = [], currency }) {
       {leaders.length > 0 && <dl className="grid gap-3 sm:grid-cols-3">{leaders.map(({ metric, title, row }) => <div key={metric} className="min-w-0 rounded-lg border p-3">
         <dt className="text-xs font-medium text-muted-foreground">{title}</dt>
         <dd className="mt-1 text-sm leading-5">{row
-          ? <><span className="block font-semibold break-words">{row.name}</span><span className="tabular-nums text-muted-foreground">{number.format(row[metric])}</span></>
+          ? <><span className="block font-semibold break-words">{row.name}</span><span className="tabular-nums text-muted-foreground">{formatNumber(row[metric])}</span></>
           : <span className="text-muted-foreground">Sin datos todavía</span>}</dd>
       </div>)}</dl>}
       <div className="max-h-[28rem] overflow-auto"><Table>
@@ -78,10 +75,10 @@ export default function CampaignAnalytics({ sources = [], currency }) {
               {parents(row).length > 0 && <span className="block text-xs text-muted-foreground">{parents(row).join(' › ')}</span>}
               {row.id && row.id !== row.name && <span className="block text-xs tabular-nums text-muted-foreground">ID {row.id}</span>}</>
             : <span className="text-muted-foreground">Sin campaña</span>}</TableCell>
-          <TableCell className="text-right tabular-nums">{number.format(row.landingPeople)}</TableCell>
-          <TableCell className="text-right tabular-nums">{number.format(row.checkoutPeople)}</TableCell>
-          <TableCell className="text-right font-semibold tabular-nums text-[var(--order-paid)]">{number.format(row.purchases)}</TableCell>
-          <TableCell className="text-right tabular-nums">{row.landingPeople > 0 ? percent.format(row.purchases / row.landingPeople) : '—'}</TableCell>
+          <TableCell className="text-right tabular-nums">{formatNumber(row.landingPeople)}</TableCell>
+          <TableCell className="text-right tabular-nums">{formatNumber(row.checkoutPeople)}</TableCell>
+          <TableCell className="text-right font-semibold tabular-nums text-[var(--order-paid)]">{formatNumber(row.purchases)}</TableCell>
+          <TableCell className="text-right tabular-nums">{row.landingPeople > 0 ? formatPercent(row.purchases / row.landingPeople) : '—'}</TableCell>
           <TableCell className="text-right whitespace-nowrap tabular-nums">{revenue(row)}</TableCell>
         </TableRow>)}</TableBody>
       </Table></div>

@@ -3,10 +3,9 @@ import { useConvex, useConvexConnectionState } from 'convex/react';
 import { BadgeCheck, Clock3, PanelsTopLeft, ShoppingBag, Tag } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { api } from '@/lib/api.js';
-import business from '@/config/businessData.json';
+import { formatNumber } from '@/lib/format.js';
 import { PRESENCE_REFRESH_MS, PRESENCE_WINDOW_MS } from '../../shared/analytics.js';
 
-const number = new Intl.NumberFormat(business.locale);
 const locations = [
   { key: 'landing', label: 'Landing y quiz', icon: PanelsTopLeft },
   { key: 'checkout', label: 'Checkout', icon: ShoppingBag },
@@ -73,10 +72,10 @@ function Presence({ data, status, delta, allStores }) {
     <div className="presence-grid">
       <div className="presence-total">
         <div className="presence-ring" style={segments ? { background: `conic-gradient(${segments.join(', ')})` } : undefined}>
-          <strong className="presence-number" key={data?.total}>{data ? number.format(data.total) : '—'}</strong>
+          <strong className="presence-number" key={data?.total}>{data ? formatNumber(data.total) : '—'}</strong>
         </div>
         <div className="min-w-0 space-y-1"><p className="text-sm font-semibold">{allStores ? 'Sesiones en todas las tiendas' : 'Sesiones en la tienda'}</p>
-          {delta != null && <p className="presence-caption text-xs">{delta === 0 ? 'Sin cambios' : (delta > 0 ? '+' : '−') + number.format(Math.abs(delta))} desde la lectura anterior</p>}
+          {delta != null && <p className="presence-caption text-xs">{delta === 0 ? 'Sin cambios' : (delta > 0 ? '+' : '−') + formatNumber(Math.abs(delta))} desde la lectura anterior</p>}
         </div>
       </div>
       <dl className="presence-locations">{locations.map(({ key, label, icon: Icon }) => {
@@ -84,7 +83,7 @@ function Presence({ data, status, delta, allStores }) {
         const share = data?.total ? value / data.total * 100 : 0;
         return <div key={key} className="presence-stage" style={{ '--stage-color': `var(--presence-${key})` }}>
           <dt><Icon size={15} aria-hidden="true" />{label}</dt>
-          <dd><strong key={value} className="presence-stage-number">{value != null ? number.format(value) : '—'}</strong>
+          <dd><strong key={value} className="presence-stage-number">{value != null ? formatNumber(value) : '—'}</strong>
             {data?.total > 0 && <span className="presence-caption">{Math.round(share)}%</span>}
           </dd>
           <div className="presence-track" aria-hidden="true"><span style={{ transform: `scaleX(${share / 100})` }} /></div>

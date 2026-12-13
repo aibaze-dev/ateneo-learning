@@ -4,7 +4,7 @@ import { useQuery } from 'convex/react';
 import { Receipt } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { formatDate, formatMoney } from '@/lib/format.js';
-import { storePath } from '@/lib/panel-routes.js';
+import { STORE_SECTIONS, storeSectionPath } from '@/lib/panel-routes.js';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { PageSkeleton } from '@/components/Field.jsx';
@@ -38,7 +38,7 @@ export default function RecentSales() {
                 <TableCell className="text-muted-foreground sm:whitespace-nowrap">{formatDate(sale.paidAt)}</TableCell>
                 <TableCell className="min-w-28 sm:min-w-40">
                   {sale.storeName
-                    ? <Link to={storePath(sale.storeId) + '/cobros'} className="font-medium underline underline-offset-4">{sale.storeName}</Link>
+                    ? <Link to={storeSectionPath(sale.storeId, STORE_SECTIONS.orders)} className="font-medium underline underline-offset-4">{sale.storeName}</Link>
                     : <span className="text-muted-foreground">Tienda eliminada</span>}
                   {sale.isPostPurchase && <span className="mt-0.5 block text-xs text-muted-foreground">Oferta post-compra</span>}
                 </TableCell>

@@ -3,9 +3,8 @@ import { CHECKOUT_DEFAULTS, checkoutConfig, checkoutOptions } from '../shared/ch
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
 import { normalizeCheckout } from '../shared/checkout-content.js';
-import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, content, product, openStore, openCheckout, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, content, product, openStore, openCheckout, WEBHOOK_SECRET, ADMIN, rows, paidSession as paid, startCheckout } from './helpers';
 
-const ADMIN = 'owner@example.com';
 beforeEach(() => {
   vi.stubEnv('ADMIN_EMAILS', ` ${ADMIN.toUpperCase()} , second@example.com`);
   vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_only');
@@ -42,13 +41,8 @@ const repriced = (prices, productId, change) => prices.some(entry => entry.produ
   : [...prices, { productId, ...change }];
 
 const attempt = () => crypto.randomUUID();
-const start = (t, upsellProductIds = [], attemptId = attempt()) =>
-  t.action(api.checkout.start, { subdomain: 'inversion', upsellProductIds, attemptId, via: 'path' });
-const paidSession = (sessionId, amount, extra = {}) => stripeEvent('checkout.session.completed', {
-  id: sessionId, payment_status: 'paid', payment_intent: `pi_${sessionId}`, amount_total: amount, currency: 'usd',
-  customer_details: { email: 'buyer@example.com', name: 'Compradora' }, ...extra,
-});
-const rows = (t, table) => t.run(ctx => ctx.db.query(table).collect());
+const start = (t, upsellProductIds = [], attemptId = attempt()) => startCheckout(t, { upsellProductIds, attemptId });
+const paidSession = (sessionId, amount, extra = {}) => paid(sessionId, amount, { customer_details: { email: 'buyer@example.com', name: 'Compradora' }, ...extra });
 
 describe('panel access', () => {
   it('rejects anonymous visitors and accounts outside ADMIN_EMAILS on every panel function', async () => {

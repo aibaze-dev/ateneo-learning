@@ -4,7 +4,7 @@ import { useMutation, useQuery } from 'convex/react';
 import { ArrowLeft, Check, LoaderCircle, Plus, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { errorText } from '@/lib/format.js';
-import { offerPath, offersPath, productsPath } from '@/lib/panel-routes.js';
+import { OFFER_SECTIONS, newProductPath, offerPath, offerSectionPath, offersPath, productPath, productsPath } from '@/lib/panel-routes.js';
 import { browserLanguage, findLanguage } from '../../shared/languages.js';
 import { MAX_PIXELS } from '../../shared/pixels.js';
 import { Button } from '@/components/ui/button';
@@ -14,11 +14,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
 import { MarketFields, marketArgs } from './MarketFields.jsx';
 import { usePanelContext } from './PanelContext.jsx';
+import { MAX_DISCOUNT_PERCENT } from '../../shared/limits.js';
 
 const TITLES = { settings: 'Configuración de la oferta', post: 'Oferta post-compra', downsell: 'Downsell' };
 
-// Whole percentage between 1 and 90, or NaN.
-const percentOf = text => (/^\d{1,2}$/.test(String(text).trim()) && Number(text) >= 1 && Number(text) <= 90 ? Number(text) : NaN);
+// A discount as the server takes it: a whole percentage from 1 to MAX_DISCOUNT_PERCENT, or NaN.
+const PERCENT_RANGE = `Entero entre 1 y ${MAX_DISCOUNT_PERCENT}`;
+const PERCENT_DIGITS = String(MAX_DISCOUNT_PERCENT).length;
+function percentOf(text) {
+  const value = String(text).trim();
+  return /^\d+$/.test(value) && value.length <= PERCENT_DIGITS && Number(value) >= 1 && Number(value) <= MAX_DISCOUNT_PERCENT ? Number(value) : NaN;
+}
 
 function fromOffer(offer) {
   return {
@@ -34,7 +40,7 @@ function fromOffer(offer) {
 function toArgs(form, section, hasPost) {
   const percent = (text, label) => {
     const value = percentOf(text);
-    if (Number.isNaN(value)) throw new Error(`${label}: ingresá un porcentaje entero entre 1 y 90.`);
+    if (Number.isNaN(value)) throw new Error(`${label}: ingresá un porcentaje entero entre 1 y ${MAX_DISCOUNT_PERCENT}.`);
     return value;
   };
   if (section === 'settings') return { name: form.name, tracking: { metaPixelIds: form.metaPixelIds.map(id => id.trim()).filter(Boolean) } };
@@ -75,7 +81,7 @@ export default function OfferFormPage({ section = 'settings' }) {
 
   const set = change => { setSaved(false); setForm(current => ({ ...current, ...change })); };
   const postProduct = products?.find(product => product.role === 'post_purchase');
-  const percentInput = (props, value, onChange) => <Input {...props} inputMode="numeric" placeholder="25" maxLength={2} value={value} onChange={event => onChange(event.target.value)} disabled={busy} />;
+  const percentInput = (props, value, onChange) => <Input {...props} inputMode="numeric" placeholder="25" maxLength={PERCENT_DIGITS} value={value} onChange={event => onChange(event.target.value)} disabled={busy} />;
 
   async function submit(event) {
     event.preventDefault();
@@ -168,13 +174,13 @@ export default function OfferFormPage({ section = 'settings' }) {
       <CardHeader><CardTitle>Oferta post-compra</CardTitle><CardDescription>Se ofrece después del primer pago y se cobra con un segundo checkout. Si el comprador la rechaza, sigue a sus entregables.</CardDescription></CardHeader>
       <CardContent className="space-y-5">
         {postProduct
-          ? <p className="text-sm leading-6">Producto: <Link className="underline underline-offset-4" to={`${productsPath(offerId)}/${postProduct._id}`}>{postProduct.name}</Link>. Su precio se carga en cada tienda; una tienda sin precio no la ofrece.</p>
-          : <p className="text-sm leading-6 text-muted-foreground">Esta oferta todavía no tiene un producto de post-compra. <Link className="underline underline-offset-4" to={`${productsPath(offerId)}/nuevo?rol=post_purchase`}>Agregarlo</Link></p>}
+          ? <p className="text-sm leading-6">Producto: <Link className="underline underline-offset-4" to={productPath(offerId, postProduct._id)}>{postProduct.name}</Link>. Su precio se carga en cada tienda; una tienda sin precio no la ofrece.</p>
+          : <p className="text-sm leading-6 text-muted-foreground">Esta oferta todavía no tiene un producto de post-compra. <Link className="underline underline-offset-4" to={newProductPath(offerId, 'post_purchase')}>Agregarlo</Link></p>}
         <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
           <input type="checkbox" className="size-5 accent-primary" checked={form.postEnabled} onChange={event => set({ postEnabled: event.target.checked })} disabled={busy || (!postProduct && !form.postEnabled)} />
           Ofrecer un producto después de la compra
         </label>
-        <p className="text-sm leading-6 text-muted-foreground">El nombre y la descripción se toman del producto. Los beneficios y el video se configuran en Post-compra del checkout. El descuento que se ofrece si el comprador responde «No, gracias» {form.postDownPercent ? `(hoy ${form.postDownPercent}%) ` : ''}se configura en <Link to={`${offerPath(offerId)}/downsell`} className="underline">Downsell</Link>.</p>
+        <p className="text-sm leading-6 text-muted-foreground">El nombre y la descripción se toman del producto. Los beneficios y el video se configuran en Post-compra del checkout. El descuento que se ofrece si el comprador responde «No, gracias» {form.postDownPercent ? `(hoy ${form.postDownPercent}%) ` : ''}se configura en <Link to={offerSectionPath(offerId, OFFER_SECTIONS.downsell)} className="underline">Downsell</Link>.</p>
       </CardContent>
     </Card>}
 
@@ -187,7 +193,7 @@ export default function OfferFormPage({ section = 'settings' }) {
             Ofrecer un descuento al intentar salir
           </label>
           {form.downEnabled && <div className="grid gap-5">
-            <Field label="Descuento %" hint="Entero entre 1 y 90, sobre el precio del producto principal de cada tienda.">{props => percentInput(props, form.downPercent, downPercent => set({ downPercent }))}</Field>
+            <Field label="Descuento %" hint={`${PERCENT_RANGE}, sobre el precio del producto principal de cada tienda.`}>{props => percentInput(props, form.downPercent, downPercent => set({ downPercent }))}</Field>
             <p className="text-sm leading-6">El popup y su página usan el idioma del mercado. Podés verlos en la pestaña Popups del checkout.</p>
             <VideoField label="Video VSL de la oferta (opcional)" hint="Se muestra en la página de la oferta con descuento. Vacío: sin video." value={form.downVideoUrl} onChange={downVideoUrl => set({ downVideoUrl })} disabled={busy} />
           </div>}
@@ -197,8 +203,8 @@ export default function OfferFormPage({ section = 'settings' }) {
         <CardHeader><CardTitle>Downsell de la oferta post-compra</CardTitle><CardDescription>Si el comprador responde «No, gracias» a la oferta post-compra, se le ofrece el mismo producto con este descuento. Si también lo rechaza y vuelve a la página, se le ofrece una última vez con 10 puntos más de descuento (o 10% si no hay descuento configurado).</CardDescription></CardHeader>
         <CardContent className="space-y-5">
           {form.postEnabled
-            ? <Field label="Descuento % (opcional)" hint="Entero entre 1 y 90, sobre el precio de la oferta post-compra de cada tienda. Vacío: sin downsell.">{props => percentInput(props, form.postDownPercent, postDownPercent => set({ postDownPercent }))}</Field>
-            : <p className="text-sm leading-6 text-muted-foreground">Esta oferta no tiene la post-compra activa. Activala en <Link to={`${offerPath(offerId)}/post-compra`} className="underline">Oferta post-compra</Link> para configurar su downsell.</p>}
+            ? <Field label="Descuento % (opcional)" hint={`${PERCENT_RANGE}, sobre el precio de la oferta post-compra de cada tienda. Vacío: sin downsell.`}>{props => percentInput(props, form.postDownPercent, postDownPercent => set({ postDownPercent }))}</Field>
+            : <p className="text-sm leading-6 text-muted-foreground">Esta oferta no tiene la post-compra activa. Activala en <Link to={offerSectionPath(offerId, OFFER_SECTIONS.postPurchase)} className="underline">Oferta post-compra</Link> para configurar su downsell.</p>}
         </CardContent>
       </Card>
     </>}

@@ -12,13 +12,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
 import { MarketLabel } from './PanelContext.jsx';
 import { BASE_CURRENCY } from '../../shared/currencies.js';
+import { PRODUCT_ROLES } from './product-roles.js';
 
-// What each role asks for. A bonus is free: its only amount is the value shown struck through.
-const ROLES = {
-  main: { title: 'Producto principal', price: 'Precio', reference: 'Precio tachado (opcional)', required: true },
-  bonus: { title: 'Bonos gratis', reference: 'Valor de referencia (opcional)', note: 'Se incluyen sin costo. El valor es informativo y nunca se cobra.' },
-  upsell: { title: 'Extras en el checkout', price: 'Precio', reference: 'Precio tachado (opcional)', note: 'Un extra sin precio no se ofrece en esta tienda.' },
-  post_purchase: { title: 'Oferta post-compra', price: 'Precio', note: 'Sin precio, esta tienda no muestra la oferta post-compra.' },
+// The amounts each role asks for in a market. A bonus is free: its only amount is the value
+// shown struck through.
+const AMOUNTS = {
+  main: { price: 'Precio', reference: 'Precio tachado (opcional)' },
+  bonus: { reference: 'Valor de referencia (opcional)', note: 'Se incluyen sin costo. El valor es informativo y nunca se cobra.' },
+  upsell: { price: 'Precio', reference: 'Precio tachado (opcional)', note: 'Un extra sin precio no se ofrece en esta tienda.' },
+  post_purchase: { price: 'Precio', note: 'Sin precio, esta tienda no muestra la oferta post-compra.' },
 };
 
 // The price table of one store: every product of its offer, in the base currency.
@@ -61,8 +63,8 @@ export default function StorePricesPage() {
         const row = form[product._id] ?? {};
         const name = storeProductName(product, store.language);
         const amount = (text, label, min = 1) => typedAmount(text, currency, `${label} de «${name}»`, min);
-        const price = ROLES[product.role].price ? amount(row.price, 'Precio') : undefined;
-        const reference = ROLES[product.role].reference ? amount(row.reference, product.role === 'bonus' ? 'Valor' : 'Precio tachado', product.role === 'bonus' ? 0 : 1) : undefined;
+        const price = AMOUNTS[product.role].price ? amount(row.price, 'Precio') : undefined;
+        const reference = AMOUNTS[product.role].reference ? amount(row.reference, product.role === 'bonus' ? 'Valor' : 'Precio tachado', product.role === 'bonus' ? 0 : 1) : undefined;
         if (product.role === 'main' && price === undefined) throw new Error('Cargá el precio del producto principal.');
         return price === undefined && reference === undefined ? [] : [{ productId: product._id, ...(price !== undefined ? { price } : {}), ...(reference !== undefined ? { reference } : {}) }];
       });
@@ -79,11 +81,12 @@ export default function StorePricesPage() {
       <h1 className="text-3xl font-semibold tracking-tight">Precios</h1>
       <p className="text-sm leading-6 text-muted-foreground"><MarketLabel store={store} /> · Los productos son los de la oferta; acá definís cuánto cuesta cada uno en esta tienda. Los cambios se aplican sin volver a publicar. <Link className="underline underline-offset-4" to={productsPath(store.offerId)}>Editar productos</Link></p>
     </div>
-    {Object.entries(ROLES).map(([role, config]) => {
+    {PRODUCT_ROLES.map(({ role, title }) => {
+      const config = AMOUNTS[role];
       const items = products.filter(product => product.role === role);
       if (!items.length) return null;
       return <Card key={role}>
-        <CardHeader><CardTitle>{config.title}</CardTitle>{config.note && <CardDescription>{config.note}</CardDescription>}</CardHeader>
+        <CardHeader><CardTitle>{title}</CardTitle>{config.note && <CardDescription>{config.note}</CardDescription>}</CardHeader>
         <CardContent className="space-y-5">{items.map(product => <fieldset key={product._id} className="grid gap-3 sm:grid-cols-[1.4fr_1fr_1fr] sm:items-end">
           <legend className="sr-only">{product.name}</legend>
           <p className="text-sm font-medium break-words sm:pb-3">{storeProductName(product, store.language)}</p>

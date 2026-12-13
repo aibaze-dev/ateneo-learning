@@ -1,16 +1,14 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import business from '@/config/businessData.json';
+import { formatNumber, formatPercent } from '@/lib/format.js';
 
 const labels = { mobile: 'Celular', desktop: 'Computadora', tablet: 'Tablet', unknown: 'Sin identificar' };
-const number = new Intl.NumberFormat(business.locale);
-const percent = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 1 });
 
 function Count({ value, total, color }) {
   return <TableCell className="text-right tabular-nums">
-    <span className="font-semibold">{number.format(value)}</span>
+    <span className="font-semibold">{formatNumber(value)}</span>
     {total > 0 && <div className="mt-1 flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
       <span aria-hidden="true" className="h-1.5 w-10 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full" style={{ width: `${value / total * 100}%`, backgroundColor: color }} /></span>
-      <span className="text-xs text-muted-foreground">{percent.format(value / total)}</span>
+      <span className="text-xs text-muted-foreground">{formatPercent(value / total)}</span>
     </div>}
   </TableCell>;
 }

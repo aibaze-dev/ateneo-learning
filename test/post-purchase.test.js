@@ -46,7 +46,7 @@ describe('editable popups and their preview map', () => {
   it('starts each reload at the initial offer even after all previous stages and reopens were used', () => {
     const counts = { visibility: 1, mouse: 2 };
     const storage = new Map([['post-offer:reload', JSON.stringify({ declined: ['offer', 'downsell', 'final'], reopens: counts })]]);
-    vi.stubGlobal('sessionStorage', { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) });
+    vi.stubGlobal('window', { sessionStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) } });
     try {
       for (let load = 0; load < 3; load++) {
         const funnel = funnelStore.read('reload');

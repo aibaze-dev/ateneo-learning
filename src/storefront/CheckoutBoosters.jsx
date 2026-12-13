@@ -4,24 +4,20 @@ import { useEffect, useState } from 'react';
 import { BadgeCheck, Clock, EyeOff, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { productDiscount } from './offer-totals.js';
 import { checkoutTimeLeft } from './checkoutSignals.js';
+import { sessionOrMemory as storage, storageKeys } from './storage.js';
 
 // Optional conversion pieces of the checkout (CHECKOUT_BOOST_FLAGS). All of them are simulated
 // per visitor: they never change prices, orders or the life of Stripe's session.
 
-const memory = new Map();
 // Whether `value` is a number from `low` to `high`, both included.
 const within = (value, low, high) => Number.isFinite(value) && Math.min(Math.max(value, low), high) === value;
-function visitorStorage() {
-  try { window.sessionStorage.getItem('checkout-boost:probe'); return window.sessionStorage; }
-  catch { return { getItem: key => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, value) }; }
-}
 
 // The deadline saved for this visitor, or a new one when there is none or it already passed.
-function urgencyDeadline(storage, key, length, time) {
-  const saved = Number(storage.getItem(key));
+function urgencyDeadline(key, length, time) {
+  const saved = Number(storage.get(key));
   if (within(saved, time + 1, time + length)) return saved;
   const next = time + length;
-  try { storage.setItem(key, String(next)); } catch { /* keeps going in memory */ }
+  storage.set(key, String(next));
   return next;
 }
 
@@ -29,18 +25,17 @@ function urgencyDeadline(storage, key, length, time) {
 // The saved deadline is read on the first render, so a reload does not flash the full time.
 export function useUrgencyCountdown(subdomain, minutes, { preview = false } = {}) {
   const length = Math.max(1, Math.min(120, Number(minutes) || 10)) * 60_000;
-  const key = `checkout-boost:urgency:${subdomain}:${length}`;
+  const key = storageKeys.urgency(subdomain, length);
   const [now, setNow] = useState(Date.now);
-  const [deadline, setDeadline] = useState(() => preview ? null : urgencyDeadline(visitorStorage(), key, length, Date.now()));
+  const [deadline, setDeadline] = useState(() => preview ? null : urgencyDeadline(key, length, Date.now()));
   useEffect(() => {
     if (preview) return;
-    const storage = visitorStorage();
-    let current = urgencyDeadline(storage, key, length, Date.now());
+    let current = urgencyDeadline(key, length, Date.now());
     setDeadline(current);
     setNow(Date.now());
     const clock = setInterval(() => {
       const time = Date.now();
-      if (time >= current) { current = urgencyDeadline(storage, key, length, time); setDeadline(current); }
+      if (time >= current) { current = urgencyDeadline(key, length, time); setDeadline(current); }
       setNow(time);
     }, 1000);
     return () => clearInterval(clock);
@@ -50,8 +45,10 @@ export function useUrgencyCountdown(subdomain, minutes, { preview = false } = {}
 }
 
 // The spots saved for this visitor when they are still within the range the seller set.
-function savedSpots(storage, key, floor, initial) {
-  const saved = Number(storage.getItem(key));
+// Nothing saved is the start, not zero: a first visit must not read as "no spots left".
+function savedSpots(key, floor, initial) {
+  const text = storage.get(key);
+  const saved = text === null || text === '' ? NaN : Number(text);
   return Number.isInteger(saved) && within(saved, floor, initial) ? saved : initial;
 }
 
@@ -60,12 +57,11 @@ function savedSpots(storage, key, floor, initial) {
 export function useSpotsLeft(subdomain, start, { preview = false, minimum = 3, decrease = true } = {}) {
   const initial = Math.max(1, Math.round(Number(start) || 20));
   const floor = decrease ? Math.min(initial, Math.max(0, Math.round(Number(minimum) || 0))) : initial;
-  const key = `checkout-boost:spots:${subdomain}:${initial}`;
-  const [spots, setSpots] = useState(() => preview ? initial : savedSpots(visitorStorage(), key, floor, initial));
+  const key = storageKeys.spots(subdomain, initial);
+  const [spots, setSpots] = useState(() => preview ? initial : savedSpots(key, floor, initial));
   useEffect(() => {
     if (preview) { setSpots(initial); return; }
-    const storage = visitorStorage();
-    let current = savedSpots(storage, key, floor, initial);
+    let current = savedSpots(key, floor, initial);
     setSpots(current);
     let timer;
     const tick = () => {
@@ -73,7 +69,7 @@ export function useSpotsLeft(subdomain, start, { preview = false, minimum = 3, d
         if (current > floor) {
           current -= 1;
           setSpots(current);
-          try { storage.setItem(key, String(current)); } catch { /* memory only */ }
+          storage.set(key, String(current));
         }
         tick();
       }, 35_000 + Math.random() * 55_000);

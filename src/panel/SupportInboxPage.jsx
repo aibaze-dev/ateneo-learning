@@ -11,7 +11,9 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { EmptyState, ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
 import OrderStatusBadge from '@/components/OrderStatusBadge.jsx';
+import { STORE_SECTIONS, storeSectionPath } from '@/lib/panel-routes.js';
 import { usePanelContext } from './PanelContext.jsx';
+import { REPLY_MAX } from '../../shared/limits.js';
 
 const FILTERS = [
   { id: 'open', label: 'Abiertas' },
@@ -26,7 +28,6 @@ const EMPTY = {
 
 export const countLabel = (value, limit) => value > limit ? `${limit}+` : String(value);
 
-const REPLY_MAX = 5000;
 const SEND_ERRORS = {
   not_configured: 'El envío de emails no está configurado.',
   validation_error: 'El proveedor rechazó el email: revisá la dirección del comprador.',
@@ -191,12 +192,12 @@ function Request({ request, ordersPath, canReply }) {
 
 // "Soporte" in the panel: messages from the store's public support form.
 export default function SupportInboxPage() {
-  const { store, basePath } = usePanelContext();
+  const { store } = usePanelContext();
   const [filter, setFilter] = useState('open');
   const requests = useQuery(api.contactRequests.list, store ? { storeId: store._id, status: filter } : 'skip');
   const counts = useQuery(api.contactRequests.counts, store ? { storeId: store._id } : 'skip');
   const canReply = useQuery(api.contactRequests.canReply, store ? {} : 'skip');
-  return <SupportInbox storeName={store?.name || ''} requests={requests} counts={counts} canReply={canReply} filter={filter} onFilter={setFilter} ordersPath={`${basePath}/cobros`} />;
+  return <SupportInbox storeName={store?.name || ''} requests={requests} counts={counts} canReply={canReply} filter={filter} onFilter={setFilter} ordersPath={store ? storeSectionPath(store._id, STORE_SECTIONS.orders) : ''} />;
 }
 
 // The inbox itself: `requests` undefined while loading. `canReply` is false when the server

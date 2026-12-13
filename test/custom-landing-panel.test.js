@@ -27,35 +27,43 @@ describe('the custom landing in the panel', () => {
 
   it('shows the published custom landing on the store home', () => {
     const store = { _id: 's', name: 'Tienda', status: 'active', subdomain: 'guide', currency: 'USD', offer: { mainProductId: 'p', price: 1700, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] } };
-    const page = inRouter(createElement(StoreDashboardView, { store, summary: null, custom: { ...row, customPublicationId: 'h1' }, quiz: null, orders: [], products: [] }));
+    // The store's row of offers.checklist: what says whether it sells.
+    const market = { storeId: 's', language: 'es', status: 'active', subdomain: 'guide', published: true, issues: [], pendingTexts: 0, pendingProducts: [], unpriced: [] };
+    const view = { store, summary: null, custom: { ...row, customPublicationId: 'h1' }, quiz: null, orders: [], products: [] };
+    const page = inRouter(createElement(StoreDashboardView, { ...view, market }));
     expect(page).toContain('Tu landing custom ya está publicada.');
     // One link for the store's landing, whichever is live; no separate /custom link.
     expect(page).not.toContain('/guide/custom');
     expect(page.match(/Landing de la tienda/g)).toHaveLength(1);
     expect(page).not.toContain('Abrir landing custom');
     expect(page).toContain('Tienda disponible');
+    // What the server says the market lacks keeps it in preparation, whatever it has published.
+    const lacking = inRouter(createElement(StoreDashboardView, { ...view, market: { ...market, issues: [{ kind: 'price', message: 'Cargá el precio del producto principal en esta tienda.' }] } }));
+    expect(lacking).toContain('En preparación');
+    expect(lacking).toContain('Cargá el precio del producto principal en esta tienda.');
+    expect(lacking).toContain('/panel/tiendas/s/precios');
   });
 
   it('warns when the store has no regular price and shows the validation errors', () => {
     const data = { landing: row, html: '<p>{{originalPrice}}</p>', live: false, pending: false, language: 'es', subdomain: 'guide', store: { language: 'es', currency: 'USD' }, productName: 'Guía', bonuses: [], price: 1700, compareAtPrice: null };
-    const page = inRouter(createElement(CustomLandingEditor, { data, base: '/panel/tiendas/s', onSave: async () => {}, onPublish: async () => {} }));
+    const page = inRouter(createElement(CustomLandingEditor, { data, storeId: 's', onSave: async () => {}, onPublish: async () => {} }));
     expect(page).toContain('Copiar prompt');
     expect(page).toContain('subir el archivo directo');
     // The second prompt needs a draft in the store to start from.
     expect(page).toContain('Copiar prompt de ajustes</button>');
-    expect(inRouter(createElement(CustomLandingEditor, { data: { ...data, landing: null, html: '' }, base: '/panel/tiendas/s', onSave: async () => {}, onPublish: async () => {} }))).not.toContain('Copiar prompt de ajustes</button>');
+    expect(inRouter(createElement(CustomLandingEditor, { data: { ...data, landing: null, html: '' }, storeId: 's', onSave: async () => {}, onPublish: async () => {} }))).not.toContain('Copiar prompt de ajustes</button>');
     expect(page).toContain('no tiene un precio normal');
     expect(page).toContain('{{originalPrice}}');
     expect(page).toContain('/checkout');
     // Without a regular price, the editor lists what the store is not showing.
     const promo = '<div data-if="has_discount">🔥 -70% OFF hoy</div><span>Ahorrás {{savings}}</span><a href="/checkout">Comprar</a>';
-    const hiding = inRouter(createElement(CustomLandingEditor, { data: { ...data, html: promo }, base: '/panel/tiendas/s', onSave: async () => {}, onPublish: async () => {} }));
+    const hiding = inRouter(createElement(CustomLandingEditor, { data: { ...data, html: promo }, storeId: 's', onSave: async () => {}, onPublish: async () => {} }));
     expect(hiding).toContain('no tiene precio tachado, así que no muestra lo siguiente');
     expect(hiding).toContain('🔥 -70% OFF hoy');
     expect(hiding).toContain('Ahorrás {{savings}}');
-    const discounted = inRouter(createElement(CustomLandingEditor, { data: { ...data, compareAtPrice: 4700, html: HTML }, base: '/panel/tiendas/s', onSave: async () => {}, onPublish: async () => {} }));
+    const discounted = inRouter(createElement(CustomLandingEditor, { data: { ...data, compareAtPrice: 4700, html: HTML }, storeId: 's', onSave: async () => {}, onPublish: async () => {} }));
     expect(discounted).not.toContain('no tiene un precio normal');
-    expect(inRouter(createElement(CustomLandingEditor, { data: { ...data, compareAtPrice: 4700, html: promo }, base: '/panel/tiendas/s', onSave: async () => {}, onPublish: async () => {} }))).not.toContain('no muestra lo siguiente');
+    expect(inRouter(createElement(CustomLandingEditor, { data: { ...data, compareAtPrice: 4700, html: promo }, storeId: 's', onSave: async () => {}, onPublish: async () => {} }))).not.toContain('no muestra lo siguiente');
     expect(discounted).toContain('<iframe');
     expect(discounted).toContain('sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"');
   });
@@ -73,7 +81,7 @@ describe('the custom landing in the panel', () => {
 
   it('publishes its changes once it is live, and can be taken down from the list', () => {
     const data = { landing: row, html: HTML, live: false, pending: false, language: 'es', subdomain: 'guide', store: { language: 'es', currency: 'USD' }, productName: 'Guía', bonuses: [], price: 1700, compareAtPrice: null };
-    const editor = props => inRouter(createElement(CustomLandingEditor, { data: { ...data, ...props }, base: '/panel/tiendas/s', onSave: async () => {}, onPublish: async () => {} }));
+    const editor = props => inRouter(createElement(CustomLandingEditor, { data: { ...data, ...props }, storeId: 's', onSave: async () => {}, onPublish: async () => {} }));
     expect(editor()).toContain('Publicar</button>');
     expect(editor({ live: true, pending: true })).toContain('Publicar cambios');
     const live = { ...row, customPublicationId: 'h1', publishedAt: 1 };
@@ -84,7 +92,7 @@ describe('the custom landing in the panel', () => {
 
   it('leaves the color of the purchase pages to the offer’s checkout', () => {
     const data = { landing: row, html: HTML, live: false, pending: false, language: 'es', subdomain: 'guide', store: { language: 'es', currency: 'USD' }, productName: 'Guía', bonuses: [], price: 1700, compareAtPrice: 4700 };
-    const editor = props => inRouter(createElement(CustomLandingEditor, { data, base: '/panel/tiendas/s', onSave: async () => {}, onPublish: async () => {}, ...props }));
+    const editor = props => inRouter(createElement(CustomLandingEditor, { data, storeId: 's', onSave: async () => {}, onPublish: async () => {}, ...props }));
     const page = editor({ checkoutPath: '/panel/ofertas/o/checkout?mercado=s#checkoutColor' });
     expect(page).toContain('href="/panel/ofertas/o/checkout?mercado=s#checkoutColor"');
     expect(page).toContain('Checkout de la oferta');

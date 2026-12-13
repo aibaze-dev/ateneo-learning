@@ -1,6 +1,7 @@
 import { formatLandingText } from './purchase-notices.js';
 import { stripeLanguage } from './languages.js';
 import { defaultTexts, section } from './locales/index.js';
+import { HEX_COLOR } from './limits.js';
 
 export const CHECKOUT_FLAGS = { showActivity: 'Mostrar barra de actividad simulada', showTimer: 'Mostrar contador (en el checkout, el vencimiento real de la sesión de pago)', notifications: 'Mostrar avisos de compra simulados', showTrust: 'Mostrar sellos de confianza', showGuarantee: 'Mostrar garantía configurada', showExit: 'Mostrar popup al salir' };
 // Optional conversion pieces: every one starts off, so a checkout only changes when its seller turns them on.
@@ -24,7 +25,7 @@ export const CHECKOUT_BOOST_NUMBERS = {
 };
 // Own colors of those pieces; empty keeps the default one.
 export const CHECKOUT_BOOST_COLORS = { urgencyColor: { flag: 'showUrgencyBar', label: 'Color de la barra de urgencia', fallback: '#d9361a' } };
-export const isBoostColor = value => value === '' || /^#[0-9a-f]{6}$/i.test(value);
+export const isBoostColor = value => value === '' || HEX_COLOR.test(value);
 const BOOST_DEFAULTS = {
   ...Object.fromEntries(Object.keys(CHECKOUT_BOOST_FLAGS).map(key => [key, BOOST_FLAGS_ON.includes(key)])),
   ...Object.fromEntries(Object.entries(CHECKOUT_BOOST_NUMBERS).map(([key, field]) => [key, field.value])),

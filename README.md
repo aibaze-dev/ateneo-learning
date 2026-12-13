@@ -399,7 +399,7 @@ Grabaciones de sesión y mapas de calor del embudo público. El ID del proyecto 
 
 ## Variables de configuración
 
-Variables de Convex, salvo la indicada. `.env.example` documenta los nombres del cliente; `.env.local` es local e ignorado por Git.
+La lista de todas las variables que lee el proyecto es `.env.example` (`test/env-example.test.js` falla si el código lee una que no está ahí). Esta tabla explica las de Convex que necesitan más que una línea, y la clave publicable de Stripe.
 
 | Variable | Uso |
 | --- | --- |

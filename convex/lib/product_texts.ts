@@ -4,6 +4,8 @@ import { pendingProductFields, storeProductCopy, storeProductCover } from '../..
 import { cleanText, fail } from './validation';
 import { STORE_LANGUAGE_CODES } from '../../shared/languages.js';
 import type { productTexts } from '../schema';
+import { soldIn } from './sold';
+import { PRODUCT_DESCRIPTION_MAX, PRODUCT_NAME_MAX } from '../../shared/limits.js';
 
 type Language = typeof STORE_LANGUAGE_CODES[number];
 type Texts = typeof productTexts.type;
@@ -39,8 +41,8 @@ export function cleanProductTexts(texts: Texts, saved?: Texts, original?: Langua
     if (!(STORE_LANGUAGE_CODES as readonly string[]).includes(code)) fail('Textos por idioma: idioma no disponible.');
     if (code === original) continue;
     const text = texts[code as Language], before = saved?.[code as Language];
-    const name = cleanText(text?.name ?? '', 'Nombre por idioma', 120);
-    const description = cleanText(text?.description ?? '', 'Descripción por idioma', 2000);
+    const name = cleanText(text?.name ?? '', 'Nombre por idioma', PRODUCT_NAME_MAX);
+    const description = cleanText(text?.description ?? '', 'Descripción por idioma', PRODUCT_DESCRIPTION_MAX);
     const source = {
       ...(name && before?.name === name && before.source?.name !== undefined ? { name: before.source.name } : {}),
       ...(description && before?.description === description && before.source?.description !== undefined ? { description: before.source.description } : {}),
@@ -63,13 +65,6 @@ export function previousCopies(before: Doc<'products'>, after: Doc<'products'>) 
   return Object.keys(copies).length ? copies : undefined;
 }
 
-// Do not spend a translation on an extra a market doesn't sell.
-export function offeredIn(product: Doc<'products'>, market: Doc<'stores'>, offer: Doc<'offers'>) {
-  if (product.role === 'main' || product.role === 'bonus') return true;
-  if (product.role === 'post_purchase' && !offer.postPurchase.enabled) return false;
-  return market.prices.some(row => row.productId === product._id && row.price);
-}
-
 // A scheduled job rechecks pending fields when it runs. Opening a market also translates
 // synchronously in the panel, so give that request time to finish before the fallback.
 export async function queueProducts(ctx: MutationCtx, offer: Doc<'offers'>, target?: Language, delay = 1000) {
@@ -78,7 +73,8 @@ export async function queueProducts(ctx: MutationCtx, offer: Doc<'offers'>, targ
   for (const market of markets) {
     const { language, _id, productTranslationJob } = market;
     if (language === offer.sourceLanguage || (target && target !== language)) continue;
-    if (!products.some(product => offeredIn(product, market, offer) && pendingProductFields(product, language).length)) continue;
+    // Do not spend a translation on an extra a market doesn't sell.
+    if (!products.some(product => soldIn(product, market, offer) && pendingProductFields(product, language).length)) continue;
     // Rapid edits share a queued job. Once it starts, a later edit gets a new one.
     const queued = productTranslationJob && await ctx.db.system.get(productTranslationJob);
     if (queued?.state.kind === 'pending') {

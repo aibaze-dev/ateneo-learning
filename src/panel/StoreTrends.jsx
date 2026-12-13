@@ -1,14 +1,10 @@
 import { useState } from 'react';
 import { Eye, ShoppingBag, TrendingUp } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import business from '@/config/businessData.json';
+import { formatCompact, formatNumber, formatWeekday } from '@/lib/format.js';
 import { MAX_COMPARED_STORES, compareStores, defaultComparedStores, storeDailyPoints, toggleComparedStore } from '@/lib/store-comparison.js';
 
-const number = new Intl.NumberFormat(business.locale);
-const compact = value => new Intl.NumberFormat(business.locale, { notation: 'compact', maximumFractionDigits: 1 }).format(value);
 const shortDate = day => `${day.slice(8)}/${day.slice(5, 7)}`;
-// Panel copy is in Spanish, like the daily charts of each store.
-const fullDate = new Intl.DateTimeFormat('es', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 const axis = { axisLine: false, tickLine: false, tick: { fill: 'var(--muted-foreground)', fontSize: 11 }, tickMargin: 8 };
 const color = slot => `var(--store-series-${slot + 1})`;
 const OTHERS = { id: 'others', name: 'Otras tiendas', color: 'var(--muted-foreground)', dash: '4 4' };
@@ -18,10 +14,10 @@ function DayTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null;
   const items = [...payload].sort((a, b) => b.value - a.value);
   return <div className="min-w-48 max-w-72 rounded-xl border bg-popover px-4 py-3 text-popover-foreground shadow-lg">
-    <p className="mb-2 text-xs font-medium text-muted-foreground first-letter:uppercase">{fullDate.format(new Date(`${label}T12:00:00Z`))}</p>
+    <p className="mb-2 text-xs font-medium text-muted-foreground first-letter:uppercase">{formatWeekday(label)}</p>
     <ul className="space-y-1.5">{items.map(item => <li key={item.dataKey} className="flex items-center justify-between gap-4 text-xs">
       <span className="flex min-w-0 items-center gap-2"><i aria-hidden="true" className="w-3 shrink-0 border-t-2" style={{ borderColor: item.color, borderStyle: item.strokeDasharray ? 'dashed' : 'solid' }} /><span className="truncate">{item.name}</span></span>
-      <strong className="font-semibold tabular-nums">{number.format(item.value)}</strong>
+      <strong className="font-semibold tabular-nums">{formatNumber(item.value)}</strong>
     </li>)}</ul>
   </div>;
 }
@@ -34,7 +30,7 @@ function DailyChart({ title, icon: Icon, points, series }) {
       <LineChart data={points} margin={{ top: 8, right: 12, bottom: 4, left: 0 }} accessibilityLayer>
         <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 5" />
         <XAxis {...axis} dataKey="day" tickFormatter={shortDate} minTickGap={24} padding={{ left: 6, right: 6 }} />
-        <YAxis {...axis} width={36} allowDecimals={false} tickFormatter={compact} domain={[0, max => Math.max(1, max)]} />
+        <YAxis {...axis} width={36} allowDecimals={false} tickFormatter={formatCompact} domain={[0, max => Math.max(1, max)]} />
         <Tooltip content={<DayTooltip />} cursor={{ stroke: 'var(--muted-foreground)', strokeDasharray: '3 4' }} />
         {series.map(s => <Line type="monotoneX" key={s.id} dataKey={s.id} name={s.name} color={s.color} stroke={s.color} strokeWidth={2} strokeDasharray={s.dash}
           dot={dots ? { r: 3, strokeWidth: 0, fill: s.color } : false} activeDot={{ r: 5, stroke: 'var(--card)', strokeWidth: 2 }} isAnimationActive={false} />)}
