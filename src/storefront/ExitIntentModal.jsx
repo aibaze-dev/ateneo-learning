@@ -11,8 +11,9 @@ import { watchBackIntent } from './downsell.js';
 import { canShowExit, claimSessionExit, claimExitIntent, exitIntentCopy, leftDocument } from './exitIntent.js';
 
 // Shown when the mouse leaves the public landing or checkout, at least 10s apart.
-// `onCta` runs after the modal closes and decides where the visitor lands.
-export default function ExitIntentModal({ view, step, onCta, onOffer, disabled = false }) {
+// `onCta` runs after the modal closes and decides where the visitor lands. `money` writes its
+// amounts as the page around it does: the checkout passes the buyer's currency.
+export default function ExitIntentModal({ view, step, onCta, onOffer, disabled = false, money = amount => formatMoney(amount, view.store.currency) }) {
   const [stage, setStage] = useState(null);
   const open = Boolean(stage);
   const afterClose = useRef(null);
@@ -38,7 +39,7 @@ export default function ExitIntentModal({ view, step, onCta, onOffer, disabled =
     return () => root.removeEventListener('pointerleave', onLeave);
   }, [scope, step, open, disabled]);
 
-  const copy = exitIntentCopy(view, step, amount => formatMoney(amount, view.store.currency));
+  const copy = exitIntentCopy(view, step, money);
   const accent = view.content.style?.accentColor;
   // Landing and checkout popups share the post-purchase modal's look: same palette and CTA.
   const theme = classicTheme(accent);

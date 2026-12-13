@@ -13,7 +13,8 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { useAction, useConvexAuth, useQuery } from 'convex/react';
 import { Check, ChevronDown, Gift, LoaderCircle, LockKeyhole, Plus, ShieldCheck, Zap } from 'lucide-react';
 import { api } from '@/lib/api.js';
-import { majorAmount, storefrontMoney as formatMoney } from '@/lib/storefront-money.js';
+import { majorAmount } from '@/lib/storefront-money.js';
+import { paidCurrency, useBuyerPrices } from './buyerCurrency.js';
 import { trackPixel, trackPixelOnce } from '@/lib/pixel.js';
 import { savePurchaseSession } from './returning-purchase.js';
 import { useStoredChat } from './useStoredChat.js';
@@ -101,7 +102,8 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, preview
   const [selected, setSelected] = useState(() => offer.upsells.filter(upsell => (!preview && location.state?.selected?.includes(upsell.productId))).map(upsell => upsell.productId));
   const [busy, setBusy] = useState(false);
   const content = normalizeContent(view.content, viewLanguage(view));
-  const money = amount => formatMoney(amount, store.currency);
+  // Prices follow the currency Stripe shows the buyer, once its payment form has said which.
+  const { money, totalLabel, onPrices } = useBuyerPrices({ subdomain: view.subdomain, currency: store.currency, language: viewLanguage(view), sessionId: session?.sessionId, enabled: !preview });
   const navigate = useNavigate();
   const focusHeading = !preview && location.state?.focusHeading;
   const headingRef = useRef(null);
@@ -124,7 +126,7 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, preview
     };
   }, [location.key, view.subdomain, focusHeading]);
   // Sends the visitor back to the step they were on; it never starts the payment.
-  const exitIntent = <ExitIntentModal view={view} step="checkout" disabled={busy} onOffer={view.downsell ? () => navigate('../oferta', { state: { origin } }) : undefined} onCta={() => {
+  const exitIntent = <ExitIntentModal view={view} step="checkout" money={money} disabled={busy} onOffer={view.downsell ? () => navigate('../oferta', { state: { origin } }) : undefined} onCta={() => {
     const target = payRef.current && !payRef.current.disabled ? payRef.current : headingRef.current;
     target?.scrollIntoView({ block: 'center' });
     target?.focus();
@@ -163,7 +165,7 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, preview
           {copy.compactSummary ? <h2 id="checkout-summary" className={`border-b font-semibold lg:px-4 lg:py-3 ${folded ? 'max-lg:border-b-0' : ''}`}>
             <button type="button" className="checkout-summary-toggle lg:hidden" aria-expanded={!folded} aria-controls="checkout-summary-body" onClick={() => setSummaryOpen(open => !open)}>
               <span className="checkout-positive">{copy.summaryTitle}<ChevronDown className={`size-4 transition-transform ${folded ? '' : 'rotate-180'}`} aria-hidden="true" /></span>
-              <strong>{money(total)}</strong>
+              <strong>{totalLabel(total)}</strong>
             </button>
             <span className="hidden lg:inline">{copy.summaryTitle}</span>
           </h2> : <h2 id="checkout-summary" className="border-b px-4 py-3 font-semibold">{copy.summaryTitle}</h2>}
@@ -197,9 +199,9 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, preview
               <div className="flex items-end justify-between gap-4"><span className="text-muted-foreground">{copy.total}</span>
                 <span className="grid justify-items-end gap-1 text-right">
                   {savings > 0 && <span className="flex flex-wrap items-center justify-end gap-2 text-sm"><del className="text-muted-foreground">{money(reference)}</del><span className={`${DISCOUNT_BADGE} text-xs`}>{discountLabel(productDiscount(total, reference))}</span></span>}
-                  <strong className="checkout-positive text-2xl font-semibold">{money(total)}</strong>
+                  <strong className="checkout-positive text-2xl font-semibold">{totalLabel(total)}</strong>
                 </span></div>
-              {savings > 0 && <p className="checkout-savings rounded-lg px-3 py-2 text-center text-sm font-semibold">{t('savings', { importe: money(savings) })}</p>}
+              {savings > 0 && <p className="checkout-savings rounded-lg px-3 py-2 text-center text-sm font-semibold">{t('savings', { importe: money.minus(reference, total) })}</p>}
             </div>
           </div>
           <div className={`border-t bg-muted/40 p-4 ${folded ? 'max-lg:hidden' : ''}`}>{trust}</div>
@@ -226,7 +228,7 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, preview
         </section> : <CheckoutOfferTimer timeLeft={copy.showTimer && !copy.showUrgencyBar ? timeLeft : null} label={view.content?.promotion?.timerLabel} />}
       </aside>
       <section className={`min-w-0 space-y-8 lg:col-start-1 ${copy.showProductHeader ? 'lg:row-start-2' : 'lg:row-start-1'}`}>
-        {preview ? <CheckoutPaymentPreview copy={copy} totalLabel={money(total)} state={previewState} /> : <CheckoutPayment origin={origin} quizToken={origin==='quiz'?readQuizToken(view.subdomain):undefined} initialBuyer={initialBuyer} view={view} via={via} selected={selected} total={total} totalLabel={money(total)} onPayingChange={setBusy} payRef={payRef} onSession={setSession} />}
+        {preview ? <CheckoutPaymentPreview copy={copy} totalLabel={money(total)} state={previewState} /> : <CheckoutPayment origin={origin} quizToken={origin==='quiz'?readQuizToken(view.subdomain):undefined} initialBuyer={initialBuyer} view={view} via={via} selected={selected} total={total} totalLabel={totalLabel(total)} onPayingChange={setBusy} payRef={payRef} onSession={setSession} onPrices={onPrices} />}
         {spotsOn || sealsOn ? <div className="checkout-reassurance">
           {spotsOn && <CheckoutSpots copy={copy} spots={spots} />}
           {sealsOn ? <CheckoutTrustGrid copy={copy} guarantee={guaranteeOn} guaranteeDays={content.guarantee.days} /> : trust}
@@ -279,7 +281,7 @@ export function DownsellOfferView({ view, origin = 'direct', payment, busy = fal
   const copy = backPopupConfig(view);
   const checkout = checkoutConfig(view);
   const labels = postLabels(view.content, store.language);
-  const money = amount => formatMoney(amount, store.currency);
+  const { money, totalLabel, onPrices } = useBuyerPrices({ subdomain: view.subdomain, currency: store.currency, language: viewLanguage(view), sessionId: payment?.sessionId, enabled: !preview });
   const { timeLeft } = useSimulatedCheckoutSignals(`${view.subdomain}:oferta`, { preview });
   const navigate = useNavigate();
   const [accepted, setAccepted] = useState(false);
@@ -308,7 +310,7 @@ export function DownsellOfferView({ view, origin = 'direct', payment, busy = fal
           porcentaje: downsell.percent, porcentajeFinal: downsell.finalPercent, producto: mainText.name,
         }),
       } } }}
-    currency={store.currency} stage="final" editorSection="popupBack" preview={preview} canPurchase={preview || Boolean(stripeKey)}
+    currency={store.currency} money={money} stage="final" editorSection="popupBack" preview={preview} canPurchase={preview || Boolean(stripeKey)}
     Title={preview ? undefined : DialogTitle} Description={preview ? undefined : DialogDescription}
     onAccept={() => accept(true)} onDecline={leave} />;
   const theme = classicTheme(view.content?.style?.accentColor);
@@ -347,12 +349,12 @@ export function DownsellOfferView({ view, origin = 'direct', payment, busy = fal
           {(payment || accepted) && <p role="status" className="text-sm font-semibold checkout-positive">{purchaseText(copy, 'promoApplied', { codigo: 'ATENEO_DISC' })}</p>}
           <dl className="space-y-2 border-t pt-4 text-sm">
             <div className="flex justify-between gap-4"><dt className="text-muted-foreground">{copy.subtotal}</dt><dd>{money(offer.main.price)}</dd></div>
-            <div className="flex justify-between gap-4"><dt className="text-muted-foreground">{copy.discount}</dt><dd className="font-semibold text-primary">-{money(offer.main.price - price)}</dd></div>
-            <div className="flex items-end justify-between gap-4"><dt className="text-muted-foreground">{checkout.total}</dt><dd className="text-2xl font-semibold">{money(price)}</dd></div>
+            <div className="flex justify-between gap-4"><dt className="text-muted-foreground">{copy.discount}</dt><dd className="font-semibold text-primary">-{money.minus(offer.main.price, price)}</dd></div>
+            <div className="flex items-end justify-between gap-4"><dt className="text-muted-foreground">{checkout.total}</dt><dd className="text-2xl font-semibold">{totalLabel(price)}</dd></div>
           </dl>
         </div>
       </section>
-      {preview && accepted ? <CheckoutPaymentPreview copy={checkout} totalLabel={money(price)} /> : payment ? <SessionPayment copy={checkout} key={payment.clientSecret} clientSecret={payment.clientSecret} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={() => onPay(useFinal, true)} total={price} currency={store.currency} totalLabel={money(price)} askContact initialBuyer={initialBuyer} /> : <div className="space-y-3">
+      {preview && accepted ? <CheckoutPaymentPreview copy={checkout} totalLabel={money(price)} /> : payment ? <SessionPayment copy={checkout} key={payment.clientSecret} clientSecret={payment.clientSecret} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={() => onPay(useFinal, true)} total={price} currency={store.currency} totalLabel={totalLabel(price)} onPrices={onPrices} askContact initialBuyer={initialBuyer} /> : <div className="space-y-3">
         {!preview && !stripeKey && <Alert><AlertDescription>{checkout.unavailable}</AlertDescription></Alert>}
         <ErrorAlert>{error}</ErrorAlert>
         <Button size="lg" className="h-auto min-h-14 w-full whitespace-normal py-3 text-base" onClick={() => accept(useFinal)} disabled={busy || (!preview && !stripeKey)}>
@@ -427,8 +429,8 @@ function PurchaseThankYou({ sessionId, via, subdomain }) {
   const cover = deliveries.find(link => link.role === 'main' && link.coverUrl)?.coverUrl ?? deliveries.find(link => link.coverUrl)?.coverUrl ?? '';
   const celebrating = paid && phase === 'celebrating';
   const entrance = !paid || celebrating ? '' : `is-entering${handoff ? ' is-handoff' : ''}`;
-  return <PurchaseResult status={sessionId && delivery === undefined ? 'loading' : delivery?.status ?? 'missing'} presentation={presentation} storeName={delivery?.storeName ?? context?.store?.name} emailed={delivery?.emailed} deliveries={deliveries} order={paid ? { items: delivery.items, total: delivery.total, currency: delivery.currency } : null} entrance={entrance} supportChat={supportChat}>
+  return <PurchaseResult status={sessionId && delivery === undefined ? 'loading' : delivery?.status ?? 'missing'} presentation={presentation} storeName={delivery?.storeName ?? context?.store?.name} emailed={delivery?.emailed} deliveries={deliveries} order={paid ? { items: delivery.items, total: delivery.total, currency: delivery.currency, presentment: delivery.presentment } : null} entrance={entrance} supportChat={supportChat}>
     {paid && phase !== 'done' && <PurchaseCelebration productName={product?.name ?? ''} coverUrl={cover} presentation={presentation} onExitStart={() => { setHandoff(true); setPhase('leaving'); }} onDone={finishCelebration} />}
-    {paid && phase === 'done' && delivery.postPurchaseOffer && <PostPurchaseModal key={delivery.postPurchaseOffer.currency} offer={delivery.postPurchaseOffer} sessionId={sessionId} via={via} accentColor={presentation.accentColor} />}
+    {paid && phase === 'done' && delivery.postPurchaseOffer && <PostPurchaseModal key={delivery.postPurchaseOffer.currency} offer={delivery.postPurchaseOffer} sessionId={sessionId} via={via} subdomain={subdomain} paid={paidCurrency(delivery)} accentColor={presentation.accentColor} />}
   </PurchaseResult>;
 }

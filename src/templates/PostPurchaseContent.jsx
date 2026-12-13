@@ -16,6 +16,8 @@ import PostPurchaseOfferCard from './PostPurchaseOfferCard.jsx';
 import { classicTheme } from '../../shared/classic-design.js';
 import { normalizeContent } from './content.js';
 import { storefrontMoney as money } from '@/lib/storefront-money.js';
+import { paidTotal } from '../../shared/currencies.js';
+import { storeLocale } from '../../shared/languages.js';
 import { videoSource } from '../../shared/post-purchase.js';
 
 // Thank-you page shell: same palette, masthead and footer as the classic landing.
@@ -166,17 +168,20 @@ function ThanksHero({ eyebrow, title, subtitle, main, preview, labels }) {
 
 const ROLE_ORDER = { main: 0, bonus: 1, upsell: 2, post_purchase: 3 };
 
-// Ticket-like receipt: every item of the order, bonuses as «Free», and the total paid.
-export function OrderSummary({ order, labels }) {
+// Ticket-like receipt: every item of the order, bonuses as «Free», and the total paid, with the
+// code of its currency. A buyer who paid in their own currency reads that total, the one on their
+// card, and no price of the items: those are the store's, in its currency.
+export function OrderSummary({ order, labels, language }) {
   if (!order?.items?.length || !order.currency) return null;
+  const local = Boolean(order.presentment);
   const items = [...order.items].sort((a, b) => (ROLE_ORDER[a.role] ?? 9) - (ROLE_ORDER[b.role] ?? 9));
   return <aside className="thanks-card thanks-receipt" aria-labelledby="thanks-receipt-title">
     <h2 id="thanks-receipt-title"><Receipt aria-hidden="true" />{labels.summaryTitle}</h2>
     <ul>{items.map((item, index) => <li key={index}>
       <span>{item.name}</span>
-      <strong className={item.price ? '' : 'is-free'}>{item.price ? money(item.price, order.currency) : labels.free}</strong>
+      {item.price ? !local && <strong>{money(item.price, order.currency)}</strong> : <strong className="is-free">{labels.free}</strong>}
     </li>)}</ul>
-    <p className="thanks-receipt-total"><span>{labels.summaryTotal}</span><strong>{money(order.total, order.currency)}</strong></p>
+    <p className="thanks-receipt-total"><span>{labels.summaryTotal}</span><strong>{paidTotal(order, storeLocale(language))}</strong></p>
   </aside>;
 }
 
@@ -221,7 +226,8 @@ export function postPurchaseStage(offer, stage) {
 }
 
 
-// Under the library: where to write if something is missing, the same /soporte page the
+// Under the library, and under the notice while the payment is still being confirmed:
+// where to write if something is missing, the same /soporte page the
 // purchase email links to. With a conversation already open in this browser (`chat`, from
 // useStoredChat) it leads back to it and says whether the store answered.
 function SupportBand({ labels, preview, chat, language, storeName }) {
@@ -255,7 +261,10 @@ export function PurchaseResult({ status = 'paid', presentation = {}, storeName, 
     return <PurchaseLanding preview={preview} presentation={presentation} storeName={storeName} title={copy[titles[status] ?? 'failedTitle']} busy={status === 'loading' || status === 'pending'}>
       <PurchaseSection><div className="purchase-notice">{status === 'loading' ? <PageSkeleton label={copy.loadingTitle} /> : <p role="status">{copy[messages[status] ?? 'expiredText']}</p>}
         {['failed', 'expired'].includes(status) && <Link onClick={event => { if (preview) event.preventDefault(); }} className="purchase-open purchase-notice-action" to="..">{copy.back}<ArrowRight aria-hidden="true" /></Link>}
-      </div>{status === 'pending' && brand.purchaseEmail && <SpamNotice language={presentation.language} />}</PurchaseSection>
+      </div>
+        {/* While the payment is confirmed the buyer has no accesses yet: same help as /gracias. */}
+        {status === 'pending' && <SupportBand labels={copy} preview={preview} chat={supportChat} language={presentation.language} storeName={presentation.brandName || storeName} />}
+        {status === 'pending' && brand.purchaseEmail && <SpamNotice language={presentation.language} />}</PurchaseSection>
     </PurchaseLanding>;
   }
   const main = groupDeliveries(deliveries)[0]?.links[0] ?? null;
@@ -264,7 +273,7 @@ export function PurchaseResult({ status = 'paid', presentation = {}, storeName, 
     <div className="thanks-body"><div className="sales-container">
       <div className={`thanks-grid${order?.items?.length ? '' : ' is-single'}`}>
         <DeliveryLinks deliveries={deliveries} preview={preview} labels={copy} />
-        <OrderSummary order={order} labels={copy} />
+        <OrderSummary order={order} labels={copy} language={presentation.language} />
       </div>
       <SupportBand labels={copy} preview={preview} chat={supportChat} language={presentation.language} storeName={presentation.brandName || storeName} />
       {brand.purchaseEmail && <SpamNotice language={presentation.language} />}

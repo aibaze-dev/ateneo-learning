@@ -98,6 +98,21 @@ export function formatCurrency(amount, currency, { code = false } = {}) {
 // currency, in Stripe's minor unit. Its decimals are Stripe's, which Intl does not always share
 // (it gives RSD and LBP none). A currency outside the list is written in `locale`; `code: true`
 // shows its ISO code instead of the symbol, as the panel does.
+// A total as a receipt writes it, with the code of its currency after the amount: «$» alone is
+// the dollar, the Mexican peso and a dozen more. Left as it is where the amount already names it.
+export function withCurrencyCode(text, currency) {
+  const code = String(currency ?? '').trim().toUpperCase();
+  return !code || text.toUpperCase().includes(code) ? text : `${text} ${code}`;
+}
+
+// What the buyer reads as the total they paid, on /gracias and in the receipt email: the amount
+// in their own currency when Stripe converted the price (`presentment`), the order's otherwise.
+export function paidTotal({ total, currency, presentment }, locale) {
+  return presentment
+    ? withCurrencyCode(formatStripeAmount(presentment.amount, presentment.currency, { locale }), presentment.currency)
+    : withCurrencyCode(formatCurrency(total, currency), currency);
+}
+
 const STRIPE_ZERO_DECIMAL = new Set(['BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'VND', 'VUV', 'XAF', 'XOF', 'XPF']);
 const STRIPE_THREE_DECIMAL = new Set(['BHD', 'JOD', 'KWD', 'OMR', 'TND']);
 export function formatStripeAmount(amount, currency, { locale = 'en-US', code: asCode = false } = {}) {

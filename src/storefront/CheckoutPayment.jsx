@@ -12,7 +12,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { sessionDeadline, sessionEnded, sessionTimeLeft } from '../../shared/checkout-session.js';
-import { confirmCheckout, paysInOwnCurrency } from './confirmCheckout.js';
+import { confirmCheckout } from './confirmCheckout.js';
+import { sessionCurrency } from './buyerCurrency.js';
 import { attributionArgs } from './attribution.js';
 import { detectDeviceType } from './deviceType.js';
 import { StepNumber } from './CheckoutBoosters.jsx';
@@ -112,8 +113,17 @@ const ADAPTIVE_PRICING = { allowed: true };
 // No Link sign-up box and billing address only when the card really needs it.
 const PAYMENT_ELEMENT_OPTIONS = { layout: 'tabs', wallets: { link: 'never' }, fields: { billingDetails: { address: 'if_required' } } };
 
-function PaymentForm({ buyer, total, currency, totalLabel, onPayingChange, onInitiate, payRef, copy = CHECKOUT_DEFAULTS }) {
+function PaymentForm({ buyer, total, currency, totalLabel, sessionId, onPrices, onPayingChange, onInitiate, payRef, copy = CHECKOUT_DEFAULTS }) {
   const state = useCheckoutElements();
+  // The page around the form writes its prices in the currency Stripe shows the buyer, and its
+  // total as Stripe charges it: both are told as soon as the session says them, and again when
+  // the buyer switches currency.
+  const shown = state.type === 'success' ? state.checkout : null;
+  const local = sessionCurrency(shown, currency);
+  const shownTotal = shown?.total?.total?.minorUnitsAmount;
+  useEffect(() => {
+    if (shown) onPrices?.({ sessionId, local, total: shownTotal });
+  }, [Boolean(shown), sessionId, local?.currency, local?.rate, shownTotal, onPrices]); // eslint-disable-line react-hooks/exhaustive-deps
   // Without buyer details (post-purchase) the email comes from the session; asked only if missing.
   const [email, setEmail] = useState('');
   const askEmail = !buyer && state.type === 'success' && !state.checkout.email;
@@ -122,8 +132,6 @@ function PaymentForm({ buyer, total, currency, totalLabel, onPayingChange, onIni
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const submitting = useRef(false);
-  // A buyer paying in their own currency reads on the button what their card is charged.
-  const payLabel = state.type === 'success' && paysInOwnCurrency(state.checkout, currency) ? state.checkout.total.total.amount : totalLabel;
   async function submit(event) {
     event.preventDefault();
     if (submitting.current || state.type !== 'success' || !ready) return;
@@ -144,11 +152,11 @@ function PaymentForm({ buyer, total, currency, totalLabel, onPayingChange, onIni
     {state.type === 'success' && <PaymentElement options={PAYMENT_ELEMENT_OPTIONS} onReady={() => setReady(true)} onLoadError={() => setLoadError(true)} />}
     {loadError && <ErrorAlert>{copy.methodError}</ErrorAlert>}
     {!ready && state.type !== 'error' && !loadError && <p role="status" className="text-sm text-muted-foreground">{copy.loading}</p>}
-    <Button ref={payRef} className="checkout-pay h-16 w-full text-lg" type="submit" disabled={busy || state.type !== 'success' || !ready || loadError}>{busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}{busy ? copy.processing : checkoutText(copy, 'pay', { importe: payLabel })}</Button>
+    <Button ref={payRef} className="checkout-pay h-16 w-full text-lg" type="submit" disabled={busy || state.type !== 'success' || !ready || loadError}>{busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}{busy ? copy.processing : checkoutText(copy, 'pay', { importe: totalLabel })}</Button>
   </form>;
 }
 
-export default function CheckoutPayment({ view, via, selected, total, totalLabel, onPayingChange, payRef, origin, quizToken, initialBuyer, onSession }) {
+export default function CheckoutPayment({ view, via, selected, total, totalLabel, onPayingChange, payRef, origin, quizToken, initialBuyer, onSession, onPrices }) {
   const copy = checkoutConfig(view);
   const start = useAction(api.checkout.start);
   // A quiz may hand over the name and email the visitor already typed; they stay editable.
@@ -189,7 +197,7 @@ export default function CheckoutPayment({ view, via, selected, total, totalLabel
   return <div className="space-y-9">
     <PersonalDetails buyer={buyer} setBuyer={setBuyer} disabled={paying} formId="checkout-payment" onBlur={saveDraft} copy={copy} />
     {ready && clock.ended && !paying ? <SessionExpired copy={copy} onRenew={renew} /> : ready ? <CheckoutElementsProvider key={`${session.clientSecret}:${copy.paymentLocale}`} stripe={stripe} options={{ clientSecret: session.clientSecret, elementsOptions: { appearance }, adaptivePricing: ADAPTIVE_PRICING }}>
-      <PaymentForm copy={copy} total={total} currency={view.store.currency} buyer={buyer} totalLabel={totalLabel} onPayingChange={setProcessing} payRef={payRef} onInitiate={() => trackPixel(view.store.metaPixelIds, 'InitiateCheckout', { value: majorAmount(total, view.store.currency), currency: view.store.currency })} />
+      <PaymentForm copy={copy} total={total} currency={view.store.currency} buyer={buyer} totalLabel={totalLabel} sessionId={session.sessionId} onPrices={onPrices} onPayingChange={setProcessing} payRef={payRef} onInitiate={() => trackPixel(view.store.metaPixelIds, 'InitiateCheckout', { value: majorAmount(total, view.store.currency), currency: view.store.currency })} />
     </CheckoutElementsProvider> : <div className="space-y-6">
       <h2 className="flex items-center gap-3 text-2xl font-bold">{stepIcon(copy, CreditCard, 2)}{copy.paymentTitle}</h2>
       <ErrorAlert>{error}</ErrorAlert>
@@ -204,7 +212,7 @@ export default function CheckoutPayment({ view, via, selected, total, totalLabel
 // `askContact` shows the personal details form; without it the session already knows the buyer.
 // With `sessionId`, `expiresAt` and `onRenew`, an expired session is replaced by a button that
 // asks the page for a new one.
-export function SessionPayment({ clientSecret, sessionId, expiresAt, onRenew, total, currency, totalLabel, askContact = false, initialBuyer, onInitiate = () => {}, onPayingChange = () => {}, copy = CHECKOUT_DEFAULTS }) {
+export function SessionPayment({ clientSecret, sessionId, expiresAt, onRenew, total, currency, totalLabel, onPrices, askContact = false, initialBuyer, onInitiate = () => {}, onPayingChange = () => {}, copy = CHECKOUT_DEFAULTS }) {
   const [buyer, setBuyer] = useBuyer(initialBuyer);
   const [paying, setPayingState] = useState(false);
   const clock = useSessionClock(sessionId ? { sessionId, expiresAt } : null);
@@ -216,7 +224,7 @@ export function SessionPayment({ clientSecret, sessionId, expiresAt, onRenew, to
   return <div className="space-y-8 rounded-xl border bg-card p-5 sm:p-6">
     {askContact && <PersonalDetails buyer={buyer} setBuyer={setBuyer} disabled={paying} formId="checkout-payment" onBlur={saveDraft} copy={copy} />}
     {ended ? <SessionExpired copy={copy} onRenew={onRenew} heading={false} /> : <CheckoutElementsProvider key={clientSecret} stripe={stripe} options={{ clientSecret, elementsOptions: { appearance }, adaptivePricing: ADAPTIVE_PRICING }}>
-      <PaymentForm copy={copy} total={total} currency={currency} buyer={askContact ? buyer : null} totalLabel={totalLabel} onPayingChange={setPaying} onInitiate={onInitiate} />
+      <PaymentForm copy={copy} total={total} currency={currency} buyer={askContact ? buyer : null} totalLabel={totalLabel} sessionId={sessionId} onPrices={onPrices} onPayingChange={setPaying} onInitiate={onInitiate} />
     </CheckoutElementsProvider>}
   </div>;
 }

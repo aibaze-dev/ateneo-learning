@@ -5,6 +5,7 @@ import { useQuery } from 'convex/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { api } from '../src/lib/api.js';
 import Storefront from '../src/storefront/Storefront.jsx';
+import { PurchaseResult } from '../src/templates/PostPurchaseContent.jsx';
 
 vi.mock('convex/react', async original => ({ ...await original(), useQuery: vi.fn() }));
 afterEach(() => vi.unstubAllGlobals());
@@ -37,4 +38,15 @@ it('localizes an unavailable offer with and without a published checkout', () =>
   expect(withoutCheckout).toContain('Šis puslapis nepasiekiamas');
   expect(withoutCheckout).toContain('Šio pasiūlymo nepavyko rasti');
   expect(renderStore({ language: null, checkout: null, landing: null })).toContain('Esta página no está disponible');
+});
+
+it('offers support while the payment is being confirmed, in the store language', () => {
+  const result = (status, language) => renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: ['/gracias'] },
+    createElement(PurchaseResult, { status, presentation: { language }, storeName: 'Guide' })));
+  const pending = result('pending', 'de');
+  expect(pending).toContain('support-band');
+  expect(pending).toContain('Wird Hilfe benötigt?');
+  expect(pending).toContain('href="/soporte"');
+  expect(result('pending', 'es')).toContain('Contactar a soporte');
+  expect(result('failed', 'es')).not.toContain('support-band');
 });

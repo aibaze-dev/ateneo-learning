@@ -11,7 +11,7 @@ export const paysInOwnCurrency = (checkout, currency) => !sameCurrency(checkout.
 
 // What the session charges in the store's currency. With the price converted for the buyer,
 // that is the store's entry among the currencies offered, and the conversion starts from it.
-function storeAmount(checkout, currency) {
+export function storeAmount(checkout, currency) {
   if (!paysInOwnCurrency(checkout, currency)) return checkout.total.total.minorUnitsAmount;
   const options = checkout.currencyOptions ?? [];
   const shown = options.find(option => sameCurrency(option.currency, checkout.currency));

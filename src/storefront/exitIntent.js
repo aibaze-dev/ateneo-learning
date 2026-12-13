@@ -18,7 +18,8 @@ export function exitIntentCopy(view, step, money) {
     bullets: [copy.exitAccess,
       offer.bonuses.length === 1 && t('exitOneBonus', { bono: offer.bonuses[0].name }),
       offer.bonuses.length > 1 && t('exitBonuses', { cantidad: offer.bonuses.length }),
-      savings > 0 && t('exitSavings', { importe: money(savings), porcentaje: Math.round(savings / reference * 100) }),
+      // The same figure the checkout shows: the difference of the two prices as they are written.
+      savings > 0 && t('exitSavings', { importe: money.minus?.(reference, offer.main.price) ?? money(savings), porcentaje: Math.round(savings / reference * 100) }),
       copy.exitSinglePayment, copy.exitSecure,
     ].filter(Boolean).slice(0, 4),
     button: copy.exitButton,

@@ -8,7 +8,8 @@ export async function queuePushoverAlert(ctx: MutationCtx, transactionId: Id<'tr
   await ctx.scheduler.runAfter(0, internal.pushover.notifySale, { transactionId });
 }
 
-// Same text as the Discord alert: offer · market · price with its currency code.
+// Same text as the Discord alert: offer · market · price with its currency code, and what the
+// buyer paid in their own currency when it was another one.
 export const notifySale = internalAction({
   args: { transactionId: v.id('transactions') },
   handler: async (ctx, { transactionId }) => {

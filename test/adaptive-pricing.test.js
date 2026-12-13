@@ -1,11 +1,13 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { api } from './api';
+import { api, internal } from './api';
 import { backend, signedIn, mockStripe, mockResend, stripeEvent, sendWebhook, openStore, publishLanding, WEBHOOK_SECRET } from './helpers';
 import { confirmCheckout, paysInOwnCurrency } from '../src/storefront/confirmCheckout.js';
-import { formatStripeAmount } from '../shared/currencies.js';
+import { formatStripeAmount, paidTotal, withCurrencyCode } from '../shared/currencies.js';
+import { OrderSummary } from '../src/templates/PostPurchaseContent.jsx';
 import { sessionAmounts } from '../convex/lib/stripe';
+import { saleLabel, saleMessage } from '../convex/discord';
 import { MarketFields, marketArgs } from '../src/panel/MarketFields.jsx';
 
 // A store prices in the base currency and Stripe lets a buyer elsewhere pay in their own
@@ -96,15 +98,75 @@ describe('a buyer who pays in their own currency', () => {
     await settle();
     const [pesos, usd] = resend.emails.map(email => email.body);
     for (const part of [pesos.html, pesos.text]) {
-      expect(part).toContain('$350.00');
+      expect(part).toContain('$350.00 MXN');
       expect(part).not.toContain('19.00');
       expect(part).toContain('Guía');
       expect(part).toContain('Recetario');
     }
     expect(pesos.text).toContain('Guía\n');
     // A buyer who paid in dollars reads the receipt as it always was.
-    for (const part of [usd.html, usd.text]) expect(part).toContain('$19.00');
+    for (const part of [usd.html, usd.text]) expect(part).toContain('$19.00 USD');
     expect(usd.text).toContain('Guía: $19.00');
+  });
+});
+
+describe('the total paid on /gracias', () => {
+  const labels = { summaryTitle: 'Resumen', summaryTotal: 'Total pagado', free: 'Gratis' };
+  const items = [{ name: 'Guía', role: 'main', price: 1900 }, { name: 'Recetario', role: 'bonus', price: 0 }];
+  const summary = order => renderToStaticMarkup(createElement(OrderSummary, { order: { items, total: 1900, currency: 'USD', ...order }, labels, language: 'es' }));
+
+  it('is what the buyer paid in their own currency, named by its code, without the store\'s prices', async () => {
+    const { t } = await store();
+    mockStripe();
+    const { sessionId } = await start(t);
+    await sendWebhook(t, paid(sessionId, { amount_total: 1900, currency: 'usd', presentment_details: { presentment_amount: 35000, presentment_currency: 'mxn' } }));
+    const delivery = await t.query(api.storefront.getDelivery, { sessionId });
+    expect(delivery).toMatchObject({ status: 'paid', total: 1900, currency: 'USD', presentment: { amount: 35000, currency: 'MXN' } });
+    const html = summary({ presentment: delivery.presentment });
+    expect(html).toContain('<span>Total pagado</span><strong>$350.00 MXN</strong>');
+    expect(html).not.toContain('19.00');
+    expect(html).toContain('<span>Guía</span></li>');
+    expect(html).toContain('<strong class="is-free">Gratis</strong>');
+  });
+
+  it('is the order\'s total, with its code too, when the buyer paid in the store\'s currency', async () => {
+    const { t } = await store();
+    mockStripe();
+    const { sessionId } = await start(t);
+    await sendWebhook(t, paid(sessionId, { amount_total: 1900, currency: 'usd' }));
+    expect((await t.query(api.storefront.getDelivery, { sessionId })).presentment).toBeNull();
+    const html = summary({ presentment: null });
+    expect(html).toContain('<span>Total pagado</span><strong>$19.00 USD</strong>');
+    expect(html).toContain('<span>Guía</span><strong>$19.00</strong>');
+  });
+
+  it('names the currency once', () => {
+    expect(withCurrencyCode('$350.00', 'mxn')).toBe('$350.00 MXN');
+    expect(withCurrencyCode('CHF 19.99', 'CHF')).toBe('CHF 19.99');
+    expect(withCurrencyCode('$19.00', '')).toBe('$19.00');
+    // A currency outside the list, written as the language of the store writes amounts.
+    expect(paidTotal({ total: 1900, currency: 'USD', presentment: { amount: 1999, currency: 'CHF' } }, 'de-DE')).toMatch(/^19,99\sCHF$/);
+  });
+});
+
+describe('the sale alerts of Discord and Pushover', () => {
+  const sale = { offerName: 'Curso', language: 'es', currency: 'USD', total: 1900 };
+
+  it('add what the buyer paid in their own currency to what the store charged', () => {
+    const local = { ...sale, presentment: { amount: 35000, currency: 'MXN' } };
+    expect(saleMessage(local).content).toMatch(/^🔥 NUEVA VENTA 🔥 - Curso - 🇪🇸 Español - USD\s19\.00 \(pagó MXN\s350\.00\)$/);
+    expect(saleLabel(local, ' · ')).toMatch(/^Curso · 🇪🇸 Español · USD\s19\.00 \(pagó MXN\s350\.00\)$/);
+    // Paid in the store's currency, the alert reads as it always did.
+    expect(saleLabel(sale, ' · ')).toMatch(/^Curso · 🇪🇸 Español · USD\s19\.00$/);
+  });
+
+  it('read it from the payment Stripe confirmed', async () => {
+    const { t } = await store();
+    mockStripe();
+    const { sessionId } = await start(t);
+    await sendWebhook(t, paid(sessionId, { amount_total: 1900, currency: 'usd', presentment_details: { presentment_amount: 35000, presentment_currency: 'mxn' } }));
+    const [{ _id }] = await transactions(t);
+    expect(await t.query(internal.discord.sale, { transactionId: _id })).toEqual({ status: 'paid', offerName: 'Curso', language: 'es', currency: 'USD', total: 1900, presentment: { amount: 35000, currency: 'MXN' } });
   });
 });
 

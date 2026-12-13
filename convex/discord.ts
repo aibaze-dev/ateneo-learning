@@ -3,6 +3,7 @@ import { internal } from './_generated/api';
 import { internalAction, internalQuery, type Id, type MutationCtx } from './lib/functions';
 import { money } from './emails';
 import { findLanguage } from '../shared/languages.js';
+import { formatStripeAmount } from '../shared/currencies.js';
 
 // Sale alert for the team's Discord channel. Optional: without DISCORD_SALE_BOT_URL nothing is sent.
 // Called inside the webhook mutation, so it is queued once and only if the payment commits.
@@ -12,8 +13,9 @@ export async function queueSaleAlert(ctx: MutationCtx, transactionId: Id<'transa
 }
 
 // What the Discord and Pushover alerts say about a sale: the offer, the market it was sold in
-// (the store's language and currency) and the amount charged.
-export type Sale = { status: string; offerName: string; language: string; currency: string; total: number };
+// (the store's language), the amount charged in the store's currency and, when Stripe converted
+// the price for the buyer, what they paid in their own.
+export type Sale = { status: string; offerName: string; language: string; currency: string; total: number; presentment?: { amount: number; currency: string } };
 
 // Read from the order's own copy, so a store edited or removed later does not change the alert.
 export const sale = internalQuery({
@@ -28,6 +30,7 @@ export const sale = internalQuery({
       language: order.storeLanguage ?? (await ctx.db.get(order.storeId))?.language ?? '',
       currency: order.currency,
       total: order.total,
+      ...(transaction.presentment ? { presentment: transaction.presentment } : {}),
     };
   },
 });
@@ -38,13 +41,15 @@ function marketLabel(code: string) {
   return language ? `${language.flag} ${language.name}` : code.toUpperCase();
 }
 
-// "Oferta · 🇧🇷 Portugués · BRL 97,00": offer, market, and the price with its currency code. A
-// sale whose offer no longer exists starts at the market.
+// "Oferta · 🇪🇸 Español · USD 19.00 (pagó MXN 350.00)": offer, market, and the price with its
+// currency code, followed by what the buyer paid when it was in another currency. A sale whose
+// offer no longer exists starts at the market.
 export function saleLabel(sale: Omit<Sale, 'status'>, separator: string) {
-  return [sale.offerName.trim(), marketLabel(sale.language), money(sale.total, sale.currency)].filter(Boolean).join(separator);
+  const paid = sale.presentment ? ` (pagó ${formatStripeAmount(sale.presentment.amount, sale.presentment.currency, { code: true })})` : '';
+  return [sale.offerName.trim(), marketLabel(sale.language), money(sale.total, sale.currency) + paid].filter(Boolean).join(separator);
 }
 
-// Only the offer, the market and the amount: no product or buyer text reaches the channel.
+// Only the offer, the market and the amounts: no product or buyer text reaches the channel.
 export function saleMessage(sale: Omit<Sale, 'status'>) {
   return { content: `🔥 NUEVA VENTA 🔥 - ${saleLabel(sale, ' - ')}`, allowed_mentions: { parse: [] as string[] } };
 }

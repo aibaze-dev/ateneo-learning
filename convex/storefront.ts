@@ -144,6 +144,8 @@ export const getDelivery = query({
       metaPixelIds: pixelIds(offer?.tracking),
       currency: order.currency,
       total: order.total,
+      // What the buyer paid in their own currency, when Stripe converted the price for them.
+      presentment: transaction.presentment ?? null,
       items: order.items.map(item => ({ name: item.name, role: item.role, price: item.price })),
       deliveries,
       postPurchaseOffer,
