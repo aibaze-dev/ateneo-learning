@@ -132,7 +132,6 @@ export function checkoutConfig(view = {}) {
   const language = view.store?.language ?? view.content?.language;
   return {
     ...checkoutDefaults(language),
-    notifications: view.content?.activity?.notifications ?? true,
     ...checkoutOptions(view.content?.checkout),
   };
 }

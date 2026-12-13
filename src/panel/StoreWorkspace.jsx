@@ -42,7 +42,6 @@ export function EditedInOriginal({ store, offer, section }) {
     <div className="flex flex-wrap justify-center gap-2">
       {original && <Button asChild><Link to={`${storePath(original._id)}/${section}`}>Editar el original</Link></Button>}
       <Button asChild variant="outline"><Link to={`${offerPath(store.offerId)}/idiomas?idioma=${store.language}`}>Revisar la traducción</Link></Button>
-      <Button asChild variant="outline"><a href={`${storePath(store._id)}/vista-previa`} target="_blank" rel="noreferrer">Vista previa en {own}</a></Button>
     </div>
   </EmptyState>;
 }

@@ -1,9 +1,8 @@
 import { popupJourney } from '../shared/popup-journey.js';
-import { postLabels, postLabelDefaults, landingExitConfig, backPopupConfig, spamNotice } from '../shared/purchase-copy.js';
+import { postLabels, backPopupConfig, spamNotice } from '../shared/purchase-copy.js';
 import { STORE_LANGUAGE_CODES } from '../shared/languages.js';
 import { initialFunnel, nextStage, afterDecline, claimReopen, funnelStore } from '../src/storefront/postPurchaseFunnel.js';
-import { normalizeContent, mergeGeneratedContent } from '../src/templates/content.js';
-import { exitIntentCopy } from '../src/storefront/exitIntent.js';
+import { normalizeCheckout } from '../shared/checkout-content.js';
 import { describe, expect, it, vi } from 'vitest';
 import { postPurchaseContent, videoSource } from '../shared/post-purchase.js';
 
@@ -59,13 +58,13 @@ describe('editable popups and their preview map', () => {
       }
     } finally { vi.unstubAllGlobals(); }
   });
-  const view = () => ({ content: normalizeContent({}), postPurchaseOffer: offer, downsell: { price: 2000, finalPrice: 1730 }, offer: { main: { name: 'Guía', price: 2700 }, bonuses: [], upsells: [] } });
+  const view = () => ({ content: normalizeCheckout({}), postPurchaseOffer: offer, downsell: { price: 2000, finalPrice: 1730 }, offer: { main: { name: 'Guía', price: 2700 }, bonuses: [], upsells: [] } });
   it('lists every modal even when unavailable, using actual configuration', () => {
-    expect(popupJourney(view())).toHaveLength(7);
+    expect(popupJourney(view())).toHaveLength(6);
     expect(popupJourney(view()).every(item => item.enabled)).toBe(true);
-    const disabled = popupJourney({ ...view(), downsell: null, postPurchaseOffer: null, content: { popupOptions: { landingExit: false }, checkout: { showExit: false } } });
-    expect(disabled).toHaveLength(7);
-    expect(disabled.filter(item => item.enabled).map(item => item.target)).toEqual(['popup-exit-landing']);
+    const disabled = popupJourney({ ...view(), downsell: null, postPurchaseOffer: null, content: { checkout: { showExit: false } } });
+    expect(disabled).toHaveLength(6);
+    expect(disabled.filter(item => item.enabled)).toEqual([]);
     const noTriggers = popupJourney({ ...view(), content: { popupOptions: { postOnLoad: false, postOnReturn: false, postOnExit: false } } });
     expect(noTriggers.find(item => item.target === 'post').enabled).toBe(true);
     expect(noTriggers.find(item => item.target === 'post-final').enabled).toBe(false);
@@ -85,18 +84,16 @@ describe('editable popups and their preview map', () => {
     expect(nextStage(noFinal, { ...initialFunnel(), declined: ['offer', 'downsell'] })).toBeNull();
     expect(popupJourney({ ...view(), content: { popupOptions: { postFinal: false } } }).find(item => item.target === 'post-final').enabled).toBe(false);
   });
-  it('separates landing edits from fixed checkout and downsell labels', () => {
-    expect(landingExitConfig({ content: { hero: { ctaText: 'Mi CTA' } } }).exitButton).toBe('Mi CTA');
+  it('keeps the downsell and thank-you labels fixed, and only the options in the checkout document', () => {
     expect(backPopupConfig({ downsell: { modalTitle: 'Oferta anterior' } }).modalTitle).toBe(backPopupConfig().modalTitle);
-    const content = normalizeContent({ landingExit: { exitTitle: 'Nuevo aviso', exitIntro: 'Llevate {producto}' }, postLabels: { paidTitle: 'Listo', linksSubtitle: '' }, backPopup: { modalTitle: '', modalSubtitle: '' }, popupOptions: { postOnExit: false } });
-    const regenerated = mergeGeneratedContent(content, { hero: { title: 'Título nuevo' } });
-    for (const key of ['postLabels', 'landingExit', 'backPopup', 'popupOptions']) expect(regenerated[key]).toEqual(content[key]);
-    expect(postLabels(content).linksSubtitle).toBe(postLabels().linksSubtitle);
-    // Optional descriptions may stay empty; titles and actions never render blank.
-    expect(backPopupConfig({ content }).modalSubtitle).toBe(backPopupConfig().modalSubtitle);
-    expect(backPopupConfig({ content }).modalTitle).toBe('Wait! We have a gift for you 🎁');
+    const saved = { postLabels: { paidTitle: 'Listo', linksSubtitle: '' }, backPopup: { modalTitle: '', modalSubtitle: '' }, popupOptions: { postOnExit: false } };
+    const content = normalizeCheckout(saved);
+    expect(content.popupOptions).toEqual({ postOnExit: false });
+    for (const key of ['postLabels', 'backPopup']) expect(content).not.toHaveProperty(key);
+    expect(postLabels(saved).linksSubtitle).toBe(postLabels().linksSubtitle);
+    expect(backPopupConfig({ content: saved }).modalSubtitle).toBe(backPopupConfig().modalSubtitle);
+    expect(backPopupConfig({ content: saved }).modalTitle).toBe('Wait! We have a gift for you 🎁');
     expect(postLabels({ postLabels: { open: '  ', close: '' } })).toMatchObject({ open: 'Open', close: 'Close' });
-    expect(exitIntentCopy({ ...view(), content }, 'landing', String)).toMatchObject({ title: 'Nuevo aviso', intro: 'Llevate Guía' });
   });
 });
 
@@ -166,9 +163,9 @@ describe('delivery email', async () => {
     expect(text).toMatch(/^Thank you for your purchase!\n\nHi,\nYour payment is confirmed/);
     expect(text.indexOf('Ebook: $20.00')).toBeLessThan(text.indexOf('Bonus site: Free'));
   });
-  it('uses the store texts and color, and escapes buyer data', () => {
-    const { html, subject } = deliveryEmail({ ...base, buyer: { email: 'a@example.com', name: '<b>Ana</b>' }, presentation: { accentColor: '#2f6fed', postLabels: { emailSubject: 'Tus accesos de {tienda}', paidTitle: '¡Gracias por tu compra!' } } });
-    expect(subject).toBe('Tus accesos de Ateneo');
+  it('uses the texts of the store language and the checkout color, and escapes buyer data', () => {
+    const { html, subject } = deliveryEmail({ ...base, buyer: { email: 'a@example.com', name: '<b>Ana</b>' }, presentation: { accentColor: '#2f6fed', language: 'es', postLabels: { emailSubject: 'Tus accesos de {tienda}' } } });
+    expect(subject).toBe('Tu acceso a Ateneo');
     expect(html).toContain('¡Gracias por tu compra!');
     expect(html).toContain('&lt;b&gt;Ana&lt;/b&gt;');
     expect(html).not.toContain('<b>Ana</b>');
@@ -189,7 +186,7 @@ describe('thank-you texts in the store’s language', () => {
     // An emptied required text falls back to the store language, not to English.
     expect(postLabels({ language: 'es', postLabels: { open: '  ' } }).open).toBe('Abrir');
     expect(postLabels({}).celebrationTitle).toBe('Congratulations!');
-    expect(postLabelDefaults('xx').celebrationTitle).toBe('Congratulations!');
+    expect(postLabels({}, 'xx').celebrationTitle).toBe('Congratulations!');
     expect(spamNotice('', 'a@example.com')).toMatch(/^Can’t find your email\?/);
     expect(spamNotice('es', 'a@example.com')).toMatch(/^¿No encuentras el email\?/);
   });

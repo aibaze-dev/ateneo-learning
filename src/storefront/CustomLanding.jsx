@@ -41,7 +41,7 @@ function useFramePrices(view) {
   return decided.current;
 }
 
-// Rendered at the store's root, like the classic landing: it receives the view getHome sent.
+// Rendered at the store's root: it receives the view getHome sent.
 // `waiting` is what the store shows while a page loads: it stays until the prices are decided.
 export default function CustomPage({ view, waiting = null }) {
   const navigate = useNavigate();

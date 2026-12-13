@@ -1,6 +1,5 @@
-import { POST_LABEL_FIELDS, POST_OPTION_FIELDS, LANDING_EXIT_FIELDS, BACK_POPUP_FIELDS, POPUP_OPTION_FIELDS } from '../shared/purchase-copy.js';
-import { CHECKOUT_BOOST_COLORS, CHECKOUT_BOOST_FLAGS, CHECKOUT_BOOST_NUMBERS, CHECKOUT_FIELDS, CHECKOUT_FLAGS } from '../shared/checkout-copy.js';
-import { LANDING_LABEL_DEFAULTS, NOTICE_REGION_CODES } from '../shared/landing-copy.js';
+import { POST_OPTION_FIELDS, POPUP_OPTION_FIELDS } from '../shared/purchase-copy.js';
+import { CHECKOUT_BOOST_COLORS, CHECKOUT_BOOST_FLAGS, CHECKOUT_BOOST_NUMBERS, CHECKOUT_FLAGS } from '../shared/checkout-copy.js';
 import { ATTRIBUTION_FIELDS } from '../shared/attribution.js';
 import { PAYMENT_LOCALES, STORE_LANGUAGE_CODES } from '../shared/languages.js';
 import { defineSchema, defineTable } from 'convex/server';
@@ -8,8 +7,8 @@ import { v } from 'convex/values';
 
 export const deviceType = v.optional(v.union(v.literal('desktop'), v.literal('tablet'), v.literal('mobile')));
 
-// Where a visit or a sale started: classic landing, quiz, custom landing or the checkout alone.
-export const saleOrigin = v.union(v.literal('classic'), v.literal('quiz'), v.literal('custom'), v.literal('direct'));
+// Where a visit or a sale started: the quiz, the custom landing or the checkout alone.
+export const saleOrigin = v.union(v.literal('quiz'), v.literal('custom'), v.literal('direct'));
 export const presencePage = v.union(v.literal('landing'), v.literal('checkout'), v.literal('offer'), v.literal('thanks'));
 
 // Campaign parameters of the ad link (UTM and Meta IDs). Always stored through cleanAttribution.
@@ -17,21 +16,8 @@ export const attribution = v.object(Object.fromEntries(ATTRIBUTION_FIELDS.map(fi
 
 export const deliverable = v.object({ title: v.string(), url: v.string(), kind: v.optional(v.union(v.literal('file'), v.literal('link'))) });
 
-// Every section may carry its own label, button text and note under the button.
-const sectionFields = { enabled: v.optional(v.boolean()), subtitle: v.optional(v.string()), eyebrow: v.optional(v.string()), ctaText: v.optional(v.string()), note: v.optional(v.string()) };
-const feature = v.object({ title: v.string(), description: v.string(), icon: v.string() });
-const storyFields = { ...sectionFields, eyebrow: v.optional(v.string()), title: v.string() };
-// Sections that only take what their form edits, so a save keeps every field.
-const headingFields = { enabled: v.optional(v.boolean()), eyebrow: v.optional(v.string()), title: v.string(), subtitle: v.optional(v.string()) };
-const actionFields = { ctaText: v.optional(v.string()), note: v.optional(v.string()) };
-const storyImage = { imageUrl: v.optional(v.string()), imageAlt: v.optional(v.string()) };
-
-const optionalTexts = (fields: Record<string, unknown>) => v.optional(v.object(Object.fromEntries(Object.keys(fields).map(key => [key, v.optional(v.string())]))));
 const optionalFlags = (fields: Record<string, unknown>) => v.optional(v.object(Object.fromEntries(Object.keys(fields).map(key => [key, v.optional(v.boolean())]))));
 export const storeLanguage = v.union(...STORE_LANGUAGE_CODES.map(code => v.literal(code)));
-// The name and the description of a product in one store language. They belong to the product,
-// so every store selling it in that language shows them.
-const productText = v.object({ name: v.optional(v.string()), description: v.optional(v.string()) });
 const perStoreLanguage = <T>(value: T) => Object.fromEntries(STORE_LANGUAGE_CODES.map(code => [code, value])) as Record<(typeof STORE_LANGUAGE_CODES)[number], T>;
 // As saved on the product. `source`: the original a text was translated from, kept only for
 // the texts the translator wrote. While it matches the product's original the translation is
@@ -41,71 +27,33 @@ const perStoreLanguage = <T>(value: T) => Object.fromEntries(STORE_LANGUAGE_CODE
 const translatedFields = { name: v.optional(v.string()), description: v.optional(v.string()), details: v.optional(v.string()) };
 const savedProductText = v.object({ ...translatedFields, source: v.optional(v.object(translatedFields)) });
 export const productTexts = v.object(perStoreLanguage(v.optional(savedProductText)));
-// Legacy import format. The checkout and landing no longer write product fields.
-export const offerProductTexts = v.record(v.id('products'), productText);
 // What the buyer of an e-book receives, per language: its file in that language.
 export const productFiles = v.array(v.object({ language: storeLanguage, deliverables: v.array(deliverable) }));
 export const paymentLocale = v.union(...PAYMENT_LOCALES.map(code => v.literal(code)));
-// Support-reply texts were editable in one published version (commit 7f53990). A landing saved
-// then may still hold them; accepting them keeps that document valid. Saves drop them
-// (landings.ts only keeps POST_LABEL_FIELDS) and the reply email no longer reads them.
-const RETIRED_POST_LABELS = { supportReplySubject: 1, supportReplyQuote: 1, supportReplyTitle: 1, supportReplyNote: 1, supportReplyButton: 1 };
-export const purchaseFields = {
-  postLabels: optionalTexts({ ...POST_LABEL_FIELDS, ...RETIRED_POST_LABELS }), postOptions: optionalFlags(POST_OPTION_FIELDS),
-  backPopup: optionalTexts(BACK_POPUP_FIELDS), popupOptions: optionalFlags(POPUP_OPTION_FIELDS),
+// The checkout of an offer, as its seller sets it (shared/checkout-content.js): the options of
+// /checkout, /gracias and their popups, the color that paints them, the post-purchase offer's own
+// content, and the guarantee and the brand they show. The fixed texts of those pages are not
+// saved: they follow the language of each market.
+export const checkoutContent = v.object({
   checkout: v.optional(v.object({
-    ...Object.fromEntries(Object.keys(CHECKOUT_FIELDS).map(key => [key, v.optional(v.string())])),
     ...Object.fromEntries(Object.keys({ ...CHECKOUT_FLAGS, ...CHECKOUT_BOOST_FLAGS }).map(key => [key, v.optional(v.boolean())])),
     ...Object.fromEntries(Object.keys(CHECKOUT_BOOST_NUMBERS).map(key => [key, v.optional(v.number())])),
     ...Object.fromEntries(Object.keys(CHECKOUT_BOOST_COLORS).map(key => [key, v.optional(v.string())])),
-    paymentLocale: v.optional(paymentLocale),
   })),
-  postPurchase: v.optional(v.object({
-    eyebrow: v.string(), title: v.string(), subtitle: v.string(), description: v.string(),
-    ctaText: v.string(), declineText: v.string(), downsellTitle: v.string(), downsellText: v.string(), downsellCtaText: v.string(),
-    // Last discount step of the post-purchase modal. Older documents do not have them.
-    finalTitle: v.optional(v.string()), finalText: v.optional(v.string()), finalCtaText: v.optional(v.string()),
-  })),
-  postPurchaseBenefits: v.optional(v.object({ ...sectionFields, title: v.string(), items: v.array(feature) })),
-  // The checkout's own color. Empty: it follows the published landing, or the quiz without one.
+  postOptions: optionalFlags(POST_OPTION_FIELDS),
+  popupOptions: optionalFlags(POPUP_OPTION_FIELDS),
+  // A hex. Empty: the brand's color.
   purchaseStyle: v.optional(v.object({ accentColor: v.optional(v.string()) })),
+  postPurchaseBenefits: v.optional(v.object({
+    enabled: v.optional(v.boolean()), title: v.string(), subtitle: v.optional(v.string()),
+    items: v.array(v.object({ title: v.string(), description: v.string(), icon: v.string() })),
+  })),
   postPurchaseVideo: v.optional(v.object({
     enabled: v.boolean(), title: v.string(), url: v.string(),
     format: v.optional(v.union(v.literal('auto'), v.literal('reel'), v.literal('landscape'))),
   })),
-};
-
-export const landingContent = v.object({
-  ...purchaseFields,
-  offerProducts: v.optional(offerProductTexts),
-  landingExit: optionalTexts(LANDING_EXIT_FIELDS),
-  labels: v.optional(v.object(Object.fromEntries(Object.keys(LANDING_LABEL_DEFAULTS).map(key => [key, v.optional(v.string())])))),
-  hero: v.object({ ctaColor: v.optional(v.string()), chips: v.optional(v.array(v.object({ value: v.string(), label: v.string() }))), title: v.string(), titleAccent: v.optional(v.string()), subtitle: v.string(), imageUrl: v.string(), ctaText: v.string(), eyebrow: v.optional(v.string()), secondaryImageUrl: v.optional(v.string()), note: v.optional(v.string()), headerCtaText: v.optional(v.string()), ratingText: v.optional(v.string()), trustText: v.optional(v.string()), noteTitle: v.optional(v.string()), footnote: v.optional(v.string()) }),
-  introduction: v.optional(v.object({ ...storyFields, text: v.string(), badge: v.optional(v.string()) })),
-  transformation: v.optional(v.object({ ...storyFields, ...storyImage })),
-  about: v.optional(v.object({ ...storyFields, ...storyImage, text: v.string(), signature: v.optional(v.string()) })),
-  showcase: v.optional(v.object({ ...storyFields, ...storyImage, videoUrl: v.optional(v.string()) })),
-  comparison: v.optional(v.object({ ...storyFields, badge: v.optional(v.string()), items: v.array(v.object({ title: v.string(), description: v.string(), highlighted: v.boolean() })) })),
-  combo: v.optional(v.object({ ...storyFields, upsellText: v.string(), allText: v.string() })),
-  highlights: v.optional(v.object({ ...headingFields, items: v.array(v.object({ title: v.string(), description: v.string(), icon: v.string(), fact: v.optional(v.string()) })) })),
-  offerTimer: v.optional(v.object({ ...headingFields, ...actionFields, badge: v.optional(v.string()), priceNote: v.optional(v.string()), text: v.optional(v.string()) })),
-  bonusCards: v.optional(v.object({ ...headingFields, ...actionFields })),
-  valueStack: v.optional(v.object({ ...headingFields, ...actionFields, items: v.array(v.object({ title: v.string(), description: v.string() })) })),
-  riskFree: v.optional(v.object({ enabled: v.optional(v.boolean()), title: v.string(), text: v.string(), imageUrl: v.optional(v.string()), imageAlt: v.optional(v.string()) })),
-  benefits: v.object({ ...sectionFields, ...storyImage, videoUrl: v.optional(v.string()), title: v.string(), items: v.array(v.union(v.string(), feature)) }),
-  painPoints: v.optional(v.object({ closingText: v.optional(v.string()), ...sectionFields, title: v.string(), items: v.array(v.union(v.string(), feature)) })),
-  socialProof: v.optional(v.object({ eyebrow: v.optional(v.string()), rating: v.optional(v.number()), customers: v.optional(v.number()), satisfaction: v.optional(v.number()), ...sectionFields, title: v.string(), items: v.array(v.object({ name: v.string(), quote: v.string(), imageUrl: v.optional(v.string()), photoUrl: v.optional(v.string()), verified: v.optional(v.boolean()), format: v.optional(v.union(v.literal('quote'), v.literal('chat'))), openingMessage: v.optional(v.string()), closingMessage: v.optional(v.string()), isExample: v.optional(v.boolean()) })) })),
-  bonuses: v.object({ ...sectionFields, title: v.string(), chips: v.optional(v.array(v.string())) }),
-  faq: v.object({ ...sectionFields, title: v.string(), items: v.array(v.object({ question: v.string(), answer: v.string() })) }),
-  guarantee: v.object({ ...sectionFields, title: v.string(), text: v.string(), days: v.optional(v.number()) }),
-  style: v.object({ accentColor: v.string(), buttonColor: v.optional(v.string()) }),
-  promotion: v.optional(v.object({ barColor: v.optional(v.string()), title: v.optional(v.string()), timerLabel: v.optional(v.string()), spotsText: v.optional(v.string()), enabled: v.boolean(), message: v.string(), timerMode: v.optional(v.union(v.literal('session'), v.literal('date'))), remainingSpots: v.optional(v.number()), endsAt: v.optional(v.number()) })),
-  steps: v.optional(v.object({ ...sectionFields, title: v.string(), items: v.array(feature) })),
-  summary: v.optional(v.object({ ...sectionFields, title: v.string() })),
-  closing: v.optional(v.object({ enabled: v.boolean(), title: v.string(), ctaText: v.string(), stickyEnabled: v.boolean(), text: v.optional(v.string()), note: v.optional(v.string()) })),
+  guarantee: v.optional(v.object({ enabled: v.optional(v.boolean()), text: v.string(), days: v.optional(v.number()) })),
   footer: v.optional(v.object({ brandName: v.string(), termsUrl: v.string(), privacyUrl: v.string() })),
-  // Sales counts come from paid orders; labels are editable presentation text.
-  activity: v.optional(v.object({ viewersText: v.optional(v.string()), salesText: v.optional(v.string()), purchaseText: v.optional(v.string()), purchaseLocationText: v.optional(v.string()), viewers: v.optional(v.boolean()), notifications: v.boolean(), salesCount: v.boolean(), noticeRegion: v.optional(v.union(...NOTICE_REGION_CODES.map(code => v.literal(code)))) })),
 });
 
 // What a store charges for one product of its offer, in the store's currency (minor unit, cents
@@ -185,9 +133,9 @@ export default defineSchema({
     postPurchase: offerPostPurchase,
     downsell: v.optional(offerDownsell),
     tracking: v.object({ metaPixelIds: v.array(v.string()) }),
-    // Checkout, /oferta and /gracias: what is being edited and what buyers see, in the offer's language.
-    purchaseDraft: v.optional(landingContent),
-    purchasePublished: v.optional(landingContent),
+    // The checkout of the offer: what is being edited and what buyers see, in the offer's language.
+    purchaseDraft: v.optional(checkoutContent),
+    purchasePublished: v.optional(checkoutContent),
   }),
 
   // A product belongs to one offer and has one role in it.
@@ -244,25 +192,19 @@ export default defineSchema({
     productTranslationJob: v.optional(v.id('_scheduled_functions')),
   }).index('by_subdomain', ['subdomain']).index('by_offer', ['offerId']),
 
-  // The landings of an offer, written once in its language: one classic row and one quiz row.
-  // A custom landing is pasted HTML, so it has one row per language (`language`).
+  // What leads to the checkout of an offer: its quiz, and a custom landing (pasted HTML) per
+  // language (`language`).
   landings: defineTable({
     offerId: v.id('offers'),
     language: v.optional(storeLanguage),
-    template: v.string(),
-    draft: landingContent,
-    published: v.optional(landingContent),
+    kind: v.union(v.literal('quiz'), v.literal('custom')),
     publishedAt: v.optional(v.number()),
     quizDraft: v.optional(v.any()),
     publicationId: v.optional(v.id('quizPublications')),
-    // Custom landing (template 'custom'): the pasted HTML lives in customLandingHtml, so reading an
-    // offer's rows never loads it. One document serves both while the draft is what is live.
+    // Custom landing: the pasted HTML lives in customLandingHtml, so reading an offer's rows
+    // never loads it. One document serves both while the draft is what is live.
     customDraftId: v.optional(v.id('customLandingHtml')),
     customPublicationId: v.optional(v.id('customLandingHtml')),
-    // The color of the purchase pages sent with the custom landing (a hex), as saved and as
-    // published with it: the checkout takes it while this landing is what the store shows.
-    customDraftColor: v.optional(v.string()),
-    customPublicationColor: v.optional(v.string()),
   }).index('by_offer', ['offerId']),
 
   // What an offer says in a language other than its own. Each entry replaces one text (or one
@@ -282,7 +224,8 @@ export default defineSchema({
     storeId: v.id('stores'),
     // The store's offer: an app sold in several markets finds its buyer in any of them.
     offerId: v.id('offers'),
-    landingId: v.id('landings'),
+    // The quiz or the custom landing the buyer came from; none for the checkout on its own.
+    landingId: v.optional(v.id('landings')),
     parentOrderId: v.optional(v.id('orders')),
     attemptId: v.string(),
     origin: v.optional(saleOrigin),

@@ -2,7 +2,6 @@ import { offeredIn } from './product_texts';
 import type { Doc, Id, QueryCtx } from './functions';
 import { collectMedia, followsLanguage, localize, localizeContent, sourceKey, sourceTexts } from '../../shared/localize.js';
 import { DOWNSELL_TEXT_KEYS } from '../../shared/purchase-copy.js';
-import { PURCHASE_KEYS } from '../../shared/purchase-content.js';
 import { pendingProductFields } from '../../shared/product-copy.js';
 
 type Language = Doc<'stores'>['language'];
@@ -25,13 +24,8 @@ export async function translationOf(ctx: QueryCtx, offer: Doc<'offers'>, languag
 export const localized = <T>(document: T, translation: Translation | null, quiz = false): T =>
   translation ? (quiz ? localize(document, translation) : localizeContent(document, translation)) : document;
 
-// The classic landing's own parts: its copy of the checkout's is never shown (the checkout
-// reads the offer's purchase texts), so it is not worth a translation.
-const landingParts = (content: Record<string, unknown> | undefined) => content && Object.fromEntries(Object.entries(content).filter(([key]) => !PURCHASE_KEYS.includes(key)));
-
-// Checkout renders the guarantee from the catalog and the number of days.
-// Only the landing itself displays its written conditions.
-// A checkout snapshot can also contain a complete old landing.
+// What a translation of the checkout covers: the parts of it the seller writes. Its fixed texts
+// follow each market's language, and the guarantee is told with the number of days.
 function purchaseParts(content: Doc<'offers'>['purchaseDraft']) {
   return content && Object.fromEntries(Object.entries(content).filter(([key]) =>
     ['postPurchaseBenefits', 'postPurchaseVideo', 'footer'].includes(key)));
@@ -43,11 +37,9 @@ async function offerDocuments(ctx: QueryCtx, offer: Doc<'offers'>) {
   const contents: unknown[] = [purchaseParts(offer.purchaseDraft), purchaseParts(offer.purchasePublished)];
   const quizzes: unknown[] = [];
   for (const row of rows) {
-    if (row.template === 'custom') continue;
-    if (row.template === 'quiz') {
-      quizzes.push(row.quizDraft);
-      if (row.publicationId) quizzes.push((await ctx.db.get(row.publicationId))?.content);
-    } else contents.push(landingParts(row.draft), landingParts(row.published));
+    if (row.kind !== 'quiz') continue;
+    quizzes.push(row.quizDraft);
+    if (row.publicationId) quizzes.push((await ctx.db.get(row.publicationId))?.content);
   }
   const downsell = offer.downsell && { backPopup: downsellTexts(offer.downsell), videoUrl: offer.downsell.videoUrl };
   return { contents: [...contents, downsell].filter(Boolean), quizzes: quizzes.filter(Boolean) };

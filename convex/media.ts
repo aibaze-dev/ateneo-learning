@@ -29,12 +29,6 @@ export const finalize = mutation({
   },
 });
 
-const SECTION_LABELS: Record<string, string> = {
-  showcase: 'Video del contenido',
-  benefits: 'Video del kit',
-  postPurchaseVideo: 'VSL post-compra',
-};
-
 type Found = { url: string; label: string };
 
 // Collects every video URL in a saved document: `videoUrl` fields anywhere and the post-purchase VSL.
@@ -59,16 +53,12 @@ export const videoLibrary = query({
       collect(offer.downsell?.videoUrl ? { videoUrl: offer.downsell.videoUrl } : null, () => 'VSL del downsell', found);
       const landings = await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offer._id)).collect();
       for (const landing of landings) {
-        if (landing.template === 'custom') continue;
-        const place = landing.template === 'quiz' ? 'Quiz' : 'Landing';
-        const landingLabel = (section: string) => `${place} · ${SECTION_LABELS[section] ?? 'Video'}`;
-        collect(landing.draft, landingLabel, found);
-        collect(landing.published, landingLabel, found);
+        if (landing.kind !== 'quiz') continue;
         collect(landing.quizDraft, () => 'Quiz · Video', found);
         const publication = landing.publicationId ? await ctx.db.get(landing.publicationId) : null;
         collect(publication?.content, () => 'Quiz · Video', found);
       }
-      const purchaseLabel = (section: string) => `Página de compra · ${SECTION_LABELS[section] ?? 'Video'}`;
+      const purchaseLabel = () => 'Página de compra · VSL post-compra';
       collect(offer.purchaseDraft, purchaseLabel, found);
       collect(offer.purchasePublished, purchaseLabel, found);
       const seen = new Set<string>();

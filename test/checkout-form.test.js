@@ -1,5 +1,5 @@
 import { CHECKOUT_DEFAULTS, checkoutConfig, checkoutText } from '../shared/checkout-copy.js';
-import { mergeGeneratedContent, normalizeContent } from '../src/templates/content.js';
+import { normalizeCheckout } from '../shared/checkout-content.js';
 import { describe, expect, it, vi } from 'vitest';
 import { confirmCheckout } from '../src/storefront/confirmCheckout.js';
 import { storefrontMoney } from '../src/lib/storefront-money.js';
@@ -80,10 +80,10 @@ describe('fixed checkout copy', () => {
     expect(resolve({ nameLabel: 'Nombre *' }).nameLabel).toBe('Name *');
   });
   it('keeps visibility options but ignores custom extras titles', () => {
-    const view = { content: normalizeContent({ checkout: { upsellTitle: 'Extras' }, activity: { notifications: false } }) };
+    const view = { content: normalizeCheckout({ checkout: { upsellTitle: 'Extras', notifications: false } }) };
     expect(checkoutConfig(view)).toMatchObject({ upsellTitle: CHECKOUT_DEFAULTS.upsellTitle, notifications: false });
-    const content = normalizeContent({ checkout: { summaryTitle: 'Tu pedido', showTimer: false } });
-    expect(mergeGeneratedContent(content, { hero: { title: 'Nueva oferta' } }).checkout).toEqual(content.checkout);
+    // The checkout document keeps options only: a text sent with them is dropped.
+    expect(normalizeCheckout({ checkout: { summaryTitle: 'Tu pedido', showTimer: false } }).checkout).toEqual({ showTimer: false });
     expect(checkoutText({ pay: 'Comprar por {importe}' }, 'pay', { importe: '$19 {importe}' })).toBe('Comprar por $19 {importe}');
   });
   it('uses configurable validation messages without allowing an altered price to be confirmed', async () => {

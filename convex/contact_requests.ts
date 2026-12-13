@@ -3,7 +3,8 @@ import { marketName, publicStoreName } from './lib/sale';
 import { internal } from './_generated/api';
 import { internalAction, internalMutation, internalQuery, mutation, query } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
-import { checkoutRecord, purchaseContent } from './lib/landing_records';
+import { checkoutRecord } from './lib/landing_records';
+import { purchaseContent } from './lib/purchase';
 import type { Doc, QueryCtx } from './lib/functions';
 import { cleanText, fail } from './lib/validation';
 import { hashIp } from './lib/analytics_ip';
@@ -90,7 +91,7 @@ export const page = query({
     return {
       storeName: content.footer?.brandName || record.store.mainProductName,
       presentation: {
-        postLabels: content?.postLabels ?? {}, language: record.store.language ?? '',
+        language: record.store.language ?? '',
         accentColor: content?.style?.accentColor ?? '',
         brandName: content?.footer?.brandName ?? '',
         termsUrl: content?.footer?.termsUrl ?? '',
@@ -318,7 +319,7 @@ export const replyContext = internalQuery({
       // The button opens this conversation on /soporte, from any device.
       supportUrl: help && chat ? `${help}?chat=${encodeURIComponent(chat)}` : help,
       presentation: {
-        postLabels: content?.postLabels ?? {}, language: store?.language ?? '',
+        language: store?.language ?? '',
         accentColor: content?.style?.accentColor ?? '',
         brandName: content?.footer?.brandName ?? '',
         termsUrl: content?.footer?.termsUrl ?? '',

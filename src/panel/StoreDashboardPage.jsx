@@ -14,10 +14,9 @@ import { Button } from '@/components/ui/button';
 import OrderStatusBadge from '@/components/OrderStatusBadge.jsx';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState, PageSkeleton } from '@/components/Field.jsx';
-import StoreOfferSummary, { LandingContentSummary } from './StoreOfferSummary.jsx';
+import StoreOfferSummary from './StoreOfferSummary.jsx';
 import { useStoreWorkspace } from './StoreWorkspace.jsx';
 import { pixelIds } from '../../shared/pixels.js';
-import { CLASSIC_LANDING_ENABLED } from './features.js';
 
 // `enabled`: what the link leads to is live. Without an address there is no link to share yet.
 export function ShareLink({ label, url, icon: Icon, enabled: live }) {
@@ -81,27 +80,25 @@ export function DirectCheckout({ store, onDirect }) {
   </div>;
 }
 
-export function StoreDashboardView({ store, market, onDirect, summary, landing, custom = null, quiz, orders, products }) {
+export function StoreDashboardView({ store, market, onDirect, summary, custom = null, quiz, orders, products }) {
   const basePath = storePath(store._id);
   const address = store.subdomain;
   const publicUrl = address ? landingUrls(address).path : '';
   const active = store.status === 'active';
-  const published = Boolean(landing?.published);
   const customPublished = Boolean(custom?.customPublicationId);
   const quizPublished = Boolean(quiz?.publicationId);
-  // The store sells through its landing, its custom landing, its quiz or a checkout opened on its own.
-  const selling = published || customPublished || quizPublished || Boolean(store.directCheckout && (landing || quiz));
+  // The store sells through its custom landing, its quiz or a checkout opened on its own.
+  const selling = customPublished || quizPublished || Boolean(store.directCheckout);
   // Without an address nobody reaches the store, and one that still lacks something (a price,
   // a file) is not public, whatever it has published.
   const complete = (store.problems ?? []).length === 0;
   const available = selling && active && complete && Boolean(address);
-  // The classic and the custom landing share the store's address: one link, whichever is live.
-  const landingAvailable = (published || customPublished) && active && complete;
+  const landingAvailable = customPublished && active && complete;
   const quizUrl = publicUrl ? `${publicUrl}/quiz` : '';
   const quizAvailable = quizPublished && active && complete;
-  const pendingChanges = (published && JSON.stringify(landing.draft) !== JSON.stringify(landing.published)) || customPending(custom);
-  const live = customPublished ? 'Tu landing custom ya está publicada.' : published ? 'Tu landing ya está publicada.' : quizPublished ? 'Tu quiz ya está publicado.' : 'Tu checkout ya está abierto.';
-  const edit = customPublished ? ['custom', 'Editar landing custom'] : published && CLASSIC_LANDING_ENABLED ? ['landing', 'Editar landing'] : quizPublished ? ['quiz', 'Editar quiz'] : ['landings', 'Preparar landing o quiz'];
+  const pendingChanges = customPending(custom);
+  const live = customPublished ? 'Tu landing custom ya está publicada.' : quizPublished ? 'Tu quiz ya está publicado.' : 'Tu checkout ya está abierto.';
+  const edit = customPublished ? ['custom', 'Editar landing custom'] : quizPublished ? ['quiz', 'Editar quiz'] : ['landings', 'Preparar landing o quiz'];
   const tasks = market && marketTasks(market, store.offerId);
   const pixel = pixelIds(store.tracking).length > 0;
 
@@ -130,7 +127,6 @@ export function StoreDashboardView({ store, market, onDirect, summary, landing, 
           <div className="space-y-4 p-5 sm:p-7">
             <h2 id="share-heading" className="flex items-center gap-2 text-sm font-semibold"><Link2 className="size-4 text-primary" aria-hidden="true" />Tus links para compartir</h2>
             <ShareLink key={`landing-${publicUrl}`} label="Landing de la tienda" url={publicUrl} icon={Globe} enabled={landingAvailable} />
-            {landingAvailable && <p className="text-xs leading-6 text-muted-foreground">{customPublished ? 'Muestra tu landing custom: en este idioma va en lugar de la clásica.' : 'Muestra la landing clásica de la oferta. Una landing custom publicada en este idioma pasa a mostrarse en su lugar.'}</p>}
             <ShareLink key={`quiz-${quizUrl}`} label="Quiz" url={quizUrl} icon={ListChecks} enabled={quizAvailable} />
             <ShareLink key={`checkout-${publicUrl}`} label="Checkout" url={publicUrl ? `${publicUrl}/checkout` : ''} icon={ShoppingCart} enabled={available} />
             {onDirect && <DirectCheckout store={store} onDirect={onDirect} />}
@@ -138,7 +134,7 @@ export function StoreDashboardView({ store, market, onDirect, summary, landing, 
             {!address && <p className="text-xs leading-6 text-muted-foreground">Esta tienda todavía no tiene dirección pública. <Link to={`${basePath}/configuracion`} className="font-medium underline underline-offset-4">Definir el subdominio</Link></p>}
             {!active && <p className="text-xs leading-6 text-muted-foreground">Los links se habilitan cuando la tienda está activa. <Link to={`${basePath}/configuracion`} className="font-medium underline underline-offset-4">Activar tienda</Link></p>}
             {active && !selling && <p className="text-xs leading-6 text-muted-foreground">Publicá la landing o el quiz para habilitar sus links y el checkout. También podés abrir solo el checkout. <Link to={`${basePath}/landings`} className="font-medium underline underline-offset-4">Ver landings</Link></p>}
-            {active && selling && !published && !customPublished && <p className="text-xs leading-6 text-muted-foreground">Sin landing publicada, la dirección de la tienda lleva {quizPublished ? 'al quiz' : 'al checkout'}.</p>}
+            {active && selling && !customPublished && <p className="text-xs leading-6 text-muted-foreground">Sin landing custom publicada, la dirección de la tienda lleva {quizPublished ? 'al quiz' : 'al checkout'}.</p>}
             {active && selling && !quizPublished && <p className="text-xs leading-6 text-muted-foreground">El link del quiz se habilita cuando lo publicás. <Link to={`${basePath}/quiz`} className="font-medium underline underline-offset-4">Configurar quiz</Link></p>}
             {pendingChanges && <p className="text-xs leading-6 text-muted-foreground">Tenés cambios guardados sin publicar. Los links muestran la última versión publicada.</p>}
           </div>
@@ -156,7 +152,6 @@ export function StoreDashboardView({ store, market, onDirect, summary, landing, 
           </Link>)}
         </section>}
         {store.offer && <StoreOfferSummary store={store} products={products} />}
-        <LandingContentSummary landing={landing} storeId={store._id} purchase={store.purchaseDraft} />
       </div>
 
       <div className="contents xl:block xl:space-y-6">
@@ -196,14 +191,12 @@ export default function StoreDashboardPage() {
   const saved = useQuery(api.stores.get, { id: storeId });
   const sale = useQuery(api.stores.sale, { id: storeId });
   const offer = useQuery(api.offers.get, saved ? { id: saved.offerId } : 'skip');
-  const landing = useQuery(api.landings.getForStore, { storeId });
-  const quiz = useQuery(api.landings.getForStore, { storeId, type: 'quiz' });
-  const custom = useQuery(api.landings.getForStore, { storeId, type: 'custom' });
+  const quiz = useQuery(api.landings.getForStore, { storeId, kind: 'quiz' });
+  const custom = useQuery(api.landings.getForStore, { storeId, kind: 'custom' });
   const products = useQuery(api.products.list, saved ? { offerId: saved.offerId } : 'skip');
   const orders = useQuery(api.orders.list, { storeId });
-  if ((summary && markets === undefined) || saved === undefined || sale === undefined || landing === undefined || quiz === undefined || custom === undefined || (saved && (products === undefined || offer === undefined))) return <PageSkeleton label="Cargando inicio de la tienda" />;
+  if ((summary && markets === undefined) || saved === undefined || sale === undefined || quiz === undefined || custom === undefined || (saved && (products === undefined || offer === undefined))) return <PageSkeleton label="Cargando inicio de la tienda" />;
   if (!saved) return <EmptyState title="Esta tienda ya no está disponible"><Link to={offersPath}>Ver ofertas</Link></EmptyState>;
-  // The checkout texts belong to the offer; the summary below reads them next to the store.
-  const store = { ...saved, ...(sale ?? {}), problems: saved.problems, tracking: offer?.tracking, purchaseDraft: offer?.purchaseDraft };
-  return <StoreDashboardView key={storeId} market={market} onDirect={onDirect} store={store} summary={summary} landing={landing} custom={custom} quiz={quiz} orders={orders} products={products} />;
+  const store = { ...saved, ...(sale ?? {}), problems: saved.problems, tracking: offer?.tracking };
+  return <StoreDashboardView key={storeId} market={market} onDirect={onDirect} store={store} summary={summary} custom={custom} quiz={quiz} orders={orders} products={products} />;
 }

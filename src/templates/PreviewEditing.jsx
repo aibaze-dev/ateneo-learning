@@ -1,10 +1,10 @@
 import { createContext, useContext } from 'react';
-import { LANDING_SECTIONS } from '../../shared/landing-sections.js';
+import { CHECKOUT_SECTIONS } from '../../shared/checkout-sections.js';
 
 const PreviewEditingContext = createContext(null);
 
-// Only the configurator supplies this callback; standalone and public previews
-// retain their normal links, accordions and media controls.
+// Only the checkout's editor supplies this callback: there, clicking a marked part of the
+// preview opens the section that edits it. Public pages keep their normal links and controls.
 export function PreviewEditing({ onSelectSection, children }) {
   return <PreviewEditingContext.Provider value={onSelectSection}>
     {children}
@@ -24,8 +24,8 @@ export function usePreviewSection() {
     'data-editor-section': id,
     tabIndex: 0,
     role: 'button',
-    title: `Editar: ${LANDING_SECTIONS[id][1]}`,
-    'aria-label': `Editar: ${LANDING_SECTIONS[id][1]}`,
+    title: `Editar: ${CHECKOUT_SECTIONS[id][1]}`,
+    'aria-label': `Editar: ${CHECKOUT_SECTIONS[id][1]}`,
     'aria-labelledby': undefined,
     onClickCapture: select,
     onKeyDownCapture: event => {

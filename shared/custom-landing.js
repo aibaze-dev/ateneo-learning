@@ -1,6 +1,5 @@
 import { currencyDigits, formatCurrency } from './currencies.js';
 import { storeLocale } from './languages.js';
-import { isHexColor } from './purchase-content.js';
 
 // Custom landing: an HTML page written elsewhere (by an agent) and pasted as is. Its contract is
 // the HTML's own: independent blocks with their <style> (and optional <script> and Google Fonts
@@ -14,9 +13,6 @@ export const CUSTOM_MAX_BYTES = 400 * 1024;
 export const CUSTOM_UPLOAD_PATH = '/api/landings/custom/';
 // The same address read back with GET is the draft's file; with ?view=store, the page the store shows.
 export const CUSTOM_STORE_VIEW = 'store';
-// The color of the purchase pages that goes with the landing, sent apart from its file:
-// POST <site>/api/landings/custom-color/<storeId> with { "color": "#rrggbb" } (convex/http.ts).
-export const CUSTOM_COLOR_PATH = '/api/landings/custom-color/';
 // Parts that only make sense with a regular price above the price.
 const DISCOUNT_VARIABLES = ['original_price', 'savings'];
 const VARIABLE = /\{\{\s*([^{}]*?)\s*\}\}/g;
@@ -45,7 +41,7 @@ function landingAccess({ upload, storeId }) {
   if (!upload?.url || !upload.token || !storeId) throw new Error('Faltan los datos de subida para preparar el prompt.');
   // Same site as the assets' upload, with the store in the path.
   const at = path => new URL(path + encodeURIComponent(storeId), upload.url).href;
-  return { url: at(CUSTOM_UPLOAD_PATH), colorUrl: at(CUSTOM_COLOR_PATH), header: `-H "Authorization: Bearer ${upload.token}"` };
+  return { url: at(CUSTOM_UPLOAD_PATH), header: `-H "Authorization: Bearer ${upload.token}"` };
 }
 
 const assetLines = upload => [
@@ -65,15 +61,6 @@ const sendLines = ({ url, header }) => [
 
 // The draft as the buyer would see it, saved to a file: what the agent compares with its original.
 const viewCommand = ({ url, header }) => `curl -sS -f "${url}?view=${CUSTOM_STORE_VIEW}" ${header} -o ateneo-vista.html`;
-
-// The color goes in a command of its own, never inside the HTML: the landing stays byte for byte.
-// The placeholder is not a color, so a command sent without replacing it is refused.
-const colorLines = ({ colorUrl, header }, when) => [
-  `COLOR DEL CHECKOUT (${when})`,
-  'El checkout de la tienda, la página de gracias, sus pop-ups y sus mails se pintan con un solo color, y de él sale toda su paleta. Mandá el color principal de la landing: el de sus botones de compra. Si el botón es un degradado, su tono más intenso; si es blanco, negro o gris, el color de acento de la marca. Va como hex de seis dígitos, en un comando aparte y sin tocar el HTML:',
-  `curl -sS -X POST "${colorUrl}" ${header} -H "Content-Type: application/json" --data '{"color":"#RRGGBB"}'`,
-  'Reemplazá #RRGGBB por el color (por ejemplo #7c3aed). Con "ok": true quedó guardado junto al borrador y se publica con la landing. Con "errors", corregí lo que dicen y volvé a mandarlo.',
-];
 
 // What the seller gives the agent that already built their landing (in its own project): the
 // contract first, and the one thing it must not do, redesign the page. The product name points
@@ -106,14 +93,12 @@ export function customLandingPrompt({ productName = '', images = [], upload, sto
     '',
     ...sendLines(access),
     '',
-    ...colorLines(access, 'otro comando, después de subir la landing'),
-    '',
     'DESPUÉS DE SUBIR, MIRALA COMO LA MUESTRA LA TIENDA',
     'Bajá la página que ve el comprador (el borrador con los precios de la tienda, dentro de su iframe aislado) y abrila en un navegador:',
     viewCommand(access),
     'Comparala con tu landing original en celular (390 px) y en escritorio, bloque por bloque. Si algo se ve distinto (una tipografía que no carga, un espaciado, una animación, un bloque que falta), corregilo en ateneo-landing.html con un reemplazo puntual, volvé a subirlo y volvé a mirar. Lo que figura en "hidden" no aparece en esta vista.',
     '',
-    'RESPUESTA: no pegues el HTML en el chat. Decime solo si la subida quedó bien (bytes guardados), qué color mandaste para el checkout, qué reemplazos hiciste por las reglas y cualquier otra diferencia con el original.',
+    'RESPUESTA: no pegues el HTML en el chat. Decime solo si la subida quedó bien (bytes guardados), qué reemplazos hiciste por las reglas y cualquier otra diferencia con el original.',
   ].join('\n');
 }
 
@@ -143,8 +128,6 @@ export function customAdjustPrompt({ productName = '', upload, storeId }) {
     '',
     ...sendLines(access),
     '',
-    ...colorLines(access, 'solo si te lo pido o si un cambio toca el color principal de la landing'),
-    '',
     'RESPUESTA: no pegues el HTML en el chat. Por cada cambio pedido decime qué tocaste y cuántas líneas cambió según el diff. Si ves algo más para corregir, contámelo sin tocarlo.',
     '',
     'CAMBIOS QUE TE PIDO',
@@ -152,18 +135,8 @@ export function customAdjustPrompt({ productName = '', upload, storeId }) {
   ].join('\n');
 }
 
-// The color sent with the landing: a six-digit hex, or '' to leave the purchase pages on their
-// automatic color. null: it is neither.
-export const CUSTOM_COLOR_ERROR = 'El color tiene que ser un hex de seis dígitos, por ejemplo #7c3aed.';
-export function cleanCustomColor(value) {
-  if (typeof value !== 'string') return null;
-  const color = value.trim().toLowerCase();
-  return color === '' || isHexColor(color) ? color : null;
-}
-
-// A published custom landing has something new to publish: another HTML or another color.
-export const customPending = row => Boolean(row?.customPublicationId)
-  && (row.customPublicationId !== row.customDraftId || (row.customDraftColor ?? '') !== (row.customPublicationColor ?? ''));
+// A published custom landing has something new to publish: another HTML.
+export const customPending = row => Boolean(row?.customPublicationId) && row.customPublicationId !== row.customDraftId;
 
 // An agent often answers inside a Markdown code fence: only the HTML in it is the landing.
 const FENCE = /^\s*```[\w-]*[ \t]*\r?\n([\s\S]*?)\r?\n?[ \t]*```\s*$/;

@@ -3,7 +3,6 @@ import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery } from 'convex/react';
 import { Check, Copy, ExternalLink, LoaderCircle, Monitor, Rocket, Save, Smartphone } from 'lucide-react';
 import { api } from '@/lib/api.js';
-import { authClient } from '@/lib/auth-client.js';
 import { landingUrls } from '@/lib/site.js';
 import { errorText, formatDate } from '@/lib/format.js';
 import { Button } from '@/components/ui/button';
@@ -11,9 +10,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
 import { StoreNotReady, useStoreWorkspace } from './StoreWorkspace.jsx';
 import { CustomFrame } from '@/storefront/CustomLanding.jsx';
-import { cleanCustomColor, cleanCustomHtml, customAdjustPrompt, customLandingPrompt, customPriceValues, discountParts, validateCustomHtml } from '../../shared/custom-landing.js';
-import { classicAccent, classicTheme } from '../../shared/classic-design.js';
-import { replaceLabel } from './landing-replace.js';
+import { cleanCustomHtml, customAdjustPrompt, customLandingPrompt, customPriceValues, discountParts, validateCustomHtml } from '../../shared/custom-landing.js';
+import { offerPath, storePath } from '@/lib/panel-routes.js';
+import { usePromptCopy } from './usePromptCopy.js';
 
 
 export default function CustomLandingPage() {
@@ -22,13 +21,12 @@ export default function CustomLandingPage() {
   const { store } = useStoreWorkspace();
   const save = useMutation(api.customLandings.save);
   const publish = useMutation(api.customLandings.publish);
-  const setColor = useMutation(api.customLandings.setColor);
   if (data === undefined) return <PageSkeleton label="Cargando landing custom" />;
   if (data === null) return <ErrorAlert>Esta tienda no está disponible.</ErrorAlert>;
   // The page fills the HTML with the store's prices: it needs a main product with a price first.
   if (!data.productName && store) return <StoreNotReady store={store} />;
-  return <CustomLandingEditor key={storeId} data={data} base={`/panel/tiendas/${storeId}`}
-    onSave={html => save({ storeId, html })} onColor={color => setColor({ storeId, color })} onPublish={() => publish({ storeId })} />;
+  return <CustomLandingEditor key={storeId} data={data} base={storePath(storeId)} checkoutPath={store ? `${offerPath(store.offerId)}/checkout?mercado=${storeId}#checkoutColor` : ''}
+    onSave={html => save({ storeId, html })} onPublish={() => publish({ storeId })} />;
 }
 
 // The preview frame keeps the public widths (390 or 1040 px) and is scaled to fit, like LandingFrame.
@@ -60,23 +58,17 @@ export function draftArrival({ html, known, saved }) {
 // How many of the parts hidden for lack of a discount the note lists.
 const HIDDEN_SHOWN = 6;
 
-export function CustomLandingEditor({ data, base, onSave, onColor, onPublish }) {
+// `checkoutPath`: where the color of the purchase pages is set, in the offer's checkout.
+export function CustomLandingEditor({ data, base, checkoutPath = '', onSave, onPublish }) {
   const saved = data.html ?? '';
-  // The color of the purchase pages that goes with this landing: the agent sends it with its own
-  // command, or the seller picks it here. null: the field shows what the draft has.
-  const savedColor = cleanCustomColor(data.color) ?? '';
-  const [picked, setPicked] = useState(null);
-  const color = picked ?? savedColor;
-  const sample = classicTheme(color);
   const [html, setHtml] = useState(saved);
   const [shown, setShown] = useState(saved);
   const [mode, setMode] = useState('mobile');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
-  // Which prompt is being prepared and which one was just copied: 'landing' or 'adjust'.
-  const [copied, setCopied] = useState('');
-  const [copying, setCopying] = useState('');
+  // The prompts for the seller's agent: 'landing' (the first export) and 'adjust' (later changes).
+  const prompts = usePromptCopy();
   const [notice, setNotice] = useState(false);
   const [known, setKnown] = useState(saved);
   const [arrived, setArrived] = useState(false);
@@ -93,9 +85,7 @@ export function CustomLandingEditor({ data, base, onSave, onColor, onPublish }) 
   const { hasDiscount } = customPriceValues({ price: data.price, compareAtPrice: data.compareAtPrice, currency: data.store.currency });
   // What the store is not showing for lack of a regular price: said here, so a missing banner is no surprise.
   const hidden = useMemo(() => hasDiscount ? [] : discountParts(html), [hasDiscount, html]);
-  // Same address as the classic landing: in this language, publishing here takes its place.
   const url = data.subdomain ? landingUrls(data.subdomain).path : '';
-  const replacesClassic = !live && Boolean(data.classicLive);
 
   // The preview follows the field once it is valid, so a half-pasted HTML does not flash.
   useEffect(() => {
@@ -114,39 +104,12 @@ export function CustomLandingEditor({ data, base, onSave, onColor, onPublish }) 
     setBusy(key); setError(''); setStatus('');
     try { await action(); setStatus(message); } catch (failure) { setError(errorText(failure, 'No se pudo completar la operación.')); } finally { setBusy(''); }
   };
-  const copyPrompt = async (kind, prompt) => {
-    setCopying(kind); setCopied(''); setError('');
-    let failureMessage = 'No se pudo copiar el prompt. Probá de nuevo.';
-    const loadPrompt = async () => {
-      const { data: upload, error } = await authClient.$fetch('/landings/upload-access', { method: 'GET', cache: 'no-store' });
-      if (!upload?.url || !upload.token || error) {
-        failureMessage = error?.status === 503
-          ? 'Revisá la configuración de UPLOAD_TOKEN en Convex y volvé a copiar el prompt.'
-          : 'No se pudo obtener el acceso de subida. Revisá tu sesión de administrador y volvé a intentar.';
-        throw new Error(failureMessage);
-      }
-      return prompt({ productName: data.productName, images: data.images, upload, storeId: data.store.id });
-    };
-    try {
-      // Start the clipboard write during the click, including in browsers with transient activation.
-      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
-        const content = loadPrompt().then(text => new Blob([text], { type: 'text/plain' }));
-        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': content })]);
-      } else {
-        await navigator.clipboard.writeText(await loadPrompt());
-      }
-      setCopied(kind); setTimeout(() => setCopied(''), 2000);
-    } catch { setError(failureMessage); }
-    finally { setCopying(''); }
-  };
-  const promptButton = (kind, prompt, label) => <Button type="button" variant="outline" onClick={() => copyPrompt(kind, prompt)} disabled={Boolean(copying)}>
-    {copied === kind ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}{copying === kind ? 'Preparando prompt…' : copied === kind ? 'Prompt copiado' : label}
+  const promptButton = (kind, prompt, label) => <Button type="button" variant="outline" onClick={() => prompts.copy(kind, upload => prompt({ productName: data.productName, images: data.images, upload, storeId: data.store.id }))} disabled={Boolean(prompts.copying)}>
+    {prompts.copied === kind ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}{prompts.copying === kind ? 'Preparando prompt…' : prompts.copied === kind ? 'Prompt copiado' : label}
   </Button>;
   const saveDraft = () => run('save', () => onSave(html), 'Borrador guardado.');
-  const saveColor = value => run('color', async () => { await onColor(value); setPicked(null); }, value ? 'Color del checkout guardado. Llega a los compradores cuando publicás la landing.' : 'Esta landing ya no marca el color del checkout.');
   const takeArrived = () => { setHtml(saved); setShown(saved); setError(''); setStatus(''); };
-  // A color picked and not saved yet is published too: it is what the seller is looking at.
-  const publishDraft = () => run('publish', async () => { if (dirty) await onSave(html); if (color !== savedColor) { await onColor(color); setPicked(null); } await onPublish(); }, replacesClassic ? 'Landing custom publicada. En este idioma se muestra en lugar de la clásica.' : 'Landing custom publicada.');
+  const publishDraft = () => run('publish', async () => { if (dirty) await onSave(html); await onPublish(); }, 'Landing custom publicada.');
   const blocked = Boolean(busy) || !html.trim() || errors.length > 0 || !data.subdomain;
 
   return <div className="space-y-6">
@@ -164,7 +127,7 @@ export function CustomLandingEditor({ data, base, onSave, onColor, onPublish }) 
         {/* Once the store has a draft, the next rounds start from it instead of a new export. */}
         {saved && promptButton('adjust', customAdjustPrompt, 'Copiar prompt de ajustes')}
         <Button type="button" variant="outline" disabled={blocked || !dirty} onClick={saveDraft}>{busy === 'save' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}{busy === 'save' ? 'Guardando…' : 'Guardar'}</Button>
-        <Button type="button" disabled={blocked || (live && !pending && !dirty)} onClick={publishDraft}>{busy === 'publish' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Rocket aria-hidden="true" />}{busy === 'publish' ? 'Publicando…' : live ? 'Publicar cambios' : replacesClassic ? replaceLabel('classic') : 'Publicar'}</Button>
+        <Button type="button" disabled={blocked || (live && !pending && !dirty)} onClick={publishDraft}>{busy === 'publish' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Rocket aria-hidden="true" />}{busy === 'publish' ? 'Publicando…' : live ? 'Publicar cambios' : 'Publicar'}</Button>
         {live && url && <Button asChild variant="outline"><a href={url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Ver publicada</a></Button>}
       </div>
       <aside aria-labelledby="custom-variables-title" className="space-y-2 rounded-lg border bg-card p-4 text-sm leading-6">
@@ -180,22 +143,8 @@ export function CustomLandingEditor({ data, base, onSave, onColor, onPublish }) 
         {!hasDiscount && !hidden.length && <p role="note" className="text-muted-foreground">Esta tienda no tiene un precio normal mayor al de venta. La landing oculta el precio tachado y el ahorro.</p>}
       </aside>
     </div>
-    <section aria-labelledby="custom-color-title" className="space-y-3 rounded-lg border bg-card p-4 text-sm leading-6">
-      <h2 id="custom-color-title" className="font-semibold">Color del checkout</h2>
-      <p className="max-w-3xl text-muted-foreground">Con esta landing publicada, el checkout, /oferta, /gracias, sus pop-ups y los mails de compra toman este color. Lo manda el agente con un comando aparte que ya viene en el prompt, o lo elegís acá. Se publica junto con la landing.</p>
-      <div className="flex flex-wrap items-center gap-3">
-        <input type="color" aria-label="Color del checkout" className="h-11 w-14 cursor-pointer rounded border" value={classicAccent(color)} disabled={!saved || Boolean(busy)} onChange={event => setPicked(event.target.value)} />
-        <span className="text-muted-foreground">{color ? color : data.originalColor ? `Sin color propio: el checkout usa el del mercado original (${data.originalColor}).` : 'Sin color: el checkout usa el automático (el del quiz o el naranja por defecto).'}</span>
-        {/* Painted with the palette that color gives, as the buttons of the purchase pages are. */}
-        {color && <span aria-hidden="true" className="rounded-lg px-3 py-1.5 text-xs font-bold" style={{ background: `linear-gradient(135deg, ${sample['--classic-cta-start']}, ${sample['--classic-cta-end']})`, color: sample['--classic-cta-text'] }}>Así quedan los botones</span>}
-        {color !== savedColor && <Button type="button" size="sm" disabled={Boolean(busy)} onClick={() => saveColor(color)}>{busy === 'color' ? 'Guardando…' : 'Guardar color'}</Button>}
-        {color !== savedColor && <Button type="button" size="sm" variant="ghost" disabled={Boolean(busy)} onClick={() => setPicked(null)}>Descartar</Button>}
-        {savedColor && color === savedColor && <Button type="button" size="sm" variant="ghost" disabled={Boolean(busy)} onClick={() => saveColor('')}>Quitar color</Button>}
-      </div>
-      {!saved && <p role="note" className="text-muted-foreground">Guardá primero el HTML de la landing: el color se guarda junto a su borrador.</p>}
-      {data.checkoutColor && <p role="note">El checkout tiene un color propio ({data.checkoutColor}) y ese gana sobre el de la landing. Para usar este, tocá «Volver al color automático» en <Link className="underline" to={`${base}/checkout#checkoutColor`}>Checkout</Link> y publicá.</p>}
-      {saved && <p className="text-muted-foreground">Mirá cómo queda en la vista previa de <Link className="underline" to={`${base}/checkout`}>Checkout</Link>.</p>}
-    </section>
+    {checkoutPath && <p className="text-sm leading-6 text-muted-foreground">El color del checkout, de /gracias y de los mails se configura en el <Link className="underline" to={checkoutPath}>Checkout de la oferta</Link>, con su propio prompt.</p>}
+    <ErrorAlert>{prompts.error}</ErrorAlert>
     <ErrorAlert>{error}</ErrorAlert>
     {status && <p role="status" className="text-sm">{status}</p>}
     {arrived && dirty && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4 text-sm">
@@ -210,7 +159,6 @@ export function CustomLandingEditor({ data, base, onSave, onColor, onPublish }) 
       </ul>
       <p>Para que se vea, cargá el «Precio tachado» del producto principal en <Link className="underline" target="_blank" rel="noopener noreferrer" to={`${base}/precios`}>Precios</Link>. Si algo de la lista tiene que verse siempre (un banner, una cuenta regresiva), pedile al agente que le saque <code>data-if="has_discount"</code> o que deje <code>{'{{original_price}}'}</code> y <code>{'{{savings}}'}</code> en un elemento propio.</p>
     </div>}
-    {replacesClassic && <p role="note" className="rounded-lg border bg-card p-4 text-sm">La landing clásica está publicada en el link de la tienda{url ? <> (<span className="break-all">{url}</span>)</> : ''}. Al publicar esta, las tiendas de este idioma la muestran en su lugar; la clásica sigue publicada para los demás idiomas y vuelve acá si despublicás esta. Guardar no cambia lo que ven tus compradores.</p>}
     {!data.subdomain && <p role="note" className="rounded-lg border bg-card p-4 text-sm">Antes de guardar, definí el subdominio de tu tienda en <Link className="underline" to={`${base}/configuracion`}>Configuración</Link>.</p>}
 
     <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">

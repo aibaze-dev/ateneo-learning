@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, mockStripe, stripeEvent, sendWebhook, content, openStore, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, mockStripe, stripeEvent, sendWebhook, openStore, openCheckout, WEBHOOK_SECRET } from './helpers';
 import { DOWNSELL_DEFAULTS, discountedPrice, downsellCopy, watchBackIntent } from '../src/storefront/downsell.js';
 import { afterDecline, claimReopen, initialFunnel, nextStage } from '../src/storefront/postPurchaseFunnel.js';
 
@@ -25,8 +25,7 @@ async function campaign() {
     upsells: [{ key: 'upsell', name: 'Audiolibro', price: 900 }],
     post: { key: 'post', name: 'Curso avanzado', price: 4700, downsellPercent: 30 },
   });
-  await admin.mutation(api.landings.saveDraft, { storeId: store.storeId, subdomain: 'inversion', template: 'classic', draft: content });
-  await admin.mutation(api.landings.publish, { storeId: store.storeId });
+  await openCheckout(admin, store.storeId);
   return { t, admin, downsell, ...store };
 }
 
@@ -40,11 +39,11 @@ const rows = (t, table) => t.run(ctx => ctx.db.query(table).collect());
 describe('main product downsell', () => {
   it('publishes the discounted price and texts only while the store has it on', async () => {
     const { t, admin, downsell, offerId } = await campaign();
-    const view = await t.query(api.storefront.getLanding, { subdomain: 'inversion' });
+    const view = await t.query(api.storefront.getCheckout, { subdomain: 'inversion' });
     expect(view.downsell).toMatchObject({ percent: 25, price: 2025, modalTitle: 'Un regalo', pageSubtitle: '' });
     expect(view.offer.main.price).toBe(2700);
     await admin.mutation(api.offers.update, { id: offerId, downsell: { ...downsell, enabled: false } });
-    expect((await t.query(api.storefront.getLanding, { subdomain: 'inversion' })).downsell).toBeNull();
+    expect((await t.query(api.storefront.getCheckout, { subdomain: 'inversion' })).downsell).toBeNull();
     await expect(start(t, { downsell: true })).rejects.toThrow();
     expect(await rows(t, 'orders')).toHaveLength(0);
   });

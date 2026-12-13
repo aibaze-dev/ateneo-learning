@@ -1,14 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, internal } from './api';
-import { backend, signedIn, content, openStore, mockResend, claudeReply, sendWebhook, stripeEvent, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, openStore, openCheckout, mockResend, claudeReply, sendWebhook, stripeEvent, WEBHOOK_SECRET } from './helpers';
 import { quizProfile } from '../convex/lib/recovery_profile';
 import { checkRecoveryCopy } from '../convex/lib/recovery_ai';
-
-// The store's classic landing, saved at `subdomain` and published.
-const publishLanding = async (admin, storeId, subdomain) => {
-  await admin.mutation(api.landings.saveDraft, { storeId, subdomain, template: 'classic', draft: content });
-  await admin.mutation(api.landings.publish, { storeId });
-};
 
 const ADMIN = 'failed-owner@example.com';
 beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', ADMIN); });
@@ -16,19 +10,16 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers();
 
 async function store(admin, subdomain, language = 'en') {
   const { offerId, storeId, ids } = await openStore(admin, { name: subdomain, language, main: { key: 'main', name: 'Libro principal', price: 1000 } });
-  await publishLanding(admin, storeId, subdomain);
+  await openCheckout(admin, storeId, subdomain);
   return { offerId, storeId, productId: ids.main };
 }
 
 // An order of `storeId` with the given status and buyer, as the checkout and webhook leave it.
-const order = (t, { offerId, storeId, productId }, status, buyer, extra = {}) => t.run(async ctx => {
-  const landing = await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offerId)).first();
-  return ctx.db.insert('orders', {
-    storeId, offerId, landingId: landing._id, attemptId: crypto.randomUUID(), status, currency: 'USD', total: 1000,
-    items: [{ productId, name: 'Libro principal', role: 'main', price: 1000 }],
-    ...(buyer ? { buyer, buyerEmailKey: buyer.email.trim().toLowerCase() } : {}), ...extra,
-  });
-});
+const order = (t, { offerId, storeId, productId }, status, buyer, extra = {}) => t.run(ctx => ctx.db.insert('orders', {
+  storeId, offerId, attemptId: crypto.randomUUID(), status, currency: 'USD', total: 1000,
+  items: [{ productId, name: 'Libro principal', role: 'main', price: 1000 }],
+  ...(buyer ? { buyer, buyerEmailKey: buyer.email.trim().toLowerCase() } : {}), ...extra,
+}));
 
 // The first (or second) automatic email of an order, as the scheduler runs it.
 const send = (t, orderId, step = 1) => t.mutation(internal.recovery.sendAutomatic, { orderId, step });
@@ -114,15 +105,15 @@ describe('failed checkouts', () => {
         calculations: [], results: [{ id: 'general', default: true, title: 'Tu plan está listo' }],
       };
       return t.run(async ctx => {
-        const landing = await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', mine.offerId)).first();
-        const publicationId = await ctx.db.insert('quizPublications', { offerId: mine.offerId, landingId: landing._id, content: quiz });
+        const landingId = await ctx.db.insert('landings', { offerId: mine.offerId, kind: 'quiz' });
+        const publicationId = await ctx.db.insert('quizPublications', { offerId: mine.offerId, landingId, content: quiz });
         const sessionId = await ctx.db.insert('quizSessions', {
-          storeId: mine.storeId, landingId: landing._id, publicationId, tokenHash: 'hash', revision: 4, lastCommand: 'c', currentStep: null,
+          storeId: mine.storeId, landingId, publicationId, tokenHash: 'hash', revision: 4, lastCommand: 'c', currentStep: null,
           history: ['goal', 'tip', 'weight', 'contact'], answers: { goal: 'o1', weight: 80, contact: { name: buyer.name, email: buyer.email, consent: true } },
           calculations: {}, resultId: 'general', completedAt: Date.now(), updatedAt: Date.now(),
         });
         return ctx.db.insert('orders', {
-          storeId: mine.storeId, offerId: mine.offerId, landingId: landing._id, attemptId: crypto.randomUUID(), status: 'expired', recoveryStartedAt: 1, currency: 'USD', total: 1000, origin: 'quiz', quizSessionId: sessionId,
+          storeId: mine.storeId, offerId: mine.offerId, landingId, attemptId: crypto.randomUUID(), status: 'expired', recoveryStartedAt: 1, currency: 'USD', total: 1000, origin: 'quiz', quizSessionId: sessionId,
           items: [{ productId: mine.productId, name: 'Libro principal', role: 'main', price: 1000 }], buyer, buyerEmailKey: buyer.email,
         });
       });
@@ -198,7 +189,7 @@ describe('failed checkouts', () => {
       const t = backend();
       const admin = await signedIn(t, ADMIN);
       const mine = await store(admin, 'reintento');
-      const orderId = await order(t, mine, 'expired', { email: 'ana@example.com', name: 'Ana' }, { origin: 'classic' });
+      const orderId = await order(t, mine, 'expired', { email: 'ana@example.com', name: 'Ana' }, { origin: 'direct' });
       vi.useFakeTimers();
       const requests = mockClaude();
       const resend = mockResend([500, 200]);
@@ -208,8 +199,8 @@ describe('failed checkouts', () => {
       expect(requests).toHaveLength(1);
       expect(resend.emails).toHaveLength(2);
       expect(resend.emails.map(email => email.body.subject)).toEqual([copy.subject, copy.subject]);
-      // The classic landing sends its pitch instead of answers.
-      expect(JSON.parse(requests[0].messages[0].content).profile.kind).toBe('landing');
+      // The checkout on its own has no answers: only the product is known.
+      expect(JSON.parse(requests[0].messages[0].content).profile).toEqual({ kind: 'product' });
     });
 
     it('checks the generated texts and reads quiz answers as text', () => {

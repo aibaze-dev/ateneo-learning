@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api, internal } from './api';
-import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, openStore, publishLanding, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, openStore, openCheckout, WEBHOOK_SECRET } from './helpers';
 import { readRates } from '../convex/fx';
 import { COUNTRIES, COUNTRY_CURRENCIES, countryCurrency } from '../shared/country-currency.js';
 import { currencyDigits } from '../shared/currencies.js';
@@ -330,7 +330,7 @@ describe('an order of a buyer elsewhere', () => {
     const opened = await openStore(admin, { name: 'Curso', language: 'es', subdomain: 'curso', downsell,
       main: { key: 'main', name: 'Guía', price: 1900 }, bonuses: [{ key: 'bonus', name: 'Recetario' }],
       upsells: [{ key: 'extra', name: 'Plan', price: 900 }], post: { key: 'app', name: 'App', price: 4700, downsellPercent: 20 } });
-    await publishLanding(admin, opened.storeId, 'curso');
+    await openCheckout(admin, opened.storeId, 'curso');
     if (rates) await t.run(ctx => ctx.db.insert('fxRates', { base: 'USD', date: '2026-12-13', rates, chargeable, fetchedAt }));
     return { t, admin, ...opened };
   }

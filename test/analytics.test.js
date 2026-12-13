@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, content, openStore } from './helpers';
+import { backend, signedIn, openStore } from './helpers';
 import { hashIp, normalizeIp, requestIp } from '../convex/lib/analytics_ip';
 import { createReport, dateKey, shiftDate, startOfDate, validRange } from '../shared/analytics.js';
+import { createQuizTemplate } from '../shared/quiz.js';
 import business from '../src/config/businessData.json';
 import { createVisitTracker, visitStorageKey } from '../src/storefront/visitTracking.js';
 
@@ -24,14 +25,17 @@ async function campaign() {
   const admin = await signedIn(t, ADMIN);
   const book = { key: 'main', name: 'Libro', price: 1000 };
   const { offerId, storeId } = await openStore(admin, { name: 'Analíticas', main: book });
-  await admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'analytics', template: 'classic', draft: content });
-  await admin.mutation(api.landings.publish, { storeId });
+  // Its landing is the quiz, published at `analytics`.
+  await admin.mutation(api.quizzes.save, { storeId, subdomain: 'analytics', quiz: createQuizTemplate('Libro') });
+  await admin.mutation(api.quizzes.publish, { storeId });
   // Another store like it, without a landing: of its own offer, which sells once per language and currency.
   const another = async (options = {}) => (await openStore(admin, { name: 'Analíticas', main: book, ...options })).storeId;
   return { t, admin, offerId, storeId, another };
 }
 const rows = t => t.run(ctx => ctx.db.query('pageViews').collect());
-const record = (t, page = 'landing', eventId = crypto.randomUUID()) => t.mutation(api.analytics.recordView, { subdomain: 'analytics', page, eventId });
+// A view as each page sends it: the landing names itself, the checkout here was opened directly.
+const LANDING = { page: 'landing', origin: 'quiz' };
+const record = (t, page = 'landing', eventId = crypto.randomUUID()) => t.mutation(api.analytics.recordView, { subdomain: 'analytics', eventId, ...(page === 'landing' ? LANDING : { page }) });
 
 describe('live storefront analytics', () => {
   it('counts active sessions by their latest page, separately from visit history', async () => {
@@ -123,15 +127,17 @@ describe('minimal visit history', () => {
     const history = await rows(t);
     expect(history).toHaveLength(3);
     expect(new Set(history.map(row => row.ipHash)).size).toBe(1);
-    expect(history[0]).toMatchObject({ storeId, page: 'landing', day: dateKey(Date.now(), business.timeZone), ipHash: expect.stringMatching(/^[a-f0-9]{64}$/) });
+    expect(history[0]).toMatchObject({ storeId, page: 'landing', origin: 'quiz', day: dateKey(Date.now(), business.timeZone), ipHash: expect.stringMatching(/^[a-f0-9]{64}$/) });
     expect(history[0]._creationTime).toBeGreaterThan(0);
     expect(history.every(row => row.ip === '192.0.2.1')).toBe(true);
+    // A view that names no origin came straight to the checkout.
+    expect(history[2]).toMatchObject({ page: 'checkout', origin: 'direct' });
     expect(Object.keys(history[0]).sort()).toEqual(['_creationTime', '_id', 'day', 'eventId', 'ip', 'ipHash', 'origin', 'page', 'storeId'].sort());
   });
 
   it('keeps the device of the first view when an event is retried', async () => {
     const { t } = await campaign();
-    const args = { subdomain: 'analytics', page: 'landing', eventId: crypto.randomUUID() };
+    const args = { subdomain: 'analytics', ...LANDING, eventId: crypto.randomUUID() };
     await t.mutation(api.analytics.recordView, { ...args, deviceType: 'tablet' });
     await t.mutation(api.analytics.recordView, { ...args, deviceType: 'desktop' });
     expect((await rows(t)).map(view => view.deviceType)).toEqual(['tablet']);
@@ -142,7 +148,8 @@ describe('minimal visit history', () => {
     const values = new Map();
     const options = { timeZone: business.timeZone, getStorage: () => ({ getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) }) };
     const visit = { storeId, subdomain: 'analytics', page: 'landing' };
-    const send = args => t.mutation(api.analytics.recordView, args);
+    // The page adds where the view comes from to what the tracker sends.
+    const send = args => t.mutation(api.analytics.recordView, { ...args, ...(args.page === 'landing' ? LANDING : {}) });
     await expect(createVisitTracker(options).track(visit, async args => { await send(args); throw new Error('lost ACK'); })).rejects.toThrow('lost ACK');
     expect(values.get(visitStorageKey(storeId, 'landing'))).toBeUndefined();
     const retry = vi.fn(send);
@@ -156,12 +163,21 @@ describe('minimal visit history', () => {
 
   it('rejects caller-supplied IP/date/store, unknown pages, drafts and missing landings', async () => {
     const { t, admin, storeId } = await campaign();
-    const args = { subdomain: 'analytics', page: 'landing', eventId: crypto.randomUUID() };
-    for (const extra of [{ ip: '192.0.2.2' }, { ipHash: 'fake' }, { day: '2000-01-01' }, { storeId }, { page: 'preview' }]) {
+    const args = { subdomain: 'analytics', ...LANDING, eventId: crypto.randomUUID() };
+    for (const extra of [{ ip: '192.0.2.2' }, { ipHash: 'fake' }, { day: '2000-01-01' }, { storeId }, { page: 'preview' }, { origin: 'classic' }]) {
       await expect(t.mutation(api.analytics.recordView, { ...args, ...extra })).rejects.toThrow();
     }
     await t.mutation(api.analytics.recordView, { ...args, subdomain: 'missing' });
     await t.mutation(api.analytics.recordView, { ...args, eventId: 'invalid' });
+    // A landing view counts only for a landing that is live: this store has no custom one, and
+    // the checkout is not a landing.
+    for (const origin of ['custom', 'direct', undefined]) expect(await t.mutation(api.analytics.recordView, { ...args, origin })).toBeNull();
+    // Nor for the quiz once it is taken down, even while the store keeps selling through its checkout.
+    await admin.mutation(api.stores.setDirectCheckout, { id: storeId, enabled: true });
+    await admin.mutation(api.landings.unpublish, { storeId, kind: 'quiz' });
+    await record(t);
+    expect(await rows(t)).toEqual([]);
+    await admin.mutation(api.quizzes.publish, { storeId });
     await admin.mutation(api.stores.setStatus, { id: storeId, status: 'draft' });
     await record(t);
     expect(await rows(t)).toEqual([]);
@@ -231,8 +247,9 @@ describe('private reports', () => {
     // Saving every field empty removes the row.
     await admin.mutation(save, { ...args, campaign: key, spend: null, ...empty, expectedUpdatedAt: rows.find(row => row.campaign === key).updatedAt });
     expect((await admin.query(api.ad_totals.list, { storeId })).map(row => row.campaign)).toEqual(['']);
-    const landing = await t.query(api.storefront.getLanding, { subdomain: 'analytics' });
-    expect(JSON.stringify(landing)).not.toMatch(/adTotals|impressions|25300/);
+    const sale = await t.query(api.storefront.getCheckout, { subdomain: 'analytics' });
+    expect(sale.home).toBe('quiz');
+    expect(JSON.stringify(sale)).not.toMatch(/adTotals|impressions|25300/);
   });
 
   it('uses the full measured history for lifetime metrics, including stores older than a year', async () => {

@@ -1,5 +1,6 @@
 import type { MutationCtx, QueryCtx, Id, Doc } from './functions';
-import { forOffer, inStoreLanguage, resolveAddress, sourceStore, storedPurchase } from './landing_records';
+import { forOffer, resolveAddress, sourceStore } from './landing_records';
+import { localized, translationOf } from './localize';
 import { fail } from './validation';
 import { assertQuiz } from '../../shared/quiz.js';
 
@@ -20,7 +21,8 @@ function quizWithCurrency(quiz: any, currency: string) {
 // crossed-out prices only count in the currency they were typed in (quizReferencePrice).
 export async function storeQuiz(ctx: QueryCtx, quiz: any, store: Pick<Doc<'stores'>, '_id' | 'offerId' | 'language'>) {
   if (!quiz) return quiz;
-  const shown = await inStoreLanguage(ctx, store, quiz, true);
+  const offer = await ctx.db.get(store.offerId);
+  const shown = offer ? localized(quiz, await translationOf(ctx, offer, store.language), true) : quiz;
   const { language: _own, ...identity } = shown.identity ?? {};
   return { ...shown, identity };
 }
@@ -36,7 +38,7 @@ export async function saveQuizDraft(ctx:MutationCtx,storeId:Id<'stores'>,address
  const quiz=quizWithCurrency({...checked,identity},store.currency);await resolveAddress(ctx,storeId,address);
  const landing=await forOffer(ctx,store,'quiz');
  if(landing){await ctx.db.patch(landing._id,{quizDraft:quiz});return landing._id;}
- return ctx.db.insert('landings',{offerId:offer._id,template:'quiz',draft:await storedPurchase(ctx,store,true),quizDraft:quiz});
+ return ctx.db.insert('landings',{offerId:offer._id,kind:'quiz',quizDraft:quiz});
 }
 // Publishing the quiz publishes it for every store of the offer.
 export async function publishQuiz(ctx:MutationCtx,storeId:Id<'stores'>){

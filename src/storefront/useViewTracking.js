@@ -13,7 +13,7 @@ const tracker = createVisitTracker({
 });
 
 // Mounted only on real public pages, never in the editor/preview template.
-export function useViewTracking(subdomain, page, storeId, origin = page === 'landing' ? 'classic' : 'direct') {
+export function useViewTracking(subdomain, page, storeId, origin = 'direct') {
   const record = useMutation(api.analytics.recordView);
   useEffect(() => {
     let active = true;

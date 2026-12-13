@@ -91,14 +91,9 @@ export function sendWebhook(t, event, { secret = WEBHOOK_SECRET, timestamp = Mat
   return t.fetch('/api/stripe/webhook', { method: 'POST', headers: { 'stripe-signature': `t=${timestamp},v1=${signature}` }, body: payload });
 }
 
-export const content = {
-  hero: { title: 'Aprendé a invertir', subtitle: 'Una guía práctica', imageUrl: '', ctaText: 'Quiero mi copia' },
-  benefits: { title: 'Qué vas a aprender', items: ['Presupuesto', 'Ahorro'] },
-  bonuses: { title: 'Bonos incluidos' },
-  faq: { title: 'Preguntas', items: [{ question: '¿Es digital?', answer: 'Sí.' }] },
-  guarantee: { title: 'Garantía', text: '7 días.' },
-  style: { accentColor: '#c15f3c' },
-};
+// A checkout as its editor saves it (shared/checkout-content.js): the parts a test does not name
+// keep their defaults.
+export const content = { guarantee: { enabled: true, text: '7 días.' } };
 
 // A product of an offer: an e-book with one PDF in each of `languages`.
 // `extra` overrides any field, for example { type: 'app', appUrl, files: undefined }.
@@ -115,8 +110,8 @@ export const product = (name, slug, role = 'main', languages = ['en'], extra = {
 //   post: { key, name, price, downsellPercent?, enabled? }   the post-purchase offer
 // Every product gets a PDF at https://files.example.com/<key>.pdf in the store's language (and in
 // `languages`, when the offer will open more stores). Returns { offerId, storeId, ids } with
-// ids[key] the product of that key. The store has no landing yet: save and publish one, or
-// open its checkout on its own, as the test needs.
+// ids[key] the product of that key. The store shows nothing yet: publish its quiz or its custom
+// landing, or open its checkout on its own (openCheckout), as the test needs.
 // Every store opens in the base currency. `currency` writes another one on it: amounts are
 // counted, capped and sent to Stripe by the rules of their currency, and the tests of those
 // rules need a store in each.
@@ -154,10 +149,10 @@ export async function openStore(admin, { name = 'Oferta de prueba', language = '
   return { offerId, storeId, ids, prices };
 }
 
-// Saves and publishes the classic landing of a store at its address.
-export async function publishLanding(admin, storeId, subdomain, draft = content) {
-  await admin.mutation(api.landings.saveDraft, { storeId, subdomain, template: 'classic', draft });
-  await admin.mutation(api.landings.publish, { storeId });
+// Makes a store sell at `subdomain` without a quiz or a custom landing: its checkout on its own.
+export async function openCheckout(admin, storeId, subdomain) {
+  if (subdomain) await admin.mutation(api.stores.setSubdomain, { id: storeId, subdomain });
+  await admin.mutation(api.stores.setDirectCheckout, { id: storeId, enabled: true });
 }
 
 // A streamed Messages API response (server-sent events), as the Anthropic SDK reads it.

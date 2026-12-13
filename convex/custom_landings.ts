@@ -1,17 +1,15 @@
 import { v } from 'convex/values';
 import { internalMutation, internalQuery, mutation, query, type Doc, type Id, type MutationCtx, type QueryCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
-import { customColors, forStore, isLiveSales, offerRows, resolveAddress, storedPurchase } from './lib/landing_records';
-import { mainOffer } from './lib/landing_view';
+import { forStore, resolveAddress } from './lib/landing_records';
+import { mainOffer } from './lib/sale_view';
 import { resolveSale } from './lib/sale';
 import { fail } from './lib/validation';
-import { EMPTY_CONTENT } from '../src/templates/content.js';
 import { storeProductName } from '../shared/product-copy.js';
-import { CUSTOM_COLOR_ERROR, cleanCustomColor, cleanCustomHtml, customPending, customPriceValues, discountParts, validateCustomHtml } from '../shared/custom-landing.js';
+import { cleanCustomHtml, customPending, customPriceValues, discountParts, validateCustomHtml } from '../shared/custom-landing.js';
 
 // Custom landing: HTML pasted by the seller (shared/custom-landing.js holds its contract).
-// The row keeps template 'custom' and an empty classic `draft`, as the quiz's does. The HTML
-// itself lives in customLandingHtml: the row points to its draft and to what is live, and both
+// The HTML itself lives in customLandingHtml: the row points to its draft and to what is live, and both
 // point to the same document while there is nothing new to publish.
 
 // A pasted answer may come inside a Markdown code fence: only the HTML in it is kept.
@@ -50,21 +48,10 @@ export const get = query({
       if (product.coverUrl) images.push({ label: `Portada del bono ${name}`, url: product.coverUrl });
     }
     const draft = landing?.customDraftId ? await ctx.db.get(landing.customDraftId) : null;
-    const classic = await forStore(ctx, storeId);
-    const checkout = await ctx.db.get(store.offerId);
     return {
       landing,
       html: draft?.html ?? '',
-      // The color of the purchase pages sent with this landing, and the checkout's own color,
-      // which wins over it: the editor says so.
-      color: landing?.customDraftColor ?? '',
-      // Without a color of its own, a market in another language is painted like the original
-      // one: with the color buyers see there today.
-      originalColor: landing?.customDraftColor ? '' : (await customColors(ctx, await offerRows(ctx, store.offerId), store)).original ?? '',
-      checkoutColor: cleanCustomColor((await storedPurchase(ctx, store, true)).purchaseStyle?.accentColor ?? '') ?? '',
       live: Boolean(landing?.customPublicationId),
-      // Publishing here replaces it: the editor says so on the button.
-      classicLive: Boolean(classic && isLiveSales(classic)),
       pending: customPending(landing),
       // The language the prompt asks for: each language of the offer has its own HTML.
       language: store.language,
@@ -86,7 +73,7 @@ async function saveDraft(ctx: MutationCtx, storeId: Id<'stores'>, pasted: string
   const store = (await ctx.db.get(storeId))!;
   // Pasted HTML is not translated: each language of the offer has its own block.
   const landing = await forStore(ctx, storeId, 'custom');
-  const landingId = landing?._id ?? await ctx.db.insert('landings', { offerId: store.offerId, language: store.language, template: 'custom', draft: EMPTY_CONTENT as Doc<'landings'>['draft'] });
+  const landingId = landing?._id ?? await ctx.db.insert('landings', { offerId: store.offerId, language: store.language, kind: 'custom' });
   const draft = landing?.customDraftId ? await ctx.db.get(landing.customDraftId) : null;
   if (draft?.html === html) return landingId;
   const live = landing?.customPublicationId ? await ctx.db.get(landing.customPublicationId) : null;
@@ -109,36 +96,6 @@ export const save = mutation({
   handler: async (ctx, { storeId, html, subdomain }) => {
     await requireAdmin(ctx);
     return saveDraft(ctx, storeId, html, subdomain);
-  },
-});
-
-// The color of the purchase pages that goes with the draft; '' takes it away. Like the HTML, it
-// reaches buyers on publish. It needs the landing it belongs to: without a draft there is none.
-async function saveColor(ctx: MutationCtx, storeId: Id<'stores'>, value: string) {
-  const color = cleanCustomColor(value);
-  if (color === null) fail(CUSTOM_COLOR_ERROR);
-  const landing = await forStore(ctx, storeId, 'custom');
-  if (!landing?.customDraftId) return null;
-  await ctx.db.patch(landing._id, { customDraftColor: color || undefined });
-  return { color, live: Boolean(landing.customPublicationId), pending: customPending({ ...landing, customDraftColor: color || undefined }) };
-}
-
-export const setColor = mutation({
-  args: { storeId: v.id('stores'), color: v.string() },
-  handler: async (ctx, { storeId, color }) => {
-    await requireAdmin(ctx);
-    return await saveColor(ctx, storeId, color) ?? fail('Guardá el HTML de la landing antes de elegir su color.');
-  },
-});
-
-// The same from the agent that uploaded the landing (POST CUSTOM_COLOR_PATH<storeId> in http.ts,
-// which checks the upload token). null: no such store; `draft: false`: it has no landing yet.
-export const uploadColor = internalMutation({
-  args: { storeId: v.string(), color: v.string() },
-  handler: async (ctx, { storeId, color }) => {
-    const store = await storeAt(ctx, storeId);
-    if (!store) return null;
-    return await saveColor(ctx, store._id, color) ?? { draft: false as const };
   },
 });
 
@@ -198,11 +155,8 @@ export const publish = mutation({
     const draft = landing?.customDraftId ? await ctx.db.get(landing.customDraftId) : null;
     if (!landing || !draft) fail('Guardá el HTML antes de publicar.');
     checked(draft.html);
-    // In the stores of this language it takes the place of the classic landing, which stays
-    // published for the other languages and comes back here if this one is unpublished.
     if (landing.customPublicationId && landing.customPublicationId !== draft._id) await ctx.db.delete(landing.customPublicationId);
-    await ctx.db.patch(landing._id, { customPublicationId: draft._id, customPublicationColor: landing.customDraftColor, publishedAt: Date.now() });
-    const store = (await ctx.db.get(storeId))!;
+    await ctx.db.patch(landing._id, { customPublicationId: draft._id, publishedAt: Date.now() });
     return landing._id;
   },
 });

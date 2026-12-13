@@ -4,8 +4,9 @@ import { saveQuizDraft, publishQuiz, storeQuiz } from './lib/quiz_records';
 import { v } from 'convex/values';
 import { action, internalQuery, mutation, query, type QueryCtx, type Id } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
-import { forStore, publicStore, purchaseContent } from './lib/landing_records';
-import { buildLandingView } from './lib/landing_view';
+import { forStore, publicStore } from './lib/landing_records';
+import { purchaseContent } from './lib/purchase';
+import { buildSaleView } from './lib/sale_view';
 import { isSelling, offerProducts, resolveSale } from './lib/sale';
 import { fail } from './lib/validation';
 import { createQuizTemplate, initialSession, advanceSession, moveSession } from '../shared/quiz.js';
@@ -40,7 +41,7 @@ export const get = query({args:{storeId:v.id('stores')},handler:async(ctx,{store
  const sale=await resolveSale(ctx,store);
  const draft=landing?.quizDraft ?? createQuizTemplate(product?.name);
  // `quiz` is the original, for the editor; `preview`, the same quiz as this store shows it.
- return {landing,quiz:draft,preview:await storeQuiz(ctx,draft,store),subdomain:store.subdomain ?? '',view:sale && await buildLandingView(ctx,sale,landing ?? {_id:'',template:'quiz'} as any,await purchaseContent(ctx,store,true))};
+ return {landing,quiz:draft,preview:await storeQuiz(ctx,draft,store),subdomain:store.subdomain ?? '',view:sale && await buildSaleView(ctx,sale,await purchaseContent(ctx,store,true))};
 }});
 export const save = mutation({args:{storeId:v.id('stores'),subdomain:v.optional(v.string()),quiz:v.any()},handler:async(ctx,args)=>{
  await requireAdmin(ctx);return saveQuizDraft(ctx,args.storeId,args.subdomain,args.quiz);

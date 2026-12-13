@@ -17,9 +17,9 @@ import { api } from '@/lib/api.js';
 import { majorAmount } from '@/lib/storefront-money.js';
 import { useVisitorPrices } from './visitorPrices.js';
 import { trackPixel, trackPixelOnce } from '@/lib/pixel.js';
-import { savePurchaseSession } from './returning-purchase.js';
 import { useStoredChat } from './useStoredChat.js';
-import { checkoutTotals, normalizeContent, productDiscount } from '@/templates/content.js';
+import { checkoutTotals, productDiscount } from './offer-totals.js';
+import { normalizeCheckout } from '../../shared/checkout-content.js';
 import DemoPurchaseToasts from './DemoPurchaseToasts.jsx';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -102,7 +102,7 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, onPrevi
   // Extras ticked in the landing's order builder arrive already selected.
   const [selected, setSelected] = useState(() => offer.upsells.filter(upsell => (preview ? view.previewExtras : location.state?.selected)?.includes(upsell.productId)).map(upsell => upsell.productId));
   const [busy, setBusy] = useState(false);
-  const content = normalizeContent(view.content, viewLanguage(view));
+  const content = { ...view.content, ...normalizeCheckout(view.content, viewLanguage(view)) };
   // A buyer elsewhere reads and pays every price in their own currency (visitorPrices.js).
   const { money, totalLabel, charge, settled } = useVisitorPrices(view, { enabled: !preview });
   const navigate = useNavigate();
@@ -127,7 +127,7 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, onPrevi
     };
   }, [location.key, view.subdomain, focusHeading]);
   // Sends the visitor back to the step they were on; it never starts the payment.
-  const exitIntent = copy.showExit && <ExitIntentModal view={view} step="checkout" money={money} disabled={busy} onOffer={view.downsell && popupOptions(view.content).backCheckout ? () => navigate('../oferta', { state: { origin } }) : undefined} onCta={() => {
+  const exitIntent = copy.showExit && <ExitIntentModal view={view} money={money} disabled={busy} onOffer={view.downsell && popupOptions(view.content).backCheckout ? () => navigate('../oferta', { state: { origin } }) : undefined} onCta={() => {
     const target = payRef.current && !payRef.current.disabled ? payRef.current : headingRef.current;
     target?.scrollIntoView({ block: 'center' });
     target?.focus();
@@ -418,12 +418,10 @@ function PurchaseThankYou({ sessionId, via, subdomain }) {
   // Once the book has flown to the page, the page keeps its hand-off classes.
   const [handoff, setHandoff] = useState(false);
   useEffect(() => {
-    // The landing offers to reopen this page later (ReturnPurchaseBar).
-    // A test purchase leaves no trace: no reminder on the landing, no Purchase event.
+    // A test purchase sends no Purchase event.
     if (preview) return;
-    if (delivery?.status === 'paid') savePurchaseSession(subdomain, sessionId);
     if (delivery?.status === 'paid') trackPixelOnce(`purchase-${sessionId}`, delivery.metaPixelIds, 'Purchase', { value: majorAmount(delivery.total, delivery.currency), currency: delivery.currency });
-  }, [delivery, sessionId, subdomain, preview]);
+  }, [delivery, sessionId, preview]);
   function finishCelebration() {
     // The celebration plays every time a test purchase is opened.
     for (const storage of preview ? [] : ['localStorage', 'sessionStorage']) {
@@ -431,7 +429,7 @@ function PurchaseThankYou({ sessionId, via, subdomain }) {
     }
     setPhase('done');
   }
-  const presentation = delivery?.presentation ?? { accentColor: context?.content?.style?.accentColor, ...context?.content?.footer, postLabels: context?.content?.postLabels, language: context?.store?.language ?? '' };
+  const presentation = delivery?.presentation ?? { accentColor: context?.content?.style?.accentColor, ...context?.content?.footer, language: context?.store?.language ?? '' };
   useEffect(() => { document.documentElement.lang = storeLocale(presentation.language); }, [presentation.language]);
   const paid = delivery?.status === 'paid';
   const deliveries = delivery?.deliveries ?? [];

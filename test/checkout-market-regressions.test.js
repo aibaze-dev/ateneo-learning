@@ -2,7 +2,7 @@ import { it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { productTextChanges } from '../shared/product-copy.js';
 import { localizeContent, sourceKey } from '../shared/localize.js';
 import { api, internal } from './api';
-import { backend, signedIn, openStore, product, content, publishLanding } from './helpers';
+import { backend, signedIn, openStore, product, content, openCheckout } from './helpers';
 const email = 'owner@example.com';
 beforeEach(() => {
   vi.stubEnv('ADMIN_EMAILS', email);
@@ -31,8 +31,8 @@ async function setup(opts = {}) {
     a.mutation(api.stores.create, { offerId: o.offerId, language: 'pt', subdomain: 'portugal' });
   const live = (subdomain = 'source') => t.query(api.storefront.getCheckout, { subdomain });
   const save = (patch) =>
-    a.mutation(api.landings.savePurchaseDraft, { offerId: o.offerId, content: { ...content, ...patch } });
-  const publish = () => a.mutation(api.stores.publishCheckoutTexts, { offerId: o.offerId });
+    a.mutation(api.offer_checkout.saveDraft, { offerId: o.offerId, content: { ...content, ...patch } });
+  const publish = () => a.mutation(api.offer_checkout.publish, { offerId: o.offerId });
   return { ...o, t, a, pt, live, save, publish };
 }
 it('an active market that has never had a public route must wait for all bonuses before its first order', async () => {
@@ -93,7 +93,7 @@ it('a new market must not show untranslated post-purchase benefits', async () =>
   });
   const delivery = () => f.t.query(api.storefront.getDelivery, { sessionId: 'cs_test_review' });
   const preview = async () => {
-    const row = await f.a.query(api.landings.checkoutPreview, { offerId: f.offerId, storeId });
+    const row = await f.a.query(api.offer_checkout.preview, { offerId: f.offerId, storeId });
     return localizeContent(copy, { source: 'es', texts: new Map(row.texts), media: new Map(row.media) });
   };
   const translate = (source, text) => f.a.mutation(api.translations.saveText, {
@@ -125,8 +125,9 @@ it('a new market must not show untranslated post-purchase benefits', async () =>
 
 it('stale product form does not overwrite a newer translation when only changing cover', async () => {
   const f = await setup({ main: { key: 'main', name: 'Guía', price: 1300 } });
+  // The new market opens with the checkout of the original one, already on its own.
+  await openCheckout(f.a, f.storeId, 'source');
   await f.pt();
-  await publishLanding(f.a, f.storeId, 'source');
   await f.t.mutation(internal.translations.applyProductWork, {
     offerId: f.offerId,
     language: 'pt',

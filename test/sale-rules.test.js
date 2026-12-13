@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api, internal } from './api';
-import { backend, signedIn, mockStripe, mockResend, stripeEvent, sendWebhook, product, openStore, publishLanding, WEBHOOK_SECRET } from './helpers';
+import { createQuizTemplate } from '../shared/quiz.js';
+import { backend, signedIn, mockStripe, mockResend, stripeEvent, sendWebhook, product, openStore, openCheckout, WEBHOOK_SECRET } from './helpers';
 
 const ADMIN = 'owner@example.com';
 const KEY = 'lookup-key-test-only';
@@ -23,15 +24,12 @@ async function setup(options) {
   return { t, admin, ...await openStore(admin, options) };
 }
 
-// An order of a store with the given status and buyer, as the checkout and the webhook leave it.
-const order = (t, { offerId, storeId, productId }, status, buyer) => t.run(async ctx => {
-  const landing = await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offerId)).first();
-  return ctx.db.insert('orders', {
-    storeId, offerId, landingId: landing._id, attemptId: crypto.randomUUID(), status, currency: 'USD', total: 1000,
-    items: [{ productId, name: 'Libro principal', role: 'main', price: 1000 }],
-    ...(buyer ? { buyer, buyerEmailKey: buyer.email.trim().toLowerCase() } : {}),
-  });
-});
+// An order of a store with the given status and buyer, as the checkout on its own and the webhook leave it.
+const order = (t, { offerId, storeId, productId }, status, buyer) => t.run(ctx => ctx.db.insert('orders', {
+  storeId, offerId, attemptId: crypto.randomUUID(), status, currency: 'USD', total: 1000,
+  items: [{ productId, name: 'Libro principal', role: 'main', price: 1000 }],
+  ...(buyer ? { buyer, buyerEmailKey: buyer.email.trim().toLowerCase() } : {}),
+}));
 
 describe('editing the products of an offer with an active store', () => {
   const refused = problem => `Oferta de prueba · EN está activa y quedaría sin poder vender: ${problem} Corregilo o pasala a borrador antes de este cambio.`;
@@ -155,7 +153,7 @@ describe('activating a store with a post-purchase product', () => {
 
   it('does not sell while the offer shows it and its file is missing, unless the store has no price for it', async () => {
     const { t, admin, storeId, ids } = await setup({ subdomain: 'post-en', post });
-    await publishLanding(admin, storeId, 'post-en');
+    await openCheckout(admin, storeId, 'post-en');
     const live = () => t.query(api.storefront.getCheckout, { subdomain: 'post-en' });
     expect((await admin.query(api.stores.get, { id: storeId }))).toMatchObject({ status: 'active', problems: [MISSING] });
     expect(await live()).toBeNull();
@@ -178,7 +176,7 @@ describe('a store is born active', () => {
     await admin.mutation(api.products.create, { offerId, ...product('Recetario', 'bonus', 'bonus', ['en']) });
     const main = await admin.mutation(api.products.create, { offerId, ...product('Ebook', 'main', 'main', []) });
     await admin.mutation(api.stores.setPrices, { id: storeId, prices: [{ productId: main, price: 2700 }] });
-    await publishLanding(admin, storeId, 'curso');
+    await openCheckout(admin, storeId, 'curso');
     // Priced and published, but the e-book has no file: nobody can buy what cannot be delivered.
     expect((await admin.query(api.stores.get, { id: storeId })).problems).toEqual(['«Ebook» no tiene archivo en Inglés.']);
     expect(await live()).toBeNull();
@@ -202,10 +200,10 @@ describe('removing a store', () => {
   const records = {
     'an order': (t, store) => order(t, store, 'expired', { email: 'ana@example.com', name: 'Ana' }),
     'a quiz session': (t, { offerId, storeId }) => t.run(async ctx => {
-      const landing = await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offerId)).first();
-      const publicationId = await ctx.db.insert('quizPublications', { offerId, landingId: landing._id, content: {} });
+      const landingId = await ctx.db.insert('landings', { offerId, kind: 'quiz' });
+      const publicationId = await ctx.db.insert('quizPublications', { offerId, landingId, content: {} });
       return ctx.db.insert('quizSessions', {
-        storeId, landingId: landing._id, publicationId, tokenHash: 'hash', revision: 1, lastCommand: 'c', currentStep: null,
+        storeId, landingId, publicationId, tokenHash: 'hash', revision: 1, lastCommand: 'c', currentStep: null,
         history: [], answers: {}, calculations: {}, updatedAt: Date.now(),
       });
     }),
@@ -215,7 +213,7 @@ describe('removing a store', () => {
 
   it.each(Object.keys(records))('refuses while the store has %s, and removes it once it has none', async kind => {
     const { t, admin, offerId, storeId, ids } = await setup({ subdomain: 'usada' });
-    await publishLanding(admin, storeId, 'usada');
+    await openCheckout(admin, storeId, 'usada');
     const recordId = await records[kind](t, { offerId, storeId, productId: ids.main });
     await expect(remove(admin, storeId)).rejects.toThrow(USED);
     expect(await get(t, storeId)).not.toBeNull();
@@ -226,7 +224,8 @@ describe('removing a store', () => {
 
   it('removes an empty store with its ad totals and checkout presence, and nothing of its siblings', async () => {
     const { t, admin, offerId, storeId, ids } = await setup({ subdomain: 'principal' });
-    await publishLanding(admin, storeId, 'principal');
+    await openCheckout(admin, storeId, 'principal');
+    await admin.mutation(api.quizzes.save, { storeId, quiz: createQuizTemplate('Ebook principal') });
     const second = await admin.mutation(api.stores.create, { offerId, language: 'es', status: 'active', subdomain: 'segunda', prices: [{ productId: ids.main, price: 2500 }] });
     await t.run(async ctx => {
       for (const id of [storeId, second]) {
@@ -238,10 +237,10 @@ describe('removing a store', () => {
     expect((await rows(t, 'stores')).map(store => store._id)).toEqual([storeId]);
     expect((await rows(t, 'adTotals')).map(row => row.storeId)).toEqual([storeId]);
     expect((await rows(t, 'checkoutPresence')).map(row => row.storeId)).toEqual([storeId]);
-    // The landing and the products are the offer's: they stay for the stores that remain.
+    // The quiz and the products are the offer's: they stay for the stores that remain.
     expect(await rows(t, 'landings')).toHaveLength(1);
     expect(await rows(t, 'products')).toHaveLength(1);
-    expect((await t.query(api.storefront.getHome, { subdomain: 'principal' })).view.offer.main).toMatchObject({ price: 2700 });
+    expect((await t.query(api.storefront.getCheckout, { subdomain: 'principal' })).offer.main).toMatchObject({ price: 2700 });
     // A store that is already gone is not an error.
     expect(await remove(admin, second)).toBeNull();
   });
@@ -262,11 +261,11 @@ describe('removing a store', () => {
 describe('removing an offer', () => {
   // Rows of an offer that no cheap public path creates.
   const extras = (t, offerId) => t.run(async ctx => {
-    const landing = await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offerId)).first();
+    const landingId = await ctx.db.insert('landings', { offerId, kind: 'quiz' });
     await ctx.db.insert('translations', { offerId, language: 'es', texts: [{ key: 'k', text: 'Hola' }], media: [] });
     await ctx.db.insert('translations', { offerId, language: 'pt', texts: [], media: [] });
-    await ctx.db.insert('quizPublications', { offerId, landingId: landing._id, content: {} });
-    await ctx.db.insert('customLandingHtml', { offerId, landingId: landing._id, html: '<h1>Hola</h1>' });
+    await ctx.db.insert('quizPublications', { offerId, landingId, content: {} });
+    await ctx.db.insert('customLandingHtml', { offerId, landingId, html: '<h1>Hola</h1>' });
   });
   const OWNED = ['products', 'landings', 'translations', 'quizPublications', 'customLandingHtml'];
   const count = async (t, offerId) => Object.fromEntries(await Promise.all(OWNED.map(async table => [table, (await rows(t, table)).filter(row => row.offerId === offerId).length])));
@@ -281,10 +280,10 @@ describe('removing an offer', () => {
 
   it('deletes the offer with its products, landings, quiz, custom HTML and translations, and nothing of another offer', async () => {
     const { t, admin, offerId, storeId } = await setup({ subdomain: 'borrar', bonuses: [{ key: 'bonus', name: 'Recetario' }], post: { key: 'post', name: 'Curso avanzado', price: 4700 } });
-    await publishLanding(admin, storeId, 'borrar');
+    await openCheckout(admin, storeId, 'borrar');
     await extras(t, offerId);
     const other = await openStore(admin, { name: 'Otra', subdomain: 'otra' });
-    await publishLanding(admin, other.storeId, 'otra');
+    await openCheckout(admin, other.storeId, 'otra');
     await extras(t, other.offerId);
     expect(await count(t, offerId)).toEqual({ products: 3, landings: 1, translations: 2, quizPublications: 1, customLandingHtml: 1 });
 
@@ -294,7 +293,7 @@ describe('removing an offer', () => {
     expect(await count(t, offerId)).toEqual({ products: 0, landings: 0, translations: 0, quizPublications: 0, customLandingHtml: 0 });
     expect(await count(t, other.offerId)).toEqual({ products: 1, landings: 1, translations: 2, quizPublications: 1, customLandingHtml: 1 });
     expect((await admin.query(api.offers.list, {})).map(row => row._id)).toEqual([other.offerId]);
-    expect((await t.query(api.storefront.getHome, { subdomain: 'otra' })).view.offer.main).toMatchObject({ name: 'Ebook principal' });
+    expect((await t.query(api.storefront.getCheckout, { subdomain: 'otra' })).offer.main).toMatchObject({ name: 'Ebook principal' });
     // An offer that is already gone is not an error.
     expect(await admin.mutation(api.offers.remove, { id: offerId })).toBeNull();
   });
@@ -317,7 +316,7 @@ describe('POST /api/orders/paid-exists with a product', () => {
       upsells: [{ key: 'extra', name: 'Plan de 30 días', price: 900 }, { key: 'other', name: 'Lista de compras', price: 500 }],
       post: { key: 'app', name: 'App de seguimiento', price: 4700, type: 'app', appUrl: 'https://app.example.com/', files: undefined },
     });
-    await publishLanding(store.admin, store.storeId, 'curso');
+    await openCheckout(store.admin, store.storeId, 'curso');
     mockStripe(); mockResend();
     const { sessionId } = await start(store.t, 'curso', [store.ids.extra]);
     await pay(store.t, sessionId, 3600, 'Ana@Example.com');
@@ -386,11 +385,11 @@ describe('recovery emails and the other stores of the offer', () => {
     admin = await signedIn(t, ADMIN);
     // Stores A and B sell the same offer in two markets; `other` is a different offer.
     const first = await openStore(admin, { translated: true, name: 'Curso', subdomain: 'curso-a', languages: ['en', 'es'], main: { key: 'main', name: 'Libro principal', price: 1000 } });
-    await publishLanding(admin, first.storeId, 'curso-a');
+    await openCheckout(admin, first.storeId, 'curso-a');
     a = { offerId: first.offerId, storeId: first.storeId, productId: first.ids.main };
     b = { ...a, storeId: await admin.mutation(api.stores.create, { offerId: a.offerId, language: 'es', status: 'active', subdomain: 'curso-b', prices: [{ productId: a.productId, price: 900 }] }) };
     const second = await openStore(admin, { name: 'Otra', subdomain: 'otra', main: { key: 'main', name: 'Otro libro', price: 1000 } });
-    await publishLanding(admin, second.storeId, 'otra');
+    await openCheckout(admin, second.storeId, 'otra');
     other = { offerId: second.offerId, storeId: second.storeId, productId: second.ids.main };
     vi.useFakeTimers();
     resend = mockResend();

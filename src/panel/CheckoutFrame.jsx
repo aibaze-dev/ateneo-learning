@@ -4,13 +4,13 @@ import { CheckoutView } from '@/storefront/CheckoutPages.jsx';
 import { PreviewEditing } from '@/templates/PreviewEditing.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import ClassicLanding from '@/templates/ClassicLanding.jsx';
 import { PostPurchasePreview } from '@/templates/PostPurchaseContent.jsx';
 import { POST_PURCHASE_PREVIEW_STAGES } from '../../shared/post-purchase.js';
 
-// A separate viewport makes the preview use the exact public mobile/desktop styles.
+// The checkout's editor preview: /checkout, its popups, /gracias and the post-purchase offer.
+// A separate viewport makes it use the exact public mobile/desktop styles.
 const DOCUMENT = '<!doctype html><html lang="en-US"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="preview-root"></div></body></html>';
-export default function LandingFrame({ view, mode, target = 'landing', previewRevision = 0, checkoutState = 'ready', postState = 'offer', postAsModal = true, onPostStageChange, onPreviewExtras, onSelectSection }) {
+export default function CheckoutFrame({ view, mode, target = 'checkout', previewRevision = 0, checkoutState = 'ready', postState = 'offer', postAsModal = true, onPostStageChange, onPreviewExtras, onSelectSection }) {
   const [root, setRoot] = useState(null);
   const viewportRef = useRef(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -44,8 +44,6 @@ export default function LandingFrame({ view, mode, target = 'landing', previewRe
         <PopupPreview key={previewRevision} view={view} target="popup-exit-checkout" />
       </div>}
     </>;
-  } else if (target === 'landing') {
-    screen = <ClassicLanding view={view} />;
   } else {
     const selected = view.previewExtras;
     const purchase = selected ? { ...view, offer: { ...view.offer, upsells: view.offer.upsells.filter(item => selected.includes(item.productId)) } } : view;
@@ -53,7 +51,7 @@ export default function LandingFrame({ view, mode, target = 'landing', previewRe
   }
   return <div ref={viewportRef} className={`landing-preview-viewport ${mode === 'mobile' ? 'is-mobile' : ''}`}>
     <div className="landing-preview-canvas" style={{ width: frameWidth * scale }}>
-      <iframe title={target === 'checkout' ? 'Vista previa de tu checkout' : 'Vista previa de tu landing'} srcDoc={DOCUMENT} onLoad={ready} style={{ width: frameWidth, height: size.height ? size.height / scale : '100%', transform: `scale(${scale})`, transformOrigin: 'top left' }} />
+      <iframe title="Vista previa de tu checkout" srcDoc={DOCUMENT} onLoad={ready} style={{ width: frameWidth, height: size.height ? size.height / scale : '100%', transform: `scale(${scale})`, transformOrigin: 'top left' }} />
     </div>
     {root && createPortal(<PreviewEditing onSelectSection={onSelectSection}>{screen}</PreviewEditing>, root)}
   </div>;

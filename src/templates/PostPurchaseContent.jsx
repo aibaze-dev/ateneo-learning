@@ -15,12 +15,12 @@ import { groupDeliveries } from '@/storefront/delivery-groups.js';
 import { downloadFile, isDownloadable } from '@/storefront/download.js';
 import PostPurchaseOfferCard from './PostPurchaseOfferCard.jsx';
 import { classicTheme } from '../../shared/classic-design.js';
-import { normalizeContent } from './content.js';
+import { normalizeCheckout } from '../../shared/checkout-content.js';
 import { storefrontMoney as money } from '@/lib/storefront-money.js';
 import { paidTotal } from '../../shared/currencies.js';
 import { videoSource } from '../../shared/post-purchase.js';
 
-// Thank-you page shell: same palette, masthead and footer as the classic landing.
+// Thank-you page shell: the checkout's palette, masthead and footer.
 export function PurchaseLanding({ presentation = {}, storeName = '', eyebrow, title, subtitle, busy = false, preview = false, className = '', hero = null, children }) {
   const edit = usePreviewSection();
   const labels = postLabels(presentation);
@@ -284,7 +284,7 @@ export function PurchaseResult({ status = 'paid', presentation = {}, storeName, 
 export function PostPurchasePreview({ view, stage = 'offer', modal = true, state = 'offer', onStageChange }) {
   const [deadline] = useState(() => postOfferDeadline());
   const language = view.store?.language ?? '';
-  const content = normalizeContent(view.content, language);
+  const content = { ...view.content, ...normalizeCheckout(view.content, language) };
   const labels = postLabels(content, language);
   // The offer card reads its labels from its own content: it carries the store's language too.
   const offerContent = { ...view.content, language };
@@ -326,7 +326,7 @@ export function PostPurchasePreview({ view, stage = 'offer', modal = true, state
     onAccept={() => setAccepted(true)} onDecline={decline}
     payment={accepted || ['payment', 'processing', 'payment-error', 'payment-loading'].includes(state) ? <CheckoutPaymentPreview askContact={false} copy={paymentCopy} state={state === 'processing' ? state : state === 'payment-error' ? 'error' : state === 'payment-loading' ? 'loading' : 'ready'} totalLabel={money(postPurchaseStage(offer, shown).price, view.store.currency)} /> : null} />;
   return <div className="post-offer-preview">
-    <PurchaseResult presentation={{ accentColor: content.style.accentColor, ...content.footer, postLabels: content.postLabels, language }} storeName={view.store?.name}
+    <PurchaseResult presentation={{ accentColor: content.style.accentColor, ...content.footer, language }} storeName={view.store?.name}
       status={RESULT_STATES.includes(state) && !['saved', 'empty'].includes(state) ? state : 'paid'} emailed={state !== 'saved'} deliveries={state === 'empty' ? [] : examples} order={state === 'empty' ? null : exampleOrder} preview>
       {unavailableStage && offer && showOffer && <PurchaseSection><p className="purchase-notice">No hay un descuento de post-compra configurado para esta tienda. Configuralo en Downsell para previsualizar esta variante con su precio real.</p></PurchaseSection>}
       {!offer && showOffer && <PurchaseSection><p className="purchase-notice">Activá la oferta post-compra y elegí un producto en «Oferta post-compra» para previsualizar este modal.</p></PurchaseSection>}

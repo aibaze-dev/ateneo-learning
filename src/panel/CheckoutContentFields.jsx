@@ -51,7 +51,8 @@ function BoostFields({ copy, onChange, disabled }) {
   </section>;
 }
 
-export default function CheckoutContentFields({ copy, onChange, disabled, storeId, onOpenPopups, children }) {
+// `pricesPath`: the price table of the market the preview shows.
+export default function CheckoutContentFields({ copy, onChange, disabled, pricesPath, onOpenPopups, children }) {
   return <>
     <section className="dashboard-card space-y-5 p-5 sm:p-6">
       <div className="space-y-1.5"><h2 className="text-lg font-semibold">Presentación del checkout</h2>
@@ -59,7 +60,7 @@ export default function CheckoutContentFields({ copy, onChange, disabled, storeI
       <OptionFields fields={presentationFlags} hints={FLAG_HINTS} value={copy} onChange={onChange} disabled={disabled} />
       <p className="text-sm text-muted-foreground">El formulario usa el idioma del mercado. Si Stripe no lo admite, sus campos se muestran en inglés.</p>
       <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
-        {storeId && <Link className="underline underline-offset-4" to={`/panel/tiendas/${storeId}/precios`}>Editar los precios de este mercado</Link>}
+        {pricesPath && <Link className="underline underline-offset-4" to={pricesPath}>Editar los precios de este mercado</Link>}
         {onOpenPopups && <button type="button" className="underline underline-offset-4" onClick={onOpenPopups}>Configurar el popup al salir</button>}
       </div>
     </section>

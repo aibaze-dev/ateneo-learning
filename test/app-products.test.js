@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, content, product, openStore, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, product, openStore, openCheckout, WEBHOOK_SECRET } from './helpers';
 
 const ADMIN = 'owner@example.com';
 beforeEach(() => {
@@ -52,8 +52,7 @@ describe('app products', () => {
       main: { key: 'main', name: 'Mi App', price: 2700, description: 'Una web-app externa', type: 'app', appUrl: APP_URL, files: undefined },
       post: { key: 'post', name: 'Curso', price: 4700, enabled: false },
     });
-    await admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'miapp', template: 'classic', draft: content });
-    await admin.mutation(api.landings.publish, { storeId });
+    await openCheckout(admin, storeId, 'miapp');
     mockStripe(); mockResend(); mockDiscord();
     const { sessionId } = await t.action(api.checkout.start, { subdomain: 'miapp', upsellProductIds: [], attemptId: crypto.randomUUID(), via: 'path', elements: true });
     await sendWebhook(t, stripeEvent('checkout.session.completed', {

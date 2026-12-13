@@ -3,71 +3,113 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { content, product } from './helpers';
-import { normalizeContent } from '../src/templates/content.js';
+import { CLASSIC_ACCENT } from '../shared/classic-design.js';
+import { EMPTY_CHECKOUT } from '../shared/checkout-content.js';
 
-// The editors only need their forms here: nothing is sent to a backend.
+// The editor only needs its form here: nothing is sent to a backend.
 vi.mock('convex/react', () => ({ useAction: () => async () => ({}), useMutation: () => async () => ({}), useQuery: () => undefined, useConvex: () => ({ query: async () => null }), useConvexAuth: () => ({ isAuthenticated: true, isLoading: false }) }));
-const { LandingConfigurator } = await import('../src/panel/LandingEditPage.jsx');
+const { CheckoutEditor } = await import('../src/panel/CheckoutEditor.jsx');
 const { DirectCheckout } = await import('../src/panel/StoreDashboardPage.jsx');
 
 const products = [{ _id: 'p1', ...product('Guía', 'guide') }];
-const draft = normalizeContent({ ...content, checkout: { pay: 'Pagar ahora {importe}' }, landingExit: { exitTitle: 'No te vayas todavía' } });
+const offer = { _id: 'o1', name: 'Oferta' };
+// The market the preview shows, as OfferCheckoutPage builds it from what that market sells.
 const store = {
   _id: 's1', name: 'Tienda', status: 'active', currency: 'usd', language: 'es', subdomain: 'guide',
   offer: { mainProductId: 'p1', price: 2700, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 },
-  purchaseDraft: { ...draft, checkout: { pay: 'Guardado en checkout {importe}', showTimer: false } }, purchasePublished: draft,
 };
-const render = props => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(LandingConfigurator, { store, products, onSave: async () => {}, ...props })));
+// What offer_checkout.get returns: a saved draft with changes over what is published.
+const checkout = { sourceLanguage: 'es', draft: { ...content, checkout: { showTimer: false } }, published: content };
+const render = props => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(CheckoutEditor, { offer, checkout, store, products, onSave: async () => {}, ...props })));
+// Whether the switch of an option is on.
+const isOn = (html, label) => html.match(new RegExp(`${label}.*?aria-checked="(true|false)"`))[1] === 'true';
+const activeTab = html => html.match(/aria-selected="true"[^>]*>([^<]+)</)[1];
 
-describe('the two editors', () => {
-  it('leaves the landing with its sections and its exit popup', () => {
-    const html = render({ landing: { subdomain: 'guide', draft, published: draft } });
-    expect(html).toContain('Configurá tu landing');
-    expect(html).toContain('Popup al salir de la landing');
-    expect(html).toContain('No te vayas todavía');
-    expect(html).not.toContain('Color del checkout');
-    expect(html).not.toContain('Pagar ahora {importe}');
-    // The checkout has saved changes of its own: the landing says where they are published.
-    expect(html).toContain('Publicalos desde Checkout');
-  });
-
-  it('gives the checkout fixed language labels, its color and, without a published landing, the guarantee', () => {
-    const html = render({ scope: 'purchase', landing: null, autoAccent: { quizColor: '#e83e8c' } });
+describe('the checkout editor', () => {
+  it('shows its three tabs, the saved options and what is left to publish', () => {
+    const html = render();
     expect(html).toContain('Diseño y comportamiento');
-    expect(html).not.toContain('Guardado en checkout {importe}');
+    for (const tab of ['Checkout', 'Popups', 'Post-compra']) expect(html).toMatch(new RegExp(`role="tab"[^>]*>${tab}</button>`));
+    expect(activeTab(html)).toBe('Checkout');
+    expect(html).toContain('Guardar borrador');
+    expect(html).toContain('Publicar checkout');
+    expect(html).toContain('Hay cambios guardados sin publicar.');
+    // An option the seller turned off is off; one nobody set keeps its default.
+    expect(isOn(html, 'Mostrar contador')).toBe(false);
+    expect(isOn(html, 'Mostrar sellos de confianza')).toBe(true);
+    expect(isOn(render({ checkout: { ...checkout, draft: content } }), 'Mostrar contador')).toBe(true);
+    // The options of the other tabs are in the form too.
+    expect(html).toContain('Impulso de conversión');
+    expect(html).toContain('Mostrar oferta al volver atrás en el checkout');
+    expect(html).toContain('Mostrar portada de la oferta');
+    // The fixed texts follow each market's language: the form has no field for them.
+    expect(html).toContain('siguen el idioma del mercado');
+    expect(html).not.toContain(' textos</small>');
     expect(html).not.toContain('Idioma del navegador');
     expect(html).not.toContain('Nombre del producto principal');
-    expect(html).toContain('Publicar checkout');
-    expect(html).toContain('Color del checkout');
-    expect(html).toContain('Automático: el color del quiz');
-    expect(html).toContain('value="#e83e8c"');
-    expect(html).toContain('Hay cambios guardados sin publicar.');
     expect(html).not.toContain('Popup al salir de la landing');
-    expect(html).not.toContain('Los maneja la landing publicada');
-    expect(html).not.toMatch(/<fieldset disabled/);
   });
 
-  it('shows the guarantee as the landing’s while a landing is published, and the checkout’s own color', () => {
-    const own = { ...store, purchaseDraft: { ...store.purchaseDraft, purchaseStyle: { accentColor: '#0055aa' } } };
-    const html = render({ scope: 'purchase', store: own, landing: { subdomain: 'guide', draft, published: draft }, autoAccent: { landingAccent: '#c15f3c' } });
-    expect(html).toContain('Los maneja la landing publicada');
-    expect(html).toMatch(/<fieldset disabled/);
-    expect(html).toContain('Color propio: #0055aa');
-    expect(html).toContain('Volver al color automático');
+  it('says whether the published checkout is up to date', () => {
+    expect(render({ checkout: { ...checkout, draft: content } })).toContain('Lo publicado está al día.');
+    expect(render({ checkout: { ...checkout, published: null } })).toContain('Hay cambios guardados sin publicar.');
+    expect(render({ checkout: { sourceLanguage: 'es', draft: EMPTY_CHECKOUT, published: null } })).toContain('Se usa el checkout predeterminado.');
+  });
+
+  it('has the color of the checkout: the brand’s, or its own, and the prompt that sends it', () => {
+    const html = render();
+    expect(html).toContain('Color del checkout');
+    expect(html).toContain('Color de la marca');
+    expect(html).toContain(`value="${CLASSIC_ACCENT}"`);
+    expect(html).toContain('Copiar prompt de color');
+    expect(html).not.toContain('Volver al color de la marca');
+    // No other color reaches it: not the quiz's, not a landing's.
+    expect(html).not.toContain('color del quiz');
+    expect(html).not.toContain('color automático');
+    const own = render({ checkout: { ...checkout, draft: { ...checkout.draft, purchaseStyle: { accentColor: '#0055aa' } } } });
+    expect(own).toContain('Color propio: #0055aa');
+    expect(own).toContain('value="#0055aa"');
+    expect(own).toContain('Volver al color de la marca');
+    expect(own).toContain('Copiar prompt de color');
+  });
+
+  it('keeps the guarantee and the legal links editable, whatever the store has published', () => {
+    const draft = { ...checkout.draft, guarantee: { enabled: true, text: '30 días.', days: 30 }, footer: { brandName: 'Marca', termsUrl: 'https://example.com/terms', privacyUrl: '' } };
+    const legalOf = html => html.slice(html.indexOf('id="checkoutLegal"'), html.indexOf('</details>', html.indexOf('id="checkoutLegal"')));
+    const html = render({ checkout: { ...checkout, draft } });
+    const legal = legalOf(html);
+    for (const label of ['Marca', 'URL de privacidad', 'URL de términos', 'Activar garantía', 'Días de garantía', 'Condiciones de garantía']) expect(legal).toContain(label);
+    expect(legal).toContain('value="Marca"');
+    expect(legal).toContain('value="https://example.com/terms"');
+    expect(legal).toContain('value="30"');
+    expect(legal).toContain('30 días.');
+    expect(legal).not.toMatch(/ disabled=""/);
+    expect(html).not.toContain('Los maneja la landing publicada');
+    expect(html).not.toMatch(/<fieldset disabled/);
+    // Only a save or an upload in course holds the form.
+    expect(legalOf(render({ checkout: { ...checkout, draft }, uploading: true }))).toMatch(/ disabled=""/);
+  });
+
+  it('opens on the tab of the section a link names', () => {
+    expect(activeTab(render({ hash: '#checkoutColor' }))).toBe('Checkout');
+    expect(activeTab(render({ hash: '#popupBack' }))).toBe('Popups');
+    expect(render({ hash: '#popupBack' })).toContain('Mapa de modales');
+    expect(activeTab(render({ hash: '#postPurchaseVideo' }))).toBe('Post-compra');
+  });
+
+  it('previews the purchase of a market, or says what that market lacks', () => {
+    const empty = 'La vista previa requiere un mercado con producto principal, traducción y precio.';
+    expect(render()).toContain('Vista previa');
+    expect(render()).not.toContain(empty);
+    // A market without a main product or a price sells nothing yet: the form is still there.
+    const unpriced = render({ store: { ...store, offer: { bonuses: [], upsells: [] }, postPurchase: {} } });
+    expect(unpriced).toContain(empty);
+    expect(unpriced).toContain('Publicar checkout');
   });
 
   it('keeps direct access in the market and links to the offer preview', () => {
     const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(DirectCheckout, { store: { ...store, offerId: 'o1' } })));
     expect(html).toContain('/panel/ofertas/o1/checkout?mercado=s1');
     expect(html).toContain('Abrir el checkout sin landing ni quiz');
-  });
-
-  it('says the custom landing keeps showing in this language while it is published', () => {
-    const classic = { _id: 'k', template: 'classic', subdomain: 'guide', draft };
-    expect(render({ landing: classic, replacesCustom: true })).toContain('En este idioma el link de la tienda muestra la landing custom.');
-    expect(render({ landing: classic, replacesCustom: true })).toContain('Guardar y publicar');
-    expect(render({ landing: classic })).not.toContain('landing custom.');
-    // The checkout's editor is not a landing: it says nothing about it.
-    expect(render({ scope: 'purchase', landing: classic, replacesCustom: true })).not.toContain('landing custom.');
   });
 });

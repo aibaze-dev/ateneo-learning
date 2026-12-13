@@ -1,8 +1,7 @@
-import { offerSources, translationOf } from './lib/localize';
 import { queueProducts } from './lib/product_texts';
-import { homeOf, offerRows, setAddress, storedPurchase, publishPurchase } from './lib/landing_records';
+import { homeOf, offerRows, setAddress } from './lib/landing_records';
 import { v } from 'convex/values';
-import { mutation, query, type Doc, type QueryCtx } from './lib/functions';
+import { mutation, query, type Doc } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { cleanAmount, fail } from './lib/validation';
 import { storeLanguage, storePrice } from './schema';
@@ -87,8 +86,7 @@ const status = v.union(v.literal('draft'), v.literal('active'));
 
 // Opening a store: the offer in one market, which is a language and stays. Its prices are in
 // the base currency; they, the address and the status are edited afterwards.
-// The texts, the options and the color of the checkout are the offer's, so every market shows
-// them. What a store keeps of its own is copied from the offer's original market, the one in
+// The checkout is the offer's, so every market shows it. What a store keeps of its own is copied from the offer's original market, the one in
 // its language: the price table, which decides the extras, the post-purchase offer and the
 // struck-through prices its checkout shows, and the checkout opened on its own.
 // `prices` given: the caller sets the store up itself and nothing is copied.
@@ -162,8 +160,8 @@ export const setPrices = mutation({
   },
 });
 
-// A store that sold keeps its orders: only one without any can be deleted. The landing, the
-// quiz and the checkout texts belong to the offer and stay.
+// A store that sold keeps its orders: only one without any can be deleted. The quiz and the
+// checkout belong to the offer and stay.
 export const remove = mutation({
   args: { id: v.id('stores') },
   handler: async (ctx, { id }) => {
@@ -189,47 +187,18 @@ export const remove = mutation({
   },
 });
 
-// The checkout on its own: /checkout stays open while neither the landing nor the quiz is
-// published. Orders point to a landing, so a store that never saved one gets its draft row here.
+// The checkout on its own: /checkout stays open while neither the custom landing nor the quiz
+// is published.
 export const setDirectCheckout = mutation({
   args: { id: v.id('stores'), enabled: v.boolean() },
   handler: async (ctx, { id, enabled }) => {
     await requireAdmin(ctx);
     const store = await ctx.db.get(id);
     if (!store) fail('La tienda ya no existe.');
-    if (enabled) {
-      // The link to the checkout is the store's address plus /checkout.
-      if (!store.subdomain) fail('Definí el subdominio en Configuración antes de guardar.');
-      const rows = await offerRows(ctx, store.offerId);
-      // The custom landing's row never takes the orders of the checkout on its own.
-      if (rows.every(row => row.template === 'custom')) await ctx.db.insert('landings', { offerId: store.offerId, template: 'classic', draft: await storedPurchase(ctx, store) });
-    }
+    // The link to the checkout is the store's address plus /checkout.
+    if (enabled && !store.subdomain) fail('Definí el subdominio en Configuración antes de guardar.');
     await ctx.db.patch(id, { directCheckout: enabled });
     return id;
-  },
-});
-
-// New callers publish the offer directly. Older panel links still pass their store ID.
-export const publishCheckoutTexts = mutation({
-  args: { offerId: v.optional(v.id('offers')), id: v.optional(v.id('stores')) },
-  handler: async (ctx, { id, offerId }) => {
-    await requireAdmin(ctx);
-    const store = id && await ctx.db.get(id);
-    const owner = offerId ?? store?.offerId;
-    if (!owner || (id && store?.offerId !== owner)) fail('La oferta no corresponde al mercado.');
-    const offer = await ctx.db.get(owner);
-    if (!offer) fail('La oferta ya no existe.');
-    // Recheck the current draft in this transaction, including partial translator responses.
-    const { texts } = await offerSources(ctx, offer, true);
-    if (texts.size) {
-      for (const market of await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', owner)).collect()) {
-        if (market.language === offer.sourceLanguage) continue;
-        const row = await translationOf(ctx, offer, market.language);
-        if ([...texts.keys()].some(key => !row?.texts.has(key))) fail('Quedan textos del checkout sin traducir. Revisá Idiomas antes de publicar.');
-      }
-    }
-    await publishPurchase(ctx, { offerId: owner, language: offer.sourceLanguage });
-    return id ?? owner;
   },
 });
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
-// index.html asks Convex for the store's landing (storefront.getHome: the classic or the custom
-// one, whichever is published) while the bundle is still downloading and leaves
+// index.html asks Convex for the store's custom landing (storefront.getHome, null when none is
+// published) while the bundle is still downloading and leaves
 // the request in window.__earlyLanding. It is only a head start: the live query replaces
 // its answer as soon as it arrives, and a failed request simply resolves to undefined.
 function earlyFor(subdomain) {

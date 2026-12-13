@@ -3,7 +3,7 @@ const QuizEditor = lazy(() => import('./QuizEditor.jsx'));
 const CustomLandingPage = lazy(() => import('./CustomLandingPage.jsx'));
 const QuizContacts = lazy(() => import('./QuizContacts.jsx'));
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Link, Navigate, NavLink, Route, Routes, matchPath, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, NavLink, Route, Routes, matchPath, useLocation, useNavigate } from 'react-router-dom';
 import { useConvexAuth, useQuery } from 'convex/react';
 import { DropdownMenu } from 'radix-ui';
 import { ArrowUpRight, BadgePercent, Bell, CircleAlert, LifeBuoy, BarChart3, BookOpen, Check, ChevronDown, CreditCard, LayoutDashboard, Globe, Languages, LayoutGrid, LoaderCircle, LogOut, Menu, MailX, PanelTop, Plus, Settings2, ShoppingBag, ShoppingCart, Sparkles, Tag, X } from 'lucide-react';
@@ -29,12 +29,9 @@ import OfferFormPage from './OfferFormPage.jsx';
 import OfferDashboardPage from './OfferDashboardPage.jsx';
 import StorePricesPage from './StorePricesPage.jsx';
 import StoreSettingsPage from './StoreSettingsPage.jsx';
-import LandingEditPage from './LandingEditPage.jsx';
-import { CLASSIC_LANDING_ENABLED } from './features.js';
-import LandingPreviewPage from './LandingPreviewPage.jsx';
 import OrdersPage from './OrdersPage.jsx';
 import StoreDashboardPage from './StoreDashboardPage.jsx';
-import OfferCheckoutPage, { CheckoutRedirect } from './StoreCheckoutPage.jsx';
+import OfferCheckoutPage from './OfferCheckoutPage.jsx';
 import ChangePasswordDialog from './ChangePasswordDialog.jsx';
 const StoreAnalyticsPage = lazy(() => import('./StoreAnalyticsPage.jsx'));
 const SupportInboxPage = lazy(() => import('./SupportInboxPage.jsx'));
@@ -69,12 +66,6 @@ const NAV_GROUPS = [
 ];
 const SECTIONS = NAV_GROUPS.flatMap(group => group.items);
 const BADGE_LABELS = { support: 'abiertas', languages: 'textos sin traducir' };
-
-// The classic landing's editor while it is off (features.js): its address leads to the landings.
-function ClassicLandingOff() {
-  const { storeId } = useParams();
-  return <Navigate to={`${storePath(storeId)}/landings`} replace />;
-}
 
 function SignOutButton() {
   const [busy, setBusy] = useState(false);
@@ -253,7 +244,7 @@ export function WorkspaceLayout({ user, offers = [], offer = null, stores, selec
           <div className="flex shrink-0 items-center gap-1 sm:gap-2"><NotificationsBell /><ThemeToggle /><SignOutButton /></div>
         </header>
         <main className="workspace-content"><ErrorBoundary key={location.pathname}>{children}</ErrorBoundary></main>
-        <footer className="workspace-footer"><span>{brand.shortName} · Tu espacio de campañas</span>{selected && <Link to={`${basePath}/${CLASSIC_LANDING_ENABLED ? 'landing' : 'landings'}`} className="inline-flex items-center gap-1">Diseñar mi landing<ArrowUpRight className="size-3.5" aria-hidden="true" /></Link>}</footer>
+        <footer className="workspace-footer"><span>{brand.shortName} · Tu espacio de campañas</span>{selected && <Link to={`${basePath}/landings`} className="inline-flex items-center gap-1">Diseñar mi landing<ArrowUpRight className="size-3.5" aria-hidden="true" /></Link>}</footer>
       </div>
     </div>
   </InternalTheme>;
@@ -299,9 +290,7 @@ function Workspace({ user }) {
         <Route path="tiendas/:storeId/quiz" element={<Suspense fallback={<PageSkeleton label="Cargando" />}><QuizEditor /></Suspense>} />
         <Route path="tiendas/:storeId/custom" element={<Suspense fallback={<PageSkeleton label="Cargando" />}><CustomLandingPage /></Suspense>} />
         <Route path="tiendas/:storeId/contactos" element={<Suspense fallback={<PageSkeleton label="Cargando" />}><QuizContacts /></Suspense>} />
-        <Route path="tiendas/:storeId/landing" element={CLASSIC_LANDING_ENABLED ? <LandingEditPage /> : <ClassicLandingOff />} />
         <Route path="ofertas/:offerId/checkout" element={<OfferCheckoutPage />} />
-        <Route path="tiendas/:storeId/checkout" element={<CheckoutRedirect />} />
         <Route path="tiendas/:storeId/cobros" element={<OrdersPage />} />
         <Route path="tiendas/:storeId/fallidos" element={<Suspense fallback={<PageSkeleton label="Cargando" />}><FailedCheckoutsPage /></Suspense>} />
         <Route path="tiendas/:storeId/soporte" element={<Suspense fallback={<PageSkeleton label="Cargando" />}><SupportInboxPage /></Suspense>} />
@@ -322,8 +311,5 @@ export default function Panel() {
     <p className="text-sm leading-6 text-muted-foreground">La cuenta {user.email} no está habilitada para gestionar campañas.</p>
     <div className="flex gap-2"><ThemeToggle /><SignOutButton /></div>
   </main></InternalTheme>;
-  return <Routes>
-    <Route path="tiendas/:storeId/vista-previa" element={<LandingPreviewPage />} />
-    <Route path="*" element={<Workspace user={user} />} />
-  </Routes>;
+  return <Workspace user={user} />;
 }

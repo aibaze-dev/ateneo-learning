@@ -8,7 +8,7 @@ import { emailFileUrl, emailImageUrl } from './lib/email_media';
 import { escapeHtml, resendSettings, safeUrl, sendEmail, type EmailMessage } from './lib/resend';
 import { emailStatus } from './schema';
 import type { RecoveryCopy } from './lib/recovery_ai';
-import { purchaseContent } from './lib/landing_records';
+import { purchaseContent } from './lib/purchase';
 import brand from '../src/config/brandData.json';
 import { classicTheme } from '../shared/classic-design.js';
 import { communicationLabels as postLabels, purchaseText, recoveryCopy, RECOVERY_COPY, supportReplyCopy, SUPPORT_REPLY_COPY } from '../shared/purchase-copy.js';
@@ -52,7 +52,7 @@ export const context = internalQuery({
         ? await offerName(ctx, store)
         : await publicStoreName(ctx, store, content?.footer?.brandName, order.items),
       presentation: {
-        postLabels: content?.postLabels ?? {}, language: store?.language ?? '',
+        language: store?.language ?? '',
         accentColor: content?.style?.accentColor ?? '',
         brandName: content?.footer?.brandName ?? '',
         termsUrl: content?.footer?.termsUrl ?? '',
@@ -86,7 +86,7 @@ export const record = internalMutation({
 });
 
 type Delivery = { productName: string; title: string; url: string; kind?: 'file' | 'link'; coverUrl?: string; role?: string };
-type Presentation = { postLabels?: Record<string, string>; language?: string; accentColor?: string; brandName?: string; termsUrl?: string; privacyUrl?: string };
+type Presentation = { language?: string; accentColor?: string; brandName?: string; termsUrl?: string; privacyUrl?: string };
 type Context = {
   status: string; email: { status: string; attempts: number } | null; storeName: string; buyer: { email: string; name: string } | null;
   presentation?: Presentation; supportUrl?: string;

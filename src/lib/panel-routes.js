@@ -5,6 +5,6 @@ export const storePath = storeId => `/panel/tiendas/${storeId}`;
 
 // Switching stores keeps the section, but leaves resource-specific editors.
 export function storeSwitchPath(pathname, nextStoreId) {
-  const match = pathname.match(/^\/panel\/tiendas\/[^/]+\/(analiticas|configuracion|precios|landings|quiz|custom|contactos|landing|checkout|cobros|fallidos|soporte)(?:\/|$)/);
+  const match = pathname.match(/^\/panel\/tiendas\/[^/]+\/(analiticas|configuracion|precios|landings|quiz|custom|contactos|cobros|fallidos|soporte)(?:\/|$)/);
   return `${storePath(nextStoreId)}${match ? `/${match[1]}` : ''}`;
 }

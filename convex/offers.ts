@@ -3,7 +3,7 @@ import { v } from 'convex/values';
 import { mutation, query, type Doc } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { cleanPercent, cleanText, fail } from './lib/validation';
-import { homeOf, offerRows, setAddress, storedPurchase } from './lib/landing_records';
+import { homeOf, offerRows, setAddress } from './lib/landing_records';
 import { offerSources, pendingFor } from './lib/localize';
 import { offerDownsell, offerPostPurchase, storeLanguage } from './schema';
 import { keepSelling, offerProducts, saleIssues, withRole } from './lib/sale';
@@ -73,12 +73,10 @@ export const list = query({
 });
 
 export const get = query({
-  args: { id: v.id('offers'), withCheckout: v.optional(v.boolean()) },
-  handler: async (ctx, { id, withCheckout }) => {
+  args: { id: v.id('offers') },
+  handler: async (ctx, { id }) => {
     await requireAdmin(ctx);
-    const offer = await ctx.db.get(id);
-    if (!offer || !withCheckout || offer.purchaseDraft || offer.purchasePublished) return offer;
-    return { ...offer, initialCheckout: await storedPurchase(ctx, { offerId: id, language: offer.sourceLanguage }) };
+    return await ctx.db.get(id);
   },
 });
 
@@ -96,7 +94,7 @@ export const create = mutation({
   },
 });
 
-// An offer with its first market: the store where its landing, quiz and checkout are written.
+// An offer with its first market: the store where its quiz and its checkout are written.
 // That store's language is the offer's own; opening a store in another one translates them.
 export const open = mutation({
   args: { name: v.string(), language: storeLanguage, subdomain: v.optional(v.string()) },

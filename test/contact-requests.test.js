@@ -1,14 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, content, openStore, mockResend } from './helpers';
+import { backend, signedIn, openStore, openCheckout, mockResend } from './helpers';
 import { communicationLabels as postLabels, POST_LABEL_GROUPS } from '../shared/purchase-copy.js';
+import { CLASSIC_ACCENT } from '../shared/classic-design.js';
 import { clientIp } from '../convex/lib/request_ip';
-
-// The store's classic landing, saved at `subdomain` and published.
-const publishLanding = async (admin, storeId, subdomain) => {
-  await admin.mutation(api.landings.saveDraft, { storeId, subdomain, template: 'classic', draft: content });
-  await admin.mutation(api.landings.publish, { storeId });
-};
 
 // convex-test does not implement getRequestMetadata: only the transport address is replaced.
 vi.mock('../convex/lib/request_ip', () => ({ clientIp: vi.fn(async () => '192.0.2.1') }));
@@ -21,7 +16,7 @@ async function store(subdomain = 'soporte-test', status = 'active') {
   const t = backend();
   const admin = await signedIn(t, ADMIN);
   const { offerId, storeId } = await openStore(admin, { translated: true, name: 'Ateneo', status, languages: ['en', 'pt'], main: { key: 'main', name: 'Libro', price: 1000 } });
-  await publishLanding(admin, storeId, subdomain);
+  await openCheckout(admin, storeId, subdomain);
   return { t, admin, offerId, storeId, subdomain };
 }
 const rows = t => t.run(ctx => ctx.db.query('contactRequests').collect());
@@ -30,9 +25,8 @@ describe('public support form', () => {
   it('saves a request with the purchase email and links it to that buyer’s paid order', async () => {
     const { t, offerId, storeId, subdomain } = await store();
     const orderId = await t.run(async ctx => {
-      const landing = await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offerId)).first();
-      await ctx.db.insert('orders', { storeId, offerId, landingId: landing._id, attemptId: 'other', status: 'paid', currency: 'USD', total: 1000, items: [], buyer: { email: 'other@example.com', name: '' } });
-      return ctx.db.insert('orders', { storeId, offerId, landingId: landing._id, attemptId: 'mine', status: 'paid', currency: 'USD', total: 1000, items: [], buyer: { email: 'Ana@Example.com', name: 'Ana' } });
+      await ctx.db.insert('orders', { storeId, offerId, attemptId: 'other', status: 'paid', currency: 'USD', total: 1000, items: [], buyer: { email: 'other@example.com', name: '' } });
+      return ctx.db.insert('orders', { storeId, offerId, attemptId: 'mine', status: 'paid', currency: 'USD', total: 1000, items: [], buyer: { email: 'Ana@Example.com', name: 'Ana' } });
     });
     expect(await t.mutation(api.contact_requests.create, { subdomain, email: ' ana@example.com ', message: '  I can’t open the PDF on my phone.  ' })).toEqual({ ok: true, chat: expect.stringMatching(/^[A-Za-z0-9]+\.[0-9a-f]{64}$/) });
     const [row] = await rows(t);
@@ -75,8 +69,8 @@ describe('public support form', () => {
     const { t, subdomain } = await store();
     const page = await t.query(api.contact_requests.page, { subdomain });
     expect(page.storeName).toBe('Libro');
-    expect(page.presentation).toHaveProperty('postLabels');
-    expect(page.presentation.language).toBe('en');
+    // Its texts follow the store's language; the color is the brand's until the checkout sets one.
+    expect(page.presentation).toEqual({ language: 'en', accentColor: CLASSIC_ACCENT, brandName: '', termsUrl: '', privacyUrl: '' });
     await t.run(async ctx => ctx.db.patch((await ctx.db.query('stores').first())._id, { language: 'pt' }));
     expect((await t.query(api.contact_requests.page, { subdomain })).presentation.language).toBe('pt');
     expect(await t.query(api.contact_requests.page, { subdomain: 'missing-store' })).toBeNull();
@@ -84,12 +78,12 @@ describe('public support form', () => {
     expect(await draft.t.query(api.contact_requests.page, { subdomain: 'draft-store' })).toBeNull();
   });
 
-  it('has editable default texts in their own panel group', () => {
+  it('has default texts in their own group, the same whatever a checkout saved', () => {
     const labels = postLabels({});
     expect(POST_LABEL_GROUPS.support).toBe('Soporte');
     expect(labels.supportTitle).toBe('Need help?');
     expect(labels.supportLink).toBe('Contact support');
-    expect(postLabels({ postLabels: { supportTitle: '¿Necesitás ayuda?' } }).supportTitle).toBe('¿Necesitás ayuda?');
+    expect(postLabels({ postLabels: { supportTitle: '¿Necesitás ayuda?' } }).supportTitle).toBe('Need help?');
   });
 });
 
@@ -99,8 +93,7 @@ describe('support inbox in the panel', () => {
     const other = await store('otra-tienda');
     await other.t.mutation(api.contact_requests.create, { subdomain: 'otra-tienda', email: 'x@example.com', message: 'Other store message.' });
     await t.run(async ctx => {
-      const landing = await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offerId)).first();
-      await ctx.db.insert('orders', { storeId, offerId, landingId: landing._id, attemptId: 'a', status: 'paid', currency: 'USD', total: 1000, items: [{ productId: (await ctx.db.query('products').first())._id, name: 'Libro', role: 'main', price: 1000 }], buyer: { email: 'ana@example.com', name: 'Ana' } });
+      await ctx.db.insert('orders', { storeId, offerId, attemptId: 'a', status: 'paid', currency: 'USD', total: 1000, items: [{ productId: (await ctx.db.query('products').first())._id, name: 'Libro', role: 'main', price: 1000 }], buyer: { email: 'ana@example.com', name: 'Ana' } });
     });
     await t.mutation(api.contact_requests.create, { subdomain, email: 'ana@example.com', message: 'First message here.' });
     await t.mutation(api.contact_requests.create, { subdomain, email: 'new@example.com', message: 'Second message here.' });
@@ -203,19 +196,8 @@ describe('replying by email from the panel', () => {
     expect(pt.html).toContain('Por favor, não responda a este e-mail');
     expect(supportReplyEmail(base).subject).toBe('Re: your message to Loja');
     expect(supportReplyEmail({ ...base, language: 'xx' }).html).toContain('<html lang="en">');
-    // Not editable: the landing's label catalog has no reply texts.
+    // Not editable: the label catalog has no reply texts.
     expect(Object.keys(postLabels({})).filter(key => key.startsWith('supportReply'))).toEqual([]);
-  });
-
-  it('accepts a landing saved with the retired reply texts and drops them on the next save', async () => {
-    const { t, admin, offerId, storeId, subdomain } = await store();
-    const landingId = await t.run(async ctx => {
-      const landing = await ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offerId)).first();
-      await ctx.db.patch(landing._id, { draft: { ...landing.draft, postLabels: { supportReplyTitle: 'No respondas' } } });
-      return landing._id;
-    });
-    await admin.mutation(api.landings.saveDraft, { storeId, subdomain, template: 'classic', draft: { ...content, postLabels: { paidTitle: 'Listo' } } });
-    expect((await t.run(ctx => ctx.db.get(landingId))).draft.postLabels).toEqual({ paidTitle: 'Listo' });
   });
 
   it('uses EMAIL_REPLY_TO when set and resolves the message only once the email went out', async () => {

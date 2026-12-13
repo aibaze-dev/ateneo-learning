@@ -19,8 +19,8 @@ afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); visitor.country = n
 // Each probe renders the href its page would navigate to, resolved by the router.
 function Probe({ to }) { return h('a', { href: useHref(to) }); }
 function OldCustom() { return h(Probe, { to: oldCustomRedirect(useLocation()) }); }
-const landing = { home: 'landing' }, custom = { home: 'custom' }, quiz = { home: 'quiz' };
-function resolve(path, { view = landing, origin } = {}) {
+const custom = { home: 'custom' }, quiz = { home: 'quiz' };
+function resolve(path, { view = custom, origin } = {}) {
   const pages = h(Routes, null,
     h(Route, { index: true, element: h(Probe, { to: CHECKOUT_PATH }) }),
     h(Route, { path: 'checkout', element: h(Probe, { to: backPath(view, origin) }) }),
@@ -33,21 +33,19 @@ function resolve(path, { view = landing, origin } = {}) {
 
 describe('one address for the store landing', () => {
   it('opens the checkout from the root and comes back to the root, under /l/<store> and on the subdomain', () => {
-    for (const view of [landing, custom]) {
-      expect(resolve('/l/mi-tienda', { view })).toBe('/l/mi-tienda/checkout');
-      expect(resolve('/l/mi-tienda/', { view })).toBe('/l/mi-tienda/checkout');
-      expect(resolve('/', { view })).toBe('/checkout');
-      for (const origin of ['classic', 'custom', 'direct']) {
-        expect(resolve('/l/mi-tienda/checkout', { view, origin })).toBe('/l/mi-tienda');
-        expect(resolve('/checkout', { view, origin })).toBe('/');
-        expect(resolve('/l/mi-tienda/oferta', { view, origin })).toBe('/l/mi-tienda');
-      }
+    expect(resolve('/l/mi-tienda')).toBe('/l/mi-tienda/checkout');
+    expect(resolve('/l/mi-tienda/')).toBe('/l/mi-tienda/checkout');
+    expect(resolve('/')).toBe('/checkout');
+    for (const origin of ['custom', 'direct']) {
+      expect(resolve('/l/mi-tienda/checkout', { origin })).toBe('/l/mi-tienda');
+      expect(resolve('/checkout', { origin })).toBe('/');
+      expect(resolve('/l/mi-tienda/oferta', { origin })).toBe('/l/mi-tienda');
     }
   });
 
   it('keeps the way back to the quiz result for a quiz buyer, and to the quiz when it is the home', () => {
     expect(resolve('/l/mi-tienda/checkout', { view: custom, origin: 'quiz' })).toBe('/l/mi-tienda/quiz/resultado');
-    expect(resolve('/checkout', { view: landing, origin: 'quiz' })).toBe('/quiz/resultado');
+    expect(resolve('/checkout', { view: quiz, origin: 'quiz' })).toBe('/quiz/resultado');
     expect(resolve('/l/mi-tienda/checkout', { view: quiz, origin: 'custom' })).toBe('/l/mi-tienda/quiz');
     expect(backPath({ home: 'checkout' }, 'custom')).toBeNull();
   });
@@ -82,7 +80,7 @@ describe('the storefront at the root', () => {
 
   it('shows the published custom landing at /l/<store> and on the subdomain, with no /custom in the address', async () => {
     for (const path of ['/l/mi-tienda', '/']) {
-      const page = await render(path, { home: { kind: 'custom', view: customView }, checkout: { home: 'custom', store: customView.store } });
+      const page = await render(path, { home: customView, checkout: { home: 'custom', store: customView.store } });
       expect(page).toContain('<iframe');
       expect(page).toContain('title="Guía"');
       // Nothing says where the visitor is: the store's own price, to the cent.
@@ -91,7 +89,7 @@ describe('the storefront at the root', () => {
   });
 
   it('writes the custom landing in the currency of the visitor\'s country, at what the checkout charges, and waits to know it before loading the page', async () => {
-    const pages = { home: { kind: 'custom', view: customView }, checkout: { home: 'custom', store: customView.store } };
+    const pages = { home: customView, checkout: { home: 'custom', store: customView.store } };
     const fx = { base: 'USD', date: '2026-12-13', fetchedAt: Date.now(), rates: { MXN: 19.8847, EUR: 0.92472 } };
     // The frame is filled once: until the country and the rates are there, it is not loaded.
     // Meanwhile the store shows what it shows while any page loads.
@@ -111,7 +109,7 @@ describe('the storefront at the root', () => {
   });
 
   it('renders nothing of its own at /custom: it only redirects to the root', async () => {
-    const page = await render('/l/mi-tienda/custom?utm_source=meta#precio', { home: { kind: 'custom', view: customView }, checkout: { home: 'custom', store: customView.store } });
+    const page = await render('/l/mi-tienda/custom?utm_source=meta#precio', { home: customView, checkout: { home: 'custom', store: customView.store } });
     expect(page).not.toContain('<iframe');
   });
 

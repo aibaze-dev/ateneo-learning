@@ -1,4 +1,4 @@
-import { checkoutRecord, forStore, isLiveSales } from './lib/landing_records';
+import { checkoutRecord, forStore, isLive } from './lib/landing_records';
 import { authorizedSession } from './quizzes';
 import { ConvexError, v } from 'convex/values';
 import { internal } from './_generated/api';
@@ -87,7 +87,7 @@ async function loadProducts(ctx: MutationCtx, ids: Id<'products'>[]) {
 // Creates the order and its pending transaction once per attempt. A retry of the same
 // attempt returns the order already created, so it can never produce a second one.
 async function openOrder(ctx: MutationCtx, input: {
-  store: Sale; landing: Doc<'landings'>; attemptId: string; currency?: string; deviceType?: Doc<'orders'>['deviceType']; ip?: string; parentOrderId?: Id<'orders'>; downsell?: boolean; finalDownsell?: boolean; origin?: 'classic'|'quiz'|'custom'|'direct'; quizSessionId?: Id<'quizSessions'>; attribution?: Doc<'orders'>['attribution']; retry?: boolean; build: () => Promise<Snapshot>;
+  store: Sale; landing: Doc<'landings'> | null; attemptId: string; currency?: string; deviceType?: Doc<'orders'>['deviceType']; ip?: string; parentOrderId?: Id<'orders'>; downsell?: boolean; finalDownsell?: boolean; origin?: Doc<'orders'>['origin']; quizSessionId?: Id<'quizSessions'>; attribution?: Doc<'orders'>['attribution']; retry?: boolean; build: () => Promise<Snapshot>;
 }): Promise<OpenOrder> {
   checkAttempt(input.attemptId);
   const existing = await ctx.db.query('orders').withIndex('by_attempt', q => q.eq('attemptId', input.attemptId)).first();
@@ -111,7 +111,7 @@ async function openOrder(ctx: MutationCtx, input: {
     storeId: input.store._id,
     offerId: input.store.offerId,
     storeLanguage: input.store.language,
-    landingId: input.landing._id,
+    ...(input.landing ? { landingId: input.landing._id } : {}),
     parentOrderId: input.parentOrderId,
     attemptId: input.attemptId,
     deviceType: input.deviceType,
@@ -156,14 +156,12 @@ export const createOrder = internalMutation({
     const session=args.quizToken ? await authorizedSession(ctx,args.quizToken) : null;
     if(args.origin==='quiz' && (!session || session.storeId!==store._id || !session.completedAt))fail('Completá el quiz antes de iniciar esta compra.');
     if(session && args.origin!=='quiz')fail('Origen de compra inválido.');
-    // The classic and the custom landing share the address and replace each other: a buyer who
-    // opened the checkout from one keeps buying after the seller switches to the other. The order
-    // keeps its origin and the row it came from; with neither live there is no landing to buy from.
-    if(args.origin==='classic' || args.origin==='custom') {
-      const classic=await forStore(ctx,store._id), custom=await forStore(ctx,store._id,'custom');
-      const live=[classic,custom].find(row=>row && isLiveSales(row));
-      if(!live)fail('Landing no publicada.');
-      landing=(args.origin==='classic'?classic:custom) ?? live;
+    // A buyer who came from the custom landing buys while it is published. The order keeps the
+    // row it came from; the checkout on its own has none.
+    if(args.origin==='custom') {
+      const custom=await forStore(ctx,store._id,'custom');
+      if(!custom || !isLive(custom))fail('Landing no publicada.');
+      landing=custom;
     }
     if(session) {landing=(await ctx.db.get(session.landingId))!;await ctx.db.patch(session._id,{checkoutAt:session.checkoutAt ?? Date.now()});}
     return await openOrder(ctx, {
@@ -192,8 +190,8 @@ export const createPostPurchaseOrder = internalMutation({
     if (!parentTransaction || !parent || parentTransaction.status !== 'paid' || parent.parentOrderId) fail('Esta oferta ya no está disponible.');
     const found = await ctx.db.get(parent.storeId);
     const store = await liveSale(ctx, found);
-    const landing = await ctx.db.get(parent.landingId);
-    if (!store || !landing) fail('Esta oferta ya no está disponible.');
+    const landing = parent.landingId ? await ctx.db.get(parent.landingId) : null;
+    if (!store) fail('Esta oferta ya no está disponible.');
     const children = await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', parent._id)).collect();
     if (children.some(child => child.status === 'paid' || child.status === 'refunded' || child.status === 'needs_review')) fail('Ya compraste esta oferta.');
     // Another tab (or a reload) that already opened this offer shares its order, and with it

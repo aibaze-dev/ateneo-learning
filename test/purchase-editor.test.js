@@ -1,10 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, openStore, content } from './helpers';
+import { backend, signedIn, openStore, openCheckout, content } from './helpers';
 import { createQuizTemplate } from '../shared/quiz.js';
-import { normalizeContent } from '../src/templates/content.js';
-import { purchaseFields } from '../convex/schema';
-import { PURCHASE_KEYS, purchaseAccent, purchasePending, withPurchase } from '../shared/purchase-content.js';
+import { checkoutContent } from '../convex/schema';
+import { EMPTY_CHECKOUT, checkoutPending } from '../shared/checkout-content.js';
 
 const ADMIN = 'owner@example.com';
 beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', ADMIN); });
@@ -15,46 +14,54 @@ async function fixture() {
   const { offerId, storeId } = await openStore(admin, { name: 'Tienda', main: { key: 'main', name: 'Guía', price: 2700 } });
   const f = { t, admin, offerId, storeId };
   return { ...f,
-    // The checkout texts are the offer's.
-    offer: () => admin.query(api.offers.get, { id: offerId }),
+    // The checkout is the offer's: what its editor reads and saves.
+    checkout: () => admin.query(api.offer_checkout.get, { offerId }),
     live: () => t.query(api.storefront.getCheckout, { subdomain: 'guide' }),
-    saveLanding: (draft = content, extra = {}) => admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'guide', template: 'classic', draft, ...extra }),
-    publishLanding: () => admin.mutation(api.landings.publish, { storeId }),
-    saveCheckout: (value, extra = {}) => admin.mutation(api.landings.savePurchaseDraft, { offerId, content: value, ...extra }),
-    publishCheckout: () => admin.mutation(api.stores.publishCheckoutTexts, { offerId }),
-    publishQuiz: async (color = '#e83e8c') => {
-      const quiz = createQuizTemplate('Guía');
-      await admin.mutation(api.quizzes.save, { storeId, subdomain: 'guide', quiz: { ...quiz, identity: { ...quiz.identity, color } } });
-      await admin.mutation(api.quizzes.publish, { storeId });
-    },
+    openCheckout: () => openCheckout(admin, storeId, 'guide'),
+    saveCheckout: value => admin.mutation(api.offer_checkout.saveDraft, { offerId, content: value }),
+    publishCheckout: () => admin.mutation(api.offer_checkout.publish, { offerId }),
+    saveQuiz: () => admin.mutation(api.quizzes.save, { storeId, subdomain: 'guide', quiz: createQuizTemplate('Guía') }),
+    publishQuiz: () => admin.mutation(api.quizzes.publish, { storeId }),
   };
 }
-const withPay = (pay, extra = {}) => ({ ...content, ...extra, checkout: { pay } });
 
-describe('the checkout has its own editor, apart from the landing', () => {
+describe('the checkout has its own editor, in the offer', () => {
   it('names the same parts as the schema', () => {
-    expect([...PURCHASE_KEYS].sort()).toEqual(Object.keys(purchaseFields).sort());
+    expect(Object.keys(EMPTY_CHECKOUT).sort()).toEqual(Object.keys(checkoutContent.fields).sort());
   });
 
-  it('is saved by admins only and reads nothing of the landing from what it is sent', async () => {
+  it('starts from the default checkout, with nothing published', async () => {
     const f = await fixture();
-    await f.saveLanding();
-    await expect(f.t.mutation(api.landings.savePurchaseDraft, { storeId: f.storeId, content })).rejects.toThrow();
+    expect(await f.checkout()).toEqual({ sourceLanguage: 'en', draft: EMPTY_CHECKOUT, published: null });
+    await f.saveCheckout({ ...content, checkout: { showTimer: false } });
+    expect(await f.checkout()).toMatchObject({ draft: { checkout: { showTimer: false }, guarantee: content.guarantee }, published: null });
+    await f.publishCheckout();
+    const { draft, published } = await f.checkout();
+    expect(published).toEqual(draft);
+    // Without a draft of its own, the editor starts from what is published.
+    await f.t.run(ctx => ctx.db.patch(f.offerId, { purchaseDraft: undefined }));
+    expect((await f.checkout()).draft).toEqual(published);
+  });
+
+  it('is saved by admins only and takes nothing but its own parts', async () => {
+    const f = await fixture();
+    const save = (as, value = content) => as.mutation(api.offer_checkout.saveDraft, { offerId: f.offerId, content: value });
+    await expect(save(f.t)).rejects.toThrow();
     const other = await signedIn(f.t, 'someone@example.com');
-    await expect(other.mutation(api.landings.savePurchaseDraft, { storeId: f.storeId, content })).rejects.toThrow();
-    // A landing section that would not pass its own checks does not stop the checkout's save.
-    const faq = { title: 'Preguntas', items: Array.from({ length: 21 }, (_, i) => ({ question: `¿${i}?`, answer: 'Sí.' })) };
-    await f.saveCheckout(withPay('Pagar {importe}', { faq, hero: { ...content.hero, title: 'Otro título' } }));
-    const { purchaseDraft } = await f.offer();
-    expect(purchaseDraft.checkout.pay).toBeUndefined();
-    expect(purchaseDraft.hero.title).toBe('');
-    expect(purchaseDraft.faq.items).toHaveLength(0);
-    expect((await f.admin.query(api.landings.getForStore, { storeId: f.storeId })).draft.hero.title).toBe(content.hero.title);
+    await expect(save(other)).rejects.toThrow();
+    await expect(other.query(api.offer_checkout.get, { offerId: f.offerId })).rejects.toThrow();
+    // The fixed texts of the purchase pages follow each market's language: none is saved.
+    await expect(f.saveCheckout({ ...content, checkout: { pay: 'Pagar {importe}' } })).rejects.toThrow();
+    // Nor is a part of a landing.
+    await expect(f.saveCheckout({ ...content, hero: { title: 'Otro título' } })).rejects.toThrow();
+    await expect(f.saveCheckout({ ...content, faq: { title: 'Preguntas', items: [] } })).rejects.toThrow();
     await expect(f.saveCheckout({ ...content, purchaseStyle: { accentColor: 'pink' } })).rejects.toThrow();
+    expect((await f.checkout()).draft).toEqual(EMPTY_CHECKOUT);
   });
 
   it('works for a store that has no landing at all', async () => {
     const f = await fixture();
+    await f.saveQuiz();
     await f.publishQuiz();
     await f.saveCheckout({ ...content, checkout: { showTimer: false } });
     expect(await f.t.run(ctx => ctx.db.query('landings').collect())).toHaveLength(1);
@@ -63,127 +70,73 @@ describe('the checkout has its own editor, apart from the landing', () => {
     expect((await f.live()).content.checkout.showTimer).toBe(false);
   });
 
-  it('keeps its own options when the landing is saved or imported', async () => {
-    const f = await fixture();
-    await f.saveLanding(withPay('Primero'));
-    expect((await f.offer()).purchaseDraft).toBeUndefined();
-    await f.saveCheckout({ ...content, checkout: { showTimer: false } });
-    await f.saveLanding(withPay('Formulario viejo', { hero: { ...content.hero, title: 'Título nuevo' } }));
-    expect((await f.offer()).purchaseDraft.checkout.showTimer).toBe(false);
-    const draft = await f.admin.query(api.landings.preview, { storeId: f.storeId });
-    expect(draft.content.checkout.showTimer).toBe(false);
-    expect(draft.content.hero.title).toBe('Título nuevo');
-    await f.saveLanding({ ...content, checkout: { showTimer: true } }, { withPurchase: true });
-    expect((await f.offer()).purchaseDraft.checkout.showTimer).toBe(false);
-  });
-
-  it('only publishes the checkout from the offer, even for the first landing', async () => {
+  it('is only published from the offer, even when its store opens for the first time', async () => {
     const f = await fixture();
     await f.saveCheckout({ ...content, checkout: { showTimer: false } });
-    await f.saveLanding(withPay('Primero'));
-    await f.publishLanding();
+    await f.openCheckout();
     expect((await f.live()).content.checkout.showTimer).toBeUndefined();
-    await f.saveLanding({ ...content, hero: { ...content.hero, title: 'Título nuevo' } });
-    await f.publishLanding();
+    await f.saveQuiz();
+    await f.publishQuiz();
     const live = await f.live();
-    expect(live.content.hero.title).toBe('Título nuevo');
+    expect(live.home).toBe('quiz');
     expect(live.content.checkout.showTimer).toBeUndefined();
     await f.publishCheckout();
     expect((await f.live()).content.checkout.showTimer).toBe(false);
   });
 
-  it('does not take an unpublished landing draft live with it', async () => {
+  it('does not take an unpublished quiz live with it', async () => {
     const f = await fixture();
-    await f.saveLanding();
-    await f.publishLanding();
-    await f.saveLanding({ ...content, hero: { ...content.hero, title: 'Borrador' }, style: { accentColor: '#112233' } });
+    await f.openCheckout();
+    await f.saveQuiz();
     await f.saveCheckout({ ...content, checkout: { showTrust: false } });
     await f.publishCheckout();
     const live = await f.live();
     expect(live.content.checkout.showTrust).toBe(false);
-    expect(live.content.hero.title).toBe(content.hero.title);
-    expect(live.content.style.accentColor).toBe(content.style.accentColor);
+    expect(live.home).toBe('checkout');
+    expect(await f.t.query(api.quizzes.publicConfig, { subdomain: 'guide' })).toBeNull();
   });
 
-  it('owns the guarantee and the legal links only while no landing is published', async () => {
+  it('owns the guarantee and the legal links', async () => {
     const f = await fixture();
-    await f.saveLanding();
-    const edited = { ...content, guarantee: { title: 'Garantía', text: '30 días.', days: 30 }, footer: { brandName: 'Marca', termsUrl: 'https://example.com/terms', privacyUrl: '' } };
+    await f.openCheckout();
+    const edited = { ...content, guarantee: { enabled: true, text: '30 días.', days: 30 }, footer: { brandName: 'Marca', termsUrl: 'https://example.com/terms', privacyUrl: '' } };
     await f.saveCheckout(edited);
-    expect((await f.offer()).purchaseDraft).toMatchObject({ guarantee: { text: '30 días.', days: 30 }, footer: { brandName: 'Marca' } });
-    // A checkout draft must not leak into a landing publication.
-    expect((await f.admin.query(api.landings.getForStore, { storeId: f.storeId })).draft.guarantee.days).not.toBe(30);
-    await f.saveLanding(edited);
-    await f.publishLanding();
-    await f.saveCheckout({ ...content, guarantee: { title: 'Garantía', text: '1 día.', days: 1 }, footer: { brandName: 'Otra', termsUrl: '', privacyUrl: '' } });
-    expect((await f.offer()).purchaseDraft).toMatchObject({ guarantee: { days: 30 }, footer: { brandName: 'Marca' } });
+    expect((await f.checkout()).draft).toMatchObject({ guarantee: { text: '30 días.', days: 30 }, footer: { brandName: 'Marca', termsUrl: 'https://example.com/terms' } });
+    // Buyers read them once the checkout is published, with or without a quiz in front.
+    expect((await f.live()).content).toMatchObject({ guarantee: { text: '' }, footer: { brandName: '' } });
     await f.publishCheckout();
+    expect((await f.live()).content).toMatchObject({ guarantee: { enabled: true, text: '30 días.', days: 30 }, footer: { brandName: 'Marca', termsUrl: 'https://example.com/terms' } });
+    await f.saveQuiz();
+    await f.publishQuiz();
     expect((await f.live()).content).toMatchObject({ guarantee: { days: 30 }, footer: { brandName: 'Marca' } });
-    expect((await f.t.query(api.storefront.getLanding, { subdomain: 'guide' })).content.guarantee.days).toBe(30);
-  });
-
-  it('takes its own color before the quiz’s and the landing’s', async () => {
-    const f = await fixture();
-    await f.publishQuiz('#e83e8c');
-    expect((await f.live()).content.style.accentColor).toBe('#e83e8c');
-    await f.saveCheckout({ ...content, purchaseStyle: { accentColor: '#0055aa' } });
-    await f.publishCheckout();
-    expect((await f.live()).content.style).toEqual({ accentColor: '#0055aa', buttonColor: '' });
-    await f.saveLanding({ ...content, style: { accentColor: '#c15f3c', buttonColor: '#112233' } });
-    await f.publishLanding();
-    expect((await f.live()).content.style.accentColor).toBe('#0055aa');
-    // Without a color of its own it follows the published landing, its buttons included.
-    await f.saveCheckout({ ...content, purchaseStyle: { accentColor: '' } });
-    await f.publishCheckout();
-    expect((await f.live()).content.style).toEqual({ accentColor: '#c15f3c', buttonColor: '#112233' });
+    await expect(f.saveCheckout({ ...edited, guarantee: { ...edited.guarantee, days: 0 } })).rejects.toThrow('Garantía');
   });
 });
 
-describe('purchase content helpers', () => {
-  const landing = normalizeContent({ ...content, checkout: { pay: 'A' }, promotion: { message: 'Oferta', timerLabel: 'Landing' } });
-  const purchase = normalizeContent({ hero: { title: 'Otro' }, checkout: { pay: 'B' }, guarantee: { text: 'Compra' }, promotion: { message: 'Otra', timerLabel: 'Checkout' } });
-
-  it('lays the checkout’s parts over a landing document', () => {
-    const merged = withPurchase(landing, purchase);
-    expect(merged.checkout.pay).toBe('B');
-    expect(merged.hero.title).toBe(content.hero.title);
-    expect(merged.promotion).toMatchObject({ message: 'Oferta', timerLabel: 'Checkout' });
-    expect(merged.guarantee.text).toBe(content.guarantee.text);
-    expect(withPurchase(landing, purchase, { shared: true }).guarantee.text).toBe('Compra');
-    expect(withPurchase(landing, undefined)).toBe(landing);
-    expect(landing.checkout.pay).toBe('A');
-  });
-
-  it('tells pending checkout changes apart from the landing’s', () => {
-    expect(purchasePending(undefined, landing)).toBe(false);
-    expect(purchasePending(landing, undefined)).toBe(true);
-    expect(purchasePending({ ...landing, hero: { title: 'Cambió' }, style: { accentColor: '#000000' } }, landing)).toBe(false);
-    expect(purchasePending({ ...landing, checkout: { pay: 'C' } }, landing)).toBe(false);
-    expect(purchasePending({ ...landing, checkout: { showTimer: false } }, landing)).toBe(true);
-    expect(purchasePending({ ...landing, promotion: { ...landing.promotion, timerLabel: 'Otro' } }, landing)).toBe(false);
-    const guarantee = { ...landing.guarantee, text: 'Cambió' };
-    expect(purchasePending({ ...landing, guarantee }, landing)).toBe(false);
-    expect(purchasePending({ ...landing, guarantee }, landing, { shared: true })).toBe(true);
-  });
-
-  it('orders the colors', () => {
-    expect(purchaseAccent({ own: '#111111', quizColor: '#222222', landingAccent: '#333333' })).toEqual({ accentColor: '#111111', source: 'own' });
-    expect(purchaseAccent({ own: '', quizColor: '#222222', landingAccent: '#333333' })).toEqual({ accentColor: '#222222', source: 'quiz' });
-    expect(purchaseAccent({ own: 'red', quizColor: null, landingAccent: '#333333' })).toEqual({ accentColor: '#333333', source: 'landing' });
+describe('checkout content helpers', () => {
+  it('tell a draft with changes apart from what is published', () => {
+    expect(checkoutPending(undefined, content)).toBe(false);
+    expect(checkoutPending(content, undefined)).toBe(true);
+    expect(checkoutPending(content, content)).toBe(false);
+    // A part nobody saved counts as its default.
+    expect(checkoutPending(EMPTY_CHECKOUT, undefined)).toBe(false);
+    expect(checkoutPending(content, { ...EMPTY_CHECKOUT, ...content })).toBe(false);
+    expect(checkoutPending({ ...content, checkout: { showTimer: false } }, content)).toBe(true);
+    expect(checkoutPending({ ...content, purchaseStyle: { accentColor: '#000000' } }, content)).toBe(true);
+    expect(checkoutPending({ ...content, guarantee: { ...content.guarantee, text: 'Cambió' } }, content)).toBe(true);
   });
 });
 
-it('lets an admin prepare a checkout before the first market and refuses mismatched markets', async () => {
+it('lets an admin prepare a checkout before the first market and refuses a market of another offer', async () => {
   const f = await fixture();
   const offerId = await f.admin.mutation(api.offers.create, { name: 'Nueva', sourceLanguage: 'es' });
-  const settings = { ...content, checkout: { showTimer: false, pay: 'Personalizado' } };
-  await f.admin.mutation(api.landings.savePurchaseDraft, { offerId, content: settings });
-  await f.admin.mutation(api.stores.publishCheckoutTexts, { offerId });
+  await f.admin.mutation(api.offer_checkout.saveDraft, { offerId, content: { ...content, checkout: { showTimer: false } } });
+  await f.admin.mutation(api.offer_checkout.publish, { offerId });
   const offer = await f.admin.query(api.offers.get, { id: offerId });
   expect(offer.purchasePublished.checkout.showTimer).toBe(false);
-  expect(offer.purchasePublished.checkout.pay).toBeUndefined();
-  await expect(f.admin.query(api.landings.checkoutPreview, { offerId, storeId: f.storeId })).rejects.toThrow('no pertenece');
-  await expect(f.admin.mutation(api.stores.publishCheckoutTexts, { offerId, id: f.storeId })).rejects.toThrow('no corresponde');
-  await expect(f.admin.mutation(api.landings.savePurchaseDraft, { offerId, storeId: f.storeId, content })).rejects.toThrow();
-  await expect(f.t.query(api.landings.checkoutPreview, { offerId: f.offerId, storeId: f.storeId })).rejects.toThrow();
+  expect(offer.purchasePublished.guarantee.text).toBe(content.guarantee.text);
+  // The preview shows the checkout as one of its markets sells it.
+  await expect(f.admin.query(api.offer_checkout.preview, { offerId, storeId: f.storeId })).rejects.toThrow('no pertenece');
+  expect(await f.admin.query(api.offer_checkout.preview, { offerId: f.offerId, storeId: f.storeId })).toMatchObject({ sale: { offer: { price: 2700 } }, texts: [], media: [] });
+  await expect(f.t.query(api.offer_checkout.preview, { offerId: f.offerId, storeId: f.storeId })).rejects.toThrow();
 });

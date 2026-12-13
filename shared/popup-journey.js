@@ -10,7 +10,6 @@ export function popupJourney(view) {
   const reopens = options.postOnReturn || options.postOnExit;
   const hasDiscount = Boolean(hasPost && options.postDownsell && post.downsellPrice);
   return [
-    { target: 'popup-exit-landing', group: 'Antes del pago', title: 'Salida de la landing', enabled: true, trigger: 'Al salir con el mouse, o al volver atrás en móvil. Una vez por pestaña.', accept: 'Lleva al checkout.', decline: 'Cierra el aviso.' },
     { target: 'popup-exit-checkout', group: 'Antes del pago', title: 'Salida del checkout', enabled: exit, trigger: 'Al salir con el mouse, o al volver atrás en móvil. Hasta dos veces por pestaña.', accept: 'Vuelve al formulario de pago.', decline: 'Si hay descuento, se puede pedir la oferta.' },
     { target: 'popup-back-checkout', group: 'Antes del pago', title: 'Ver oferta', enabled: discount, trigger: 'El comprador pide un descuento en el aviso del checkout.', accept: 'Abre /oferta.', decline: 'Vuelve al checkout.' },
     { target: 'popup-offer-final', group: 'Antes del pago', title: 'Último descuento en /oferta', enabled: Boolean(view.downsell && view.downsell.finalPrice < view.downsell.price), trigger: 'El comprador rechaza el precio inicial en /oferta.', accept: 'Abre el pago del producto principal al precio final.', decline: 'Sale de la oferta.' },

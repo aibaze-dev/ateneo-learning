@@ -7,12 +7,12 @@ import { internalAction, internalMutation, internalQuery, query } from './lib/fu
 import type { Doc, Id, MutationCtx, QueryCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { emailKey } from './lib/buyer_email';
-import { inStoreLanguage, purchaseContent } from './lib/landing_records';
+import { purchaseContent } from './lib/purchase';
 import { storeQuiz } from './lib/quiz_records';
 import { resendSettings, sendEmail } from './lib/resend';
 import { checkoutUrl, recoveryEmail, type Recovery } from './emails';
 import { emailStatus, recoveryCopy, recoveryStep } from './schema';
-import { landingProfile, plain, quizProfile, type RecoveryProfile } from './lib/recovery_profile';
+import { plain, quizProfile, type RecoveryProfile } from './lib/recovery_profile';
 import { personalizeRecovery, type RecoveryCopy, type RecoveryInput } from './lib/recovery_ai';
 import { isRecoveryError, RECOVERY_DELAYS_MS, RECOVERY_PAUSE_MS } from '../shared/recovery.js';
 
@@ -184,11 +184,10 @@ type RecoveryCopies = (RecoveryCopy | null)[];
 type RecoveryContext = Recovery & { delivery: { status: string; attempts: number }; bought: boolean; personal: RecoveryInput; step: number; copySaved?: boolean; copies?: RecoveryCopies };
 
 // What the email needs about one failed order: the template's data and, for Claude, what the
-// person told us (their quiz answers) or the pitch they saw (the classic landing).
+// person told us (their quiz answers).
 async function buildContext(ctx: QueryCtx, storeId: Id<'stores'>, key: string, order: Doc<'orders'>): Promise<Omit<RecoveryContext, 'delivery' | 'step'> | null> {
   const store = await ctx.db.get(storeId);
   if (!store) return null;
-  const landing = await ctx.db.get(order.landingId);
   // The same color, brand and legal links as the purchase email.
   const content = await purchaseContent(ctx, store);
   const language = store.language ?? '';
@@ -205,7 +204,7 @@ async function buildContext(ctx: QueryCtx, storeId: Id<'stores'>, key: string, o
     checkoutUrl: checkoutUrl(store.subdomain || ''),
     items,
     presentation: {
-      postLabels: content?.postLabels ?? {}, language,
+      language,
       accentColor: content?.style?.accentColor ?? '',
       brandName: content?.footer?.brandName ?? '',
       termsUrl: content?.footer?.termsUrl ?? '',
@@ -217,12 +216,12 @@ async function buildContext(ctx: QueryCtx, storeId: Id<'stores'>, key: string, o
       attempts: (await failedOrders(ctx, storeId, key)).length,
       product: { name: order.items[mainIndex]?.name ?? '', description },
       extras: order.items.filter((_, index) => index !== mainIndex).map(item => item.name),
-      profile: await personalProfile(ctx, order, landing),
+      profile: await personalProfile(ctx, order),
     },
   };
 }
 
-async function personalProfile(ctx: QueryCtx, order: Doc<'orders'>, landing: Doc<'landings'> | null): Promise<RecoveryProfile> {
+async function personalProfile(ctx: QueryCtx, order: Doc<'orders'>): Promise<RecoveryProfile> {
   if (order.origin === 'quiz' && order.quizSessionId) {
     // The session may have been deleted from the panel; then only the product is known.
     const session = await ctx.db.get(order.quizSessionId);
@@ -230,10 +229,6 @@ async function personalProfile(ctx: QueryCtx, order: Doc<'orders'>, landing: Doc
     const store = await ctx.db.get(order.storeId);
     const profile = session && publication ? quizProfile(store ? await storeQuiz(ctx, publication.content, store) : publication.content, session) : null;
     if (profile) return profile;
-  }
-  if (order.origin === 'classic' && landing) {
-    const store = await ctx.db.get(order.storeId);
-    return landingProfile(store ? await inStoreLanguage(ctx, store, landing.published) : landing.published) ?? { kind: 'product' };
   }
   return { kind: 'product' };
 }
