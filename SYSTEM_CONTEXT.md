@@ -1,22 +1,24 @@
-# Offer Creator: tiendas, landings y quiz
+# Offer Creator: ofertas, tiendas, landings y quiz
 
-Documento de referencia de la implementación local. Actualizado el 16 de noviembre de 2026. No implica un despliegue en producción.
+Documento de referencia de la implementación local. Escrito el 16 de noviembre de 2026; el modelo se actualizó a ofertas y mercados (v2) el 13 de diciembre de 2026. No implica un despliegue en producción.
 
 ## Explicado simple
 
-La **tienda** es la caja que contiene qué vendemos y cuánto cuesta. Las **landings** son dos puertas de entrada a esa caja. El **checkout** es la caja registradora compartida.
+La **oferta** es la caja que contiene qué vendemos: los productos, la landing, el quiz y los textos del checkout. Cada **tienda** es esa oferta en un mercado: un idioma y una moneda, con su dirección y sus precios. Las **landings** son las puertas de entrada a esa caja. El **checkout** es la caja registradora compartida.
 
-1. Se crean productos y sus archivos de entrega.
-2. En la tienda se eligen producto principal, bonos, extras y oferta post-compra.
-3. Se prepara una landing clásica, un quiz o ambas experiencias.
-4. Cada landing se guarda y publica por separado.
-5. El visitante entra directamente a la oferta o responde el quiz y ve su resultado.
-6. Ambos caminos llegan al mismo checkout, con los precios calculados en el servidor.
-7. El webhook de pago confirma la compra; después se habilitan entrega y post-compra.
+1. Se crea la oferta con su primer mercado. El idioma de ese mercado queda como el original de la oferta.
+2. En la oferta se cargan los productos con su lugar (principal, bonos, extras y post-compra) y sus archivos de entrega por idioma. En la tienda se cargan sus precios.
+3. Se prepara una landing clásica, un quiz o ambas experiencias, en el idioma original.
+4. Cada landing se guarda y publica por separado, para todas las tiendas de la oferta.
+5. Para vender en otro idioma o cobrar en otra moneda se abre otro mercado: el contenido se traduce solo y se cargan los precios y los archivos de ese idioma.
+6. El visitante entra directamente a la oferta o responde el quiz y ve su resultado.
+7. Ambos caminos llegan al mismo checkout, con los precios de esa tienda calculados en el servidor.
+8. El webhook de pago confirma la compra; después se habilitan entrega y post-compra.
 
 ```mermaid
 flowchart LR
-  T[Tienda: productos y precios] --> C[Landing clásica]
+  O[Oferta: productos y contenido] --> T[Tienda: idioma, moneda y precios]
+  T --> C[Landing clásica]
   T --> Q[Quiz configurable]
   Q --> R[Resultado y oferta]
   C --> P[Checkout compartido]
@@ -29,18 +31,20 @@ flowchart LR
 
 | Ruta pública | Contenido |
 | --- | --- |
-| `/` | Landing clásica publicada |
+| `/` | Landing publicada: la clásica o, si está publicada en el idioma de la tienda, la custom |
 | `/quiz` | Portada y recorrido del quiz |
 | `/quiz/resultado` | Resultado de la sesión del visitante |
 | `/checkout` | Checkout compartido; admite acceso directo |
 
 Las mismas rutas funcionan con el prefijo `/l/:subdomain`. Las rutas anteriores del editor clásico siguen disponibles. La dirección pública pertenece a la tienda y se comparte entre ambas landings.
 
-Una tienda admite una landing de cada tipo: `classic` y `quiz`. Publicar únicamente el quiz habilita el checkout. Despublicar un tipo no despublica el otro. Despublicar el quiz bloquea nuevas sesiones y la continuación pública, conservando publicaciones históricas, respuestas y compras.
+Una oferta tiene una landing de cada tipo, `classic` y `quiz`, que muestran todas sus tiendas, y una `custom` (HTML subido por el agente o pegado) por idioma. Publicar únicamente el quiz habilita el checkout. Despublicar un tipo no despublica el otro. Despublicar el quiz bloquea nuevas sesiones y la continuación pública, conservando publicaciones históricas, respuestas y compras.
+
+El contenido se escribe en el idioma original de la oferta y se guarda desde una tienda en ese idioma (`sourceStore` en `convex/lib/landing_records.ts` rechaza las demás). Una tienda en otro idioma muestra la misma landing y el mismo quiz con cada texto reemplazado por su traducción (tabla `translations`): pantallas, opciones, reglas e IDs salen siempre del original. Los textos fijos del quiz y los textos por defecto siguen el idioma de la tienda. Lo que todavía no tiene traducción se muestra en el idioma original.
 
 ## Configuración del quiz simplificada
 
-En **Tienda → Landings** hay tarjetas para Clásica y Quiz con estado, enlace, editor, vista previa, publicación y despublicación.
+En **Tienda → Landings** hay tarjetas para Clásica, Custom y Quiz con estado, enlace, editor, vista previa, publicación y despublicación. Los editores de la clásica y del quiz abren en el mercado del idioma original; en los demás, la pantalla lleva al original, a Idiomas y a la vista previa traducida.
 
 El editor del quiz tiene tres apartados:
 
@@ -84,12 +88,14 @@ Los textos pueden insertar `{{answer:ID}}`, `{{score:ID}}`, `{{calc:ID}}` y camp
 
 | Registro | Responsabilidad |
 | --- | --- |
-| `stores` | Oferta, dirección, presentación compartida borrador/publicada |
-| `landings` | Una por tienda/tipo, borrador y referencia de publicación |
-| `quizPublications` | Copia inmutable del quiz publicado |
-| `quizSessions` | Publicación usada, respuestas, historial, cálculos, contacto, consentimiento y eventos |
-| `orders` | Importes, estado, origen y vinculación opcional de sesión |
-| `pageViews` | Visitas con origen clásica/quiz/directo |
+| `offers` | Productos con su lugar, descuentos, pixel, idioma original y presentación compartida borrador/publicada |
+| `stores` | Mercado de la oferta: idioma, moneda, dirección, estado y precios |
+| `landings` | Una por oferta/tipo (la custom, una por idioma), borrador y referencia de publicación |
+| `translations` | Textos y medios de la oferta en cada otro idioma, buscados por el hash del original |
+| `quizPublications` | Copia inmutable del quiz publicado, por oferta |
+| `quizSessions` | Tienda y publicación usadas, respuestas, historial, cálculos, contacto, consentimiento y eventos |
+| `orders` | Tienda y oferta, importes, estado, origen y vinculación opcional de sesión |
+| `pageViews` | Visitas por tienda con origen clásica/quiz/custom/directo |
 
 El navegador guarda solamente el token opaco de recuperación del quiz en `sessionStorage`, separado por tienda. Las respuestas están en Convex. El servidor almacena el hash SHA-256 del token y lo verifica en cada lectura/escritura pública. Un ID de sesión no autoriza acceso. Una sesión permanece ligada a su publicación aunque se publique una edición nueva.
 
@@ -103,9 +109,9 @@ La captura de nombre/email puede ser opcional, requerida o desactivada. El conse
 
 ## Checkout, promociones y atribución
 
-La presentación compartida vive en `purchaseDraft` y `purchasePublished` de tienda. El panel de checkout permite editarla sin depender de una clásica publicada. Las lecturas aceptan el contenido clásico anterior como alternativa durante la transición. El editor clásico sincroniza los campos compartidos siguiendo su flujo de borrador/publicación.
+La presentación compartida vive en `purchaseDraft` y `purchasePublished` de la oferta. El panel de checkout permite editarla, desde el mercado del idioma original, sin depender de una clásica publicada. Las lecturas aceptan el contenido clásico anterior como alternativa durante la transición. El editor clásico sincroniza los campos compartidos siguiendo su flujo de borrador/publicación.
 
-Productos, bonos, extras, descuentos y post-compra conservan las operaciones existentes. El inicio del checkout acepta origen y token opcionales, y valida en servidor que una sesión quiz esté completa, pertenezca a la tienda y siga habilitada. La post-compra hereda la atribución de la orden principal. “Volver a la oferta” regresa al recorrido correspondiente.
+Productos, bonos, extras, descuentos y post-compra se configuran en la oferta; sus precios, en cada tienda. El inicio del checkout acepta origen y token opcionales, y valida en servidor que una sesión quiz esté completa, pertenezca a la tienda y siga habilitada. La post-compra hereda la atribución de la orden principal. “Volver a la oferta” regresa al recorrido correspondiente.
 
 El embudo distingue inicios, avances por pantalla, finalizaciones, contactos, llegada al checkout y compras principales pagadas. Los hitos históricos sobreviven a Atrás; un reintento no suma otro evento. Las métricas administrativas se agregan en páginas y se actualizan al entrar o pulsar **Actualizar medición**; el historial antiguo usa la atribución disponible, sin inventar sesiones retrospectivas.
 
@@ -113,25 +119,20 @@ Respuestas, contactos del quiz y valores calculados no viajan en URLs, eventos d
 
 ## Compatibilidad y migración
 
-La migración `landings:migrate` es aditiva, idempotente y requiere identidad de administrador autenticada. No se ejecutó en producción como parte de esta entrega.
+La migración `landings:migrate` de la primera entrega ya no existe. La v2 (ofertas y mercados) no migra datos: el esquema nuevo no valida contra los documentos anteriores, así que los datos de producción se vacían antes de desplegarla, con un respaldo previo (`npx convex export`). Ver «Publicación» en `README.md`.
 
-1. Publicar juntos los cambios de backend y frontend en el entorno elegido cuando se autorice ese despliegue.
-2. Con un cliente Convex autenticado como administrador, invocar `landings:migrate` con `{ cursor: null }`.
-3. Mientras `done` sea falso, volver a invocarla con el `cursor` devuelto. Procesa 50 tiendas por llamada.
-4. Verificar las dos entradas y checkout con una tienda anterior y otra con solo quiz.
-
-La migración rellena dirección y presentación compartida solo si faltan. Conserva IDs de landings, relaciones de órdenes, contenidos y URLs. Las lecturas de compatibilidad permiten funcionar antes de completar los lotes. Invocar la función sin identidad administrativa falla por diseño.
-
-Las operaciones de landing que no especifican `type` siguen resolviendo la clásica. Las nuevas aceptan `classic` o `quiz`; listado y despublicación son independientes. Las sesiones publicadas se conservan como historial inmutable y no se migran a versiones nuevas.
+Las operaciones de landing que no especifican `type` siguen resolviendo la clásica. Guardar y publicar aceptan `classic` o `quiz`; leer y despublicar aceptan además `custom`. La publicación y la despublicación de cada tipo son independientes. Las sesiones publicadas se conservan como historial inmutable y no se migran a versiones nuevas.
 
 ## Mapa de implementación
 
 - `shared/quiz.js`: tipos, plantilla, reglas, fórmulas, validación y navegación común.
+- `convex/offers.ts`, `convex/products.ts`, `convex/stores.ts`: la oferta, sus productos y sus mercados; `convex/lib/sale.ts` arma lo que una tienda vende hoy.
+- `convex/translations.ts`, `convex/lib/localize.ts`, `shared/localize.js`: traducción de la oferta y su aplicación al leer.
 - `convex/quizzes.ts`: sesiones, acceso por token, contactos y embudo.
 - `convex/quiz_wizard.ts`: generación estructurada mediante IA.
 - `convex/lib/quiz_records.ts`: guardado/publicación del quiz.
-- `convex/lib/landing_records.ts`: selección por tipo y compatibilidad de presentación.
-- `convex/landings.ts`: operaciones de landing y migración.
+- `convex/lib/landing_records.ts`: qué landing de la oferta muestra cada tienda y sus textos de compra.
+- `convex/landings.ts`: operaciones de landing.
 - `src/panel/QuizEditor.jsx`, `QuizWizard.jsx`: editor simple y asistente.
 - `src/storefront/Quiz.jsx`: reproductor público, resultados y prueba local.
 - `src/storefront/quiz-session.js`: acceso al token de pestaña.

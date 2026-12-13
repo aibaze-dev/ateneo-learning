@@ -4,9 +4,9 @@
 
 Implementadas localmente por tienda: historial mínimo de vistas de landing/checkout con fecha del servidor e identificador HMAC de IP, únicos por rango y timeline diario. Se conserva cada visita registrada para mantener trazabilidad; desde la protección persistente se registra una por navegador/tienda/página/día, con marcas locales confirmadas e idempotencia en Convex; no se guarda la IP original. La sección Analíticas incluye filtros y últimas 20 visitas. Se usa la zona horaria de negocio existente y no se suman únicos diarios para obtener los del período. Los datos empiezan al desplegar la medición; no hay reconstrucción retroactiva ni purga automática. Detalles y configuración en README, sección Analíticas por tienda.
 
-Actualizado: 2026-11-15.
+Actualizado: 2026-12-13 (modelo de ofertas y mercados, v2).
 
-Este documento reúne el contexto, las decisiones y la propuesta de modelo discutidos con el dueño del producto. Es la base para seguir definiendo el plan y luego implementar. No representa funcionalidades ya construidas ni un schema definitivo.
+Este documento reúne el contexto y las decisiones discutidos con el dueño del producto. «Decisiones acordadas» y «Modelo de datos» describen el modelo vigente: ofertas y mercados (v2). El schema real es `convex/schema.ts` y el funcionamiento detallado está en `README.md`. Las secciones con fecha del final son notas de cada cambio.
 
 ## Objetivo
 
@@ -22,47 +22,46 @@ El panel interno permite configurar las campañas y sus landings. El frontend p�
 - Base de datos y funciones en Convex.
 - Frontend desplegado en Convex Static Hosting.
 - Autenticación existente mediante Better Auth.
-- `convex/schema.ts` está vacío al momento de esta definición: todavía no hay módulos de negocio implementados.
+- El modelo de negocio está en `convex/schema.ts`; las funciones, en los módulos de `convex/`.
 - Conservar las integraciones de autenticación y hosting de la base; seguir `AGENTS.md`, `README.md` y `STYLE_GUIDE.md` al implementar.
 
 ## Decisiones acordadas
 
-### Tienda = campaña = una oferta principal
+### Oferta y mercados
 
-En este producto, una tienda es el lugar donde se vende un ebook principal, con sus bonos y upsells. No es una tienda general con muchos productos principales independientes.
+Una **oferta** es lo que se vende: un ebook (o una app) principal con sus bonos, sus extras y su producto de post-compra. Se arma una sola vez: productos, descuentos, Meta Pixel, landing, quiz y textos del checkout. No es una tienda general con muchos productos principales independientes.
 
-Una tienda contiene la configuración de su campaña: producto principal, precio, moneda, bonos, extras, checkout, post-compra, tracking y dirección pública.
+Una **tienda** es esa oferta en un mercado: un idioma y una moneda, con su dirección pública, su estado y sus precios. El idioma y la moneda de una tienda no cambian; para vender en otro idioma o cobrar en otra moneda se abre otro mercado de la misma oferta.
 
 La separación conceptual clave es:
 
 - **Producto:** qué se entrega.
-- **Oferta:** condiciones comerciales con las que se vende, dentro de la tienda.
-- **Landing:** cómo se presenta esa oferta al visitante.
+- **Oferta:** qué se vende junto y cómo se presenta: productos con su lugar, descuentos, landing, quiz y checkout. Se escribe en un idioma original, el de su primer mercado, que no cambia.
+- **Tienda o mercado:** dónde se vende (idioma, moneda, dirección) y a qué precio.
+- **Traducción:** lo que la oferta dice en cada otro idioma en que vende.
 
-Por ahora no se propone una tabla `offers` independiente: la oferta vive dentro de `stores`. Solo tendría sentido extraerla si más adelante una tienda necesitara gestionar varias ofertas independientes.
+En la v1 la oferta vivía dentro de `stores` («tienda = campaña = una oferta principal») y cada tienda repetía productos, landing y textos. La v2 la pasó a la tabla `offers` para vender lo mismo en varios idiomas y monedas sin duplicar el contenido.
 
-### Catálogo común; funciones comerciales separadas
+### Productos por oferta, con un lugar cada uno
 
-Productos principales, bonos y upsells se muestran como secciones distintas en la configuración, pero usan un catálogo común `products`. No crear tres catálogos ni tres tablas separadas.
+Cada producto pertenece a una sola oferta; no hay un catálogo compartido entre ofertas. Principal, bonos, extras y post-compra se muestran como grupos distintos, pero son la misma tabla `products` con un lugar (`role`). No crear tablas separadas por lugar.
 
-Un mismo recurso puede reutilizarse como principal, bonus o upsell. Su función depende de la campaña, no de un tipo fijo e irreversible en el producto. No profundizar todavía en reglas avanzadas de reutilización.
+- **Principal** (`main`, uno por oferta): el ebook o la app que se vende.
+- **Bono** (`bonus`, hasta 20): recurso incluido de regalo; no tiene precio cobrable, solo un valor informativo.
+- **Order bump / extra previo al pago** (`upsell`, hasta 10): extra opcional con precio propio. Se suma al cobro inicial.
+- **Oferta post-compra** (`post_purchase`, uno por oferta): extra ofrecido después del primer pago, con un segundo checkout normal.
 
-- **Principal:** el ebook que se vende en la campaña.
-- **Bonus:** recurso incluido de regalo; no tiene precio cobrable.
-- **Order bump / upsell previo al pago:** extra opcional con precio propio. En este sistema se tratan como el mismo concepto comercial y se suman al cobro inicial.
-- **Oferta post-compra:** extra ofrecido después del primer pago, con un segundo checkout normal.
+Un producto es de tipo `e-book` (entrega documentos o enlaces) o `app` (una web-app alojada afuera: entrega un link y decide quién entra consultando si ese email compró la oferta).
 
-Los precios comerciales pertenecen a la configuración de la tienda. Cambiar un precio o una landing no debe duplicar el ebook.
+Los precios pertenecen a cada tienda, no al producto: la misma oferta se vende a precios distintos en cada mercado. Cambiar un precio o una landing no duplica el ebook.
 
-### Entregables mediante links
+### Entregables por idioma
 
-Los ebooks y demás entregables se configuran únicamente como links externos, por ejemplo una lista de `{ title, url }` por producto.
+Los entregables de un ebook son documentos subidos o enlaces externos: una lista `{ title, url, kind }` por idioma (`files[{ language, deliverables }]`). El comprador recibe los del idioma de la tienda donde compró. Una app entrega un único link, igual en todos los idiomas.
 
-No se requiere subir archivos, construir un sistema de almacenamiento de ebooks ni gestionar descargas propias en esta etapa.
+Después del pago confirmado, al comprador se le muestran los links en pantalla y, con Resend configurado, también le llegan por email. No hay biblioteca de comprador.
 
-Después del pago confirmado, al comprador se le muestran los links correspondientes en pantalla. No se requiere una biblioteca de comprador ni entrega por email en el alcance inicial.
-
-Los links no deben incluirse en las respuestas públicas de la landing. Se muestran mediante un acceso autorizado a la compra. El mecanismo concreto de acceso a esa pantalla queda por definir.
+Los links no se incluyen en las respuestas públicas de la landing. Se muestran con el `session_id` de Stripe de la compra, solo mientras el servidor tiene el pago confirmado.
 
 Limitación conocida: una vez entregado un link externo, su posibilidad de compartirse depende de los permisos del servicio de destino.
 
@@ -80,6 +79,7 @@ Limitación conocida: una vez entregado un link externo, su posibilidad de compa
 - Usar plantillas con campos y secciones configurables.
 - No construir un editor visual libre en esta primera etapa.
 - Persistir en Convex los parámetros necesarios para renderizar cada landing: plantilla, textos, imágenes, secciones y opciones de estilo.
+- La landing clásica y el quiz son de la oferta: se escriben una vez, en su idioma original, y cada tienda los muestra en el suyo. Los textos que escribió el vendedor se traducen al abrir un mercado en otro idioma y al publicar cambios; los textos por defecto siguen solos el idioma de cada tienda. La landing custom es HTML pegado, uno por idioma.
 - Configurar dirección pública mediante dominio/subdominio y ruta, según se termine de definir.
 - Incluir configuración de Meta Pixel; el alcance exacto de los eventos sigue pendiente.
 - La propuesta es separar borrador y contenido publicado para que una edición no altere inmediatamente una campaña activa.
@@ -111,50 +111,56 @@ Flujo propuesto:
 
 El diagrama original incluía una alternativa al rechazar la oferta post-compra. Se conserva como posibilidad pendiente de definir: todavía no está decidido si será otra oferta, un descuento o solo la continuación a la pantalla final.
 
-## Modelo de datos propuesto
+## Modelo de datos
 
-Los nombres y campos siguientes son una propuesta para implementar las decisiones anteriores, no un contrato definitivo de schema.
+El schema real es `convex/schema.ts`; esta tabla resume la responsabilidad de cada registro.
 
 | Tabla | Responsabilidad | Contenido orientativo |
 | --- | --- | --- |
-| `users` | Perfil interno y rol | Referencia al usuario de Better Auth, rol `admin` o `user`. No duplicar contraseñas ni sesiones. |
-| `products` | Catálogo de recursos reutilizables | Nombre, descripción, portada, estado y entregables `{ title, url }`. |
-| `stores` | Campaña y configuración comercial | Nombre, estado, moneda, producto principal y precio, bonos, upsells, post-compra, checkout, dirección pública y tracking. |
-| `landings` | Presentación de la campaña | `storeId`, ruta, plantilla, campos/secciones y contenido borrador/publicado. |
-| `orders` | Compra con sus productos incluidos | Tienda, landing de origen, datos del comprador, estado, moneda, totales y array `items` con copia de lo comprado. |
+| `offers` | Lo que se vende, armado una vez | Nombre, idioma original (`sourceLanguage`), post-compra (activación y descuento), downsell, Meta Pixel (`tracking.metaPixelIds`) y textos de compra borrador/publicados. |
+| `products` | Productos de una oferta | `offerId`, tipo (`e-book` o `app`), lugar (`role`) y orden, nombre, descripción, portada, textos por idioma, archivos por idioma (`files`) o link de la app (`appUrl`). |
+| `stores` | La oferta en un mercado | `offerId`, idioma, moneda, estado, subdominio, tabla de precios (`prices`) y checkout abierto por separado. |
+| `landings` | Presentación de la oferta | `offerId`, plantilla y contenido borrador/publicado. Una fila clásica y una de quiz por oferta; la custom, una por idioma. |
+| `translations` | Lo que la oferta dice en otro idioma | Una fila por oferta e idioma: textos y medios que reemplazan a los originales, buscados por el hash del original. |
+| `orders` | Compra con sus productos incluidos | Tienda, oferta, landing de origen, idioma de la tienda, datos del comprador, estado, moneda, totales y array `items` con copia de lo comprado. |
 | `transactions` | Cobros y entregas | Orden, estado del cobro, importe, moneda, referencias de Stripe y array `deliveries` con los links asociados. |
 | `webhookEvents` | Procesamiento idempotente de eventos | Identificador del evento Stripe, tipo y estado de procesamiento. |
 
-### Configuración orientativa de `stores`
+No se creó la tabla `users`: el acceso al panel sale de `ADMIN_EMAILS`. Visitas, sesiones de quiz, totales de Meta Ads, soporte y emails de recuperación tienen sus propias tablas, todas por tienda.
+
+### Cómo se reparte la configuración
 
 ```text
-store
+offer
   name
-  status
-  domain / subdomain
-  currency
-
-  offer
-    mainProductId
-    price
-    bonuses[]
-      productId
-    upsells[]
-      productId
-      price
-      displayOrder
-
+  sourceLanguage
   postPurchase
     enabled
-    productId
-    price
-    fallback opcional, por definir
-
-  checkout
-    campos y textos configurables
-
+    downsellPercent
+  downsell
+    enabled, percent, textos y video
   tracking
-    metaPixelIds (lista; las tiendas anteriores conservan metaPixelId)
+    metaPixelIds
+  purchaseDraft / purchasePublished
+
+product (de una oferta)
+  type: e-book | app
+  role: main | bonus | upsell | post_purchase
+  position
+  name, description, coverUrl
+  texts por idioma
+  files[] por idioma  |  appUrl
+
+store (un mercado de la oferta)
+  offerId
+  language
+  currency
+  status
+  subdomain
+  prices[]
+    productId
+    price      lo que se cobra; un bono no tiene
+    reference  precio tachado, o valor del bono
 ```
 
 ### Órdenes con items embebidos
@@ -193,9 +199,9 @@ Queda por precisar el tratamiento de reintentos, reembolsos y cambios posteriore
 Incluido en el diseño inicial:
 
 - Panel personal para gestionar campañas.
-- Catálogo común de recursos con entregables por link.
-- Una oferta principal por tienda/campaña.
-- Bonos y extras configurables por campaña.
+- Productos por oferta, con entregables por idioma.
+- Una oferta con un producto principal, vendida en uno o más mercados (idioma y moneda).
+- Bonos y extras configurables por oferta, con precios por tienda.
 - Landings basadas en plantillas.
 - Checkout con precios calculados en backend y cobro en Stripe propio.
 - Entrega de links en pantalla después de confirmar el pago.
@@ -211,7 +217,7 @@ Fuera del alcance inicial:
 - Almacenamiento propio de ebooks o sistema de descargas de archivos.
 - Biblioteca de comprador y entrega automática por email.
 - Post-compra obligatorio de un clic.
-- Tablas independientes `offers`, `orderItems`, `payments` o `entitlements` con el modelo actual.
+- Tablas independientes `orderItems`, `payments` o `entitlements`.
 
 ## Decisiones cerradas para la v1 (2026-11-15)
 
@@ -254,21 +260,19 @@ No reabrir las decisiones confirmadas salvo que aparezca un requisito incompatib
 - [Creación de Checkout Sessions en Stripe](https://docs.stripe.com/api/checkout/sessions/create).
 - [Webhooks de Stripe](https://docs.stripe.com/webhooks).
 
-Este documento no implica que se hayan implementado, probado o desplegado los flujos descritos.
+Este documento no implica que los flujos descritos se hayan probado con servicios reales ni desplegado.
 
 
-## Panel centrado en la tienda (15/11/2026)
+## Panel por oferta y mercado (15/11/2026, actualizado con la v2)
 
-- La URL identifica la tienda activa: `/panel/tiendas/:storeId`. Un selector en el sidebar cambia de tienda conservando la sección; el catálogo de recursos sigue siendo compartido.
-- Inicio reúne links de landing y checkout con copiar/abrir, actividad de esa tienda, resumen de la oferta y resumen del contenido del borrador.
-- Secciones propias: producto principal, bonos gratis, upsells y precios, oferta post-compra, diseño de landing, checkout, cobros y configuración.
-- **Landing:** hero, beneficios, puntos de dolor y prueba social se guardan en `landings.draft` y pasan a `published` al publicar. `painPoints` y `socialProof` son opcionales en el esquema para aceptar documentos anteriores. Sin contenido, esas secciones no se muestran.
-- **Tienda:** producto principal y precio, bonos sin precio, upsells con precio y oferta post-compra continúan en `stores`. El editor de landing y el checkout muestran la misma oferta asociada y enlazan a su configuración, sin copiar importes al contenido de la landing.
-- La oferta se resuelve desde la tienda al renderizar: actualizar precios/bonos afecta las nuevas visitas y compras sin republicar textos. Los pedidos anteriores conservan su copia histórica.
+- El sidebar elige la oferta y lista sus mercados. La URL identifica dónde se está: `/panel/ofertas/:offerId` para la oferta y `/panel/tiendas/:storeId` para una tienda. Cambiar de mercado conserva la sección.
+- Secciones de la oferta: inicio y mercados, productos, landing y quiz, checkout, idiomas, oferta post-compra, downsell y configuración. Landing, quiz y checkout abren su editor en el mercado del idioma original.
+- Secciones de la tienda: inicio (links de landing, quiz y checkout con copiar/abrir, y actividad), precios, analíticas, landings, checkout, contactos, cobros, checkouts fallidos, soporte y configuración.
+- **Landing:** el contenido se guarda en `landings.draft` y pasa a `published` al publicar, para todas las tiendas de la oferta. Sin contenido, las secciones opcionales no se muestran.
+- **Oferta y precios:** los productos con su lugar y los descuentos están en la oferta; los precios, en la tabla de cada tienda. El editor de landing y el checkout muestran esa misma oferta, sin copiar importes al contenido de la landing.
+- Lo que una tienda vende se resuelve al renderizar (`resolveSale`): actualizar precios o bonos afecta las nuevas visitas y compras sin republicar textos. Los pedidos anteriores conservan su copia histórica.
 - Cobros se filtran en servidor por `storeId`, usando el índice `orders.by_store` antes del límite de 100 registros. Los permisos del panel siguen vigentes.
 - Tema interno oscuro por defecto con selector persistente; sidebar adaptable a móvil. La plantilla pública y el contenido de vista previa quedan fuera del contenedor del tema interno.
-- Verificación local: 37 tests pasan; build de Vite y chequeo TypeScript de los módulos Convex modificados pasan. Revisión visual a 1280px y 390px con fixtures temporales aisladas, sin escribir datos de negocio. Sin prueba de sesión autenticada cloud ni despliegue. El build advierte un bundle mayor a 500 kB.
-- Para llevarlo al entorno desplegado hay que publicar frontend y backend juntos: se agregaron campos opcionales de contenido e índice de cobros. No se requieren migraciones de documentos existentes para estos campos.
 
 
 ## Template de venta y formulario por secciones (15/11/2026)
@@ -283,9 +287,9 @@ Implementación local a partir de la captura de referencia: plantilla fija con b
 - Publicación pendiente: desplegar frontend y backend juntos para habilitar los nuevos campos en el entorno cloud.
 
 
-## Sidebar por secciones (15/11/2026)
+## Sidebar por secciones (15/11/2026, actualizado con la v2)
 
-La navegación se agrupa en Tienda, Oferta, Experiencia de compra, Gestión y Recursos compartidos, con encabezados y separadores. Conserva las rutas y la selección activa; Todas las tiendas también indica su estado activo. Sin tiendas, Crear mi primera tienda lleva directamente al formulario de alta. Verificado en escritorio y móvil (390 px), cierre del menú al navegar y estado sin tiendas con fixtures locales temporales. Compilación y 55 pruebas pasan; sin despliegue de esta actualización.
+Arriba están el acceso a Recursos globales y el selector de oferta. Con una oferta elegida, la navegación se agrupa en Oferta y Mercados y, al entrar a una tienda, suma Tienda, Experiencia de compra y Gestión, con encabezados. Sin ofertas, «Crear mi primera oferta» lleva directamente al formulario de alta.
 
 ## Actividad y contador simulados en checkout (15/11/2026)
 
@@ -298,8 +302,8 @@ Verificado localmente: 62 pruebas pasan, build correcto (advertencia existente d
 
 Pedido por el dueño con Impultienda como referencia. Cierra la pregunta pendiente 7 (alternativa al rechazar la post-compra).
 
-- **Producto principal:** `stores.downsell` (opcional) guarda activación, descuento porcentual entero (1–90) y los textos del cartel y de la página. El primer «atrás» en la landing o el checkout abre el cartel una vez por pestaña; al aceptar se abre `/oferta` con el principal y sus bonos, sin extras. El popup de salida por mouse sigue existiendo aparte.
-- **Post-compra:** `stores.postPurchase.downsellPercent` (opcional). Al responder «No, gracias» se muestra una vez el mismo producto con descuento; un segundo rechazo lo oculta.
+- **Producto principal:** `offers.downsell` (opcional) guarda activación, descuento porcentual entero (1–90) y los textos del cartel y de la página. El primer «atrás» en la landing o el checkout abre el cartel una vez por pestaña; al aceptar se abre `/oferta` con el principal y sus bonos, sin extras. El popup de salida por mouse sigue existiendo aparte.
+- **Post-compra:** `offers.postPurchase.downsellPercent` (opcional). Al responder «No, gracias» se muestra una vez el mismo producto con descuento; un segundo rechazo lo oculta.
 - El navegador solo envía `downsell: true`; el servidor calcula el importe (`discounted` en `convex/lib/pricing.ts`, redondeo a la unidad mínima de la moneda) y marca la orden con `downsell`, visible en Cobros y entregas. Quien conozca la dirección `/oferta` puede comprar con descuento sin pasar por el cartel: el descuento es público mientras esté activado.
 - Verificado localmente: 83 pruebas (incluye `test/downsell.test.js`), build y TypeScript de los módulos Convex modificados. No se probó en navegador ni con pago real, y no se desplegó. Falta revisar en navegador real el cartel al volver atrás (escritorio y celular).
 - Publicación: desplegar frontend y backend juntos. Los campos nuevos son opcionales; no requiere migraciones.
@@ -315,8 +319,6 @@ Landing y checkout comparten el contador por visita de 8:01–14:59; también se
 Validación local: 89 pruebas, compilación y chequeo TypeScript del backend. Fixture temporal aislada con revisión en 1280px/390px: carrusel, contador compartido, selección de extras, actualización de importes, persistencia de datos y checkout sin extras. Pagos sin claves permanecen deshabilitados; no se hizo un pago real. Frontend y backend deben desplegarse juntos; no se desplegó esta actualización.
 
 
-## Oferta unificada (15/11/2026)
+## Productos de la oferta y precios por tienda (15/11/2026, actualizado con la v2)
 
-Producto principal, bonus y upsells comparten la vista «Productos y oferta» en `/panel/tiendas/:storeId/productos`, con tres desplegables independientes y un único guardado. El principal se abre inicialmente; los enlaces con `#bonos` y `#upsells` abren y enfocan visualmente su sección. Las rutas antiguas de bonos/upsells redirigen a esta vista. Los accesos desde inicio, resumen de oferta y checkout apuntan a las nuevas secciones. No cambia el modelo de datos ni los cobros.
-
-Verificación local: 89 pruebas y build correctos, con la advertencia existente de bundle mayor a 500 kB. Revisión en navegador con fixture temporal aislada, escritorio y móvil de 390 px: estados sin extras/bonus, agregar y editar ambos, guardado conjunto de importes y validación de un precio vacío con reapertura de desplegables. La fixture no escribe datos reales y fue eliminada. Sin despliegue ni prueba de guardado autenticado cloud.
+Los productos se gestionan en `/panel/ofertas/:offerId/productos`, agrupados por lugar: principal, bonos, extras y post-compra. Cada tienda les pone precio en `/panel/tiendas/:storeId/precios`, con un único guardado: precio y precio tachado del principal y de cada extra, valor de referencia de cada bono y precio de la post-compra. Un extra o un producto de post-compra sin precio no se ofrecen en esa tienda. Los cambios de precio se aplican sin volver a publicar.

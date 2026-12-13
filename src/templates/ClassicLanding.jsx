@@ -167,18 +167,21 @@ function Testimonial({ item, labels, language, ui }) {
   </div></figure>;
 }
 
-// Bonuses as cards: the product's short description on top and one line of its description per bullet.
+// Bonuses as cards: a description of one line goes on top; one of several is a list, a bullet per line.
 function BonusCards({ bonuses, labels, money }) {
-  return <div className="cl-bcards">{bonuses.map((bonus, index) => <article key={bonus.productId} className="cl-bcard">
+  return <div className="cl-bcards">{bonuses.map((bonus, index) => {
+    const lines = paragraphs(bonus.description);
+    return <article key={bonus.productId} className="cl-bcard">
     <div className="cl-bcard-top">
       <p>{formatLandingText(labels.bonusNumber, { numero: index + 1 })}</p>
       <h3>{bonus.name}</h3>
-      {bonus.shortDescription && <span>{bonus.shortDescription}</span>}
+      {lines.length === 1 && <span>{lines[0]}</span>}
       {bonus.coverUrl ? <Picture src={bonus.coverUrl} alt="" /> : <Gift aria-hidden="true" />}
     </div>
-    {paragraphs(bonus.description).length > 0 && <ul>{paragraphs(bonus.description).slice(0, 6).map((line, i) => <li key={i}><Check aria-hidden="true" />{line}</li>)}</ul>}
+    {lines.length > 1 && <ul>{lines.slice(0, 6).map((line, i) => <li key={i}><Check aria-hidden="true" />{line}</li>)}</ul>}
     <p className="cl-bcard-foot"><span>{bonus.referenceValue > 0 ? <>{labels.bonusValue} <del>{money(bonus.referenceValue)}</del></> : labels.bonusIncluded}</span><strong>{labels.free}</strong></p>
-  </article>)}</div>;
+  </article>;
+  })}</div>;
 }
 
 function ComboRow({ item, money, checked, locked, extra, onToggle, ui, discountText }) {
@@ -187,7 +190,7 @@ function ComboRow({ item, money, checked, locked, extra, onToggle, ui, discountT
     <input type="checkbox" checked={checked} disabled={locked} onChange={onToggle} aria-label={locked ? `${item.name}, included in your order` : `Add ${item.name}`} />
     <span className="cl-combo-check" aria-hidden="true"><Check /></span>
     <Picture className="cl-combo-thumb" src={item.coverUrl} alt="" />
-    <span className="cl-combo-text"><strong>{item.name}{percent > 0 && <span className="cl-combo-discount" aria-label={formatLandingText(ui.percentOff, { porcentaje: percent })}>{formatLandingText(discountText, { porcentaje: percent })}</span>}</strong>{(item.shortDescription || item.description) && <small>{item.shortDescription || item.description}</small>}</span>
+    <span className="cl-combo-text"><strong>{item.name}{percent > 0 && <span className="cl-combo-discount" aria-label={formatLandingText(ui.percentOff, { porcentaje: percent })}>{formatLandingText(discountText, { porcentaje: percent })}</span>}</strong>{item.description && <small>{item.description}</small>}</span>
     <span className="cl-combo-price">{item.compareAtPrice > item.price && <del>{money(item.compareAtPrice)}</del>}<b>{extra ? '+' : ''}{money(item.price)}</b></span>
   </label>;
 }
@@ -435,8 +438,8 @@ export default function ClassicLanding({ view, onCta }) {
         <Head section={content.valueStack} tone="is-gold" />
         <div className="cl-stack">
           <ul>
-            <li><Check aria-hidden="true" /><p>{offer.main.name}{offer.main.shortDescription && <small>{offer.main.shortDescription}</small>}</p><b>{offer.main.compareAtPrice > offer.main.price ? <del>{money(offer.main.compareAtPrice)}</del> : money(offer.main.price)}</b></li>
-            {offer.bonuses.map((bonus, index) => <li key={bonus.productId}><Check aria-hidden="true" /><p>{formatLandingText(labels.bonusNumber, { numero: index + 1 })} · {bonus.name}{bonus.shortDescription && <small>{bonus.shortDescription}</small>}</p><b>{bonus.referenceValue > 0 ? <del>{money(bonus.referenceValue)}</del> : labels.free}</b></li>)}
+            <li><Check aria-hidden="true" /><p>{offer.main.name}{offer.main.description && <small className="cl-stack-product">{offer.main.description}</small>}</p><b>{offer.main.compareAtPrice > offer.main.price ? <del>{money(offer.main.compareAtPrice)}</del> : money(offer.main.price)}</b></li>
+            {offer.bonuses.map((bonus, index) => <li key={bonus.productId}><Check aria-hidden="true" /><p>{formatLandingText(labels.bonusNumber, { numero: index + 1 })} · {bonus.name}{bonus.description && <small className="cl-stack-product">{bonus.description}</small>}</p><b>{bonus.referenceValue > 0 ? <del>{money(bonus.referenceValue)}</del> : labels.free}</b></li>)}
             {content.valueStack.items.map((item, index) => <li key={index}><Check aria-hidden="true" /><p>{item.title}{item.description && <small>{item.description}</small>}</p><b>{labels.included}</b></li>)}
           </ul>
           <div className="cl-stack-total">

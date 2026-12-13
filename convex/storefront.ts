@@ -1,14 +1,13 @@
-import { hasPreviousCurrencySession } from './lib/post_purchase';
-import { forStore, publicStore, checkoutRecord, purchaseContent } from './lib/landing_records';
-import { PRESENCE_WINDOW_MS } from '../shared/analytics.js';
+import { forStore, homeOf, inStoreLanguage, liveStore, offerRows, publicStore, checkoutRecord, purchaseContent } from './lib/landing_records';
 import { pixelIds } from '../shared/pixels.js';
 import { v } from 'convex/values';
 import { presencePage } from './schema';
-import { mutation, query, type Doc, type QueryCtx } from './lib/functions';
+import { mutation, query, type QueryCtx } from './lib/functions';
 import { buildLandingView, buildPostPurchaseView, mainOffer } from './lib/landing_view';
-import { deliveryLink, liveDeliveries } from './lib/deliveries';
+import { liveDeliveries, productDeliverables } from './lib/deliveries';
+import { liveSale, offerName, resolveSale, type Sale } from './lib/sale';
 import { requireAdmin } from './lib/permissions';
-import { storeProductName } from '../shared/artifact-registry.js';
+import { storeProductName } from '../shared/product-copy.js';
 
 // Public functions: no session required, so they only return what a visitor may see.
 
@@ -21,21 +20,21 @@ export const getLanguage = query({
   },
 });
 
-async function classicView(ctx: QueryCtx, store: Doc<'stores'>) {
+async function classicView(ctx: QueryCtx, store: Sale) {
   const landing = await forStore(ctx, store._id);
   if (!landing?.published) return null;
-  return await buildLandingView(ctx, store, landing, landing.published);
+  return await buildLandingView(ctx, store, landing, await inStoreLanguage(ctx, store, landing.published));
 }
 
-// The published custom landing: its HTML as pasted, and the prices the page fills it with today.
+// The custom landing published for the store's language: its HTML as pasted, and the prices the page fills it with today.
 // A new price shows on the next visit without publishing again.
-async function customView(ctx: QueryCtx, store: Doc<'stores'>) {
+async function customView(ctx: QueryCtx, store: Sale) {
   const landing = await forStore(ctx, store._id, 'custom');
   const live = landing?.customPublicationId ? await ctx.db.get(landing.customPublicationId) : null;
   const offer = live ? await mainOffer(ctx, store) : null;
   if (!landing || !live || !offer) return null;
   return {
-    subdomain: landing.subdomain,
+    subdomain: store.subdomain ?? '',
     html: live.html,
     store: { id: store._id, name: store.name, currency: store.currency, language: store.language ?? 'en', metaPixelIds: pixelIds(store.tracking) },
     productName: storeProductName(offer.product, store.language) ?? offer.product.name,
@@ -44,10 +43,8 @@ async function customView(ctx: QueryCtx, store: Doc<'stores'>) {
   };
 }
 
-async function activeStore(ctx: QueryCtx, subdomain: string) {
-  const store = await publicStore(ctx, subdomain);
-  return store?.status === 'active' ? store : null;
-}
+// The store with what it sells. One that is paused, or still lacks something, is not public.
+const activeStore = async (ctx: QueryCtx, subdomain: string) => liveSale(ctx, await publicStore(ctx, subdomain));
 
 // What the store's address shows: its one published landing, classic or custom, under the same
 // URL whichever it is. null: no landing is live, and the address opens the quiz, the checkout
@@ -57,11 +54,10 @@ export const getHome = query({
   handler: async (ctx, { subdomain }) => {
     const store = await activeStore(ctx, subdomain);
     if (!store) return null;
-    // The classic first, as checkoutRecord, for a store that still has both published from before.
-    const classic = await classicView(ctx, store);
-    if (classic) return { kind: 'classic' as const, view: classic };
-    const custom = await customView(ctx, store);
-    return custom ? { kind: 'custom' as const, view: custom } : null;
+    // The same order as checkoutRecord (homeOf): the custom landing of the store's language, or the classic one.
+    const home = homeOf(await offerRows(ctx, store.offerId), store)?.home;
+    const view = home === 'custom' ? await customView(ctx, store) : home === 'landing' ? await classicView(ctx, store) : null;
+    return view && (home === 'custom' ? { kind: 'custom' as const, view } : { kind: 'classic' as const, view });
   },
 });
 
@@ -83,47 +79,25 @@ export const getCustom = query({
 });
 
 const PRESENCE_KEEP_MS = 600_000;
-const PRESENCE_LIMIT = 200;
 
-async function liveStore(ctx: QueryCtx, subdomain: string) {
-  const store = (await checkoutRecord(ctx, subdomain))?.store;
-  return store && store.status === 'active' && store.checkout?.liveVisitors ? store : null;
-}
-
-// Public storefronts send their current page. Older clients used a checkout-only toggle.
+// Public storefronts send the page each visitor is on: the panel shows who is there right now.
 export const heartbeat = mutation({
-  args: { subdomain: v.string(), sessionId: v.string(), page: v.optional(presencePage) },
+  args: { subdomain: v.string(), sessionId: v.string(), page: presencePage },
   handler: async (ctx, { subdomain, sessionId, page }) => {
     if (!/^[A-Za-z0-9-]{16,64}$/.test(sessionId)) return null;
-    const store = (await checkoutRecord(ctx, subdomain))?.store;
-    if (!page && !store?.checkout?.liveVisitors) return null;
+    const store = await liveStore(ctx, subdomain);
     if (!store) return null;
     const now = Date.now();
     const stale = await ctx.db.query('checkoutPresence').withIndex('by_store_seen', q => q.eq('storeId', store._id).lt('seenAt', now - PRESENCE_KEEP_MS)).take(20);
     for (const row of stale) await ctx.db.delete(row._id);
     const row = await ctx.db.query('checkoutPresence').withIndex('by_store_session', q => q.eq('storeId', store._id).eq('sessionId', sessionId)).first();
-    const update = { seenAt: now, page: page ?? 'checkout' };
+    const update = { seenAt: now, page };
     if (row) {
       await ctx.db.patch(row._id, update);
       return null;
     }
-    if (!page) {
-      const present = await ctx.db.query('checkoutPresence').withIndex('by_store_seen', q => q.eq('storeId', store._id).gt('seenAt', now - PRESENCE_WINDOW_MS)).take(PRESENCE_LIMIT);
-      if (present.length >= PRESENCE_LIMIT) return null;
-    }
     await ctx.db.insert('checkoutPresence', { storeId: store._id, sessionId, ...update });
     return null;
-  },
-});
-
-// It re-runs whenever a tab reports in, which the asking tab itself does while it is open.
-export const checkoutVisitors = query({
-  args: { subdomain: v.string() },
-  handler: async (ctx, { subdomain }) => {
-    const store = await liveStore(ctx, subdomain);
-    if (!store) return 0;
-    const cutoff = Date.now() - PRESENCE_WINDOW_MS;
-    return (await ctx.db.query('checkoutPresence').withIndex('by_store_seen', q => q.eq('storeId', store._id).gt('seenAt', cutoff)).filter(q => q.or(q.eq(q.field('page'), 'checkout'), q.eq(q.field('page'), undefined))).take(PRESENCE_LIMIT)).length;
   },
 });
 
@@ -137,7 +111,10 @@ export const getDelivery = query({
     const order = transaction && await ctx.db.get(transaction.orderId);
     if (!transaction || !order) return null;
     const store = await ctx.db.get(order.storeId);
-    const landing = await ctx.db.get(order.landingId);
+    // What the store sells today, for the post-purchase offer. The delivery itself never depends
+    // on it: a store that stopped selling still hands over what was bought.
+    const sale = await liveSale(ctx, store);
+    const offer = store && await ctx.db.get(store.offerId);
     const paid = transaction.status === 'paid';
     // Same published palette and brand as the landing, so the thank-you page matches it.
     const content = store ? await purchaseContent(ctx, store) : null;
@@ -151,11 +128,10 @@ export const getDelivery = query({
     }
 
     let postPurchaseOffer = null;
-    if (paid && !order.parentOrderId && store?.status === 'active' && store.postPurchase.enabled && store.postPurchase.productId) {
+    if (paid && !order.parentOrderId && sale?.postPurchase.enabled && sale.postPurchase.productId) {
       const children = await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', order._id)).collect();
-      if (!children.some(child => child.status === 'paid' || child.status === 'refunded' || child.status === 'needs_review')
-          && !await hasPreviousCurrencySession(ctx, children, store.currency)) {
-        postPurchaseOffer = await buildPostPurchaseView(ctx, store, content ?? undefined);
+      if (!children.some(child => child.status === 'paid' || child.status === 'refunded' || child.status === 'needs_review')) {
+        postPurchaseOffer = await buildPostPurchaseView(ctx, sale, content ?? undefined);
       }
     }
 
@@ -163,9 +139,9 @@ export const getDelivery = query({
       status: transaction.status,
       emailed: paid && (transaction.email?.status === 'pending' || transaction.email?.status === 'sent'),
       isPostPurchase: Boolean(order.parentOrderId),
-      storeName: store?.name ?? '',
-      subdomain: landing?.subdomain ?? '',
-      metaPixelIds: pixelIds(store?.tracking),
+      storeName: await offerName(ctx, store),
+      subdomain: store?.subdomain ?? '',
+      metaPixelIds: pixelIds(offer?.tracking),
       currency: order.currency,
       total: order.total,
       items: order.items.map(item => ({ name: item.name, role: item.role, price: item.price })),
@@ -190,7 +166,8 @@ export const previewDelivery = query({
   args: { subdomain: v.string() },
   handler: async (ctx, { subdomain }) => {
     await requireAdmin(ctx);
-    const store = await publicStore(ctx, subdomain);
+    const found = await publicStore(ctx, subdomain);
+    const store = found && await resolveSale(ctx, found);
     if (!store) return null;
     const content = await purchaseContent(ctx, store);
     const offered = [{ productId: store.offer.mainProductId, role: 'main' as const, price: store.offer.price }, ...store.offer.bonuses.map(bonus => ({ productId: bonus.productId, role: 'bonus' as const, price: 0 }))];
@@ -200,7 +177,7 @@ export const previewDelivery = query({
       if (!product) continue;
       const name = storeProductName(product, store.language) ?? product.name;
       items.push({ name, role, price });
-      for (const link of product.deliverables) deliveries.push({ ...deliveryLink(link, product.type, name, store.language), productName: name, role, ...(product.coverUrl ? { coverUrl: product.coverUrl } : {}) });
+      for (const link of productDeliverables(product, store.language)) deliveries.push({ ...link, productName: name, role, ...(product.coverUrl ? { coverUrl: product.coverUrl } : {}) });
     }
     return {
       status: 'paid' as const, emailed: true, isPostPurchase: false, storeName: store.name, subdomain,

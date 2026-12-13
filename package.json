@@ -8,6 +8,7 @@
     "build": "vite build",
     "backend": "convex dev",
     "deploy": "node scripts/deploy.mjs",
+    "deploy-no-commit": "node scripts/deploy.mjs --no-commit",
     "deploy:convex": "static-hosting deploy && node scripts/verify-deploy.mjs",
     "deploy:verify": "node --env-file=.env scripts/verify-deploy.mjs",
     "test": "vitest run"

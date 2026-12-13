@@ -33,8 +33,8 @@ export function cleanUrl(value: string, label: string, required = false) {
 }
 
 // Amounts are integers in the currency's minor unit.
-export function cleanAmount(value: number, label: string, min = 1) {
-  if (!Number.isInteger(value) || value < min || value > 99_999_999) fail(`${label}: ingresá un importe válido.`);
+export function cleanAmount(value: number, label: string, min = 1, max = 99_999_999) {
+  if (!Number.isInteger(value) || value < min || value > max) fail(`${label}: ingresá un importe válido.`);
   return value;
 }
 

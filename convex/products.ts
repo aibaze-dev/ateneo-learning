@@ -1,116 +1,83 @@
 import { v } from 'convex/values';
-import { mutation, query, type Doc } from './lib/functions';
+import { mutation, query, type Doc, type Id, type MutationCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
-import { cleanText, cleanUrl, cleanAmount, cleanCurrency, fail } from './lib/validation';
-import { artifactTitles, deliverable, productTexts } from './schema';
+import { cleanText, cleanUrl, fail } from './lib/validation';
+import { itemRole, productFiles, productTexts, storeLanguage } from './schema';
 import { cleanProductTexts } from './lib/product_texts';
-import { artifacts } from '../shared/artifact-registry.js';
-import { findLanguage } from '../shared/languages.js';
+import { keepSelling, offerProducts, withRole } from './lib/sale';
+import { isStoreLanguage } from '../shared/languages.js';
 
 const fields = {
+  type: v.union(v.literal('e-book'), v.literal('app')),
+  role: itemRole,
+  // In the offer's language.
   name: v.string(),
-  shortDescription: v.optional(v.string()),
-  // Name and purchase description per store language; omitted keeps the saved ones.
-  texts: v.optional(productTexts),
-  featured: v.optional(v.boolean()),
-  // null clears the language; omitted keeps the saved one.
-  language: v.optional(v.union(v.null(), v.string())),
-  referencePrice: v.optional(v.union(v.null(), v.object({ currency: v.string(), value: v.number() }))),
-  // One regular price per currency; wins over referencePrice when both are sent.
-  referencePrices: v.optional(v.array(v.object({ currency: v.string(), value: v.number() }))),
   description: v.string(),
   coverUrl: v.string(),
-  status: v.union(v.literal('active'), v.literal('archived')),
-  deliverables: v.array(deliverable),
+  featured: v.optional(v.boolean()),
+  // Name and description in the other store languages; omitted keeps the saved ones.
+  texts: v.optional(productTexts),
+  // E-book: its files, one list per language. Omitted keeps the saved ones.
+  files: v.optional(productFiles),
+  // App: the link to it, the same in every language.
+  appUrl: v.optional(v.string()),
 };
 
-// Types the catalogue form can save. Artifacts have their own mutation below.
-const editableType = v.optional(v.union(v.literal('e-book'), v.literal('app')));
-type EditableType = 'e-book' | 'app';
+type Role = Doc<'products'>['role'];
+// How many products of each role an offer takes.
+const ROLE_LIMITS: Record<Role, number> = { main: 1, bonus: 20, upsell: 10, post_purchase: 1 };
+const ROLE_FULL: Record<Role, string> = {
+  main: 'La oferta ya tiene un producto principal.',
+  bonus: 'Usá hasta 20 bonos por oferta.',
+  upsell: 'Usá hasta 10 extras por oferta.',
+  post_purchase: 'La oferta ya tiene un producto de post-compra.',
+};
 
-function cleanLanguage(code: string | null) {
-  if (code === null || code === '') return undefined;
-  if (!findLanguage(code)) fail('Idioma: elegí uno de la lista.');
-  return code;
-}
-
-// Omitted keeps the saved prices; an empty list removes the struck-through price.
-function cleanReferencePrices(prices?: { currency: string; value: number }[]) {
-  if (prices === undefined) return {};
-  const referencePrices = prices.map(price => ({ currency: cleanCurrency(price.currency), value: cleanAmount(price.value, 'Precio de referencia') }));
-  if (new Set(referencePrices.map(price => price.currency)).size !== referencePrices.length) fail('Precio de referencia: usá un solo precio por moneda.');
-  return { referencePrices, referencePrice: referencePrices[0] ?? null };
-}
-
-function clean(args: { name: string; shortDescription?: string; texts?: typeof productTexts.type; featured?: boolean; language?: string | null; referencePrice?: { currency: string; value: number } | null; referencePrices?: { currency: string; value: number }[]; description: string; coverUrl: string; status: 'active' | 'archived'; deliverables: { title: string; url: string; kind?: 'file' | 'link' }[] }, type: EditableType = 'e-book') {
-  if (args.deliverables.length > 30) fail('Entregables: usá hasta 30 documentos o enlaces por producto.');
-  // An app delivers exactly one thing: the link to it, named after the product.
-  if (type === 'app') {
-    if (args.deliverables.length !== 1 || args.deliverables[0].kind !== 'link') fail('App: ingresá el link de la app.');
-    args = { ...args, deliverables: [{ title: args.name, url: cleanUrl(args.deliverables[0].url, 'Link de la app', true), kind: 'link' }] };
-  }
-  return {
-    type,
-    ...(args.shortDescription !== undefined ? { shortDescription: cleanText(args.shortDescription, 'Descripción corta', 180) } : {}),
-    ...(args.texts !== undefined ? { texts: cleanProductTexts(args.texts) } : {}),
-    ...(args.featured !== undefined ? { featured: args.featured } : {}),
-    ...(args.language !== undefined ? { language: cleanLanguage(args.language) } : {}),
-    ...cleanReferencePrices(args.referencePrices ?? (args.referencePrice === undefined ? undefined : args.referencePrice === null ? [] : [args.referencePrice])),
-    name: cleanText(args.name, 'Nombre', 120, true),
-    description: cleanText(args.description, 'Descripción', 2000),
-    coverUrl: cleanUrl(args.coverUrl, 'Portada'),
-    status: args.status,
-    deliverables: args.deliverables.map((link, index) => ({
+function cleanFiles(files: typeof productFiles.type) {
+  const seen = new Set<string>();
+  return files.flatMap(({ language, deliverables }) => {
+    if (!isStoreLanguage(language)) fail('Archivos: idioma no disponible.');
+    if (seen.has(language)) fail('Archivos: cargá cada idioma una sola vez.');
+    seen.add(language);
+    if (deliverables.length > 30) fail('Entregables: usá hasta 30 documentos o enlaces por idioma.');
+    const cleaned = deliverables.map((link, index) => ({
       ...(link.kind !== undefined ? { kind: link.kind } : {}),
       title: cleanText(link.title, `Entregable ${index + 1}`, 120, true),
       url: cleanUrl(link.url, `Entregable ${index + 1}`, true),
-    })),
+    }));
+    return cleaned.length ? [{ language, deliverables: cleaned }] : [];
+  });
+}
+
+function clean(args: { type: 'e-book' | 'app'; role: Role; name: string; description: string; coverUrl: string; featured?: boolean; texts?: typeof productTexts.type; files?: typeof productFiles.type; appUrl?: string }, original: Doc<'offers'>['sourceLanguage'], saved?: typeof productTexts.type) {
+  const app = args.type === 'app';
+  return {
+    type: args.type,
+    role: args.role,
+    name: cleanText(args.name, 'Nombre', 120, true),
+    description: cleanText(args.description, 'Descripción', 2000),
+    // A product has one description per language; the short one it once had goes on save.
+    shortDescription: undefined,
+    coverUrl: cleanUrl(args.coverUrl, 'Portada'),
+    ...(args.featured !== undefined ? { featured: args.featured } : {}),
+    ...(args.texts !== undefined ? { texts: cleanProductTexts(args.texts, saved, original) } : {}),
+    // An app delivers exactly one thing: the link to it. An e-book delivers its files.
+    ...(app ? { appUrl: cleanUrl(args.appUrl ?? '', 'Link de la app', true), files: undefined }
+      : { appUrl: undefined, ...(args.files !== undefined ? { files: cleanFiles(args.files) } : {}) }),
   };
 }
 
-export const list = query({
-  args: {},
-  handler: async ctx => {
-    await requireAdmin(ctx);
-    return await ctx.db.query('products').order('desc').collect();
-  },
-});
-
-// A saved selection still links the product to the store when the offer is disabled.
-function linkedProductIds(store: Doc<'stores'>) {
-  return new Set([
-    store.offer.mainProductId,
-    ...store.offer.bonuses.map(bonus => bonus.productId),
-    ...store.offer.upsells.map(upsell => upsell.productId),
-    ...(store.postPurchase.productId ? [store.postPurchase.productId] : []),
-    ...(store.checkout?.upsellReferences ?? []).map(reference => reference.productId),
-  ]);
+async function checkRoom(ctx: MutationCtx, offerId: Id<'offers'>, role: Role, except?: Id<'products'>) {
+  const taken = withRole(await offerProducts(ctx, offerId), role).filter(product => product._id !== except);
+  if (taken.length >= ROLE_LIMITS[role]) fail(ROLE_FULL[role]);
+  return taken.reduce((max, product) => Math.max(max, product.position + 1), 0);
 }
 
-export const storeUsage = query({
-  args: {},
-  handler: async ctx => {
+export const list = query({
+  args: { offerId: v.id('offers') },
+  handler: async (ctx, { offerId }) => {
     await requireAdmin(ctx);
-    const stores = await ctx.db.query('stores').order('desc').collect();
-    const usage: Record<string, { _id: string; name: string }[]> = {};
-    for (const store of stores) {
-      for (const id of linkedProductIds(store)) (usage[id] ??= []).push({ _id: store._id, name: store.name });
-    }
-    return usage;
-  },
-});
-
-export const removeEbook = mutation({
-  args: { id: v.id('products') },
-  handler: async (ctx, { id }) => {
-    await requireAdmin(ctx);
-    const product = await ctx.db.get(id);
-    if (!product) return;
-    if (product.type && product.type !== 'e-book') fail('Solo se pueden eliminar ebooks desde esta opción.');
-    for await (const store of ctx.db.query('stores')) {
-      if (linkedProductIds(store).has(id)) fail(`Quitá el ebook de «${store.name}» antes de eliminarlo.`);
-    }
-    await ctx.db.delete(id);
+    return await offerProducts(ctx, offerId);
   },
 });
 
@@ -123,68 +90,91 @@ export const get = query({
 });
 
 export const create = mutation({
-  args: { ...fields, type: editableType },
-  handler: async (ctx, { type, ...args }) => {
+  args: { offerId: v.id('offers'), ...fields },
+  handler: async (ctx, { offerId, ...args }) => {
     await requireAdmin(ctx);
-    return await ctx.db.insert('products', clean(args, type));
-  },
-});
-
-export const update = mutation({
-  args: { id: v.id('products'), ...fields, type: editableType },
-  handler: async (ctx, { id, type, ...args }) => {
-    await requireAdmin(ctx);
-    const existing = await ctx.db.get(id);
-    if (!existing) fail('El producto ya no existe.');
-    if (existing.type === 'artifact') fail('Editá este recurso desde el catálogo de Artefactos.');
-    // Older clients omit the new presentation fields; keep the saved product settings.
-    // A client that does not send the type keeps the saved one.
-    await ctx.db.patch(id, clean(args, type ?? (existing.type === 'app' ? 'app' : 'e-book')));
+    const offer = await ctx.db.get(offerId);
+    if (!offer) fail('La oferta ya no existe.');
+    const position = await checkRoom(ctx, offerId, args.role);
+    const stillSelling = await keepSelling(ctx, offerId);
+    const id = await ctx.db.insert('products', { offerId, position, ...clean(args, offer.sourceLanguage) });
+    // A new bonus is sold by every store at once: it needs its file in each of their languages.
+    await stillSelling();
     return id;
   },
 });
 
+// Without its product there is no post-purchase offer to show: the offer stops showing it, so
+// one added later is not offered until the seller turns it on.
+async function hidePostPurchase(ctx: MutationCtx, offerId: Id<'offers'>) {
+  const offer = await ctx.db.get(offerId);
+  if (offer?.postPurchase.enabled) await ctx.db.patch(offerId, { postPurchase: { ...offer.postPurchase, enabled: false } });
+}
 
-export const getByArtifactSlug = query({
-  args: { slug: v.string() },
-  handler: async (ctx, { slug }) => {
+export const update = mutation({
+  args: { id: v.id('products'), ...fields },
+  handler: async (ctx, { id, ...args }) => {
     await requireAdmin(ctx);
-    return await ctx.db.query('products').withIndex('by_artifact_slug', q => q.eq('artifactSlug', slug)).unique();
+    const existing = await ctx.db.get(id);
+    if (!existing) fail('El producto ya no existe.');
+    const offer = await ctx.db.get(existing.offerId);
+    if (!offer) fail('La oferta ya no existe.');
+    // A product that changes role goes to the end of its new group.
+    const position = args.role === existing.role ? existing.position : await checkRoom(ctx, existing.offerId, args.role, id);
+    const stillSelling = await keepSelling(ctx, existing.offerId);
+    await ctx.db.patch(id, { position, ...clean(args, offer.sourceLanguage, existing.texts) });
+    if (existing.role === 'post_purchase' && args.role !== 'post_purchase') await hidePostPurchase(ctx, existing.offerId);
+    await stillSelling();
+    return id;
   },
 });
 
-// Public: the titles a buyer already saw in the store, so the tool can show the same one.
-export const artifactTitle = query({
-  args: { slug: v.string() },
-  handler: async (ctx, { slug }) => {
-    const product = await ctx.db.query('products').withIndex('by_artifact_slug', q => q.eq('artifactSlug', slug)).unique();
-    return product && { name: product.name, artifactTitles: product.artifactTitles, texts: product.texts };
+// The name and the description of a product in one language the offer sells in besides its
+// own, as the seller writes them when opening a market. It follows the product form: a text sent
+// back unchanged stays tied to its original, a rewritten one becomes the seller's and is never
+// translated again, and an empty one is removed and counts as pending.
+export const setTexts = mutation({
+  args: { id: v.id('products'), language: storeLanguage, name: v.string(), description: v.string() },
+  handler: async (ctx, { id, language, name, description }) => {
+    await requireAdmin(ctx);
+    const product = await ctx.db.get(id);
+    if (!product) fail('El producto ya no existe.');
+    const offer = await ctx.db.get(product.offerId);
+    if (language === offer?.sourceLanguage) fail('Ese es el idioma original de la oferta: sus textos se editan en el producto.');
+    await ctx.db.patch(id, { texts: cleanProductTexts({ ...product.texts, [language]: { name, description } }, product.texts, offer?.sourceLanguage) });
+    return id;
   },
 });
 
-// The code registry owns identity and execution; the product owns its commercial presentation.
-const { deliverables: _deliverables, ...presentationFields } = fields;
-export const saveArtifact = mutation({
-  args: { slug: v.string(), artifactTitles: v.optional(artifactTitles), ...presentationFields },
-  handler: async (ctx, { slug, artifactTitles, ...args }) => {
+// The order of the bonuses or the extras, as the buyer sees them.
+export const reorder = mutation({
+  args: { offerId: v.id('offers'), role: itemRole, ids: v.array(v.id('products')) },
+  handler: async (ctx, { offerId, role, ids }) => {
     await requireAdmin(ctx);
-    if (!artifacts.some(artifact => artifact.slug === slug)) fail('El artefacto no está registrado.');
-    let origin: string;
-    try {
-      const site = new URL(process.env.SITE_URL ?? '');
-      if (!['https:', 'http:'].includes(site.protocol)) throw new Error();
-      origin = site.origin;
-    } catch { return fail('Configurá SITE_URL con el dominio principal antes de guardar artefactos.'); }
-    const data = {
-      ...clean({ ...args, deliverables: [{ title: args.name, url: `${origin}/a/${encodeURIComponent(slug)}`, kind: 'link' }] }),
-      type: 'artifact' as const,
-      artifactSlug: slug,
-      ...(artifactTitles ? { artifactTitles: Object.fromEntries(Object.entries(artifactTitles)
-        .map(([code, title]) => [code, cleanText(title, 'Título del artefacto', 120)])
-        .filter(([, title]) => title)) } : {}),
-    };
-    const existing = await ctx.db.query('products').withIndex('by_artifact_slug', q => q.eq('artifactSlug', slug)).unique();
-    if (existing) { await ctx.db.patch(existing._id, data); return existing._id; }
-    return await ctx.db.insert('products', data);
+    const current = withRole(await offerProducts(ctx, offerId), role);
+    if (ids.length !== current.length || new Set(ids).size !== ids.length || ids.some(id => !current.some(product => product._id === id))) {
+      fail('El orden no coincide con los productos de la oferta. Recargá la página.');
+    }
+    for (const [position, id] of ids.entries()) await ctx.db.patch(id, { position });
+    return null;
+  },
+});
+
+export const remove = mutation({
+  args: { id: v.id('products') },
+  handler: async (ctx, { id }) => {
+    await requireAdmin(ctx);
+    const product = await ctx.db.get(id);
+    if (!product) return null;
+    const stillSelling = await keepSelling(ctx, product.offerId);
+    const stores = await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', product.offerId)).collect();
+    for (const store of stores) {
+      if (store.prices.some(entry => entry.productId === id)) await ctx.db.patch(store._id, { prices: store.prices.filter(entry => entry.productId !== id) });
+    }
+    if (product.role === 'post_purchase') await hidePostPurchase(ctx, product.offerId);
+    await ctx.db.delete(id);
+    // Without its main product a store that was selling has nothing to sell.
+    await stillSelling();
+    return null;
   },
 });

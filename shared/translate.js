@@ -8,6 +8,8 @@ const SKIP_KEYS = new Set([
   'id', 'type', 'template', 'layout', 'imageLayout', 'mode', 'ref', 'operator', 'op', 'tone', 'display',
   'format', 'timerMode', 'paymentLocale', 'compareAtCurrency', 'noticeRegion', 'color', 'background', 'textColor', 'accentColor',
   'icon', 'unitIcon', 'exitEmoji', 'supportEmail', 'stepId', 'optionId', 'resultId', 'language',
+  // A jump names the step it goes to; the image brief is for the image model, never shown.
+  'target', 'imagePrompt', 'imageScene',
 ]);
 const STRUCTURAL = /(url|Id|Ids)$/i;
 const NOT_COPY = /^(https?:\/\/|mailto:|#[0-9a-f]{3,8}$|[^@\s]+@[^@\s]+\.[^@\s]+$)/i;
@@ -15,6 +17,9 @@ const NOT_COPY = /^(https?:\/\/|mailto:|#[0-9a-f]{3,8}$|[^@\s]+@[^@\s]+\.[^@\s]+
 // {nombre}, {{answer:minutes}}: filled in when the page renders, so they must survive as written.
 const PLACEHOLDER = /\{\{[^{}]+\}\}|\{[^{}]+\}/g;
 export const placeholders = text => (text.match(PLACEHOLDER) ?? []).sort();
+// A translation is usable when it says something and keeps the markers of its original:
+// dropping or changing one would render a broken variable.
+export const keepsMarkers = (source, candidate) => typeof candidate === 'string' && Boolean(candidate.trim()) && JSON.stringify(placeholders(candidate)) === JSON.stringify(placeholders(source));
 
 export function isCopyKey(key, section) {
   if (section === 'postLabels' && key === 'supportEmail') return true;
@@ -49,8 +54,7 @@ export function applyTexts(document, found, translated) {
   let kept = 0;
   found.forEach(({ path, text }, index) => {
     const candidate = translated[index];
-    const valid = typeof candidate === 'string' && candidate.trim() && JSON.stringify(placeholders(candidate)) === JSON.stringify(placeholders(text));
-    if (!valid) { kept += 1; return; }
+    if (!keepsMarkers(text, candidate)) { kept += 1; return; }
     let target = next;
     for (const step of path.slice(0, -1)) target = target[step];
     target[path.at(-1)] = candidate;

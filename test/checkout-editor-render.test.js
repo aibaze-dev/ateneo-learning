@@ -53,20 +53,18 @@ describe('the two editors', () => {
     expect(html).toContain('Volver al color automático');
   });
 
-  it('sends translations to the landing editor when the store has a landing', () => {
-    const view = props => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(StoreCheckoutView, { store, landings: [], onDirect: async () => {}, ...props })));
-    expect(view({ hasLanding: true })).toContain('traduce la landing y el checkout juntos');
-    expect(view({})).not.toContain('traduce la landing y el checkout juntos');
+  it('tells a store in another language that its checkout is a translation, and where to review it', () => {
+    const view = props => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(StoreCheckoutView, { store: { ...store, offerId: 'o1' }, landings: [], onDirect: async () => {}, ...props })));
+    expect(view({ translated: true })).toContain('/panel/ofertas/o1/idiomas?idioma=es');
+    expect(view({})).not.toContain('/idiomas');
   });
 
-  it('names the custom landing the classic one replaces when it is live', () => {
+  it('says the custom landing keeps showing in this language while it is published', () => {
     const classic = { _id: 'k', template: 'classic', subdomain: 'guide', draft };
-    expect(render({ landing: classic, replacesCustom: true })).toContain('Publicar y reemplazar la custom');
-    expect(render({ landing: classic, replacesCustom: true })).toContain('Guardar el borrador no cambia lo que ven tus compradores.');
-    expect(render({ landing: classic })).toContain('Guardar y publicar');
-    expect(render({ landing: classic })).not.toContain('reemplazar la custom');
-    // A live classic landing only publishes its changes; the checkout's editor never replaces anything.
-    expect(render({ landing: { ...classic, published: draft }, replacesCustom: true })).not.toContain('reemplazar');
-    expect(render({ scope: 'purchase', landing: classic, replacesCustom: true })).not.toContain('reemplazar');
+    expect(render({ landing: classic, replacesCustom: true })).toContain('En este idioma el link de la tienda muestra la landing custom.');
+    expect(render({ landing: classic, replacesCustom: true })).toContain('Guardar y publicar');
+    expect(render({ landing: classic })).not.toContain('landing custom.');
+    // The checkout's editor is not a landing: it says nothing about it.
+    expect(render({ scope: 'purchase', landing: classic, replacesCustom: true })).not.toContain('landing custom.');
   });
 });

@@ -1,16 +1,16 @@
-import { storeProductCopy } from '../../shared/artifact-registry.js';
+import { storeProductCopy } from '../../shared/product-copy.js';
 import { mainDiscountPrices } from '../../shared/post-purchase.js';
 import type { Doc, QueryCtx } from './functions';
 import { discounted, finalPostPurchasePercent } from './pricing';
 import { ACTIVITY_DEFAULTS } from '../../shared/landing-copy.js';
 import { pixelIds } from '../../shared/pixels.js';
+import type { Sale } from './sale';
 import { postPurchaseContent } from '../../shared/post-purchase.js';
-import { referencePriceFor } from '../../shared/reference-price.js';
 
 type Content = NonNullable<Doc<'landings'>['published']>;
 
 // Shared by authenticated previews and the paid delivery response. No deliverable URLs.
-export async function buildPostPurchaseView(ctx: QueryCtx, store: Doc<'stores'>, content?: Content) {
+export async function buildPostPurchaseView(ctx: QueryCtx, store: Sale, content?: Content) {
   const config = store.postPurchase;
   if (!config.enabled || !config.productId) return null;
   const product = await ctx.db.get(config.productId);
@@ -42,27 +42,25 @@ async function buildActivity(ctx: QueryCtx, store: Doc<'stores'>, show: { recent
 }
 
 // Regular (struck-through) price of a product in this store, shown only when it is above `price`.
-// Absent means a legacy product; null explicitly removes its reference price.
-export function compareAtPrice(product: Doc<'products'>, store: Doc<'stores'>, price?: number, legacyReference?: number) {
-  const reference = referencePriceFor(product, store.currency, legacyReference);
+export function compareAtPrice(price?: number, reference?: number) {
   return price !== undefined && reference !== undefined && reference > price ? reference : undefined;
 }
 
 // The store's main product with its price and regular price, as every landing shows it.
-export async function mainOffer(ctx: QueryCtx, store: Doc<'stores'>) {
+export async function mainOffer(ctx: QueryCtx, store: Sale) {
   const product = await ctx.db.get(store.offer.mainProductId);
   if (!product) return null;
-  return { product, price: store.offer.price, compareAtPrice: compareAtPrice(product, store, store.offer.price, store.offer.compareAtPrice) };
+  return { product, price: store.offer.price, compareAtPrice: compareAtPrice(store.offer.price, store.offer.compareAtPrice) };
 }
 
 // Public shape of a landing. It never includes deliverables.
-export async function buildLandingView(ctx: QueryCtx, store: Doc<'stores'>, landing: Doc<'landings'>, content: Content) {
+export async function buildLandingView(ctx: QueryCtx, store: Sale, landing: Doc<'landings'>, content: Content) {
   // Product texts live on the products; a landing saved before that may still carry a copy.
   const { offerProducts: _legacyCopy, ...publicContent } = content;
-  const card = async (productId: Doc<'products'>['_id'], price?: number, legacyReference?: number) => {
+  const card = async (productId: Doc<'products'>['_id'], price?: number, regular?: number) => {
     const product = await ctx.db.get(productId);
     if (!product) return null;
-    const reference = compareAtPrice(product, store, price, legacyReference);
+    const reference = compareAtPrice(price, regular);
     return { productId: product._id, ...storeProductCopy(product, store.language), coverUrl: product.coverUrl, featured: product.featured ?? false,
       ...(reference !== undefined ? { compareAtPrice: reference } : {}) };
   };
@@ -72,24 +70,22 @@ export async function buildLandingView(ctx: QueryCtx, store: Doc<'stores'>, land
     const product = await card(bonus.productId);
     return product && { ...product, referenceValue: bonus.referenceValue };
   }))).filter(item => item !== null);
-  const references = new Map((store.checkout?.upsellReferences ?? []).map(reference => [reference.productId, reference.value]));
   const upsells = (await Promise.all([...store.offer.upsells]
     .sort((a, b) => a.displayOrder - b.displayOrder)
     .map(async upsell => {
-      const product = await card(upsell.productId, upsell.price, references.get(upsell.productId));
+      const product = await card(upsell.productId, upsell.price, upsell.compareAtPrice);
       return product && { ...product, price: upsell.price };
     }))).filter(item => item !== null);
 
   return {
-    subdomain: landing.subdomain,
+    subdomain: store.subdomain ?? '',
     template: landing.template,
     content: publicContent,
     store: { id: store._id, name: store.name, currency: store.currency, ...(store.language ? { language: store.language } : {}), metaPixelIds: pixelIds(store.tracking) },
     offer: { main: { ...main, price: store.offer.price }, bonuses, upsells },
     downsell: store.downsell?.enabled ? { ...store.downsell, ...mainDiscountPrices(store.offer.price, store.downsell.percent) } : null,
-    checkout: { upsellTitle: store.checkout?.upsellTitle ?? '', notifications: store.checkout?.notifications ?? content.activity?.notifications ?? ACTIVITY_DEFAULTS.notifications, liveVisitors: store.checkout?.liveVisitors ?? false },
     activity: await buildActivity(ctx, store, {
-      recent: Boolean((content.activity?.notifications ?? ACTIVITY_DEFAULTS.notifications) || store.checkout?.notifications),
+      recent: Boolean(content.activity?.notifications ?? ACTIVITY_DEFAULTS.notifications),
       sales: content.activity?.salesCount ?? ACTIVITY_DEFAULTS.salesCount,
     }),
   };

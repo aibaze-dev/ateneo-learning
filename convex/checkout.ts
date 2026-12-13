@@ -1,4 +1,3 @@
-import { hasPreviousCurrencySession } from './lib/post_purchase';
 import { checkoutRecord, forStore, isLiveSales, purchaseContent } from './lib/landing_records';
 import { authorizedSession } from './quizzes';
 import { ConvexError, v } from 'convex/values';
@@ -11,6 +10,7 @@ import { scheduleRecovery } from './recovery';
 import { queueSaleAlert } from './discord';
 import { queuePushoverAlert } from './pushover';
 import { fail } from './lib/validation';
+import { liveSale, type Sale } from './lib/sale';
 import { buyerFields } from './lib/buyer_email';
 import { clientIp } from './lib/request_ip';
 import { fromStripeAmount, stripeAmount } from '../shared/currencies.js';
@@ -80,7 +80,7 @@ async function loadProducts(ctx: MutationCtx, ids: Id<'products'>[]) {
 // Creates the order and its pending transaction once per attempt. A retry of the same
 // attempt returns the order already created, so it can never produce a second one.
 async function openOrder(ctx: MutationCtx, input: {
-  store: Doc<'stores'>; landing: Doc<'landings'>; attemptId: string; deviceType?: Doc<'orders'>['deviceType']; ip?: string; parentOrderId?: Id<'orders'>; downsell?: boolean; finalDownsell?: boolean; origin?: 'classic'|'quiz'|'custom'|'direct'; quizSessionId?: Id<'quizSessions'>; attribution?: Doc<'orders'>['attribution']; retry?: boolean; build: () => Promise<Snapshot>;
+  store: Sale; landing: Doc<'landings'>; attemptId: string; deviceType?: Doc<'orders'>['deviceType']; ip?: string; parentOrderId?: Id<'orders'>; downsell?: boolean; finalDownsell?: boolean; origin?: 'classic'|'quiz'|'custom'|'direct'; quizSessionId?: Id<'quizSessions'>; attribution?: Doc<'orders'>['attribution']; retry?: boolean; build: () => Promise<Snapshot>;
 }): Promise<OpenOrder> {
   checkAttempt(input.attemptId);
   const existing = await ctx.db.query('orders').withIndex('by_attempt', q => q.eq('attemptId', input.attemptId)).first();
@@ -91,12 +91,13 @@ async function openOrder(ctx: MutationCtx, input: {
     if (input.parentOrderId && existing.currency.toUpperCase() !== input.store.currency.toUpperCase()) {
       fail('La moneda de la oferta cambió. Iniciá un nuevo intento.');
     }
-    return await reopen(ctx, existing, input.landing.subdomain, input.retry);
+    return await reopen(ctx, existing, input.store.subdomain ?? '', input.retry);
   }
 
   const snapshot = await input.build();
   const orderId = await ctx.db.insert('orders', {
     storeId: input.store._id,
+    offerId: input.store.offerId,
     storeLanguage: input.store.language,
     landingId: input.landing._id,
     parentOrderId: input.parentOrderId,
@@ -126,7 +127,7 @@ async function openOrder(ctx: MutationCtx, input: {
     currency: input.store.currency,
     deliveries: snapshot.deliveries,
   });
-  return { paymentLocale, orderId, transactionId, currency: input.store.currency, subdomain: input.landing.subdomain, lineItems: lineItems(snapshot.items), idempotencyKey: `order-${orderId}`, expiresAt, attribution: input.attribution };
+  return { paymentLocale, orderId, transactionId, currency: input.store.currency, subdomain: input.store.subdomain ?? '', lineItems: lineItems(snapshot.items), idempotencyKey: `order-${orderId}`, expiresAt, attribution: input.attribution };
 }
 
 function checkAttempt(attemptId: string) {
@@ -178,12 +179,12 @@ export const createPostPurchaseOrder = internalMutation({
       .withIndex('by_session', q => q.eq('stripeCheckoutSessionId', args.parentSessionId)).first();
     const parent = parentTransaction && await ctx.db.get(parentTransaction.orderId);
     if (!parentTransaction || !parent || parentTransaction.status !== 'paid' || parent.parentOrderId) fail('Esta oferta ya no está disponible.');
-    const store = await ctx.db.get(parent.storeId);
+    const found = await ctx.db.get(parent.storeId);
+    const store = await liveSale(ctx, found);
     const landing = await ctx.db.get(parent.landingId);
-    if (!store || !landing || store.status !== 'active') fail('Esta oferta ya no está disponible.');
+    if (!store || !landing) fail('Esta oferta ya no está disponible.');
     const children = await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', parent._id)).collect();
     if (children.some(child => child.status === 'paid' || child.status === 'refunded' || child.status === 'needs_review')) fail('Ya compraste esta oferta.');
-    if (await hasPreviousCurrencySession(ctx, children, store.currency)) fail('Hay una sesión de pago abierta en otra moneda.');
     // Another tab (or a reload) that already opened this offer shares its order, and with it
     // the same Stripe session, so the buyer can only pay it once.
     const stage = args.finalDownsell ? 'final' : args.downsell ? 'downsell' : 'offer';
@@ -195,7 +196,7 @@ export const createPostPurchaseOrder = internalMutation({
       const transaction = await ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', child._id)).first();
       if (transaction?.stripeSessionExpiresAt && transaction.stripeSessionExpiresAt > Date.now() + 2 * 60_000) { open = child; break; }
     }
-    const order = open ? await reopen(ctx, open, landing.subdomain, args.retry) : await openOrder(ctx, {
+    const order = open ? await reopen(ctx, open, store.subdomain ?? '', args.retry) : await openOrder(ctx, {
       store, landing, attemptId: args.attemptId, deviceType: args.deviceType, ip: parent.ip, parentOrderId: parent._id, downsell: stage !== 'offer', finalDownsell: stage === 'final', origin:parent.origin, quizSessionId:parent.quizSessionId, attribution: parent.attribution, retry: args.retry,
       build: async () => buildPostPurchaseOrder(store, await loadProducts(ctx, store.postPurchase.productId ? [store.postPurchase.productId] : []), stage),
     });

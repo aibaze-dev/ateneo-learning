@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, product, content } from './helpers';
+import { backend, signedIn, product, openStore, content } from './helpers';
 import { checkoutConfig, checkoutDefaults, paymentLocale } from '../shared/checkout-copy.js';
 import { backPopupConfig, landingExitConfig, postLabels } from '../shared/purchase-copy.js';
 import { postPurchaseContent } from '../shared/post-purchase.js';
@@ -135,12 +135,15 @@ describe('Stripe’s payment form', () => {
 });
 
 describe('one store, one language', () => {
-  async function fixture(language) {
+  // An offer written in `language` and its store, which takes the address «tienda» with its first
+  // save. `open` adds a store of the same offer in another language, live at its own address.
+  async function fixture(language, languages = [language]) {
     const t = backend();
     const admin = await signedIn(t, ADMIN);
-    const main = await admin.mutation(api.products.create, product('Ebook', 'main'));
-    const storeId = await admin.mutation(api.stores.create, { name: 'Tienda', status: 'active', currency: 'usd', ...(language ? { language } : {}), offer: { mainProductId: main, price: 2700, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] } });
-    return { t, admin, storeId, store: () => t.run(ctx => ctx.db.get(storeId)), live: () => t.query(api.storefront.getCheckout, { subdomain: 'tienda' }) };
+    const { offerId, storeId, ids } = await openStore(admin, { name: 'Tienda', language, languages, main: { key: 'main', name: 'Ebook', price: 2700 } });
+    const live = (subdomain = 'tienda') => t.query(api.storefront.getCheckout, { subdomain });
+    const open = (code, subdomain) => admin.mutation(api.stores.create, { offerId, language: code, currency: 'usd', status: 'active', subdomain, prices: [{ productId: ids.main, price: 2700 }] });
+    return { t, admin, storeId, store: (id = storeId) => t.run(ctx => ctx.db.get(id)), live, open };
   }
 
   it.each(STORE_LANGUAGE_CODES)('saves and publishes localized defaults for %s', async code => {
@@ -155,7 +158,7 @@ describe('one store, one language', () => {
   });
 
   it('saves unedited texts in English whatever language the editor showed them in', async () => {
-    const f = await fixture('es');
+    const f = await fixture('es', ['es', 'pl']);
     // What the editor sends for a Spanish store: every default in Spanish, plus what the seller wrote.
     const form = normalizeContent({ ...content, checkout: { ...checkoutConfig(view('es')), pay: 'Comprar por {importe}' } }, 'es');
     expect(form.checkout.secure).toBe(LOCALES.es.checkout.secure);
@@ -165,47 +168,66 @@ describe('one store, one language', () => {
     expect(draft.labels.free).toBe('Free');
     expect(draft.combo.ctaText).toBe(ENGLISH.sections.combo.ctaText);
     expect(draft.hero.title).toBe(content.hero.title);
-    expect((await f.store()).draftLanguage).toBeUndefined();
-    // So changing the store's language later takes those texts with it.
-    await f.t.run(async ctx => ctx.db.patch(f.storeId, { language: 'pl' }));
+    // So a store of the offer in another language shows those texts in its own.
+    await f.open('pl', 'sklep');
     await f.admin.mutation(api.landings.publish, { storeId: f.storeId });
-    const published = await f.live();
+    const published = await f.live('sklep');
     expect(published.store.language).toBe('pl');
     expect(checkoutConfig(published)).toMatchObject({ secure: LOCALES.pl.checkout.secure, pay: 'Comprar por {importe}', paymentLocale: 'pl' });
     expect(normalizeContent(published.content, 'pl').combo.ctaText).toBe(LOCALES.pl.sections.combo.ctaText);
   });
 
-  it('moves the store to the language of a translated draft when it is published, not before', async () => {
-    const f = await fixture('es');
+  it('keeps every store in its language: the content is written once and each store shows it in its own', async () => {
+    const f = await fixture('es', ['es', 'pl']);
     await f.admin.mutation(api.landings.saveDraft, { storeId: f.storeId, subdomain: 'tienda', template: 'classic', draft: normalizeContent(content, 'es') });
     await f.admin.mutation(api.landings.publish, { storeId: f.storeId });
     const before = await f.live();
     expect(checkoutConfig(before).secure).toBe(LOCALES.es.checkout.secure);
-    // A draft written in Polish (translated or imported) says so when it is saved.
-    await f.admin.mutation(api.landings.saveDraft, { storeId: f.storeId, template: 'classic', draft: normalizeContent({ ...content, hero: { ...content.hero, title: 'Naucz się inwestować' } }, 'pl'), productLanguage: 'pl' });
-    expect(await f.store()).toMatchObject({ language: 'es', draftLanguage: 'pl' });
+    const polish = await f.open('pl', 'sklep');
+    // The content is written from the Spanish store: a draft in Polish is not saved over it.
+    const draft = normalizeContent({ ...content, hero: { ...content.hero, title: 'Naucz się inwestować' } }, 'pl');
+    await expect(f.admin.mutation(api.landings.saveDraft, { storeId: polish, template: 'classic', draft }))
+      .rejects.toThrow('Este contenido se edita desde una tienda en español, el idioma original de la oferta. Esta tienda lo muestra traducido.');
+    await expect(f.admin.mutation(api.landings.savePurchaseDraft, { storeId: polish, content: draft })).rejects.toThrow('Este contenido se edita desde una tienda en español');
     expect(await f.live()).toEqual(before);
-    const preview = await f.admin.query(api.landings.preview, { storeId: f.storeId });
+    // The Polish store shows that same content: what nobody rewrote in Polish, the rest as written
+    // until it is translated.
+    const preview = await f.admin.query(api.landings.preview, { storeId: polish });
     expect(preview.store.language).toBe('pl');
     expect(checkoutConfig(preview).secure).toBe(LOCALES.pl.checkout.secure);
-    await f.admin.mutation(api.landings.publish, { storeId: f.storeId });
-    expect(await f.store()).toMatchObject({ language: 'pl' });
-    expect((await f.store()).draftLanguage).toBeUndefined();
-    const after = await f.live();
-    expect(after.content.hero.title).toBe('Naucz się inwestować');
+    // Publishing from it publishes the offer's landing for every store, each in its language.
+    await f.admin.mutation(api.landings.saveDraft, { storeId: f.storeId, template: 'classic', draft: normalizeContent({ ...content, hero: { ...content.hero, title: 'Aprendé a invertir hoy' } }, 'es') });
+    expect(await f.live()).toEqual(before);
+    await f.admin.mutation(api.landings.publish, { storeId: polish });
+    expect(await f.store()).toMatchObject({ language: 'es' });
+    expect(await f.store(polish)).toMatchObject({ language: 'pl' });
+    expect(await f.store(polish)).not.toHaveProperty('draftLanguage');
+    const after = await f.live('sklep');
+    expect(after.store.language).toBe('pl');
+    expect(after.content.hero.title).toBe('Aprendé a invertir hoy');
     expect(checkoutConfig(after)).toMatchObject({ secure: LOCALES.pl.checkout.secure, paymentLocale: 'pl' });
-    // Saving again in the store's language leaves nothing pending.
-    await f.admin.mutation(api.landings.saveDraft, { storeId: f.storeId, template: 'classic', draft: normalizeContent(content, 'pl'), productLanguage: 'pl' });
-    expect((await f.store()).draftLanguage).toBeUndefined();
+    const spanish = await f.live();
+    expect(spanish.content.hero.title).toBe('Aprendé a invertir hoy');
+    expect(checkoutConfig(spanish)).toMatchObject({ secure: LOCALES.es.checkout.secure, paymentLocale: 'es' });
   });
 
-  it('publishes the checkout texts of a store without a landing in the draft’s language too', async () => {
-    const f = await fixture('en');
-    await f.admin.mutation(api.landings.saveDraft, { storeId: f.storeId, subdomain: 'tienda', template: 'classic', draft: normalizeContent({}, 'lt'), productLanguage: 'lt' });
-    expect(await f.store()).toMatchObject({ language: 'en', draftLanguage: 'lt' });
-    await f.admin.mutation(api.stores.publishCheckoutTexts, { id: f.storeId });
-    expect(await f.store()).toMatchObject({ language: 'lt' });
-    expect((await f.store()).draftLanguage).toBeUndefined();
+  it('publishes the checkout texts of an offer without a landing for its stores in every language', async () => {
+    const f = await fixture('en', ['en', 'lt']);
+    const texts = pay => normalizeContent({ checkout: { pay } }, 'en');
+    await f.admin.mutation(api.landings.saveDraft, { storeId: f.storeId, subdomain: 'tienda', template: 'classic', draft: texts('Pay {importe} now') });
+    const lithuanian = await f.open('lt', 'parduotuve');
+    // Opening the checkout on its own takes the saved texts live the first time.
+    for (const id of [f.storeId, lithuanian]) await f.admin.mutation(api.stores.setDirectCheckout, { id, enabled: true });
+    await f.admin.mutation(api.landings.savePurchaseDraft, { storeId: f.storeId, content: texts('Get it for {importe}') });
+    expect(checkoutConfig(await f.live('parduotuve')).pay).toBe('Pay {importe} now');
+    // From any store of the offer: the texts are the offer's.
+    await f.admin.mutation(api.stores.publishCheckoutTexts, { id: lithuanian });
+    expect(await f.store()).toMatchObject({ language: 'en' });
+    expect(await f.store(lithuanian)).toMatchObject({ language: 'lt' });
+    const view = await f.live('parduotuve');
+    expect(view).toMatchObject({ home: 'checkout', store: { language: 'lt' } });
+    expect(checkoutConfig(view)).toMatchObject({ secure: LOCALES.lt.checkout.secure, pay: 'Get it for {importe}', paymentLocale: 'lt' });
+    expect(checkoutConfig(await f.live())).toMatchObject({ secure: LOCALES.en.checkout.secure, pay: 'Get it for {importe}', paymentLocale: 'en' });
   });
 });
 
@@ -219,15 +241,21 @@ describe('a store is born in its language', () => {
   async function create(language) {
     const t = backend();
     const admin = await signedIn(t, ADMIN);
-    const main = await admin.mutation(api.products.create, product('Ebook', 'main'));
-    const args = { name: 'Tienda', subdomain: 'tienda', status: 'active', currency: 'usd', offer: { mainProductId: main, price: 2700, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] } };
-    return { t, admin, args, storeId: language === null ? null : await admin.mutation(api.stores.create, { ...args, language }) };
+    const { storeId } = await openStore(admin, { name: 'Tienda', language, subdomain: 'tienda', main: { key: 'main', name: 'Ebook', price: 2700 } });
+    return { t, admin, storeId };
   }
 
   it('cannot be created without one', async () => {
-    const { admin, args } = await create(null);
-    await expect(admin.mutation(api.stores.create, args)).rejects.toThrow('Idioma');
+    const t = backend();
+    const admin = await signedIn(t, ADMIN);
+    const offerId = await admin.mutation(api.offers.create, { name: 'Tienda', sourceLanguage: 'en' });
+    const main = await admin.mutation(api.products.create, { offerId, ...product('Ebook', 'main') });
+    const args = { offerId, subdomain: 'tienda', status: 'active', currency: 'usd', prices: [{ productId: main, price: 2700 }] };
+    // The language is a required argument now: the validator refuses the call.
+    await expect(admin.mutation(api.stores.create, args)).rejects.toThrow('language');
     await expect(admin.mutation(api.stores.create, { ...args, language: 'xx' })).rejects.toThrow();
+    expect(await t.run(ctx => ctx.db.query('stores').collect())).toHaveLength(0);
+    await admin.mutation(api.stores.create, { ...args, language: 'en' });
   });
 
   it.each(STORE_LANGUAGE_CODES)('%s: checkout, pop-ups, /oferta, /gracias, the purchase email, Stripe and the notices, without translating', async code => {
@@ -264,15 +292,5 @@ describe('a store is born in its language', () => {
     expect(await t.run(ctx => ctx.db.query('orders').collect())).toHaveLength(0);
     expect(await t.query(api.storefront.getDelivery, { sessionId: 'preview' })).toBeNull();
     expect(storeId).toBeTruthy();
-  });
-
-  it('keeps showing in English a store saved before every store had a language', async () => {
-    const { t, admin, storeId } = await create('pl');
-    await t.run(ctx => ctx.db.patch(storeId, { language: undefined }));
-    await admin.mutation(api.stores.setDirectCheckout, { id: storeId, enabled: true });
-    const live = await t.query(api.storefront.getCheckout, { subdomain: 'tienda' });
-    expect(checkoutConfig(live)).toMatchObject({ title: ENGLISH.checkout.title, paymentLocale: 'en' });
-    expect(postLabels(live.content, live.store.language).paidTitle).toBe(ENGLISH.post.paidTitle);
-    expect(normalizeContent(live.content, live.store.language).activity.noticeRegion).toBe('intl');
   });
 });

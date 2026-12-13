@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, content, product, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, content, openStore, WEBHOOK_SECRET } from './helpers';
+
+// The store's classic landing, saved at `subdomain` and published.
+const publishLanding = async (admin, storeId, subdomain) => {
+  await admin.mutation(api.landings.saveDraft, { storeId, subdomain, template: 'classic', draft: content });
+  await admin.mutation(api.landings.publish, { storeId });
+};
 
 const ADMIN = 'owner@example.com';
 beforeEach(() => {
@@ -13,16 +19,8 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 async function campaign() {
   const t = backend();
   const admin = await signedIn(t, ADMIN);
-  const main = await admin.mutation(api.products.create, product('Ebook principal', 'main'));
-  const post = await admin.mutation(api.products.create, product('Curso avanzado', 'post'));
-  const storeId = await admin.mutation(api.stores.create, { language: 'en',
-    name: 'Campaña', status: 'active', currency: 'usd',
-    offer: { mainProductId: main, price: 2700, bonuses: [], upsells: [] },
-    postPurchase: { enabled: false, productId: post, price: 4700 },
-    tracking: { metaPixelIds: [] },
-  });
-  await admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'inversion', template: 'classic', draft: content });
-  await admin.mutation(api.landings.publish, { storeId });
+  const { storeId } = await openStore(admin, { name: 'Campaña', post: { key: 'post', name: 'Curso avanzado', price: 4700, enabled: false } });
+  await publishLanding(admin, storeId, 'inversion');
   return { t, admin, storeId };
 }
 

@@ -1,10 +1,10 @@
 import { discountedPrice as discounted, mainDiscountPrices } from '../../shared/post-purchase.js';
-import { storeProductName } from '../../shared/artifact-registry.js';
+import { storeProductName } from '../../shared/product-copy.js';
 import type { Doc } from './functions';
-import { deliveryLink } from './deliveries';
 import { fail } from './validation';
+import { productDeliverables } from './deliveries';
 
-type Product = Pick<Doc<'products'>, '_id' | 'name' | 'type' | 'artifactSlug' | 'artifactTitles' | 'texts' | 'deliverables'>;
+type Product = Pick<Doc<'products'>, '_id' | 'name' | 'type' | 'texts' | 'files' | 'appUrl'>;
 type Store = {
   language?: Doc<'stores'>['language'];
   offer: {
@@ -28,9 +28,8 @@ function snapshot(entries: { productId: string; role: Role; price: number }[], p
     if (!product) fail('La oferta incluye un producto que ya no existe.');
     const name = storeProductName(product, language);
     items.push({ productId: product._id, name, role: entry.role, price: entry.price });
-    for (const link of product.deliverables) {
-      const { title, url } = deliveryLink(link, product.type, name, language);
-      deliveries.push({ productName: name, title, url });
+    for (const link of productDeliverables(product, language)) {
+      deliveries.push({ productName: name, title: link.title, url: link.url });
     }
   }
   return { items, deliveries, total: items.reduce((sum, item) => sum + item.price, 0) };

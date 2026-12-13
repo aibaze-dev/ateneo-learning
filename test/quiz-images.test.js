@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, product, claudeReply } from './helpers';
+import { backend, signedIn, openStore, claudeReply } from './helpers';
 import { createQuizTemplate, newStep, validateQuiz } from '../shared/quiz.js';
 import { quizCopy } from '../shared/quiz-copy.js';
 import { withImagePlan } from '../convex/lib/quiz_images';
@@ -10,8 +10,7 @@ beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', 'owner@example.com'); vi.stubEnv('
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 async function fixture() {
   const t = backend(), admin = await signedIn(t, 'owner@example.com');
-  const main = await admin.mutation(api.products.create, product('Guía de huerto', 'guide'));
-  const storeId = await admin.mutation(api.stores.create, { language: 'en', name: 'Tienda', status: 'active', currency: 'usd', offer: { mainProductId: main, price: 2700, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] } });
+  const { storeId } = await openStore(admin, { name: 'Tienda', main: { key: 'guide', name: 'Guía de huerto', price: 2700 } });
   return { t, admin, storeId };
 }
 function proposal() {

@@ -1,7 +1,8 @@
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
-import { internalAction, type Id, type MutationCtx } from './lib/functions';
+import { internalAction, internalQuery, type Id, type MutationCtx } from './lib/functions';
 import { money } from './emails';
+import { findLanguage } from '../shared/languages.js';
 
 // Sale alert for the team's Discord channel. Optional: without DISCORD_SALE_BOT_URL nothing is sent.
 // Called inside the webhook mutation, so it is queued once and only if the payment commits.
@@ -10,16 +11,41 @@ export async function queueSaleAlert(ctx: MutationCtx, transactionId: Id<'transa
   await ctx.scheduler.runAfter(0, internal.discord.notifySale, { transactionId });
 }
 
-type Sale = { currency: string; total: number; storeName: string };
+// What the Discord and Pushover alerts say about a sale: the offer, the market it was sold in
+// (the store's language and currency) and the amount charged.
+export type Sale = { status: string; offerName: string; language: string; currency: string; total: number };
 
-// Store and amount shared by the Discord and Pushover alerts. A sale whose store no
-// longer exists shows only the amount.
-export function saleLabel(sale: Sale, separator: string) {
-  return [sale.storeName.trim(), money(sale.total, sale.currency)].filter(Boolean).join(separator);
+// Read from the order's own copy, so a store edited or removed later does not change the alert.
+export const sale = internalQuery({
+  args: { transactionId: v.id('transactions') },
+  handler: async (ctx, { transactionId }): Promise<Sale | null> => {
+    const transaction = await ctx.db.get(transactionId);
+    const order = transaction && await ctx.db.get(transaction.orderId);
+    if (!transaction || !order) return null;
+    return {
+      status: transaction.status,
+      offerName: (await ctx.db.get(order.offerId))?.name ?? '',
+      language: order.storeLanguage ?? (await ctx.db.get(order.storeId))?.language ?? '',
+      currency: order.currency,
+      total: order.total,
+    };
+  },
+});
+
+// The market as the panel names it. Its currency is not repeated here: the amount carries its code.
+function marketLabel(code: string) {
+  const language = findLanguage(code);
+  return language ? `${language.flag} ${language.name}` : code.toUpperCase();
 }
 
-// Only the store and the amount: no product or buyer text reaches the channel.
-export function saleMessage(sale: Sale) {
+// "Oferta · 🇧🇷 Portugués · BRL 97,00": offer, market, and the price with its currency code. A
+// sale whose offer no longer exists starts at the market.
+export function saleLabel(sale: Omit<Sale, 'status'>, separator: string) {
+  return [sale.offerName.trim(), marketLabel(sale.language), money(sale.total, sale.currency)].filter(Boolean).join(separator);
+}
+
+// Only the offer, the market and the amount: no product or buyer text reaches the channel.
+export function saleMessage(sale: Omit<Sale, 'status'>) {
   return { content: `🔥 NUEVA VENTA 🔥 - ${saleLabel(sale, ' - ')}`, allowed_mentions: { parse: [] as string[] } };
 }
 
@@ -28,10 +54,10 @@ export const notifySale = internalAction({
   args: { transactionId: v.id('transactions') },
   handler: async (ctx, { transactionId }) => {
     const url = process.env.DISCORD_SALE_BOT_URL;
-    const sale: (Sale & { status: string }) | null = await ctx.runQuery(internal.emails.context, { transactionId });
-    if (!url || !sale || sale.status !== 'paid') return;
+    const paid: Sale | null = await ctx.runQuery(internal.discord.sale, { transactionId });
+    if (!url || paid?.status !== 'paid') return;
     try {
-      const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(saleMessage(sale)) });
+      const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(saleMessage(paid)) });
       if (!response.ok) console.error('Discord sale alert failed', response.status);
     } catch {
       console.error('Discord sale alert failed', 'network');

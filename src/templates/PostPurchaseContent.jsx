@@ -14,7 +14,6 @@ import { groupDeliveries } from '@/storefront/delivery-groups.js';
 import { downloadFile, isDownloadable } from '@/storefront/download.js';
 import PostPurchaseOfferCard from './PostPurchaseOfferCard.jsx';
 import { classicTheme } from '../../shared/classic-design.js';
-import { Heading } from './ClassicLanding.jsx';
 import { normalizeContent } from './content.js';
 import { storefrontMoney as money } from '@/lib/storefront-money.js';
 import { videoSource } from '../../shared/post-purchase.js';
@@ -76,7 +75,7 @@ function DeliveryThumb({ link, group, web }) {
 }
 
 // «Open» always, and «Download» first when the deliverable is a file.
-// Files: «Download» and «Open». Pages (artifacts, external links): one «Visit site» button.
+// Files: «Download» and «Open». Pages (apps, external links): one «Visit site» button.
 function DeliveryActions({ link, preview, labels, downloadable }) {
   const secondary = downloadable ? ' is-secondary' : '';
   const openLabel = downloadable ? labels.open : labels.openSite;

@@ -4,6 +4,7 @@ import { convexTest } from 'convex-test';
 import betterAuth from '@convex-dev/better-auth/test';
 import staticHosting from '@convex-dev/static-hosting/test';
 import schema from '../convex/schema';
+import { api } from './api';
 
 const modules = { ...import.meta.glob('../convex/**/*.ts'), '../convex/_generated/api.js': () => import('./api') };
 export const origin = 'https://auth-test.convex.site';
@@ -98,10 +99,53 @@ export const content = {
   style: { accentColor: '#c15f3c' },
 };
 
-export const product = (name, slug) => ({
-  name, description: `Descripción de ${name}`, coverUrl: '', status: 'active',
-  deliverables: [{ title: 'PDF', url: `https://files.example.com/${slug}.pdf` }],
+// A product of an offer: an e-book with one PDF in each of `languages`.
+// `extra` overrides any field, for example { type: 'app', appUrl, files: undefined }.
+export const product = (name, slug, role = 'main', languages = ['en'], extra = {}) => ({
+  type: 'e-book', role, name, description: `Descripción de ${name}`, coverUrl: '',
+  files: languages.map(language => ({ language, deliverables: [{ title: 'PDF', url: `https://files.example.com/${slug}.pdf` }] })),
+  ...extra,
 });
+
+// An offer with its products and one store selling it, as most tests need them.
+//   main: { key, name, price, reference? }           the main product and its price in the store
+//   bonuses: [{ key, name, value? }]                 free with the main product
+//   upsells: [{ key, name, price, reference? }]      extras the buyer may add
+//   post: { key, name, price, downsellPercent?, enabled? }   the post-purchase offer
+// Every product gets a PDF at https://files.example.com/<key>.pdf in the store's language (and in
+// `languages`, when the offer will open more stores). Returns { offerId, storeId, ids } with
+// ids[key] the product of that key. The store has no landing yet: save and publish one, or
+// open its checkout on its own, as the test needs.
+export async function openStore(admin, { name = 'Oferta de prueba', language = 'en', languages = [language], currency = 'usd', status = 'active', subdomain,
+  main = { key: 'main', name: 'Ebook principal', price: 2700 }, bonuses = [], upsells = [], post, pixels = [], downsell } = {}) {
+  const offerId = await admin.mutation(api.offers.create, { name, sourceLanguage: language });
+  const ids = {};
+  const prices = [];
+  const add = async (item, role) => {
+    const { key, name: productName, price, reference, value, downsellPercent, enabled, ...extra } = item;
+    ids[key] = await admin.mutation(api.products.create, { offerId, ...product(productName, key, role, languages, extra) });
+    const entry = { productId: ids[key], ...(price !== undefined ? { price } : {}), ...(reference ?? value) !== undefined ? { reference: reference ?? value } : {} };
+    if (Object.keys(entry).length > 1) prices.push(entry);
+  };
+  if (main) await add(main, 'main');
+  for (const bonus of bonuses) await add(bonus, 'bonus');
+  for (const upsell of upsells) await add(upsell, 'upsell');
+  if (post) await add(post, 'post_purchase');
+  await admin.mutation(api.offers.update, {
+    id: offerId,
+    tracking: { metaPixelIds: pixels },
+    ...(post ? { postPurchase: { enabled: post.enabled ?? true, ...(post.downsellPercent ? { downsellPercent: post.downsellPercent } : {}) } } : {}),
+    ...(downsell ? { downsell } : {}),
+  });
+  const storeId = await admin.mutation(api.stores.create, { offerId, language, currency, status, prices, ...(subdomain ? { subdomain } : {}) });
+  return { offerId, storeId, ids, prices };
+}
+
+// Saves and publishes the classic landing of a store at its address.
+export async function publishLanding(admin, storeId, subdomain, draft = content) {
+  await admin.mutation(api.landings.saveDraft, { storeId, subdomain, template: 'classic', draft });
+  await admin.mutation(api.landings.publish, { storeId });
+}
 
 // A streamed Messages API response (server-sent events), as the Anthropic SDK reads it.
 export function claudeReply(text, { stopReason = 'end_turn' } = {}) {

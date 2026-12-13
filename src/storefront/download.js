@@ -7,7 +7,7 @@ const EXTENSIONS = {
 };
 const FILE_PATH = /\.(pdf|epub|mobi|zip|mp3|mp4|m4a|docx?|txt|pptx?|xlsx?)$/i;
 
-// Files can be downloaded; pages (artifacts, external links) are only opened.
+// Files can be downloaded; pages (apps, external links) are only opened.
 // Old orders keep links without `kind`: those count as files when the URL looks like one.
 export function isDownloadable(link) {
   if (link?.kind === 'file') return true;

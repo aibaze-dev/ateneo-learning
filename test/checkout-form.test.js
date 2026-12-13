@@ -78,8 +78,8 @@ describe('editable checkout copy', () => {
       .toMatchObject({ nameLabel: 'Name *', namePlaceholder: 'Ana' });
     expect(resolve({ nameLabel: 'Nombre *' }).nameLabel).toBe('Nombre *');
   });
-  it('keeps legacy overrides through normalization and preserves edits during AI regeneration', () => {
-    const view = { checkout: { upsellTitle: 'Extras', notifications: false }, content: normalizeContent({}) };
+  it('reads the title of the extras and the notices from the content, and preserves edits during AI regeneration', () => {
+    const view = { content: normalizeContent({ checkout: { upsellTitle: 'Extras' }, activity: { notifications: false } }) };
     expect(checkoutConfig(view)).toMatchObject({ upsellTitle: 'Extras', notifications: false });
     const content = normalizeContent({ checkout: { summaryTitle: 'Tu pedido', showTimer: false } });
     expect(mergeGeneratedContent(content, { hero: { title: 'Nueva oferta' } }).checkout).toEqual(content.checkout);

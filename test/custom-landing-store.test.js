@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { api } from './api';
-import { backend, signedIn, product, content, mockStripe, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, openStore, content, mockStripe, WEBHOOK_SECRET } from './helpers';
 import { createQuizTemplate } from '../shared/quiz.js';
 
 vi.mock('../convex/lib/analytics_ip', async original => ({ ...await original(), requestIp: vi.fn(async () => '192.0.2.1') }));
@@ -10,12 +10,13 @@ const BIBLIA = readFileSync(new URL('../shared/custom-landing-reference.html', i
 beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', ADMIN); vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_only'); vi.stubEnv('STRIPE_WEBHOOK_SECRET', WEBHOOK_SECRET); });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-async function fixture(store = {}, main = {}) {
+async function fixture(main = {}) {
   const t = backend(), admin = await signedIn(t, ADMIN);
-  const mainProductId = await admin.mutation(api.products.create, { ...product('Guía', 'guide'), ...main });
-  const storeId = await admin.mutation(api.stores.create, { language: 'es', name: 'Tienda', subdomain: 'guide', status: 'active', currency: 'usd', offer: { mainProductId, price: 1700, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] }, ...store });
-  return { t, admin, storeId, mainProductId };
+  const { offerId, storeId, ids, prices } = await openStore(admin, { name: 'Tienda', language: 'es', languages: ['es', 'pt'], subdomain: 'guide', main: { key: 'main', name: 'Guía', price: 1700, ...main } });
+  return { t, admin, offerId, storeId, prices, mainProductId: ids.main };
 }
+// A second store of the same offer, in another language.
+const openPortuguese = f => f.admin.mutation(api.stores.create, { offerId: f.offerId, language: 'pt', currency: 'usd', status: 'active', subdomain: 'guide-pt', prices: f.prices });
 const saveCustom = (f, html = BIBLIA) => f.admin.mutation(api.custom_landings.save, { storeId: f.storeId, html });
 const publishCustom = f => f.admin.mutation(api.custom_landings.publish, { storeId: f.storeId });
 const publishClassic = f => f.admin.mutation(api.landings.publish, { storeId: f.storeId });
@@ -24,8 +25,9 @@ const publishQuiz = async f => {
   await f.admin.mutation(api.quizzes.publish, { storeId: f.storeId });
 };
 const unpublish = (f, type) => f.admin.mutation(api.landings.unpublish, { storeId: f.storeId, type });
-const homeLanding = async f => { const found = await f.t.query(api.storefront.getHome, { subdomain: 'guide' }); return found && { kind: found.kind, title: found.kind === 'custom' ? found.view.html : found.view.content.hero.title }; };
-const home = async f => (await f.t.query(api.storefront.getCheckout, { subdomain: 'guide' }))?.home ?? null;
+const homeLanding = async (f, subdomain = 'guide') => { const found = await f.t.query(api.storefront.getHome, { subdomain }); return found && { kind: found.kind, title: found.kind === 'custom' ? found.view.html : found.view.content.hero.title }; };
+const home = async (f, subdomain = 'guide') => (await f.t.query(api.storefront.getCheckout, { subdomain }))?.home ?? null;
+const classicTitle = async (f, subdomain = 'guide') => (await f.t.query(api.storefront.getLanding, { subdomain }))?.content.hero.title ?? null;
 const live = async f => ({
   classic: Boolean(await f.t.query(api.storefront.getLanding, { subdomain: 'guide' })),
   custom: Boolean(await f.t.query(api.storefront.getCustom, { subdomain: 'guide' })),
@@ -35,7 +37,7 @@ const buy = (f, origin) => f.t.action(api.checkout.start, { subdomain: 'guide', 
 
 describe('the custom landing', () => {
   it('saves only a valid HTML and publishes it with the store prices of today', async () => {
-    const f = await fixture({}, { referencePrices: [{ currency: 'USD', value: 4700 }] });
+    const f = await fixture({ reference: 4700 });
     await expect(saveCustom(f, '<div>{{originalPrice}}<a href="/checkout">x</a></div>')).rejects.toThrow('{{originalPrice}}');
     await expect(saveCustom(f, '<div>{{price}}</div>')).rejects.toThrow('/checkout');
     await saveCustom(f);
@@ -43,14 +45,14 @@ describe('the custom landing', () => {
     await publishCustom(f);
     expect(await f.t.query(api.storefront.getCustom, { subdomain: 'guide' })).toMatchObject({ html: BIBLIA, price: 1700, compareAtPrice: 4700, productName: 'Guía', store: { currency: 'USD', language: 'es' } });
     // A new price shows without publishing again; a draft does not.
-    await f.t.run(async ctx => { const store = await ctx.db.get(f.storeId); await ctx.db.patch(f.storeId, { offer: { ...store.offer, price: 2500 } }); });
+    await f.admin.mutation(api.stores.setPrices, { id: f.storeId, prices: [{ productId: f.mainProductId, price: 2500, reference: 4700 }] });
     await saveCustom(f, '<a href="/checkout">{{price}}</a>');
     expect(await f.t.query(api.storefront.getCustom, { subdomain: 'guide' })).toMatchObject({ html: BIBLIA, price: 2500 });
-    // Without a regular price above the price there is no compare-at price to show.
-    await f.t.run(async ctx => { const store = await ctx.db.get(f.storeId); await ctx.db.patch(f.storeId, { offer: { ...store.offer, price: 5000 } }); });
+    // Without a regular price above the price there is no compare-at price to show (setPrices rejects such a table).
+    await f.t.run(ctx => ctx.db.patch(f.storeId, { prices: [{ productId: f.mainProductId, price: 5000, reference: 4700 }] }));
     expect((await f.t.query(api.storefront.getCustom, { subdomain: 'guide' })).compareAtPrice).toBeNull();
     const editor = await f.admin.query(api.custom_landings.get, { storeId: f.storeId });
-    expect(editor).toMatchObject({ subdomain: 'guide', productName: 'Guía', price: 5000, compareAtPrice: null, html: '<a href="/checkout">{{price}}</a>', live: true, pending: true, language: 'es', htmlLanguage: 'es' });
+    expect(editor).toMatchObject({ subdomain: 'guide', productName: 'Guía', price: 5000, compareAtPrice: null, html: '<a href="/checkout">{{price}}</a>', live: true, pending: true, language: 'es' });
     // The list of landings carries no HTML, and publishing leaves a single document behind.
     expect(JSON.stringify(await f.admin.query(api.landings.list, { storeId: f.storeId }))).not.toContain('{{price}}');
     await publishCustom(f);
@@ -75,7 +77,7 @@ describe('the custom landing', () => {
     await expect(visitor.query(api.custom_landings.get, { storeId: f.storeId })).rejects.toThrow();
   });
 
-  it('shares the store address with the classic landing: home goes landing → quiz → checkout, the quiz publishes on its own', async () => {
+  it('shares the store address with the classic landing: home goes custom → landing → quiz → checkout, the quiz publishes on its own', async () => {
     const f = await fixture();
     // The checkout on its own needs a row for its orders: the classic draft, not published yet.
     await f.admin.mutation(api.landings.saveDraft, { storeId: f.storeId, template: 'classic', draft: content });
@@ -88,10 +90,13 @@ describe('the custom landing', () => {
     expect(await home(f)).toBe('custom');
     expect(await live(f)).toEqual({ classic: false, custom: true, quiz: true });
     await publishClassic(f);
-    expect(await home(f)).toBe('landing');
-    // One of the two at a time; the quiz is never touched.
-    expect(await live(f)).toEqual({ classic: true, custom: false, quiz: true });
+    // The custom landing keeps the address; the classic one is published behind it and the quiz is never touched.
+    expect(await home(f)).toBe('custom');
+    expect(await live(f)).toEqual({ classic: true, custom: true, quiz: true });
     expect(await f.admin.query(api.landings.list, { storeId: f.storeId })).toHaveLength(3);
+    await unpublish(f, 'custom');
+    expect(await home(f)).toBe('landing');
+    expect(await live(f)).toEqual({ classic: true, custom: false, quiz: true });
     await unpublish(f, 'quiz');
     expect(await live(f)).toEqual({ classic: true, custom: false, quiz: false });
     await f.admin.mutation(api.quizzes.publish, { storeId: f.storeId });
@@ -99,7 +104,6 @@ describe('the custom landing', () => {
     expect(await home(f)).toBe('quiz');
     // The classic editor keeps reading its own row, not the custom one.
     expect((await f.admin.query(api.landings.getForStore, { storeId: f.storeId })).template).toBe('classic');
-    expect(await f.admin.query(api.landings.cloneSources, { storeId: f.storeId })).toEqual([]);
   });
 
   it('takes the checkout texts live with it while no classic landing is published', async () => {
@@ -107,17 +111,6 @@ describe('the custom landing', () => {
     await saveCustom(f);
     await publishCustom(f);
     expect(await f.t.query(api.storefront.getCheckout, { subdomain: 'guide' })).toMatchObject({ home: 'custom', offer: { main: { price: 1700 } } });
-  });
-
-  it('leaves a pending translation alone when it publishes', async () => {
-    const f = await fixture();
-    await f.t.run(ctx => ctx.db.patch(f.storeId, { draftLanguage: 'pt' }));
-    await saveCustom(f);
-    await publishCustom(f);
-    const store = await f.t.run(ctx => ctx.db.get(f.storeId));
-    expect(store).toMatchObject({ language: 'es', draftLanguage: 'pt' });
-    expect(await f.t.query(api.storefront.getCustom, { subdomain: 'guide' })).toMatchObject({ store: { language: 'es' } });
-    expect(await home(f)).toBe('custom');
   });
 
   it('counts as published in the store list and never takes the orders of the checkout on its own', async () => {
@@ -171,27 +164,41 @@ describe('the custom landing', () => {
   });
 });
 
-describe('one address, one landing', () => {
+describe('one address, the custom landing ahead of the classic one in its language', () => {
   const saveClassic = (f, draft = content) => f.admin.mutation(api.landings.saveDraft, { storeId: f.storeId, template: 'classic', draft });
   const rowOf = async (f, template) => (await f.admin.query(api.landings.list, { storeId: f.storeId })).find(row => template === 'classic' ? row.template !== 'custom' && row.template !== 'quiz' : row.template === template);
+  const editor = (f, storeId = f.storeId) => f.admin.query(api.custom_landings.get, { storeId });
+  const htmlRows = f => f.t.run(ctx => ctx.db.query('customLandingHtml').collect());
 
-  it('replaces the classic landing with the custom one at the same address, and keeps the classic draft', async () => {
+  it('shows the custom landing instead of the classic one only in the stores of its language, and the classic one again once unpublished', async () => {
     const f = await fixture();
+    const portuguese = await openPortuguese(f);
     await saveClassic(f);
     await publishClassic(f);
     expect(await homeLanding(f)).toEqual({ kind: 'classic', title: content.hero.title });
     await saveCustom(f);
-    expect(await f.admin.query(api.custom_landings.get, { storeId: f.storeId })).toMatchObject({ classicLive: true, live: false });
+    expect(await editor(f)).toMatchObject({ classicLive: true, live: false });
     await publishCustom(f);
     expect(await homeLanding(f)).toEqual({ kind: 'custom', title: BIBLIA });
-    expect(await f.t.query(api.storefront.getLanding, { subdomain: 'guide' })).toBeNull();
+    expect(await home(f)).toBe('custom');
+    // The classic landing stays published, with its draft: the other languages of the offer show it.
     const classic = await rowOf(f, 'classic');
-    expect(classic).toMatchObject({ draft: { hero: { title: content.hero.title } } });
-    expect(classic.published).toBeUndefined();
-    expect(await f.admin.query(api.custom_landings.get, { storeId: f.storeId })).toMatchObject({ classicLive: false, live: true, pending: false });
+    expect(classic).toMatchObject({ draft: { hero: { title: content.hero.title } }, published: { hero: { title: content.hero.title } } });
+    expect(await editor(f)).toMatchObject({ classicLive: true, live: true, pending: false });
+    expect(await homeLanding(f, 'guide-pt')).toEqual({ kind: 'classic', title: content.hero.title });
+    expect(await home(f, 'guide-pt')).toBe('landing');
+    expect(await f.t.query(api.storefront.getCustom, { subdomain: 'guide-pt' })).toBeNull();
+    // The HTML belongs to its language: the Portuguese store has none, and does not list the Spanish row.
+    expect(await editor(f, portuguese)).toMatchObject({ html: '', live: false, classicLive: true, language: 'pt' });
+    expect((await f.admin.query(api.landings.list, { storeId: portuguese })).map(row => row.template)).toEqual(['classic']);
+    // Unpublishing the custom landing brings the classic one back in its language.
+    await unpublish(f, 'custom');
+    expect(await homeLanding(f)).toEqual({ kind: 'classic', title: content.hero.title });
+    expect(await home(f)).toBe('landing');
+    expect(await homeLanding(f, 'guide-pt')).toEqual({ kind: 'classic', title: content.hero.title });
   });
 
-  it('replaces the custom landing with the classic one and keeps its HTML, even when draft and publication are one document', async () => {
+  it('stays live with its HTML when the classic landing is published, even when draft and publication are one document', async () => {
     const f = await fixture();
     await saveCustom(f);
     await publishCustom(f);
@@ -199,16 +206,22 @@ describe('one address, one landing', () => {
     expect(custom.customDraftId).toBe(custom.customPublicationId);
     await saveClassic(f);
     await publishClassic(f);
+    expect(await homeLanding(f)).toEqual({ kind: 'custom', title: BIBLIA });
+    expect(await classicTitle(f)).toBe(content.hero.title);
+    expect(await editor(f)).toMatchObject({ html: BIBLIA, live: true, pending: false, classicLive: true });
+    expect(await htmlRows(f)).toHaveLength(1);
+    // Unpublished, the classic landing is back and the HTML stays as the draft.
+    await unpublish(f, 'custom');
     expect(await homeLanding(f)).toEqual({ kind: 'classic', title: content.hero.title });
     expect(await f.t.query(api.storefront.getCustom, { subdomain: 'guide' })).toBeNull();
-    expect(await f.admin.query(api.custom_landings.get, { storeId: f.storeId })).toMatchObject({ html: BIBLIA, live: false, classicLive: true });
-    expect(await f.t.run(ctx => ctx.db.query('customLandingHtml').collect())).toHaveLength(1);
+    expect(await editor(f)).toMatchObject({ html: BIBLIA, live: false, classicLive: true });
+    expect(await htmlRows(f)).toHaveLength(1);
     // With a draft newer than what was live, the old publication goes and the draft stays.
     await publishCustom(f);
     await saveCustom(f, '<a href="/checkout">{{price}}</a>');
-    await publishClassic(f);
-    expect(await f.admin.query(api.custom_landings.get, { storeId: f.storeId })).toMatchObject({ html: '<a href="/checkout">{{price}}</a>', live: false });
-    expect(await f.t.run(ctx => ctx.db.query('customLandingHtml').collect())).toHaveLength(1);
+    await unpublish(f, 'custom');
+    expect(await editor(f)).toMatchObject({ html: '<a href="/checkout">{{price}}</a>', live: false });
+    expect(await htmlRows(f)).toHaveLength(1);
     // And back again, from its own draft.
     await publishCustom(f);
     expect(await homeLanding(f)).toEqual({ kind: 'custom', title: '<a href="/checkout">{{price}}</a>' });
@@ -225,10 +238,11 @@ describe('one address, one landing', () => {
     await saveClassic(f, { ...content, hero: { ...content.hero, title: 'Otro título' } });
     await saveCustom(f, BIBLIA);
     expect(await homeLanding(f)).toEqual({ kind: 'custom', title: '<a href="/checkout">{{price}}</a>' });
-    expect(await f.t.query(api.storefront.getLanding, { subdomain: 'guide' })).toBeNull();
+    // The classic landing behind it is still the one that was published.
+    expect(await classicTitle(f)).toBe(content.hero.title);
   });
 
-  it('keeps the live landing when the other one fails to publish', async () => {
+  it('keeps what is live when a landing fails to publish', async () => {
     const f = await fixture();
     await saveClassic(f);
     await publishClassic(f);
@@ -237,39 +251,43 @@ describe('one address, one landing', () => {
     await f.t.run(async ctx => { const row = (await ctx.db.query('landings').collect()).find(item => item.template === 'custom'); await ctx.db.patch(row.customDraftId, { html: '<p>{{price}}</p>' }); });
     await expect(publishCustom(f)).rejects.toThrow('/checkout');
     expect(await homeLanding(f)).toEqual({ kind: 'classic', title: content.hero.title });
+    expect(await live(f)).toEqual({ classic: true, custom: false, quiz: false });
     await saveCustom(f);
     await publishCustom(f);
     // The other way: a classic draft without its main title.
     await saveClassic(f, { ...content, hero: { ...content.hero, title: '' } });
     await expect(publishClassic(f)).rejects.toThrow('título principal');
     expect(await homeLanding(f)).toEqual({ kind: 'custom', title: BIBLIA });
-    expect(await live(f)).toEqual({ classic: false, custom: true, quiz: false });
+    expect(await classicTitle(f)).toBe(content.hero.title);
+    expect(await live(f)).toEqual({ classic: true, custom: true, quiz: false });
   });
 
-  it('ends with exactly one live landing when both publish at once', async () => {
+  it('ends with both published and the custom one at the address when both publish at once', async () => {
     const f = await fixture();
     await saveClassic(f);
     await saveCustom(f);
     await Promise.all([publishClassic(f), publishCustom(f)]);
-    const state = await live(f);
-    expect(state.classic !== state.custom).toBe(true);
-    expect((await homeLanding(f)).kind).toBe(state.classic ? 'classic' : 'custom');
+    expect(await live(f)).toEqual({ classic: true, custom: true, quiz: false });
+    expect((await homeLanding(f)).kind).toBe('custom');
     await Promise.all([publishCustom(f), publishClassic(f)]);
-    const again = await live(f);
-    expect(again.classic !== again.custom).toBe(true);
-    expect(await f.admin.query(api.custom_landings.get, { storeId: f.storeId })).toMatchObject({ html: BIBLIA });
+    expect(await live(f)).toEqual({ classic: true, custom: true, quiz: false });
+    expect((await homeLanding(f)).kind).toBe('custom');
+    expect(await editor(f)).toMatchObject({ html: BIBLIA, live: true, classicLive: true });
+    expect(await htmlRows(f)).toHaveLength(1);
   });
 
-  it('leaves the checkout texts as buyers see them when the custom landing replaces the classic one', async () => {
+  it('leaves the checkout texts as buyers see them when the custom landing takes the place of the classic one', async () => {
     const f = await fixture();
     await saveClassic(f);
     await publishClassic(f);
-    const before = (await f.t.run(ctx => ctx.db.get(f.storeId))).purchasePublished;
+    const published = async () => (await f.admin.query(api.offers.get, { id: f.offerId })).purchasePublished;
+    const before = await published();
+    expect(before).toMatchObject({ hero: { title: content.hero.title } });
     // A change saved in Checkout and not published there.
     await f.admin.mutation(api.landings.savePurchaseDraft, { storeId: f.storeId, content: { ...content, checkout: { pay: 'Texto sin publicar {importe}' } } });
     await saveCustom(f);
     await publishCustom(f);
-    expect((await f.t.run(ctx => ctx.db.get(f.storeId))).purchasePublished).toEqual(before);
+    expect(await published()).toEqual(before);
   });
 
   it('lets a buyer who opened the checkout from one landing pay after the seller switches to the other', async () => {
@@ -279,8 +297,10 @@ describe('one address, one landing', () => {
     await publishClassic(f);
     await saveCustom(f);
     await publishCustom(f);
+    // Opened from the classic landing before the custom one took its place.
     await buy(f, 'classic');
-    await publishClassic(f);
+    await unpublish(f, 'custom');
+    // Opened from the custom landing before the classic one came back.
     await buy(f, 'custom');
     const rows = await f.admin.query(api.landings.list, { storeId: f.storeId });
     const orders = await f.t.run(ctx => ctx.db.query('orders').collect());
@@ -288,5 +308,6 @@ describe('one address, one landing', () => {
     // With neither live there is no landing to buy from.
     await unpublish(f, 'classic');
     await expect(buy(f, 'classic')).rejects.toThrow();
+    await expect(buy(f, 'custom')).rejects.toThrow();
   });
 });

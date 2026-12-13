@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { api } from './api';
-import { backend, signedIn, product, content, mockStripe, claudeReply, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, openStore, content, mockStripe, claudeReply, WEBHOOK_SECRET } from './helpers';
 import { createAdvancedQuizTemplate, createQuizTemplate, initialSession, validateAnswer } from '../shared/quiz.js';
 import { QUIZ_COPY, quizCopy, quizError, quizLanguage } from '../shared/quiz-copy.js';
 import { EMPTY_CONTENT } from '../src/templates/content.js';
@@ -17,9 +17,8 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 async function fixture(store = {}) {
   const t = backend(), admin = await signedIn(t, ADMIN);
-  const main = await admin.mutation(api.products.create, product('Guía', 'guide'));
-  const storeId = await admin.mutation(api.stores.create, { language: 'en', name: 'Tienda', status: 'active', currency: 'usd', offer: { mainProductId: main, price: 2700, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] }, ...store });
-  return { t, admin, storeId };
+  const opened = await openStore(admin, { name: 'Tienda', main: { key: 'guide', name: 'Guía', price: 2700 }, ...store });
+  return { t, admin, ...opened };
 }
 const saveQuiz = (f, quiz = createQuizTemplate('Guía')) => f.admin.mutation(api.quizzes.save, { storeId: f.storeId, subdomain: 'guide', quiz });
 const publishQuiz = f => f.admin.mutation(api.quizzes.publish, { storeId: f.storeId });
@@ -28,6 +27,12 @@ const checkoutView = f => f.t.query(api.storefront.getCheckout, { subdomain: 'gu
 // A text of the saved content that the checkout view carries, to tell which version is live.
 const withMark = text => ({ ...content, guarantee: { ...content.guarantee, text } });
 const buy = f => f.t.action(api.checkout.start, { subdomain: 'guide', upsellProductIds: [], attemptId: crypto.randomUUID(), via: 'path' });
+// The checkout texts belong to the offer.
+const savedOffer = f => f.admin.query(api.offers.get, { id: f.offerId });
+// A second store of the same offer, in Portuguese (the fixture needs languages: ['es', 'pt']).
+const openPortuguese = f => f.admin.mutation(api.stores.create, { offerId: f.offerId, language: 'pt', currency: 'usd', status: 'active', subdomain: 'guide-pt', prices: f.prices });
+// Claude answering every text it is sent with "PT " in front.
+const mockTranslator = () => vi.stubGlobal('fetch', async (url, init) => claudeReply(JSON.stringify({ items: JSON.parse(JSON.parse(init.body).messages[0].content).map(({ index, text }) => ({ index, text: `PT ${text}` })) })));
 
 describe('a store that sells only through its quiz', () => {
   it('provides the public language before an offer exists and hides draft stores', async () => {
@@ -36,8 +41,6 @@ describe('a store that sells only through its quiz', () => {
     const language = () => f.t.query(api.storefront.getLanguage, { subdomain: 'guide' });
     expect(await checkoutView(f)).toBeNull();
     expect(await language()).toBe('lt');
-    await f.t.run(ctx => ctx.db.patch(f.storeId, { language: undefined }));
-    expect(await language()).toBe('en');
     await f.t.run(ctx => ctx.db.patch(f.storeId, { status: 'draft' }));
     expect(await language()).toBeNull();
     expect(await f.t.query(api.storefront.getLanguage, { subdomain: 'missing' })).toBeNull();
@@ -83,7 +86,7 @@ describe('a store that sells only through its quiz', () => {
     await publishQuiz(f);
     expect((await checkoutView(f)).content.style).toEqual({ accentColor: '#e83e8c', buttonColor: '' });
     // The saved texts keep the landing's own color for the day it is published.
-    expect((await f.t.run(ctx => ctx.db.get(f.storeId))).purchasePublished.style.accentColor).toBe('#f56b20');
+    expect((await savedOffer(f)).purchasePublished.style.accentColor).toBe('#f56b20');
     await f.admin.mutation(api.landings.publish, { storeId: f.storeId });
     expect((await checkoutView(f)).content.style.accentColor).toBe('#f56b20');
   });
@@ -107,29 +110,34 @@ describe('a store that sells only through its quiz', () => {
     const f = await fixture();
     await saveQuiz(f);
     await publishQuiz(f);
-    const live = { ...(await f.t.run(ctx => ctx.db.get(f.storeId))).purchasePublished, guarantee: { ...content.guarantee, text: 'En vivo' } };
-    await f.t.run(ctx => ctx.db.patch(f.storeId, { purchasePublished: live, purchaseDraft: undefined }));
+    const live = { ...(await savedOffer(f)).purchasePublished, guarantee: { ...content.guarantee, text: 'En vivo' } };
+    await f.t.run(ctx => ctx.db.patch(f.offerId, { purchasePublished: live, purchaseDraft: undefined }));
     await publishQuiz(f);
     await f.admin.mutation(api.stores.publishCheckoutTexts, { id: f.storeId });
-    expect((await f.t.run(ctx => ctx.db.get(f.storeId))).purchasePublished.guarantee.text).toBe('En vivo');
+    expect((await savedOffer(f)).purchasePublished.guarantee.text).toBe('En vivo');
   });
 
-  it('translates and saves the checkout texts of a store that has no landing', async () => {
-    const f = await fixture({ language: 'es' });
+  it('shows the saved checkout texts translated in a store of another language that has no landing', async () => {
+    const f = await fixture({ language: 'es', languages: ['es', 'pt'] });
     await saveQuiz(f);
+    await f.admin.mutation(api.landings.savePurchaseDraft, { storeId: f.storeId, content: { ...EMPTY_CONTENT, checkout: { pay: 'Pagar {importe} ahora' } } });
     await publishQuiz(f);
-    vi.stubGlobal('fetch', async (url, init) => claudeReply(JSON.stringify({ items: JSON.parse(JSON.parse(init.body).messages[0].content).map(({ index, text }) => ({ index, text: `PT ${text}` })) })));
-    const { content: translated } = await f.admin.action(api.translations.landing, { storeId: f.storeId, language: 'pt', content: EMPTY_CONTENT });
-    expect(translated.hero.title).toBe('');
-    expect(translated.checkout.paymentLocale).toBe('pt');
-    await f.admin.mutation(api.landings.saveDraft, { storeId: f.storeId, template: 'classic', draft: translated, productLanguage: 'pt' });
-    await publishQuiz(f);
-    const view = await checkoutView(f);
+    await openPortuguese(f);
+    mockTranslator();
+    await f.admin.action(api.translations.translatePending, { offerId: f.offerId, language: 'pt' });
+    const view = await f.t.query(api.storefront.getCheckout, { subdomain: 'guide-pt' });
     expect(view.home).toBe('quiz');
-    // The draft was in Portuguese: publishing moved the store there, and Stripe's form follows the store.
+    // The store sells in Portuguese, and Stripe's form follows the store.
     expect(view.store.language).toBe('pt');
     expect(checkoutConfig(view).paymentLocale).toBe('pt');
+    expect(view.content.hero.title).toBe('');
+    expect(view.content.checkout.pay).toBe('PT Pagar {importe} ahora');
     expect(JSON.stringify(view.content.checkout)).toContain('PT ');
+    // The store in the offer's language shows them as written.
+    const original = await checkoutView(f);
+    expect(original.store.language).toBe('es');
+    expect(checkoutConfig(original).paymentLocale).toBe('es');
+    expect(original.content.checkout.pay).toBe('Pagar {importe} ahora');
   });
 });
 
@@ -155,14 +163,17 @@ describe('a store that sells only through its checkout', () => {
     await expect(buy(f)).rejects.toThrow();
   });
 
-  it('needs the store address, shows the saved texts and never opens for a draft store', async () => {
+  it('needs the store address', async () => {
     const f = await fixture();
     await expect(f.admin.mutation(api.stores.setDirectCheckout, { id: f.storeId, enabled: true })).rejects.toThrow(/subdominio/i);
+  });
+
+  it('shows the saved texts and never opens for a draft store', async () => {
+    const f = await fixture();
     await saveLanding(f, withMark('Mi marca'));
     await f.admin.mutation(api.stores.setDirectCheckout, { id: f.storeId, enabled: true });
     expect(await checkoutView(f)).toMatchObject({ home: 'checkout', content: { guarantee: { text: 'Mi marca' } } });
-    const store = await f.admin.query(api.stores.get, { id: f.storeId });
-    await f.admin.mutation(api.stores.update, { id: f.storeId, name: store.name, status: 'draft', currency: store.currency, offer: store.offer, postPurchase: store.postPurchase, tracking: { metaPixelIds: [] } });
+    await f.admin.mutation(api.stores.setStatus, { id: f.storeId, status: 'draft' });
     expect((await f.admin.query(api.stores.get, { id: f.storeId })).directCheckout).toBe(true);
     expect(await checkoutView(f)).toBeNull();
   });
@@ -213,21 +224,23 @@ describe('the fixed texts of the public quiz', () => {
   });
 });
 
-describe('translating a quiz', () => {
-  it('moves its fixed texts to the new language, and the store with it once the quiz is published', async () => {
-    const f = await fixture({ language: 'es' });
-    vi.stubGlobal('fetch', async (url, init) => claudeReply(JSON.stringify({ items: JSON.parse(JSON.parse(init.body).messages[0].content).map(({ index, text }) => ({ index, text: `PT ${text}` })) })));
-    const { quiz } = await f.admin.action(api.translations.quiz, { storeId: f.storeId, language: 'pt', quiz: createQuizTemplate('Guía') });
-    expect(quiz.identity.language).toBe('pt');
-    // Translating again keeps the language code as a setting, not as a text to translate.
-    const again = await f.admin.action(api.translations.quiz, { storeId: f.storeId, language: 'lt', quiz });
-    expect(again.quiz.identity.language).toBe('lt');
-    await saveQuiz(f, quiz);
-    // One store, one language: it changes only when the translated quiz goes live.
-    expect((await f.t.run(ctx => ctx.db.get(f.storeId))).language).toBe('es');
+describe('a quiz in the stores of its offer', () => {
+  it('names no language of its own: its fixed texts follow the language of each store', async () => {
+    const f = await fixture({ language: 'es', languages: ['es', 'pt'] });
+    const quiz = createQuizTemplate('Guía');
+    await saveQuiz(f, { ...quiz, identity: { ...quiz.identity, language: 'pt' } });
+    // A language written in the quiz is not kept, and publishing it never moves the store.
+    expect((await f.admin.query(api.quizzes.get, { storeId: f.storeId })).quiz.identity.language).toBeUndefined();
     await publishQuiz(f);
-    const started = await f.t.mutation(api.quizzes.start, { subdomain: 'guide', token: crypto.randomUUID() + crypto.randomUUID() });
-    expect(started.language).toBe('pt');
-    expect(quizLanguage(started.quiz, started.language)).toBe('pt');
+    expect((await f.t.run(ctx => ctx.db.get(f.storeId))).language).toBe('es');
+    await openPortuguese(f);
+    const start = subdomain => f.t.mutation(api.quizzes.start, { subdomain, token: crypto.randomUUID() + crypto.randomUUID() });
+    const spanish = await start('guide');
+    expect(spanish.language).toBe('es');
+    expect(spanish.quiz.identity.language).toBeUndefined();
+    expect(quizLanguage(spanish.quiz, spanish.language)).toBe('es');
+    const portuguese = await start('guide-pt');
+    expect(portuguese.language).toBe('pt');
+    expect(quizLanguage(portuguese.quiz, portuguese.language)).toBe('pt');
   });
 });

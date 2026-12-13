@@ -9,9 +9,6 @@ export const STORE_LANGUAGE_CODES = /** @type {(keyof typeof LOCALES)[]} */ (Obj
 export const STORE_LANGUAGES = STORE_LANGUAGE_CODES.map(code => ({ code, ...LOCALES[code].meta, noticeRegion: LOCALES[code].meta.noticeRegion.code }));
 // All catalog languages now have storefronts. Keep one entry per code.
 export const LANGUAGES = STORE_LANGUAGES.map(({ code, name, flag }) => ({ code, name, flag }));
-// Languages the public artifacts are written in (src/artifacts/i18n.js). A store in another
-// language links its artifacts without `?lang=`, so the artifact asks the buyer.
-export const ARTIFACT_LANGUAGE_CODES = /** @type {const} */ (['es', 'en', 'pt']);
 // Only send locales supported by BOTH Checkout Sessions and Stripe.js. A new
 // storefront language defaults to English in Stripe until explicitly verified.
 const STRIPE_CODES = new Set('es en pt lt pl fr ja it de nl fi hr sk el bg sl lv et sv da nb tr ro hu cs ru ko id ms vi th'.split(' '));

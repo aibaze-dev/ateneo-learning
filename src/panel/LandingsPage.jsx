@@ -9,7 +9,8 @@ import { Button } from '@/components/ui/button';
 import { ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
 import { ShareLink } from './StoreDashboardPage.jsx';
 import { QuizPreview } from '@/storefront/Quiz.jsx';
-import { landingName, replacedBy, replaceLabel } from './landing-replace.js';
+import { hiddenBy, replacedBy, replaceLabel } from './landing-replace.js';
+import { useStoreWorkspace, useTranslatePending } from './StoreWorkspace.jsx';
 
 const TYPES = {
   classic: { title: 'Landing clásica', icon: PanelTop, description: 'Tu página de venta completa, con secciones, testimonios y oferta.', edit: 'landing' },
@@ -26,21 +27,31 @@ export default function LandingsPage() {
   const publishQuiz = useMutation(api.quizzes.publish);
   const publishCustom = useMutation(api.customLandings.publish);
   const unpublish = useMutation(api.landings.unpublish);
+  const translatePending = useTranslatePending(useStoreWorkspace().store?.offerId);
   if (rows === undefined || quiz === undefined) return <PageSkeleton label="Cargando landings" />;
-  return <LandingsView storeId={storeId} rows={rows} quiz={quiz}
-    onPublish={type => ({ classic: publishClassic, custom: publishCustom, quiz: publishQuiz })[type]({ storeId })}
+  return <LandingsView storeId={storeId} rows={rows} quiz={quiz} address={quiz?.subdomain ?? ''}
+    onPublish={async type => {
+      // The classic landing and the quiz go live in every language: what is new in them gets
+      // translated first. The custom landing is its own HTML per language.
+      const note = type === 'custom' ? '' : await translatePending();
+      await ({ classic: publishClassic, custom: publishCustom, quiz: publishQuiz })[type]({ storeId });
+      return note;
+    }}
     onUnpublish={type => unpublish({ storeId, type })} />;
 }
 
 // Presentational: receives the landings and the publish actions, so it can be rendered without a backend.
-export function LandingsView({ storeId, rows, quiz, onPublish, onUnpublish }) {
+// `address`: the store's subdomain. The landings belong to the offer; the link is the store's.
+export function LandingsView({ storeId, rows, quiz, address = '', onPublish, onUnpublish }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
+  const [notice, setNotice] = useState('');
   const [preview, setPreview] = useState(false);
   const base = `/panel/tiendas/${storeId}`;
+  // `action` may return a note for the seller (a language that could not be translated).
   const run = async (key, action) => {
-    setBusy(key); setError('');
-    try { await action(); } catch (failure) { setError(errorText(failure, 'No se pudo cambiar la publicación.')); } finally { setBusy(''); }
+    setBusy(key); setError(''); setNotice('');
+    try { setNotice((await action()) || ''); } catch (failure) { setError(errorText(failure, 'No se pudo cambiar la publicación.')); } finally { setBusy(''); }
   };
   const liveCount = rows.filter(row => row.published || row.publicationId || row.customPublicationId).length;
   const total = Object.keys(TYPES).length;
@@ -49,24 +60,25 @@ export function LandingsView({ storeId, rows, quiz, onPublish, onUnpublish }) {
     <header className="landings-heading">
       <p className="text-xs font-semibold tracking-widest text-primary uppercase">Una oferta · tres recorridos</p>
       <h1 className="text-3xl font-semibold tracking-tight">Landings</h1>
-      <p className="max-w-2xl text-sm leading-6 text-muted-foreground">Todas comparten checkout, precios, bonos y entrega. La landing clásica y la custom usan el mismo link, la dirección de la tienda: solo una puede estar publicada y publicar una reemplaza a la otra, con lo que tus anuncios no cambian de link. Las dos guardan su borrador. El quiz se publica aparte; sin landing publicada, la dirección de la tienda abre el quiz.</p>
+      <p className="max-w-2xl text-sm leading-6 text-muted-foreground">Todas comparten checkout, precios, bonos y entrega. La landing clásica y el quiz son de toda la oferta: se publican una vez y cada tienda los muestra en su idioma. La landing custom es HTML propio de este idioma: mientras está publicada, la dirección de las tiendas en este idioma la muestra en lugar de la clásica, con lo que tus anuncios no cambian de link. Sin landing publicada, la dirección de la tienda abre el quiz.</p>
       <p className="text-sm font-medium">{liveCount === 0 ? 'Ninguna publicada todavía' : liveCount === total ? `Las ${total} están publicadas` : `${liveCount} de ${total} ${liveCount === 1 ? 'publicada' : 'publicadas'}`}</p>
     </header>
     <ErrorAlert>{error}</ErrorAlert>
+    {notice && <p className="text-sm leading-6 text-muted-foreground" role="status">{notice}</p>}
     <div className="landings-grid">
-      {Object.keys(TYPES).map(type => <LandingCard key={type} type={type} row={rows.find(item => typeOf(item) === type)} replaces={replacedBy(rows, type)} base={base} busy={busy}
-        previewOpen={type === 'quiz' && preview} canPreviewQuiz={Boolean(quiz)} onTogglePreview={() => setPreview(value => !value)}
-        onPublish={() => run(`publish:${type}`, () => onPublish(type))} onUnpublish={() => run(`unpublish:${type}`, () => onUnpublish(type))} />)}
+      {Object.keys(TYPES).map(type => <LandingCard key={type} type={type} row={rows.find(item => typeOf(item) === type)} replaces={replacedBy(rows, type)} behind={hiddenBy(rows, type)} base={base} address={address} busy={busy}
+        previewOpen={type === 'quiz' && preview} canPreviewQuiz={Boolean(quiz?.view)} onTogglePreview={() => setPreview(value => !value)}
+        onPublish={() => run(`publish:${type}`, () => onPublish(type))} onUnpublish={() => run(`unpublish:${type}`, async () => { await onUnpublish(type); })} />)}
     </div>
-    {preview && quiz && <section className="dashboard-card landings-quiz-preview" aria-labelledby="quiz-preview-title">
+    {preview && quiz?.view && <section className="dashboard-card landings-quiz-preview" aria-labelledby="quiz-preview-title">
       <div className="flex items-center justify-between gap-3 border-b p-4"><h2 id="quiz-preview-title" className="font-semibold">Vista previa del quiz</h2>
         <Button type="button" variant="ghost" size="icon" aria-label="Cerrar vista previa" onClick={() => setPreview(false)}><X aria-hidden="true" /></Button></div>
-      <QuizPreview quiz={quiz.quiz} view={quiz.view} />
+      <QuizPreview quiz={quiz.preview} view={quiz.view} />
     </section>}
   </div>;
 }
 
-function LandingCard({ type, row, replaces, base, busy, previewOpen, canPreviewQuiz, onTogglePreview, onPublish, onUnpublish }) {
+function LandingCard({ type, row, replaces, behind, base, address, busy, previewOpen, canPreviewQuiz, onTogglePreview, onPublish, onUnpublish }) {
   const [confirming, setConfirming] = useState(false);
   const config = TYPES[type];
   const Icon = config.icon;
@@ -75,7 +87,7 @@ function LandingCard({ type, row, replaces, base, busy, previewOpen, canPreviewQ
   const pending = live && (type === 'classic' ? row.draft && JSON.stringify(row.published) !== JSON.stringify(row.draft) : type === 'custom' && row.customDraftId !== row.customPublicationId);
   const status = live ? (pending ? 'Publicada · con cambios' : 'Publicada') : row ? 'Borrador' : 'Sin configurar';
   // The classic and the custom landing answer at the store's address; the quiz at /quiz.
-  const url = row ? `${landingUrls(row.subdomain).path}${type === 'quiz' ? '/quiz' : ''}` : '';
+  const url = row && address ? `${landingUrls(address).path}${type === 'quiz' ? '/quiz' : ''}` : '';
   // The quiz keeps no published copy to compare, so a live quiz never asks to publish.
   const needsPublish = Boolean(row) && (!live || pending);
   const publishing = busy === `publish:${type}`;
@@ -95,7 +107,8 @@ function LandingCard({ type, row, replaces, base, busy, previewOpen, canPreviewQ
       <div className="landing-card-meta">
         <p>{live
           ? `${row.publishedAt ? `Publicada el ${formatDate(row.publishedAt)}.` : 'Publicada.'}${pending ? ' Hay cambios en el borrador que todavía no se ven en el link.' : ''}`
-          : replaces ? `El link de la tienda muestra ahora la landing ${landingName(replaces)}. Al publicar esta, la reemplaza en el mismo link y la otra queda como borrador.` : 'El link se activa cuando publicás el borrador.'}</p>
+          : replaces ? 'El link de la tienda muestra ahora la landing clásica. Al publicar esta, pasa a mostrarse en su lugar en las tiendas de este idioma; la clásica sigue publicada para los demás.'
+            : behind ? 'En este idioma el link de la tienda muestra la landing custom. Esta se ve en los demás idiomas, y en este cuando despubliques la custom.' : address ? 'El link se activa cuando publicás el borrador.' : 'Esta tienda todavía no tiene dirección pública: definí su subdominio en Configuración.'}</p>
         {live && !confirming && <button type="button" className="landing-card-unpublish" disabled={Boolean(busy)} onClick={() => setConfirming(true)}>Despublicar</button>}
       </div>
     </> : <div className="landing-card-empty">
@@ -110,12 +123,12 @@ function LandingCard({ type, row, replaces, base, busy, previewOpen, canPreviewQ
           : <Button type="button" variant="outline" aria-expanded={previewOpen} disabled={!canPreviewQuiz} onClick={onTogglePreview}><Eye aria-hidden="true" />{previewOpen ? 'Ocultar vista previa' : 'Vista previa'}</Button>)}
       </div>
       {row && <Button type="button" variant={needsPublish ? 'default' : 'outline'} disabled={Boolean(busy)} onClick={onPublish}>
-        {publishing ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Rocket aria-hidden="true" />}{publishing ? 'Publicando…' : live ? 'Publicar cambios' : replaces ? replaceLabel(replaces) : 'Publicar'}
+        {publishing ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Rocket aria-hidden="true" />}{publishing ? (type === 'custom' ? 'Publicando…' : 'Traduciendo y publicando…') : live ? 'Publicar cambios' : replaces ? replaceLabel(replaces) : 'Publicar'}
       </Button>}
     </div>
 
     {live && confirming && <div className="landing-card-confirm" role="alertdialog" aria-labelledby={`unpublish-${type}`}>
-      <p id={`unpublish-${type}`} className="text-sm leading-6">¿Despublicar {config.title.toLowerCase()}? El link deja de funcionar para tus visitantes. El borrador se conserva y podés volver a publicarlo.</p>
+      <p id={`unpublish-${type}`} className="text-sm leading-6">¿Despublicar {config.title.toLowerCase()}? {type === 'custom' ? 'Deja de verse en las tiendas de este idioma' : 'Deja de verse en todas las tiendas de la oferta, en cada idioma'}: su link deja de funcionar para tus visitantes. El borrador se conserva y podés volver a publicarlo.</p>
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="destructive" disabled={Boolean(busy)} onClick={async () => { await onUnpublish(); setConfirming(false); }}>{unpublishing && <LoaderCircle className="animate-spin" aria-hidden="true" />}{unpublishing ? 'Despublicando…' : 'Sí, despublicar'}</Button>
         <Button type="button" variant="outline" disabled={Boolean(busy)} onClick={() => setConfirming(false)}>Cancelar</Button>

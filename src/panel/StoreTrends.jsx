@@ -54,7 +54,7 @@ export default function StoreTrends({ stores, data }) {
   const ids = compared.map(row => row.store._id);
   const rest = active.length - compared.length;
   const series = [
-    ...compared.map(row => ({ id: row.store._id, name: row.store.name, color: color(slots.get(row.store._id)) })),
+    ...compared.map(row => ({ id: row.store._id, name: row.store.label ?? row.store.name, color: color(slots.get(row.store._id)) })),
     ...(rest > 0 ? [OTHERS] : []),
   ];
   const full = slots.size >= MAX_COMPARED_STORES;

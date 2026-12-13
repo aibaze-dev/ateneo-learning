@@ -16,28 +16,6 @@ export function deliverableSummary(deliverables = []) {
   return parts.join(' · ');
 }
 
-export function CatalogHeader({ eyebrow, icon: Icon, title, description, stats = [], action }) {
-  return <header className="catalog-hero">
-    <div className="relative z-10 flex flex-wrap items-end justify-between gap-6">
-      <div className="max-w-2xl space-y-3">
-        <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-[0.16em] text-primary uppercase">{Icon && <Icon className="size-4" aria-hidden="true" />}{eyebrow}</p>
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h1>
-        <p className="text-sm leading-7 text-muted-foreground">{description}</p>
-      </div>
-      {action}
-    </div>
-    {stats.length > 0 && <dl className="relative z-10 mt-6 flex flex-wrap gap-2">
-      {stats.map(stat => <div key={stat.label} className="catalog-stat"><dt className="text-muted-foreground">{stat.label}</dt><dd className="font-semibold text-foreground">{stat.value}</dd></div>)}
-    </dl>}
-  </header>;
-}
-
-export function StatusPill({ status, configured = true }) {
-  const state = !configured ? 'draft' : status === 'active' ? 'active' : 'archived';
-  const label = state === 'draft' ? 'Sin configurar' : state === 'active' ? 'Activo' : 'Archivado';
-  return <span className="catalog-status" data-state={state}><span aria-hidden="true" />{label}</span>;
-}
-
 // Cover image or a typographic placeholder that keeps the grid balanced.
 export function CoverArt({ src, title, variant = 'book', className }) {
   const Icon = variant === 'book' ? BookOpen : Sparkles;

@@ -1,4 +1,4 @@
-import { storeProductName } from '../shared/artifact-registry.js';
+import { offerProducts, withRole } from './lib/sale';
 import { splitHeroTitle } from '../shared/classic-design.js';
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
@@ -12,7 +12,7 @@ import { DEFAULT_MODEL, generateJson } from './lib/claude';
 import { requireAdmin } from './lib/permissions';
 import { cleanText, fail } from './lib/validation';
 import { PROMOTION_COPY, ACTIVITY_COPY } from '../shared/landing-copy.js';
-import { STORE_LANGUAGE_CHOICES, writingLanguage } from '../shared/languages.js';
+import { writingLanguage } from '../shared/languages.js';
 
 const ICONS = ['check', 'book', 'target', 'growth', 'strength', 'brain', 'settings', 'cart', 'mail', 'sparkles', 'clock', 'wallet', 'grid', 'heart', 'star', 'bolt', 'gift', 'shield'];
 // Opt-in sections: the copy is always written, the seller decides which ones show.
@@ -68,7 +68,7 @@ const SCHEMA = object({
 const writingInstructions = (external = false, language = 'en') => `Sos redactor publicitario de páginas de venta de ebooks. Escribís los textos de una landing a partir de las respuestas del vendedor.
 
 Reglas:
-- Redactá todo el contenido público ${external ? 'en el idioma elegido para todo el recorrido. Conservá las marcas y los nombres propios' : 'en ' + writingLanguage(language) + ', aunque las respuestas del vendedor estén en otro idioma. Conservá los nombres propios y de productos'}.
+- Redactá todo el contenido público ${external ? 'en el idioma original de la oferta, indicado más arriba. Conservá las marcas y los nombres propios' : 'en ' + writingLanguage(language) + ', aunque las respuestas del vendedor estén en otro idioma. Conservá los nombres propios y de productos'}.
 - Usá solo la información recibida, salvo los testimonios ilustrativos solicitados en socialProof. No inventes cifras, estadísticas, credenciales, premios, precios, descuentos, plazos ni resultados garantizados.
 - No prometas resultados médicos, financieros ni legales.
 - Texto plano: sin markdown, sin emojis y sin comillas alrededor de los textos. Única excepción: en los títulos de sección y en closing.title podés envolver UNA frase corta entre asteriscos simples para resaltarla (*así*); en introduction.text y about.text podés usar además **dobles** para negrita, con moderación.
@@ -232,16 +232,18 @@ export function draftFromModel(raw: any, guaranteeDays?: number, postPurchase?: 
 async function loadOffer(ctx: any, storeId: any): Promise<Offer> {
   await requireAdmin(ctx);
   const store = await ctx.db.get(storeId);
-  const main = store && await ctx.db.get(store.offer.mainProductId);
-  if (!store || !main) fail('Elegí el producto principal de la tienda antes de usar el asistente.');
-  const bonuses = await Promise.all(store.offer.bonuses.map((bonus: any) => ctx.db.get(bonus.productId)));
-  const postProduct = store.postPurchase.enabled && store.postPurchase.productId ? await ctx.db.get(store.postPurchase.productId) : null;
+  const offer = store && await ctx.db.get(store.offerId);
+  const products = store ? await offerProducts(ctx, store.offerId) : [];
+  const main = withRole(products, 'main')[0];
+  if (!store || !offer || !main) fail('Agregá el producto principal de la oferta antes de usar el asistente.');
+  const bonuses = withRole(products, 'bonus');
+  const postProduct = offer.postPurchase.enabled ? withRole(products, 'post_purchase')[0] ?? null : null;
   return {
-    language: store.draftLanguage ?? store.language ?? 'en',
-    storeName: store.name,
-    product: { name: storeProductName(main, store.language), description: main.description.slice(0, 2000) },
-    bonuses: bonuses.flatMap((bonus: any) => (bonus ? [storeProductName(bonus, store.language)] : [])),
-    ...(postProduct ? { postPurchase: { name: storeProductName(postProduct, store.language), description: postProduct.description.slice(0, 2000), hasDownsell: Boolean(store.postPurchase.downsellPercent) } } : {}),
+    language: offer.sourceLanguage,
+    storeName: offer.name,
+    product: { name: main.name, description: main.description.slice(0, 2000) },
+    bonuses: bonuses.map(bonus => bonus.name),
+    ...(postProduct ? { postPurchase: { name: postProduct.name, description: postProduct.description.slice(0, 2000), hasDownsell: Boolean(offer.postPurchase.downsellPercent) } } : {}),
   };
 }
 
@@ -291,7 +293,7 @@ async function jsonBase(ctx: QueryCtx, args: {
   const sources = await readOfferSources(ctx, args);
   const saved = args.content ?? (await forStore(ctx, args.storeId))?.draft;
   const content = prepareLandingCopy(normalizeContent(saved) as typeof landingContent.type, sources);
-  return { content, language: sources.language ?? (content.checkout.paymentLocale === 'auto' ? 'en' : content.checkout.paymentLocale) };
+  return { content, language: sources.language };
 }
 export const importContext = internalQuery({ args: jsonArgs, handler: jsonBase });
 
@@ -299,7 +301,7 @@ export const importContext = internalQuery({ args: jsonArgs, handler: jsonBase }
 export function importPromptText(offer: Offer, template: Record<string, any>) {
   return `Necesito que escribas todos los textos de la landing de venta de mi ebook y me los devuelvas como un único JSON.
 
-Si pido traducir la landing que ya está escrita, preguntame solo el idioma si falta. Para crear o reescribir la landing, preguntame en un solo mensaje lo que te falte de esta lista. Si ya te lo conté en esta conversación, no lo vuelvas a preguntar:
+Para crear o reescribir la landing, preguntame en un solo mensaje lo que te falte de esta lista. Si ya te lo conté en esta conversación, no lo vuelvas a preguntar:
 1. ¿Para quién es el ebook? (edad, situación, nivel de experiencia)
 2. ¿Qué problema le resuelve?
 3. ¿Qué logra el lector después de leerlo?
@@ -308,7 +310,8 @@ Si pido traducir la landing que ya está escrita, preguntame solo el idioma si f
 6. Tono de los textos: cercano, profesional o enérgico.
 7. Días de garantía (opcional; si no hay, no se menciona ninguna garantía).
 8. ¿Qué secciones opcionales querés sumar? Podés elegir varias, todas o ninguna: ${Object.values(OPTIONAL_SECTIONS).join('; ')}.
-9. ¿En qué idioma querés todo el recorrido? Idioma sugerido: ${template.language}. Opciones: ${STORE_LANGUAGE_CHOICES}. Si solo pido traducir el contenido existente, conservá su sentido, su orden, sus secciones y los días de garantía.
+
+Idioma: escribí todo el recorrido en ${writingLanguage(template.language)}, el idioma original de la oferta. No lo traduzcas a otro: cada mercado de la oferta lo recibe traducido por su cuenta.
 
 Datos de la tienda:
 ${[...offerLines(offer), `Tienda: ${offer.storeName}`].filter(Boolean).join('\n')}
@@ -318,9 +321,9 @@ ${writingInstructions(true)}
 
 Formato de la respuesta:
 - Respondé solo con el JSON: sin texto antes ni después. Si tu interfaz lo permite, ponelo en un bloque de código para copiarlo fácil.
-- Conservá formatVersion en 2. En language poné el código elegido. Usá las claves de la plantilla y redactá todo el recorrido, desde la landing, combo y ofertas hasta los avisos de salida, checkout, /oferta, pop-up final, /gracias, entrega y post-compra. Incluí etiquetas, botones, errores, avisos y textos de accesibilidad.
-- En offerProducts respetá las claves de los productos y bonos. Adaptá sus títulos comerciales y la descripción al idioma elegido sin cambiar marcas. En todos los textos conservá exactamente los marcadores entre llaves, incluidos {codigo}, {producto}, {porcentaje} y {porcentajeFinal}.
-- La plantilla contiene los textos actuales. Para una traducción conservá también los campos opcionales vacíos. Para generar contenido nuevo, completá las secciones usando solo datos reales; dejá vacíos los textos comerciales opcionales que no correspondan. Traducí siempre las etiquetas y los botones de interfaz incluidos en la plantilla, aunque la sección esté desactivada.
+- Conservá formatVersion en 2. Dejá language en ${template.language}. Usá las claves de la plantilla y redactá todo el recorrido, desde la landing, combo y ofertas hasta los avisos de salida, checkout, /oferta, pop-up final, /gracias, entrega y post-compra. Incluí etiquetas, botones, errores, avisos y textos de accesibilidad.
+- En offerProducts respetá las claves de los productos y bonos. Escribí sus títulos comerciales y la descripción en ese idioma, sin cambiar marcas. En todos los textos conservá exactamente los marcadores entre llaves, incluidos {codigo}, {producto}, {porcentaje} y {porcentajeFinal}.
+- La plantilla contiene los textos actuales. Para generar contenido nuevo, completá las secciones usando solo datos reales; dejá vacíos los textos comerciales opcionales que no correspondan. Traducí siempre las etiquetas y los botones de interfaz incluidos en la plantilla, aunque la sección esté desactivada.
 - Listas: estos son los campos de una fila de cada sección (chips para hero y bonuses; items para las demás): ${JSON.stringify(landingJsonListExamples)}. En socialProof conservá sourceIndex en cada testimonio existente; solo los ejemplos nuevos van sin sourceIndex.
 - enabled: true o false (sin comillas) en ${Object.keys(OPTIONAL_SECTIONS).join(', ')}, según la respuesta a la pregunta 8.
 - guaranteeDays: número entero de días de garantía (1 a 365), o 0 si no hay garantía.
@@ -361,9 +364,9 @@ export const importJson = action({
     if (raw.formatVersion !== undefined && raw.formatVersion !== 2) fail('Versión de JSON desconocida. Usá la plantilla de Pegar JSON.');
     if (raw.formatVersion === 2 || ['checkout', 'offerProducts', 'postLabels', 'backPopup', 'landingExit', 'labels', 'combo'].some(key => Object.hasOwn(raw, key))) {
       const { content, language }: Awaited<ReturnType<typeof jsonBase>> = await ctx.runQuery(internal.landing_wizard.importContext, args);
-      // language: the one the product texts are written in, for saveDraft's productLanguage.
-      // applyLandingJson has already rejected an unknown raw.language.
-      return { importedContent: applyLandingJson(content, raw, ICONS, language), language: raw.language ?? language };
+      // The landing is written in the offer's language; the other stores get it translated.
+      if (raw.language && raw.language !== language) fail('El JSON está en otro idioma que la oferta. Pedilo en el idioma original de la oferta: las demás tiendas lo reciben traducido.');
+      return { importedContent: applyLandingJson(content, raw, ICONS, language), language };
     }
     const offer: Offer = await ctx.runQuery(internal.landing_wizard.offerContext, { storeId: args.storeId });
     const days = Number(raw.guaranteeDays);

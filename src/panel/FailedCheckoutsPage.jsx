@@ -10,12 +10,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { EmptyState, PageSkeleton } from '@/components/Field.jsx';
 import { useStoreWorkspace } from './StoreWorkspace.jsx';
 import { EMAIL_STATES, emailState, hasError, summarize } from './recovery-status.js';
+import { RECOVERY_PAUSE_MS } from '../../shared/recovery.js';
 import { cn } from '@/lib/utils.js';
 
 const DAY_MS = 86_400_000;
 const PERIODS = { 7: '7 días', 30: '30 días', all: 'Todo' };
 const STATE_ICONS = { sent: CircleCheck, scheduled: Clock3, sending: LoaderCircle, bought: ShoppingBag, omitted: Ban, error: CircleAlert };
-const EMAIL_TITLES = [['Primer email', 'A los 40 minutos'], ['Segundo email', 'A las 24 horas, si no compró']];
+// One per email of shared/recovery.js's RECOVERY_DELAYS_MS.
+const EMAIL_TITLES = [['Primer email', 'A los 40 minutos'], ['Segundo email', 'A las 24 horas, si no compró'], ['Tercer email', 'A los 7 días, si no compró']];
 
 // Campaign and ad of the link that brought the person, when the order has them.
 const campaignLabel = attribution => attribution ? [attribution.campaign || attribution.campaignId, attribution.content || attribution.adId].filter(Boolean).join(' › ') || attribution.source || '' : '';
@@ -79,25 +81,25 @@ export function FailedCheckouts({ data, now }) {
   return <div className="space-y-6">
     <div className="space-y-1">
       <h1 className="text-3xl font-semibold tracking-tight">Checkouts fallidos</h1>
-      <p className="max-w-3xl text-sm leading-6 text-muted-foreground">Quien deja su email en el checkout y no paga recibe dos emails automáticos: uno a los 40 minutos de que vence y otro a las 24 horas si todavía no compró. Acá ves si están saliendo.</p>
+      <p className="max-w-3xl text-sm leading-6 text-muted-foreground">Quien deja su email en el checkout y no paga recibe hasta tres emails automáticos: uno a los 40 minutos de que vence, otro a las 24 horas y el último a los 7 días, mientras no haya comprado. Acá ves si están saliendo.</p>
     </div>
 
     {data === undefined && <PageSkeleton label="Cargando checkouts fallidos" />}
     {data && <>
       {!data.configured && <Alert variant="destructive"><CircleAlert aria-hidden="true" /><AlertTitle>Los emails no están saliendo</AlertTitle><AlertDescription><p>Falta configurar <code>RESEND_API_KEY</code> y <code>EMAIL_FROM</code> en Convex.</p></AlertDescription></Alert>}
-      {data.rows.length === 0 && <EmptyState title="Todavía no hay emails para enviar"><p>Cuando alguien deje su email en el checkout y el pago venza, aparece acá con sus dos envíos.</p></EmptyState>}
+      {data.rows.length === 0 && <EmptyState title="Todavía no hay emails para enviar"><p>Cuando alguien deje su email en el checkout y el pago venza, aparece acá con sus tres envíos.</p></EmptyState>}
       {data.rows.length > 0 && <>
         <Segmented label="Período" options={PERIODS} value={period} onChange={setPeriod} />
         {summary.total > 0 && <>
           {summary.errors > 0
             ? <Alert variant="destructive"><CircleAlert aria-hidden="true" /><AlertTitle>{summary.errors === 1 ? '1 email no salió' : `${summary.errors} emails no salieron`}</AlertTitle><AlertDescription><p>{summary.errors === 1 ? 'El motivo está' : 'Los motivos están'} en la lista de abajo, en «Con error».</p></AlertDescription></Alert>
             : data.configured && <Alert role="status"><CircleCheck className="order-status text-(--order-color)!" data-order-status="paid" aria-hidden="true" /><AlertTitle>Todo en orden</AlertTitle><AlertDescription><p>Ningún email falló en este período.</p></AlertDescription></Alert>}
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
             <section className="min-w-0 rounded-xl border bg-card p-5" aria-label="Deberían recibir emails">
               <h2 className="text-sm font-medium">Deberían recibir emails</h2>
               <p className="text-xs leading-5 text-muted-foreground">Checkouts vencidos con email</p>
               <p className="mt-2 text-3xl font-semibold tracking-tight">{summary.total} <span className="text-base font-normal text-muted-foreground">{summary.total === 1 ? 'persona' : 'personas'}</span></p>
-              <p className="mt-4 border-t pt-4 text-xs leading-5 text-muted-foreground">Incluye pagos rechazados. Quien abandona varias veces en 7 días cuenta una sola vez.</p>
+              <p className="mt-4 border-t pt-4 text-xs leading-5 text-muted-foreground">Incluye pagos rechazados. Quien abandona varias veces en {RECOVERY_PAUSE_MS / DAY_MS} días cuenta una sola vez.</p>
             </section>
             {EMAIL_TITLES.map(([title, when], index) => <EmailSummary key={title} title={title} when={when} counts={summary.emails[index]} total={summary.total} />)}
           </div>
@@ -109,7 +111,7 @@ export function FailedCheckouts({ data, now }) {
       </>}
       {visible.length > 0 && <div className="rounded-xl border bg-card">
         <Table>
-          <TableHeader><TableRow><TableHead>Venció</TableHead><TableHead>Persona</TableHead><TableHead>Qué iba a comprar</TableHead><TableHead>Primer email</TableHead><TableHead>Segundo email</TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>Venció</TableHead><TableHead>Persona</TableHead><TableHead>Qué iba a comprar</TableHead>{EMAIL_TITLES.map(([title]) => <TableHead key={title}>{title}</TableHead>)}</TableRow></TableHeader>
           <TableBody>{visible.map(row => <TableRow key={row._id}>
             <TableCell className="space-y-1.5 whitespace-nowrap"><span className="block">{formatDate(row.startedAt)}</span><OrderStatusBadge status={row.status} /></TableCell>
             <TableCell className="min-w-44 whitespace-normal">{row.name && <span className="block">{row.name}</span>}

@@ -4,7 +4,7 @@ import { landingContent } from '../convex/schema';
 import { normalizeContent } from '../src/templates/content.js';
 import { checkoutConfig } from '../shared/checkout-copy.js';
 import { createAdvancedQuizTemplate, newStep } from '../shared/quiz.js';
-import { backend, signedIn, product, content } from './helpers';
+import { backend, signedIn, openStore, content } from './helpers';
 
 const ADMIN = 'owner@example.com';
 beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', ADMIN); });
@@ -55,37 +55,41 @@ function quiz() {
 async function fixture() {
   const t = backend();
   const admin = await signedIn(t, ADMIN);
-  const main = await admin.mutation(api.products.create, product('Ebook', 'main'));
-  const store = { language: 'en', name: 'Tienda', status: 'active', currency: 'usd', offer: { mainProductId: main, price: 2700, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] } };
-  const storeId = await admin.mutation(api.stores.create, store);
-  return { t, admin, store, storeId };
+  const { offerId, storeId, ids } = await openStore(admin, { name: 'Tienda', main: { key: 'main', name: 'Ebook', price: 2700 } });
+  return { t, admin, offerId, storeId, main: ids.main };
 }
 
 describe('saving a landing', () => {
   it('keeps every field of the content, on the first save and when the editor saves it again', async () => {
-    const { t, admin, storeId, store: config } = await fixture();
-    const full = sample(landingContent, config.offer.mainProductId);
+    const { t, admin, offerId, storeId, main } = await fixture();
+    const full = sample(landingContent, main);
+    // Stripe's form follows each store's language: the content only keeps 'auto' (the browser's) there.
+    full.checkout.paymentLocale = 'auto';
     const save = draft => admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'completa', template: 'classic', draft });
     const stored = async () => (await admin.query(api.landings.getForStore, { storeId })).draft;
 
     await save(full);
     const first = await stored();
     expect(leaves(first).sort()).toEqual(used(leaves(full)));
-    // A store without a language sells in English.
-    expect((await t.run(ctx => ctx.db.get(config.offer.mainProductId))).texts).toEqual({ en: { name: 'Texto de name', description: 'Texto de description' } });
+    // The product texts of the editor are the product's own: the offer is written in its language.
+    expect(await t.run(ctx => ctx.db.get(main))).toMatchObject({ name: 'Texto de name', description: 'Texto de description' });
+    expect((await t.run(ctx => ctx.db.get(main))).texts).toBeUndefined();
 
     // The editor loads the draft through these two functions and sends the result back.
-    const store = await admin.query(api.stores.get, { id: storeId });
+    const store = await admin.query(api.stores.sale, { id: storeId });
     await save(normalizeContent({ ...first, checkout: checkoutConfig({ content: first, checkout: store.checkout }) }));
     expect(leaves(await stored()).sort()).toEqual(leaves(first).sort());
-    expect((await t.run(ctx => ctx.db.get(storeId))).purchaseDraft).toEqual(await stored());
+    expect((await t.run(ctx => ctx.db.get(offerId))).purchaseDraft).toEqual(await stored());
+    // A language picked for Stripe's form is not saved.
+    await save({ ...first, checkout: { ...first.checkout, paymentLocale: 'es' } });
+    expect(leaves(await stored()).sort()).toEqual(leaves(first).filter(line => !line.startsWith('checkout.paymentLocale ')).sort());
   });
 
-  it('each save changes only its own fields of the store and its landings', async () => {
-    const { t, admin, store, storeId } = await fixture();
+  it('each save changes only its own fields of the offer, the store and the landings', async () => {
+    const { t, admin, offerId, storeId } = await fixture();
     const state = () => t.run(async ctx => {
       const rows = await ctx.db.query('landings').collect();
-      return { store: await ctx.db.get(storeId), classic: rows.find(row => row.template !== 'quiz'), quiz: rows.find(row => row.template === 'quiz') };
+      return { offer: await ctx.db.get(offerId), store: await ctx.db.get(storeId), classic: rows.find(row => row.template !== 'quiz'), quiz: rows.find(row => row.template === 'quiz') };
     });
     // Names of the top-level fields that differ between two versions of a document.
     const changed = (before, after) => [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(key => JSON.stringify(before[key]) !== JSON.stringify(after[key])).sort();
@@ -93,27 +97,27 @@ describe('saving a landing', () => {
       const before = await state();
       await run();
       const after = await state();
-      expect({ store: changed(before.store, after.store), classic: changed(before.classic, after.classic), quiz: changed(before.quiz, after.quiz) }).toEqual({ store: [], classic: [], quiz: [], ...expected });
+      expect({ offer: changed(before.offer, after.offer), store: changed(before.store, after.store), classic: changed(before.classic, after.classic), quiz: changed(before.quiz, after.quiz) }).toEqual({ offer: [], store: [], classic: [], quiz: [], ...expected });
     };
     const downsell = { enabled: true, percent: 20, modalTitle: 'Esperá', modalSubtitle: 'Una oferta', acceptText: 'Quiero', declineText: 'No', pageTitle: 'Oferta', pageSubtitle: 'Solo hoy' };
     const saveClassic = title => admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'inversion', template: 'classic', draft: { ...content, hero: { ...content.hero, title } } });
 
-    // A store with everything in place: classic landing and quiz published, checkout and downsell set.
+    // A store with everything in place: classic landing and quiz published, and the downsell set.
     await saveClassic('Primera versión');
     await admin.mutation(api.landings.publish, { storeId });
     await admin.mutation(api.quizzes.save, { storeId, subdomain: 'inversion', quiz: quiz() });
     await admin.mutation(api.quizzes.publish, { storeId });
-    await admin.mutation(api.stores.updateCheckout, { id: storeId, checkout: { notifications: false, liveVisitors: true, upsellTitle: 'Extras', upsellReferences: [] } });
-    await admin.mutation(api.stores.update, { id: storeId, ...store, downsell });
-    expect(Object.keys((await state()).store).sort()).toEqual(['_creationTime', '_id', 'checkout', 'currency', 'downsell', 'language', 'name', 'offer', 'postPurchase', 'purchaseDraft', 'purchasePublished', 'status', 'subdomain', 'tracking']);
+    await admin.mutation(api.offers.update, { id: offerId, downsell });
+    expect(Object.keys((await state()).offer).sort()).toEqual(['_creationTime', '_id', 'downsell', 'name', 'postPurchase', 'purchaseDraft', 'purchasePublished', 'sourceLanguage', 'tracking']);
+    expect(Object.keys((await state()).store).sort()).toEqual(['_creationTime', '_id', 'currency', 'language', 'offerId', 'prices', 'status', 'subdomain']);
 
-    // Store settings: the address, the purchase pages, the checkout and the downsell stay.
-    await step(() => admin.mutation(api.stores.update, { id: storeId, ...store, name: 'Otro nombre', tracking: { metaPixelIds: ['1234567890', '9876543210'] } }), { store: ['name', 'tracking'] });
-    await step(() => admin.mutation(api.stores.updateCheckout, { id: storeId, checkout: { notifications: true, liveVisitors: false, upsellTitle: 'Sumá', upsellReferences: [] } }), { store: ['checkout'] });
+    // Offer settings: the address, the purchase pages and the downsell stay. The store has no name of its own to change.
+    await step(() => admin.mutation(api.offers.update, { id: offerId, name: 'Otro nombre', tracking: { metaPixelIds: ['1234567890', '9876543210'] } }), { offer: ['name', 'tracking'] });
+    expect((await admin.query(api.stores.get, { id: storeId })).name).toBe('Otro nombre');
 
     // Classic landing: its draft and the purchase pages' draft; what is published stays.
-    await step(() => saveClassic('Segunda versión'), { store: ['purchaseDraft'], classic: ['draft'] });
-    await step(() => admin.mutation(api.landings.publish, { storeId }), { store: ['purchasePublished'], classic: ['published', 'publishedAt'] });
+    await step(() => saveClassic('Segunda versión'), { offer: ['purchaseDraft'], classic: ['draft'] });
+    await step(() => admin.mutation(api.landings.publish, { storeId }), { offer: ['purchasePublished'], classic: ['published', 'publishedAt'] });
 
     // Quiz: only the quiz landing.
     const edited = quiz(); edited.steps[0].title = 'Otra pregunta';
@@ -121,9 +125,9 @@ describe('saving a landing', () => {
     await step(() => admin.mutation(api.quizzes.publish, { storeId }), { quiz: ['publicationId', 'publishedAt'] });
 
     // With the classic landing unpublished, the quiz checkout keeps the published purchase pages,
-    // also after the store settings are saved again.
+    // also after the offer settings are saved again.
     await step(() => admin.mutation(api.landings.unpublish, { storeId, type: 'classic' }), { classic: ['published', 'publishedAt'] });
-    await step(() => admin.mutation(api.stores.update, { id: storeId, ...store, name: 'Tercer nombre' }), { store: ['name', 'tracking'] });
+    await step(() => admin.mutation(api.offers.update, { id: offerId, name: 'Tercer nombre', tracking: { metaPixelIds: [] } }), { offer: ['name', 'tracking'] });
     expect((await t.query(api.storefront.getCheckout, { subdomain: 'inversion' })).content.hero.title).toBe('Segunda versión');
   });
 });

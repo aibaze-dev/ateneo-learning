@@ -1,17 +1,29 @@
 import type { QueryCtx, MutationCtx, Id, Doc } from './functions';
 import { cleanSubdomain, fail } from './validation';
+import { liveSale } from './sale';
+import { localized, translationOf } from './localize';
 import { EMPTY_CONTENT } from '../../src/templates/content.js';
 import { createQuizTemplate } from '../../shared/quiz.js';
 import { purchaseAccent, withPurchase } from '../../shared/purchase-content.js';
+import { findLanguage } from '../../shared/languages.js';
+import { NOTICE_REGION_BY_LANGUAGE } from '../../shared/landing-copy.js';
 export type LandingType = 'classic' | 'quiz' | 'custom';
-// A store has up to one row of each type. Any template that is neither quiz nor custom is the classic landing.
+type Store = Pick<Doc<'stores'>, '_id' | 'offerId' | 'language'>;
+type Content = NonNullable<Doc<'offers'>['purchaseDraft']>;
+// An offer has one classic row, one quiz row and a custom row per language. Any template that
+// is neither quiz nor custom is the classic landing.
 export const landingType = (row: Pick<Doc<'landings'>, 'template'>): LandingType => row.template === 'quiz' || row.template === 'custom' ? row.template : 'classic';
 export const isClassic = (row: Pick<Doc<'landings'>, 'template'>) => landingType(row) === 'classic';
-export async function forStore(ctx: QueryCtx, storeId: Id<'stores'>, type: LandingType = 'classic') {
-  return (await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', storeId)).collect()).find(row => landingType(row) === type) ?? null;
+export const offerRows = (ctx: QueryCtx, offerId: Id<'offers'>) => ctx.db.query('landings').withIndex('by_offer', q => q.eq('offerId', offerId)).collect();
+// The landing of a type a store shows: the offer's classic or quiz, or the custom one of its language.
+const pick = (rows: Doc<'landings'>[], type: LandingType, language: string) => rows.find(row => landingType(row) === type && (type !== 'custom' || row.language === language)) ?? null;
+export async function forOffer(ctx: QueryCtx, store: Store, type: LandingType = 'classic') {
+  return pick(await offerRows(ctx, store.offerId), type, store.language);
 }
-// The classic and the custom landing share the store's address: at most one of them is live.
-export type SalesType = 'classic' | 'custom';
+export async function forStore(ctx: QueryCtx, storeId: Id<'stores'>, type: LandingType = 'classic') {
+  const store = await ctx.db.get(storeId);
+  return store ? await forOffer(ctx, store, type) : null;
+}
 export const isLiveSales = (row: Doc<'landings'>) => landingType(row) === 'custom' ? Boolean(row.customPublicationId) : isClassic(row) && Boolean(row.published);
 // Takes a classic or custom landing off the address and keeps its draft. A custom landing's
 // live HTML goes with it unless it is also the draft; the quiz's publication is never touched.
@@ -21,103 +33,115 @@ export async function takeDownSales(ctx: MutationCtx, row: Doc<'landings'>) {
     await ctx.db.patch(row._id, { customPublicationId: undefined, publishedAt: undefined });
   } else await ctx.db.patch(row._id, { published: undefined, publishedAt: undefined });
 }
-// Publishing one sales landing takes the other down in the same mutation: if the publication
-// fails, nothing is written and the landing already live stays. Says whether there was one to replace.
-export async function replaceOtherSales(ctx: MutationCtx, storeId: Id<'stores'>, publishing: SalesType) {
-  const other = await forStore(ctx, storeId, publishing === 'classic' ? 'custom' : 'classic');
-  if (!other || !isLiveSales(other)) return false;
-  await takeDownSales(ctx, other);
-  return true;
-}
 export async function publicStore(ctx: QueryCtx, subdomain: string) {
-  const address = subdomain.toLowerCase();
-  const store = await ctx.db.query('stores').withIndex('by_subdomain', q => q.eq('subdomain', address)).first();
-  if (store) return store;
-  const legacy = await ctx.db.query('landings').withIndex('by_subdomain', q => q.eq('subdomain', address)).first();
-  const fallback = legacy && await ctx.db.get(legacy.storeId);
-  return fallback && (!fallback.subdomain || fallback.subdomain === address) ? fallback : null;
+  return await ctx.db.query('stores').withIndex('by_subdomain', q => q.eq('subdomain', subdomain.toLowerCase())).first();
 }
-// An active store sells through its published landing (classic or custom: only one is live),
-// its published quiz or, with none, a checkout the seller opened on its own. `home` is what the
-// store's address shows, in that order. The classic goes first only for a store that still has
-// both published from before they shared the address: publishing either one again resolves it.
-export async function checkoutRecord(ctx: QueryCtx, subdomain: string) {
+// What a store's address shows, among what its offer has published: the custom landing of the
+// store's language (pasted HTML replaces the classic one in that language), the classic
+// landing, the quiz or, with none, a checkout the seller opened on its own.
+export function homeOf(rows: Doc<'landings'>[], store: Pick<Doc<'stores'>, 'language' | 'directCheckout'>) {
+  const custom = pick(rows, 'custom', store.language);
+  if (custom?.customPublicationId) return { landing: custom, home: 'custom' as const };
+  const classic = pick(rows, 'classic', store.language);
+  if (classic?.published) return { landing: classic, home: 'landing' as const };
+  const quiz = pick(rows, 'quiz', store.language);
+  if (quiz?.publicationId) return { landing: quiz, home: 'quiz' as const };
+  // Orders keep a landing ID: the checkout on its own uses the classic or quiz row, never the
+  // custom one (stores.setDirectCheckout creates a classic draft row when there is none).
+  const draft = store.directCheckout ? classic ?? quiz : null;
+  return draft ? { landing: draft, home: 'checkout' as const } : null;
+}
+// A store that is selling (lib/sale.ts isSelling) does so through what its offer published; one
+// that is paused or still lacks something is not public.
+// The active store at an address that has something to show, without resolving what it sells:
+// enough to count who is on it (visits, presence), which runs far more often than a sale.
+export async function liveStore(ctx: QueryCtx, subdomain: string) {
   const store = await publicStore(ctx, subdomain);
   if (!store || store.status !== 'active') return null;
-  const rows = await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', store._id)).collect();
-  const classic = rows.find(row => isClassic(row) && row.published);
-  if (classic) return { store, landing: classic, home: 'landing' as const };
-  const custom = rows.find(row => landingType(row) === 'custom' && row.customPublicationId);
-  if (custom) return { store, landing: custom, home: 'custom' as const };
-  const quiz = rows.find(row => landingType(row) === 'quiz' && row.publicationId);
-  if (quiz) return { store, landing: quiz, home: 'quiz' as const };
-  // Orders keep a landing ID: the checkout on its own uses the store's classic or quiz row, never
-  // the custom one (stores.setDirectCheckout creates a classic draft row when there is none).
-  const draft = store.directCheckout ? rows.find(isClassic) ?? rows.find(row => landingType(row) === 'quiz') : undefined;
-  return draft ? { store, landing: draft, home: 'checkout' as const } : null;
+  return homeOf(await offerRows(ctx, store.offerId), store) ? store : null;
 }
-// The purchase texts as saved, with the color of the landing draft they were copied from.
-export async function storedPurchase(ctx: QueryCtx, store: Doc<'stores'>, draft = false) {
-  const saved = draft ? store.purchaseDraft : store.purchasePublished;
-  const classic = saved ? null : await forStore(ctx, store._id);
-  // No region for the purchase notices: until one is saved it follows the store's language.
+export async function checkoutRecord(ctx: QueryCtx, subdomain: string) {
+  const store = await liveSale(ctx, await publicStore(ctx, subdomain));
+  if (!store) return null;
+  const shown = homeOf(await offerRows(ctx, store.offerId), store);
+  return shown && { store, ...shown };
+}
+// The purchase texts as saved, in the offer's language, with the color of the landing draft
+// they were copied from.
+export async function storedPurchase(ctx: QueryCtx, store: Store, draft = false) {
+  const offer = await ctx.db.get(store.offerId);
+  const saved = draft ? offer?.purchaseDraft : offer?.purchasePublished;
+  const classic = saved ? null : await forOffer(ctx, store);
+  // No region for the purchase notices: it follows the language of the store that shows them.
   const { noticeRegion: _region, ...activity } = EMPTY_CONTENT.activity;
-  return saved ?? (draft ? classic?.draft : classic?.published) ?? { ...EMPTY_CONTENT, activity, promotion: { ...EMPTY_CONTENT.promotion, enabled: false }, guarantee: { ...EMPTY_CONTENT.guarantee, enabled: false } };
+  const empty = { ...EMPTY_CONTENT, activity, promotion: { ...EMPTY_CONTENT.promotion, enabled: false }, guarantee: { ...EMPTY_CONTENT.guarantee, enabled: false } } as Content;
+  return saved ?? (draft ? classic?.draft : classic?.published) ?? empty;
 }
 // Without a published landing the quiz is what sells: checkout, popups, /gracias and emails
 // take its main color instead of the one of a landing nobody sees.
-async function quizAccent(ctx: QueryCtx, store: Doc<'stores'>, draft: boolean) {
-  const rows = await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', store._id)).collect();
+async function quizAccent(ctx: QueryCtx, store: Store, draft: boolean) {
+  const rows = await offerRows(ctx, store.offerId);
   if (rows.some(row => isClassic(row) && row.published)) return null;
-  const quiz = rows.find(row => landingType(row) === 'quiz');
+  const quiz = pick(rows, 'quiz', store.language);
   const live = quiz?.publicationId ? (await ctx.db.get(quiz.publicationId))?.content : null;
   const shown = draft ? quiz?.quizDraft ?? live : live;
   if (!shown) return null;
   const color = shown.identity?.color;
   return typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? color : createQuizTemplate('').identity.color;
 }
-// What the purchase pages show: the saved texts, painted with the checkout's color (its own,
-// the quiz's without a published landing, or the landing's).
-export async function purchaseContent(ctx: QueryCtx, store: Doc<'stores'>, draft = false) {
-  const content = await storedPurchase(ctx, store, draft);
+// A content of the offer as a store shows it: in the store's language. The example purchase
+// notices of a store in another language come from where that language is spoken; the region
+// saved with the content is the one of the offer's own.
+export async function inStoreLanguage<T>(ctx: QueryCtx, store: Store, document: T, quiz = false): Promise<T> {
+  const offer = await ctx.db.get(store.offerId);
+  if (!offer || !document || store.language === offer.sourceLanguage) return document;
+  const shown = localized(document, await translationOf(ctx, offer, store.language), quiz) as T & { activity?: { noticeRegion?: string } };
+  return shown.activity ? { ...shown, activity: { ...shown.activity, noticeRegion: NOTICE_REGION_BY_LANGUAGE[store.language] } } : shown;
+}
+// What the purchase pages of a store show: the offer's saved texts in the store's language,
+// painted with the checkout's color (its own, the quiz's without a published landing, or the landing's).
+export async function purchaseContent(ctx: QueryCtx, store: Store, draft = false) {
+  const content = await inStoreLanguage(ctx, store, await storedPurchase(ctx, store, draft));
   const { accentColor, source } = purchaseAccent({ own: content.purchaseStyle?.accentColor, quizColor: await quizAccent(ctx, store, draft), landingAccent: content.style.accentColor });
   // The landing's own button color goes with its accent: it does not follow another one.
   return source === 'landing' ? content : { ...content, style: { ...content.style, accentColor, buttonColor: '' } };
 }
 // The checkout, /oferta and /gracias show the texts published here, whichever experience leads to them.
-export async function publishPurchase(ctx: MutationCtx, store: Doc<'stores'>) {
-  const classic = await forStore(ctx, store._id);
+export async function publishPurchase(ctx: MutationCtx, store: Store) {
+  const offer = await ctx.db.get(store.offerId);
+  if (!offer) return;
+  const classic = await forOffer(ctx, store);
   // With nothing saved to publish, the texts already live stay: the defaults never replace them.
-  const saved = store.purchaseDraft ?? classic?.draft;
-  if (!saved && store.purchasePublished) return;
+  const saved = offer.purchaseDraft ?? classic?.draft;
+  if (!saved && offer.purchasePublished) return;
   const draft = saved ?? await storedPurchase(ctx, store, true);
   // What belongs to the landing stays as the landing published it: its draft does not go live from here.
-  await ctx.db.patch(store._id, { purchasePublished: classic?.published ? withPurchase(classic.published, draft) : draft, ...publishedLanguage(store) });
+  await ctx.db.patch(offer._id, { purchasePublished: classic?.published ? withPurchase(classic.published, draft) : draft });
 }
-// The language the store's drafts are written in: a translation not published yet, or the store's.
-export const draftLanguage = (store: Doc<'stores'>) => store.draftLanguage ?? store.language;
-// One store, one language: publishing a draft translated to another language moves the store
-// to it in the same write, so emails, support, Stripe and every default text follow together.
-export const publishedLanguage = (store: Doc<'stores'>) => store.draftLanguage ? { language: store.draftLanguage, draftLanguage: undefined } : {};
+// The landing, the quiz and the checkout are written in the offer's language, from a store that
+// sells in it. The other stores show them translated.
+export async function sourceStore(ctx: QueryCtx, storeId: Id<'stores'>) {
+  const store = await ctx.db.get(storeId);
+  const offer = store && await ctx.db.get(store.offerId);
+  if (!store || !offer) fail('La tienda ya no existe.');
+  if (store.language !== offer.sourceLanguage) fail(`Este contenido se edita desde una tienda en ${findLanguage(offer.sourceLanguage)?.name.toLowerCase() ?? offer.sourceLanguage}, el idioma original de la oferta. Esta tienda lo muestra traducido.`);
+  return { store, offer };
+}
 export async function setAddress(ctx: MutationCtx, storeId: Id<'stores'>, address: string) {
   const subdomain = cleanSubdomain(address);
   const taken = await publicStore(ctx, subdomain);
   if (taken && taken._id !== storeId) fail('Subdominio: ya lo usa otra tienda.');
   await ctx.db.patch(storeId, { subdomain });
-  for (const row of await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', storeId)).collect()) await ctx.db.patch(row._id, { subdomain });
   return subdomain;
 }
 
-// The address is edited only from the store settings (`stores.setSubdomain`). Landing and quiz saves reuse it:
-// a different value is rejected, and only a store that still has no address may be given one here.
+// The address is the store's, edited from its settings (`stores.setSubdomain`); the landing and
+// the quiz are the offer's and are saved without one. A save that names an address may give it
+// to a store that still has none; a different one is rejected.
 export async function resolveAddress(ctx: MutationCtx, storeId: Id<'stores'>, requested?: string) {
   const store = await ctx.db.get(storeId);
   if (!store) fail('Tienda no disponible.');
-  const current = store.subdomain ?? (await forStore(ctx, storeId))?.subdomain ?? (await forStore(ctx, storeId, 'quiz'))?.subdomain;
-  if (!current) {
-    if (!requested?.trim()) fail('Definí el subdominio en Configuración antes de guardar.');
-    return await setAddress(ctx, storeId, requested);
-  }
-  if (requested !== undefined && requested.trim() && cleanSubdomain(requested) !== current) fail('El subdominio solo se puede cambiar desde Configuración.');
-  return current;
+  if (!store.subdomain) return requested?.trim() ? await setAddress(ctx, storeId, requested) : undefined;
+  if (requested !== undefined && requested.trim() && cleanSubdomain(requested) !== store.subdomain) fail('El subdominio solo se puede cambiar desde Configuración.');
+  return store.subdomain;
 }

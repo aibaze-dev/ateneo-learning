@@ -103,31 +103,31 @@ async function storedSize(url) {
   } catch { return NaN; }
 }
 
-// Reuses a video or a logo another store already has: the field gets the same storage URL, so
+// Reuses a video or a logo another offer already has: the field gets the same storage URL, so
 // nothing is uploaded again.
 function LibraryDialog({ open, onOpenChange, current, onPick, logos = false }) {
   const library = useQuery(logos ? api.media.logoLibrary : api.media.videoLibrary, open ? {} : 'skip');
-  const [storeId, setStoreId] = useState(null);
-  const store = library?.find(item => item.storeId === storeId);
+  const [offerId, setOfferId] = useState(null);
+  const store = library?.find(item => item.offerId === offerId);
   const one = logos ? 'logo' : 'video', many = logos ? 'logos' : 'videos';
   const entries = shelf => shelf.items ?? shelf.videos;
-  // Closing with X, Escape or a pick resets to the store list for the next opening.
-  return <Dialog open={open} onOpenChange={next => { onOpenChange(next); if (!next) setStoreId(null); }}>
+  // Closing with X, Escape or a pick resets to the list of offers for the next opening.
+  return <Dialog open={open} onOpenChange={next => { onOpenChange(next); if (!next) setOfferId(null); }}>
     <DialogContent className="max-w-2xl">
       <div className="grid gap-2 pr-8">
         <DialogTitle className="text-xl">{store ? store.name : `Librería de ${many}`}</DialogTitle>
-        <DialogDescription className="text-sm leading-6">{store ? `Elegí el ${one}. Esta tienda y la tuya van a usar el mismo archivo, sin volver a subirlo.` : `Elegí la tienda que tiene el ${one} que querés reutilizar.`}</DialogDescription>
+        <DialogDescription className="text-sm leading-6">{store ? `Elegí el ${one}. Las dos ofertas van a usar el mismo archivo, sin volver a subirlo.` : `Elegí la oferta que tiene el ${one} que querés reutilizar.`}</DialogDescription>
       </div>
       {library === undefined && <p role="status" className="text-sm text-muted-foreground">Cargando librería…</p>}
-      {library?.length === 0 && <p className="text-sm text-muted-foreground">Todavía ninguna tienda tiene {many} cargados. Subí uno desde tu computadora con el otro botón.</p>}
+      {library?.length === 0 && <p className="text-sm text-muted-foreground">Todavía ninguna oferta tiene {many} cargados. Subí uno desde tu computadora con el otro botón.</p>}
       {library && !store && library.length > 0 && <ul className="video-library-stores">
-        {library.map(item => <li key={item.storeId}><button type="button" className="video-library-store" onClick={() => setStoreId(item.storeId)}>
+        {library.map(item => <li key={item.offerId}><button type="button" className="video-library-store" onClick={() => setOfferId(item.offerId)}>
           <Store aria-hidden="true" /><span className="min-w-0 flex-1 truncate font-medium">{item.name}</span>
           <span className="text-xs text-muted-foreground">{entries(item).length} {entries(item).length === 1 ? one : many}</span>
         </button></li>)}
       </ul>}
       {store && <>
-        <Button type="button" variant="ghost" size="sm" className="justify-self-start" onClick={() => setStoreId(null)}><ArrowLeft aria-hidden="true" />Volver a tiendas</Button>
+        <Button type="button" variant="ghost" size="sm" className="justify-self-start" onClick={() => setOfferId(null)}><ArrowLeft aria-hidden="true" />Volver a ofertas</Button>
         <ul className="video-library-grid">
           {entries(store).map(entry => {
             const embed = !logos && videoSource(entry.url)?.kind === 'embed', inUse = entry.url === current;
@@ -136,7 +136,7 @@ function LibraryDialog({ open, onOpenChange, current, onPick, logos = false }) {
                 : embed ? <div className="video-library-embed"><Video aria-hidden="true" /><span className="break-all">{entry.url}</span></div>
                   : <video src={entry.url} controls playsInline preload="metadata" aria-label={entry.label} />}
               <p className="text-sm font-medium">{entry.label}</p>
-              <Button type="button" size="sm" disabled={inUse} onClick={() => { setStoreId(null); onPick(entry.url, `${store.name} · ${entry.label}`); }}>{inUse ? 'Ya está en uso' : `Usar este ${one}`}</Button>
+              <Button type="button" size="sm" disabled={inUse} onClick={() => { setOfferId(null); onPick(entry.url, `${store.name} · ${entry.label}`); }}>{inUse ? 'Ya está en uso' : `Usar este ${one}`}</Button>
             </li>;
           })}
         </ul>
