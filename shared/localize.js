@@ -60,10 +60,9 @@ export function localize(document, { texts, media }, skip) {
 }
 
 // A title of the checkout that nobody rewrote follows the reader's language on its own: it is
-// never translated, never pending, and never replaced. So do the texts of the downsell popup,
-// which every market reads from its language.
+// never translated, never pending, and never replaced.
 export const followsLanguage = language => (path, text) =>
-  path[0] === 'backPopup' || (path.length === 2 && isDefaultText(String(path[0]), String(path[1]), text, language));
+  path.length === 2 && isDefaultText(String(path[0]), String(path[1]), text, language);
 
 // A market can open before its optional post-purchase copy is ready. Never mix
 // languages in that list, even when only one of its translations is missing.

@@ -1,12 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, openStore, openCheckout, content } from './helpers';
+import { backend, signedIn, openStore, openCheckout, content, ADMIN } from './helpers';
 import { createQuizTemplate } from '../shared/quiz.js';
 import { checkoutContent } from '../convex/schema';
 import { EMPTY_CHECKOUT, checkoutPending, normalizeCheckout } from '../shared/checkout-content.js';
 import { CHECKOUT_BOOST_NUMBERS, CHECKOUT_DEFAULTS } from '../shared/checkout-copy.js';
 
-const ADMIN = 'owner@example.com';
 beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', ADMIN); });
 afterEach(() => { vi.unstubAllEnvs(); });
 

@@ -6,7 +6,7 @@ import { v } from 'convex/values';
 import { mutation, query, type Doc } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { fail } from './lib/validation';
-import { storeLanguage, storePrice } from './schema';
+import { storeLanguage, storePrice, storeStatus } from './schema';
 import { isSelling, marketName, offerName, offerProducts, resolveSale, storeProblems, withRole } from './lib/sale';
 import { storeProductName } from '../shared/product-copy.js';
 
@@ -49,12 +49,10 @@ export const get = query({
   },
 });
 
-const status = v.union(v.literal('draft'), v.literal('active'));
-
 // Opening a store: the offer in one market, which is a language and stays. Its prices, its
 // address and its status are edited afterwards (lib/markets.ts openStore).
 export const create = mutation({
-  args: { offerId: v.id('offers'), language: storeLanguage, subdomain: v.optional(v.string()), prices: v.optional(v.array(storePrice)), status: v.optional(status) },
+  args: { offerId: v.id('offers'), language: storeLanguage, subdomain: v.optional(v.string()), prices: v.optional(v.array(storePrice)), status: v.optional(storeStatus) },
   handler: async (ctx, { offerId, ...market }) => {
     await requireAdmin(ctx);
     const offer = await ctx.db.get(offerId);
@@ -68,17 +66,17 @@ export const setSubdomain = mutation({
   args: { id: v.id('stores'), subdomain: v.string() },
   handler: async (ctx, { id, subdomain }) => {
     await requireAdmin(ctx);
-    if (!(await ctx.db.get(id))) fail('La tienda ya no existe.');
+    if (!(await ctx.db.get(id))) fail('El mercado ya no existe.');
     return await setAddress(ctx, id, subdomain);
   },
 });
 
 export const setStatus = mutation({
-  args: { id: v.id('stores'), status },
+  args: { id: v.id('stores'), status: storeStatus },
   handler: async (ctx, { id, status }) => {
     await requireAdmin(ctx);
     const store = await ctx.db.get(id);
-    if (!store) fail('La tienda ya no existe.');
+    if (!store) fail('El mercado ya no existe.');
     // The seller's switch: 'draft' takes the store off the air, 'active' puts it back. What it
     // still lacks is shown next to it and keeps it from selling, not from being switched on.
     await ctx.db.patch(id, { status });
@@ -96,7 +94,7 @@ export const setPrices = mutation({
   handler: async (ctx, { id, prices }) => {
     await requireAdmin(ctx);
     const store = await ctx.db.get(id);
-    if (!store) fail('La tienda ya no existe.');
+    if (!store) fail('El mercado ya no existe.');
     const cleaned = cleanPrices(prices, await offerProducts(ctx, store.offerId));
     // A store that is selling is not left, by its own price table, without something to sell.
     if (await isSelling(ctx, store)) {
@@ -123,7 +121,7 @@ export const remove = mutation({
       ?? await ctx.db.query('quizSessions').withIndex('by_store', q => q.eq('storeId', id)).first()
       ?? await ctx.db.query('contactRequests').withIndex('by_store', q => q.eq('storeId', id)).first()
       ?? await ctx.db.query('pageViews').withIndex('by_store', q => q.eq('storeId', id)).first();
-    if (used) fail('Esta tienda ya tiene visitas, contactos o compras registradas: pasala a borrador en lugar de eliminarla.');
+    if (used) fail('Este mercado ya tiene visitas, contactos o compras registradas: pasalo a borrador en lugar de eliminarlo.');
     // The original market is where the others take their prices and their quiz from: it stays
     // while there are others.
     const offer = await ctx.db.get(store.offerId);
@@ -146,7 +144,7 @@ export const setDirectCheckout = mutation({
   handler: async (ctx, { id, enabled }) => {
     await requireAdmin(ctx);
     const store = await ctx.db.get(id);
-    if (!store) fail('La tienda ya no existe.');
+    if (!store) fail('El mercado ya no existe.');
     // The link to the checkout is the store's address plus /checkout.
     if (enabled && !store.subdomain) fail('Definí el subdominio en Configuración antes de guardar.');
     await ctx.db.patch(id, { directCheckout: enabled });

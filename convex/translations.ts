@@ -11,6 +11,7 @@ import { sourceKey } from '../shared/localize.js';
 import { offerSources, pendingFor, translationOf, type PendingProduct, type ProductField } from './lib/localize';
 import { previousCopies, queueProducts } from './lib/product_texts';
 import { pendingProductFields, PRODUCT_TEXT_FIELDS } from '../shared/product-copy.js';
+import { PRODUCT_DESCRIPTION_MAX, PRODUCT_NAME_MAX } from '../shared/limits.js';
 
 // An offer's checkout, downsell and products are written in one language. Every other language
 // its stores sell in has a translation: one text per text of the original, found by its hash.
@@ -160,7 +161,7 @@ async function applyProducts(ctx: MutationCtx, offerId: Id<'offers'>, target: La
     const missing = pendingProductFields(product, target) as [ProductField, string][];
     if (!missing.length || !missing.every(([field, original]) => {
       const text = translated[field];
-      return source[field] === original && text?.trim() && text.length <= (field === 'name' ? 120 : 2000) && keepsMarkers(original, text);
+      return source[field] === original && text?.trim() && text.length <= (field === 'name' ? PRODUCT_NAME_MAX : PRODUCT_DESCRIPTION_MAX) && keepsMarkers(original, text);
     })) continue;
     const own = product.texts?.[target];
     const next = { ...own, source: { ...own?.source } };
@@ -178,24 +179,6 @@ async function applyProducts(ctx: MutationCtx, offerId: Id<'offers'>, target: La
     await ctx.db.patch(productId, { texts, previousTexts, pendingBonusStores: remaining.length ? remaining : undefined });
   }
 }
-
-// Preflight for markets created before automatic translation. The default is a read-only
-// report. Running with schedule=true is safe to repeat, and never publishes an offer draft.
-export const prepareExisting = internalMutation({
-  args: { offerId: v.id('offers'), schedule: v.optional(v.boolean()) },
-  handler: async (ctx, { offerId, schedule }) => {
-    const offer = await ctx.db.get(offerId);
-    if (!offer) fail('La oferta ya no existe.');
-    const markets = await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', offerId)).collect();
-    const pending = [];
-    for (const { language } of markets) {
-      const work = await pendingFor(ctx, offer, language, { texts: new Map(), media: new Map() });
-      if (work.products.length) pending.push({ language, productIds: work.products.map(item => item.productId) });
-    }
-    if (schedule && pending.length) await queueProducts(ctx, offer);
-    return pending;
-  },
-});
 
 // Scheduled by the authenticated product/market mutations. These internal functions can
 // only refresh the outstanding product fields, never edit offer content or manual reviews.

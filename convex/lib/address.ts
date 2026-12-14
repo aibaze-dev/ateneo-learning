@@ -10,7 +10,7 @@ export async function publicStore(ctx: QueryCtx, subdomain: string) {
 export async function setAddress(ctx: MutationCtx, storeId: Id<'stores'>, address: string) {
   const subdomain = cleanSubdomain(address);
   const taken = await publicStore(ctx, subdomain);
-  if (taken && taken._id !== storeId) fail('Subdominio: ya lo usa otra tienda.');
+  if (taken && taken._id !== storeId) fail('Subdominio: ya lo usa otro mercado.');
   await ctx.db.patch(storeId, { subdomain });
   return subdomain;
 }

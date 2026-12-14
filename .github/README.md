@@ -15,7 +15,7 @@
 | Variable | `VITE_SITE_URL` | URL pública HTTPS base de las tiendas |
 | Variable | `VITE_STRIPE_PUBLISHABLE_KEY` | Clave publicable de Stripe Live (`pk_live_…`) |
 
-Static Hosting obtiene `VITE_CONVEX_URL` durante el build. Las credenciales del backend quedan en Convex. Reservá el `.env` local para desarrollo.
+Los nombres de todas las variables del proyecto están en `.env.example`. Static Hosting obtiene `VITE_CONVEX_URL` durante el build. Las credenciales del backend quedan en Convex. Reservá el `.env` local para desarrollo.
 
 ## Verificación
 
@@ -23,4 +23,3 @@ En **Actions → Deploy production**, revisá el job del push. Ejecuta `pnpm tes
 
 Los despliegues se ejecutan de a uno. Si avanzó `main` antes de la última comprobación, se omite la publicación anterior. Si falla la verificación final, la publicación pudo haberse realizado. Revisá el log antes de reintentar.
 
-El workflow anterior en `workflows-disabled/` sigue archivado.

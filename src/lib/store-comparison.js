@@ -7,7 +7,7 @@ const SORTS = {
   conversion: row => row.conversion ?? -1,
 };
 
-// Rows of «Comparar tiendas», ranked by `sort`. Every store is listed: one without
+// Rows of «Comparar mercados», ranked by `sort`. Every store is listed: one without
 // activity in the period gets zeros. `metrics` are the per-store rows of the global report.
 export function compareStores(stores, metrics, sort = 'purchases') {
   const byStore = new Map(metrics.map(row => [row.storeId, row]));

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { backend, signedIn, content, openStore } from './helpers';
-import { DOWNSELL_DEFAULTS } from '../src/storefront/downsell.js';
 
 const ADMIN = 'library@example.com';
 beforeEach(() => vi.stubEnv('ADMIN_EMAILS', ADMIN));
@@ -9,7 +8,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 const storeWith = (admin, name, downsellVideo) => openStore(admin, {
   name, main: { key: 'main', name: 'Ebook', price: 2700 },
-  downsell: { enabled: true, percent: 20, ...DOWNSELL_DEFAULTS, ...(downsellVideo ? { videoUrl: downsellVideo } : {}) },
+  downsell: { enabled: true, percent: 20, ...(downsellVideo ? { videoUrl: downsellVideo } : {}) },
 });
 
 describe('video library', () => {

@@ -5,7 +5,7 @@ import { useQuery } from 'convex/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { api } from '../src/lib/api.js';
 import Storefront from '../src/storefront/Storefront.jsx';
-import { PurchaseResult } from '../src/templates/PostPurchaseContent.jsx';
+import { PurchaseResult } from '../src/storefront/PostPurchaseContent.jsx';
 
 vi.mock('convex/react', async original => ({ ...await original(), useQuery: vi.fn() }));
 afterEach(() => vi.unstubAllGlobals());

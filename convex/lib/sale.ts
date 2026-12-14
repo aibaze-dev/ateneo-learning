@@ -1,19 +1,18 @@
 import type { Doc, Id, QueryCtx } from './functions';
 import { fail } from './validation';
 import { productDeliverables } from './deliveries';
-import { BASE_CURRENCY } from '../../shared/currencies.js';
 import { findLanguage } from '../../shared/languages.js';
 import { readyProduct, storeProductName } from '../../shared/product-copy.js';
-import { downsellTexts, localized, translationOf } from './localize';
+import { localized, translationOf } from './localize';
+import { pricedIds, soldIn } from './sold';
 
 type Product = Doc<'products'>;
 type Role = Product['role'];
 
 // A store with what it sells today: the structure of its offer (products by role, discounts,
-// pixels) and this store's own prices. Every amount is in `currency`: the base one, which every
-// store prices in (shared/currencies.js).
+// pixels) and this store's own prices. Every amount is in the base currency, which every store
+// prices in (shared/currencies.js BASE_CURRENCY).
 export type Sale = Doc<'stores'> & {
-  currency: string;
   // Safe for public views. The offer's internal name belongs only in the panel.
   mainProductName: string;
   offer: {
@@ -49,38 +48,34 @@ export async function resolveSale(ctx: QueryCtx, store: Doc<'stores'>): Promise<
   const products = all.filter(product => readyProduct(product, store.language, offer.sourceLanguage));
   if (all.some(product => product.role === 'bonus' && !products.includes(product) && !product.pendingBonusStores?.includes(store._id))) return null;
   const prices = new Map(store.prices.map(entry => [entry.productId as string, entry]));
+  const priced = pricedIds(store);
   const main = withRole(products, 'main')[0];
   const mainPrice = main && prices.get(main._id)?.price;
   if (!main || !mainPrice) return null;
   const post = withRole(products, 'post_purchase')[0];
   const postPrice = post && prices.get(post._id)?.price;
-  // The popup of the downsell, as this store's language reads it.
-  const translation = await translationOf(ctx, offer, store.language);
-  const shown = localized({
-    backPopup: offer.downsell && downsellTexts(offer.downsell),
-    videoUrl: offer.downsell?.videoUrl,
-  }, translation);
+  // The video of the downsell page, as this store's language shows it.
+  const shown = localized({ videoUrl: offer.downsell?.videoUrl }, await translationOf(ctx, offer, store.language));
   return {
     ...store,
-    currency: BASE_CURRENCY,
     mainProductName: storeProductName(main, store.language) ?? main.name,
     offer: {
       mainProductId: main._id,
       price: mainPrice,
       compareAtPrice: prices.get(main._id)?.reference,
       bonuses: withRole(products, 'bonus').map(product => ({ productId: product._id, referenceValue: prices.get(product._id)?.reference })),
-      upsells: withRole(products, 'upsell').flatMap(product => {
+      upsells: withRole(products, 'upsell').filter(product => soldIn(product, store, offer, priced)).flatMap(product => {
         const entry = prices.get(product._id);
         return entry?.price ? [{ productId: product._id, price: entry.price, compareAtPrice: entry.reference }] : [];
       }).map((upsell, displayOrder) => ({ ...upsell, displayOrder })),
     },
     postPurchase: {
-      enabled: Boolean(offer.postPurchase.enabled && post && postPrice),
+      enabled: Boolean(post && postPrice && soldIn(post, store, offer, priced)),
       productId: post?._id,
       price: postPrice ?? 0,
       ...(offer.postPurchase.downsellPercent ? { downsellPercent: offer.postPurchase.downsellPercent } : {}),
     },
-    downsell: offer.downsell && { ...offer.downsell, ...shown.backPopup, ...(shown.videoUrl ? { videoUrl: shown.videoUrl } : {}) } as typeof offer.downsell,
+    downsell: offer.downsell && { enabled: offer.downsell.enabled, percent: offer.downsell.percent, ...(shown.videoUrl ? { videoUrl: shown.videoUrl } : {}) },
     tracking: offer.tracking,
   };
 }
@@ -121,16 +116,13 @@ export async function storeProblems(ctx: QueryCtx, store: StoreSetup, newBonus?:
 export function saleIssues(store: StoreSetup, products: Product[], offer: Doc<'offers'> | null, newBonus?: Id<'products'>): SaleIssue[] {
   const main = withRole(products, 'main')[0];
   if (!main) return [{ kind: 'main', message: 'Agregá el producto principal de la oferta.' }];
-  const priced = new Set(store.prices.filter(entry => entry.price).map(entry => entry.productId as string));
+  const priced = pricedIds(store);
   const problems: SaleIssue[] = [];
-  if (!priced.has(main._id)) problems.push({ kind: 'price', message: 'Cargá el precio del producto principal en esta tienda.' });
+  if (!priced.has(main._id)) problems.push({ kind: 'price', message: 'Cargá el precio del producto principal en este mercado.' });
   const language = findLanguage(store.language)?.name ?? store.language;
-  // Everything a buyer of this store can receive, as resolveSale sells it: the main product and
-  // the bonuses always, an extra when it has a price here, and the post-purchase product when it
-  // has one and the offer shows it.
+  // Everything a buyer of this store can receive, as resolveSale sells it (lib/sold.ts).
   for (const product of products) {
-    const sold = product.role === 'main' || product.role === 'bonus' || (priced.has(product._id) && (product.role !== 'post_purchase' || offer?.postPurchase.enabled));
-    if (!sold) continue;
+    if (!soldIn(product, store, offer, priced)) continue;
     const mandatory = product.role === 'main' || (product.role === 'bonus' && !(store._id && product.pendingBonusStores?.includes(store._id)));
     if (mandatory && product._id !== newBonus && !readyProduct(product, store.language, offer?.sourceLanguage)) {
       problems.push({ kind: 'translation', productId: product._id, name: product.name,
@@ -169,7 +161,7 @@ export async function keepSelling(ctx: QueryCtx, offerId: Id<'offers'>) {
     for (const id of selling) {
       const store = await ctx.db.get(id);
       const [problem] = store ? await storeProblems(ctx, store, newBonus) : [];
-      if (store && problem) fail(`${await marketName(ctx, store)} está activa y quedaría sin poder vender: ${problem} Corregilo o pasala a borrador antes de este cambio.`);
+      if (store && problem) fail(`El mercado ${await marketName(ctx, store)} está activo y quedaría sin poder vender: ${problem} Corregilo o pasalo a borrador antes de este cambio.`);
     }
   };
 }

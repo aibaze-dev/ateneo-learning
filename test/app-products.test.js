@@ -1,8 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, product, openStore, openCheckout, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, product, openStore, openCheckout, WEBHOOK_SECRET, ADMIN } from './helpers';
 
-const ADMIN = 'owner@example.com';
 beforeEach(() => {
   vi.stubEnv('ADMIN_EMAILS', ADMIN);
   vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_only');
@@ -23,15 +22,15 @@ async function emptyOffer() {
 
 describe('app products', () => {
   it('saves an app whose only deliverable is its link', async () => {
-    const { admin, offerId } = await emptyOffer();
+    const { t, admin, offerId } = await emptyOffer();
     // Files sent with an app are not kept: the link is all it delivers.
     const id = await admin.mutation(api.products.create, { offerId, ...app({ files: pdf }) });
-    const saved = await admin.query(api.products.get, { id });
+    const saved = await t.run(ctx => ctx.db.get(id));
     expect(saved).toMatchObject({ type: 'app', role: 'main', name: 'Mi App', appUrl: APP_URL });
     expect(saved.files).toBeUndefined();
     // An edit keeps it an app with its link.
     await admin.mutation(api.products.update, { id, ...app({ name: 'Mi App Pro', description: 'Editada' }) });
-    expect(await admin.query(api.products.get, { id })).toMatchObject({ type: 'app', name: 'Mi App Pro', description: 'Editada', appUrl: APP_URL });
+    expect(await t.run(ctx => ctx.db.get(id))).toMatchObject({ type: 'app', name: 'Mi App Pro', description: 'Editada', appUrl: APP_URL });
   });
 
   it('requires exactly one valid link', async () => {

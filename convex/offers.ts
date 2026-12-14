@@ -6,13 +6,12 @@ import { cleanPercent, cleanText, fail } from './lib/validation';
 import { homeOf, offerRows } from './lib/landing_records';
 import { isOriginalMarket, openStore } from './lib/markets';
 import { offerSources, pendingFor } from './lib/localize';
-import { offerDownsell, offerPostPurchase, storeLanguage } from './schema';
+import { offerPostPurchase, savedDownsell, storeLanguage } from './schema';
 import { keepSelling, offerProducts, saleIssues, withRole } from './lib/sale';
+import { lacksPrice, pricedIds } from './lib/sold';
 import { storeProductName } from '../shared/product-copy.js';
 import { videoSource } from '../shared/post-purchase.js';
 import { MAX_PIXELS } from '../shared/pixels.js';
-import { moveContent } from '../shared/locales/index.js';
-import { downsellTexts } from './lib/localize';
 
 // Optional VSL of the downsell page: only known players or a stored/direct video file.
 function cleanVideoUrl(value: string | undefined) {
@@ -29,20 +28,12 @@ function cleanPixels(ids: string[]) {
   return pixels;
 }
 
-// The form shows the downsell texts nobody rewrote in the offer's language. They are saved as
-// their English defaults, like the rest of the content, so each store shows them in its own.
-function cleanDownsell(input: typeof offerDownsell.type, language: Doc<'offers'>['sourceLanguage']) {
-  const downsell = { ...input, ...moveContent({ backPopup: downsellTexts(input) }, language, 'en').backPopup } as typeof offerDownsell.type;
+// Only the discount and the video are kept: the texts an older panel may still send are left out.
+function cleanDownsell(downsell: typeof savedDownsell.type) {
   const videoUrl = cleanVideoUrl(downsell.videoUrl);
   return {
     enabled: downsell.enabled,
     percent: cleanPercent(downsell.percent, 'Descuento del downsell', downsell.enabled ? 1 : 0),
-    modalTitle: cleanText(downsell.modalTitle, 'Título del modal', 80),
-    modalSubtitle: cleanText(downsell.modalSubtitle, 'Subtítulo del modal', 240),
-    acceptText: cleanText(downsell.acceptText, 'Texto del botón principal', 40),
-    declineText: cleanText(downsell.declineText, 'Texto del botón secundario', 40),
-    pageTitle: cleanText(downsell.pageTitle, 'Título de la oferta', 80),
-    pageSubtitle: cleanText(downsell.pageSubtitle, 'Subtítulo de la oferta', 240),
     ...(videoUrl ? { videoUrl } : {}),
   };
 }
@@ -120,14 +111,14 @@ export const checklist = query({
     const products = await offerProducts(ctx, id);
     const main = withRole(products, 'main')[0];
     const sources = offerSources(offer);
-    // One catalog read for the whole sidebar. Never send files or translation bodies to it.
+    // One read of stores and products for the whole sidebar. Never send files or translation bodies to it.
     const pending = new Map<string, Awaited<ReturnType<typeof pendingFor>>>();
     for (const code of new Set(stores.map(store => store.language))) {
       pending.set(code, await pendingFor(ctx, offer, code, sources, { stores, products }));
     }
     return stores.map(store => {
       const todo = pending.get(store.language)!;
-      const priced = new Set(store.prices.filter(entry => entry.price).map(entry => entry.productId));
+      const priced = pricedIds(store);
       const issues = saleIssues(store, products, offer);
       const waiting = new Set(todo.products.map(item => item.productId));
       const item = (product: Doc<'products'>) => ({
@@ -141,8 +132,7 @@ export const checklist = query({
         problems: issues.map(issue => issue.message), issues,
         pendingTexts: todo.texts.length + todo.products.length,
         pendingProducts: products.filter(product => waiting.has(product._id)).map(item),
-        unpriced: products.filter(product => !priced.has(product._id) && (product.role === 'upsell'
-          || (product.role === 'post_purchase' && offer.postPurchase.enabled))).map(item),
+        unpriced: products.filter(product => lacksPrice(product, store, offer, priced)).map(item),
       };
     });
   },
@@ -156,7 +146,7 @@ export const update = mutation({
     sourceLanguage: v.optional(storeLanguage),
     tracking: v.optional(v.object({ metaPixelIds: v.array(v.string()) })),
     postPurchase: v.optional(offerPostPurchase),
-    downsell: v.optional(offerDownsell),
+    downsell: v.optional(savedDownsell),
   },
   handler: async (ctx, { id, ...args }) => {
     await requireAdmin(ctx);
@@ -167,7 +157,7 @@ export const update = mutation({
     // The language the offer is written in stays once something is written in it or a store sells it.
     if (args.sourceLanguage !== undefined && args.sourceLanguage !== offer.sourceLanguage) {
       const started = offer.purchaseDraft || (await offerRows(ctx, id)).length > 0 || await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', id)).first();
-      if (started) fail('El idioma original de la oferta no se cambia: es el de su primera tienda y el de su contenido.');
+      if (started) fail('El idioma original de la oferta no se cambia: es el de su primer mercado y el de su contenido.');
       patch.sourceLanguage = args.sourceLanguage;
     }
     if (args.tracking !== undefined) patch.tracking = { metaPixelIds: cleanPixels(args.tracking.metaPixelIds) };
@@ -179,7 +169,7 @@ export const update = mutation({
         ...(args.postPurchase.downsellPercent ? { downsellPercent: cleanPercent(args.postPurchase.downsellPercent, 'Descuento del downsell post-compra') } : {}),
       };
     }
-    if (args.downsell !== undefined) patch.downsell = cleanDownsell(args.downsell, offer.sourceLanguage);
+    if (args.downsell !== undefined) patch.downsell = cleanDownsell(args.downsell);
     // Showing the post-purchase offer makes every store with a price for it sell that product.
     const stillSelling = await keepSelling(ctx, id);
     await ctx.db.patch(id, patch);
@@ -195,7 +185,7 @@ export const remove = mutation({
   handler: async (ctx, { id }) => {
     await requireAdmin(ctx);
     if (!(await ctx.db.get(id))) return null;
-    if (await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', id)).first()) fail('Eliminá primero las tiendas de esta oferta.');
+    if (await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', id)).first()) fail('Eliminá primero los mercados de esta oferta.');
     for (const product of await offerProducts(ctx, id)) await ctx.db.delete(product._id);
     for (const row of await offerRows(ctx, id)) await ctx.db.delete(row._id);
     for (const row of await ctx.db.query('quizPublications').withIndex('by_offer', q => q.eq('offerId', id)).collect()) await ctx.db.delete(row._id);

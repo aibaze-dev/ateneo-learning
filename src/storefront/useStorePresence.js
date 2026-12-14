@@ -2,19 +2,17 @@ import { useEffect } from 'react';
 import { useConvexConnectionState, useMutation } from 'convex/react';
 import { api } from '@/lib/api.js';
 import { PRESENCE_REFRESH_MS } from '../../shared/analytics.js';
+import { session, storageKeys } from './storage.js';
 
 const memory = new Map();
 function sessionFor(subdomain) {
-  const key = `ebook_presence_${subdomain}`;
+  const key = storageKeys.presence(subdomain);
   if (memory.has(key)) return memory.get(key);
-  let id;
-  try {
-    id = sessionStorage.getItem(key);
-    if (!id || !/^[a-zA-Z0-9-]{16,64}$/.test(id)) {
-      id = crypto.randomUUID();
-      sessionStorage.setItem(key, id);
-    }
-  } catch { id = crypto.randomUUID(); }
+  let id = session.get(key);
+  if (!id || !/^[a-zA-Z0-9-]{16,64}$/.test(id)) {
+    id = crypto.randomUUID();
+    session.set(key, id);
+  }
   memory.set(key, id);
   return id;
 }

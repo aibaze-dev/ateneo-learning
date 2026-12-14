@@ -196,23 +196,12 @@
   --accent-foreground: var(--foreground);
 }
 
-/* Sales template palette, isolated from the internal workspace theme. */
-.sales-landing {
+/* /gracias and /soporte: always light, apart from the panel's theme. Their colors come from the
+   checkout's palette (storefront purchase-pages.css). */
+.purchase-pages {
   color-scheme: light;
-  --sales-ink: #202a3b;
-  --sales-muted: #606d80;
-  --sales-paper: #ffffff;
-  --sales-soft: #f7f8fb;
-  --sales-night: #111727;
-  --sales-deep: #060b16;
-  --sales-night-card: #1a2232;
-  --sales-night-muted: #a9b3c3;
-  --sales-border: #e7eaf0;
-  --sales-green: #16803d;
-  --sales-green-light: #eafbf0;
-  --sales-red: #c81c3c;
-  --sales-red-light: #fff2f3;
-  --ring: var(--sales-accent);
+  --page-paper: #ffffff;
+  --ring: var(--purchase-accent);
 }
 
 /* Public checkout palette, independent of the administration theme. */
@@ -226,13 +215,12 @@
   --muted-foreground: #667085;
   --border: #e1e5eb;
   --input: #ccd2dc;
-  --primary: var(--classic-action, #aa4b05);
-  --primary-foreground: var(--classic-on-action, #ffffff);
-  --accent: var(--classic-cream, #fff9e7);
+  /* The page carries purchaseTheme() inline: every accent comes from the checkout's color. */
+  --primary: var(--purchase-action);
+  --primary-foreground: var(--purchase-on-action);
+  --accent: var(--purchase-cream);
   --destructive: #d91e28;
-  --ring: #075bd8;
-  --checkout-blue: #075bd8;
+  --ring: var(--purchase-action);
   --checkout-green: #07803b;
-  --checkout-selected: #08a879;
-  --checkout-amber: var(--sales-accent, #f59e0b);
+  --checkout-amber: var(--purchase-accent);
 }

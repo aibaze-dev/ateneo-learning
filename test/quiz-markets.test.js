@@ -1,29 +1,13 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api, internal } from './api';
-import { backend, signedIn, openStore, claudeReply } from './helpers';
+import { backend, signedIn, openStore, claudeReply, ADMIN, mockTranslator } from './helpers';
 import { createAdvancedQuizTemplate, createQuizTemplate, newStep, validateQuiz } from '../shared/quiz.js';
 import { STORE_LANGUAGES } from '../shared/languages.js';
 
 vi.mock('../convex/lib/analytics_ip', async original => ({ ...await original(), requestIp: vi.fn(async () => '192.0.2.1') }));
-const ADMIN = 'owner@example.com';
 beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', ADMIN); vi.stubEnv('ANTHROPIC_API_KEY', 'test-only'); });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-// A fake translator: "PT " in front of every text, markers kept, like the model is told to.
-// A text `translate` returns undefined for is left out of the answer; `broken` answers no JSON.
-function mockClaude({ translate = text => `PT ${text}`, broken = false } = {}) {
-  const calls = [];
-  vi.stubGlobal('fetch', async (url, init) => {
-    const body = JSON.parse(init.body);
-    calls.push(body);
-    const items = JSON.parse(body.messages[0].content).flatMap(({ index, text }) => {
-      const answer = translate(text);
-      return answer === undefined ? [] : [{ index, text: answer }];
-    });
-    return claudeReply(broken ? 'not json' : JSON.stringify({ items }));
-  });
-  return calls;
-}
 
 // An offer written in Spanish and its Spanish store, the original market, at «tienda». Its
 // products are ready in Portuguese too: a Portuguese store sells once its address shows something.
@@ -153,7 +137,7 @@ describe('a market starts from the quiz of the original market', () => {
     const spanish = spanishQuiz();
     await publish(f, f.storeId, spanish);
     const pt = await openPortuguese(f);
-    const calls = mockClaude();
+    const calls = mockTranslator();
     expect(await copy(f, pt)).toEqual({ created: true, published: true, kept: 0 });
     // Translated into the language of the market that asked.
     expect(calls).toHaveLength(1);
@@ -187,7 +171,7 @@ describe('a market starts from the quiz of the original market', () => {
     const funnel = createQuizTemplate('Ebook');
     await publish(f, f.storeId, funnel);
     const pt = await openPortuguese(f);
-    mockClaude();
+    mockTranslator();
     expect(await copy(f, pt)).toEqual({ created: true, published: true, kept: 0 });
     const live = await quizOf(f, 'tienda-pt');
     expect(validateQuiz(live, true)).toEqual([]);
@@ -200,7 +184,7 @@ describe('a market starts from the quiz of the original market', () => {
     await publish(f, f.storeId, spanishQuiz('En vivo'));
     await save(f, f.storeId, spanishQuiz('Sin publicar'));
     const pt = await openPortuguese(f);
-    mockClaude();
+    mockTranslator();
     expect(await copy(f, pt)).toEqual({ created: true, published: true, kept: 0 });
     expect((await editor(f, pt)).quiz.steps[0].title).toBe('PT En vivo');
     expect((await quizOf(f, 'tienda-pt')).steps[0].title).toBe('PT En vivo');
@@ -211,7 +195,7 @@ describe('a market starts from the quiz of the original market', () => {
     await publish(f, f.storeId, spanishQuiz());
     // Opened without a price: the market cannot sell yet.
     const pt = await openPortuguese(f, { prices: [] });
-    mockClaude();
+    mockTranslator();
     expect(await copy(f, pt)).toEqual({ created: true, published: true, kept: 0 });
     expect((await editor(f, pt)).landing.publicationId).toBeTruthy();
     expect(await quizOf(f, 'tienda-pt')).toBeNull();
@@ -226,7 +210,7 @@ describe('a market starts from the quiz of the original market', () => {
     const spanish = spanishQuiz();
     await save(f, f.storeId, spanish);
     const pt = await openPortuguese(f);
-    mockClaude();
+    mockTranslator();
     expect(await copy(f, pt)).toEqual({ created: true, published: false, kept: 0 });
     const { quiz, landing } = await editor(f, pt);
     expect(quiz.steps[0].title).toBe('PT Elegí tu objetivo');
@@ -245,7 +229,7 @@ describe('a market starts from the quiz of the original market', () => {
     await publish(f, f.storeId, spanishQuiz());
     await unpublish(f, f.storeId);
     const pt = await openPortuguese(f);
-    mockClaude();
+    mockTranslator();
     expect(await copy(f, pt)).toEqual({ created: true, published: false, kept: 0 });
     expect((await editor(f, pt)).quiz.steps[0].title).toBe('PT Elegí tu objetivo');
     expect(await quizOf(f, 'tienda-pt')).toBeNull();
@@ -261,7 +245,7 @@ describe('a market starts from the quiz of the original market', () => {
     const f = await fixture();
     await publish(f, f.storeId, spanishQuiz());
     const pt = await openPortuguese(f);
-    mockClaude({ translate: text => text === RESULT ? answer(text) : `PT ${text}` });
+    mockTranslator({ translate: text => text === RESULT ? answer(text) : `PT ${text}` });
     const result = await copy(f, pt);
     expect(result).toMatchObject({ created: true, published: false });
     // One text was left as written.
@@ -285,7 +269,7 @@ describe('a market starts from the quiz of the original market', () => {
     const pt = await openPortuguese(f);
     const long = `PT ${'pagamento protegido '.repeat(5)}`.trim();
     expect(long.length).toBeGreaterThan(80);
-    mockClaude({ translate: text => text === 'Pago seguro' ? long : `PT ${text}` });
+    mockTranslator({ translate: text => text === 'Pago seguro' ? long : `PT ${text}` });
     expect(await copy(f, pt)).toEqual({ created: true, published: false, kept: 1 });
     // Only that badge stays as written: the copy is a quiz that can be saved and published.
     const { quiz, landing } = await editor(f, pt);
@@ -310,7 +294,7 @@ describe('a market starts from the quiz of the original market', () => {
     await publish(f, f.storeId, spanish);
     const pt = await openPortuguese(f);
     const long = text => `PT ${`${text} `.repeat(8)}`.trim();
-    mockClaude({ translate: text => spanish.results[0].trust.includes(text) ? long(text) : text === RESULT ? 'PT sem marcadores' : `PT ${text}` });
+    mockTranslator({ translate: text => spanish.results[0].trust.includes(text) ? long(text) : text === RESULT ? 'PT sem marcadores' : `PT ${text}` });
     expect(await copy(f, pt)).toEqual({ created: true, published: false, kept: 3 });
     const { quiz } = await editor(f, pt);
     expect(quiz.results[0]).toMatchObject({ title: RESULT, trust: ['Pago seguro', 'Acceso inmediato'] });
@@ -322,7 +306,7 @@ describe('a market starts from the quiz of the original market', () => {
     const f = await fixture();
     await publish(f, f.storeId, spanishQuiz());
     const pt = await openPortuguese(f);
-    mockClaude({ broken: true });
+    mockTranslator({ broken: true });
     await expect(copy(f, pt)).rejects.toThrow(/No se pudo traducir/);
     expect(await rows(f, pt)).toEqual([]);
     vi.stubEnv('ANTHROPIC_API_KEY', '');
@@ -336,7 +320,7 @@ describe('the copy never overwrites a quiz of the market', () => {
     const f = await fixture();
     await publish(f, f.storeId, spanishQuiz());
     const pt = await openPortuguese(f);
-    const calls = mockClaude();
+    const calls = mockTranslator();
     await copy(f, pt);
     const copied = (await editor(f, pt)).quiz;
     const edited = { ...copied, steps: copied.steps.map((step, index) => index ? step : { ...step, title: 'Escolha o seu objetivo' }) };
@@ -360,7 +344,7 @@ describe('the copy never overwrites a quiz of the market', () => {
     const pt = await openPortuguese(f);
     const portuguese = spanishQuiz('Escolha o seu objetivo');
     await save(f, pt, portuguese);
-    const calls = mockClaude();
+    const calls = mockTranslator();
     expect(await copy(f, pt)).toEqual(NOTHING);
     expect(calls).toHaveLength(0);
     expect((await editor(f, pt)).quiz).toEqual(portuguese);
@@ -382,7 +366,7 @@ describe('the copy never overwrites a quiz of the market', () => {
     const pt = await openPortuguese(f);
     const portuguese = spanishQuiz('Escolha o seu objetivo');
     // The market had no quiz when the copy started; its seller saves one before the translation is back.
-    const calls = mockClaude();
+    const calls = mockTranslator();
     const translator = globalThis.fetch;
     vi.stubGlobal('fetch', async (url, init) => { await save(f, pt, portuguese); return translator(url, init); });
     expect(await copy(f, pt)).toEqual(NOTHING);
@@ -424,7 +408,7 @@ describe('nothing to copy', () => {
   it('in the original market itself, nor while the original market has no quiz', async () => {
     const f = await fixture();
     const pt = await openPortuguese(f);
-    const calls = mockClaude();
+    const calls = mockTranslator();
     // The original market has no quiz yet.
     expect((await editor(f, pt)).original).toBeNull();
     expect((await editor(f, f.storeId)).original).toBeNull();
@@ -449,7 +433,7 @@ describe('nothing to copy', () => {
     const pt = await openPortuguese(f);
     const portuguese = spanishQuiz('Escolha o seu objetivo');
     await publish(f, pt, portuguese);
-    const calls = mockClaude();
+    const calls = mockTranslator();
     // Only the Portuguese market has a quiz: neither market has an original to copy.
     expect((await editor(f, f.storeId)).original).toBeNull();
     expect((await editor(f, pt)).original).toBeNull();
@@ -468,7 +452,7 @@ describe('who copies, and what the copy is afterwards', () => {
     await publish(f, f.storeId, spanishQuiz());
     const pt = await openPortuguese(f);
     const visitor = await signedIn(f.t, 'buyer@example.com');
-    const calls = mockClaude();
+    const calls = mockTranslator();
     await expect(f.t.action(api.quizzes.createFromOriginal, { storeId: pt })).rejects.toThrow();
     await expect(f.t.action(api.quizzes.createFromOriginal, { storeId: pt, replace: true })).rejects.toThrow();
     await expect(visitor.action(api.quizzes.createFromOriginal, { storeId: pt })).rejects.toThrow(/no tiene acceso/);
@@ -482,7 +466,7 @@ describe('who copies, and what the copy is afterwards', () => {
     const f = await fixture();
     await publish(f, f.storeId, spanishQuiz());
     const pt = await openPortuguese(f);
-    mockClaude();
+    mockTranslator();
     await copy(f, pt);
     const copied = await market(f, pt, 'tienda-pt');
     await save(f, f.storeId, spanishQuiz('Otra pregunta'));
@@ -506,7 +490,7 @@ describe('removing a market', () => {
     const spanish = spanishQuiz();
     await publish(f, f.storeId, spanish);
     const pt = await openPortuguese(f);
-    mockClaude();
+    mockTranslator();
     await copy(f, pt);
     // A second publication of the Portuguese quiz.
     await publish(f, pt, spanishQuiz('Escolha o seu objetivo'));
@@ -577,7 +561,7 @@ describe('the address of a store has one writer', () => {
     expect((await f.t.run(ctx => ctx.db.get(f.storeId))).subdomain).toBeUndefined();
     // The copy of the original's quiz gives no address either.
     const pt = await openPortuguese(f, { subdomain: undefined });
-    mockClaude();
+    mockTranslator();
     expect(await copy(f, pt)).toMatchObject({ created: true, published: true });
     expect((await f.t.run(ctx => ctx.db.get(pt))).subdomain).toBeUndefined();
   });

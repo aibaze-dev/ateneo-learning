@@ -3,15 +3,17 @@ import { v } from 'convex/values';
 import { mutation, query, type Doc, type Id, type MutationCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { cleanText, cleanUrl, fail } from './lib/validation';
-import { itemRole, productFiles, productTexts, storeLanguage } from './schema';
-import { cleanProductTexts, editedProductTexts, offeredIn, previousCopies, queueProducts } from './lib/product_texts';
+import { itemRole, productFiles, productTexts, productType, storeLanguage } from './schema';
+import { cleanProductTexts, editedProductTexts, previousCopies, queueProducts } from './lib/product_texts';
+import { soldIn } from './lib/sold';
 import { homeOf, offerRows } from './lib/landing_records';
 import { isOriginalMarket } from './lib/markets';
 import { isSelling, keepSelling, offerProducts, withRole } from './lib/sale';
 import { isStoreLanguage } from '../shared/languages.js';
+import { MAX_DELIVERABLES, PRODUCT_DESCRIPTION_MAX, PRODUCT_NAME_MAX, ROLE_LIMITS } from '../shared/limits.js';
 
 const fields = {
-  type: v.union(v.literal('e-book'), v.literal('app')),
+  type: productType,
   role: itemRole,
   // In the offer's language.
   name: v.string(),
@@ -27,12 +29,11 @@ const fields = {
 };
 
 type Role = Doc<'products'>['role'];
-// How many products of each role an offer takes.
-const ROLE_LIMITS: Record<Role, number> = { main: 1, bonus: 20, upsell: 10, post_purchase: 1 };
+// An offer takes ROLE_LIMITS products of each role (shared/limits.js).
 const ROLE_FULL: Record<Role, string> = {
   main: 'La oferta ya tiene un producto principal.',
-  bonus: 'Usá hasta 20 bonos por oferta.',
-  upsell: 'Usá hasta 10 extras por oferta.',
+  bonus: `Usá hasta ${ROLE_LIMITS.bonus} bonos por oferta.`,
+  upsell: `Usá hasta ${ROLE_LIMITS.upsell} extras por oferta.`,
   post_purchase: 'La oferta ya tiene un producto de post-compra.',
 };
 
@@ -42,7 +43,7 @@ function cleanFiles(files: typeof productFiles.type) {
     if (!isStoreLanguage(language)) fail('Archivos: idioma no disponible.');
     if (seen.has(language)) fail('Archivos: cargá cada idioma una sola vez.');
     seen.add(language);
-    if (deliverables.length > 30) fail('Entregables: usá hasta 30 documentos o enlaces por idioma.');
+    if (deliverables.length > MAX_DELIVERABLES) fail(`Entregables: usá hasta ${MAX_DELIVERABLES} documentos o enlaces por idioma.`);
     const cleaned = deliverables.map((link, index) => ({
       ...(link.kind !== undefined ? { kind: link.kind } : {}),
       title: cleanText(link.title, `Entregable ${index + 1}`, 120, true),
@@ -52,13 +53,13 @@ function cleanFiles(files: typeof productFiles.type) {
   });
 }
 
-function clean(args: { type: 'e-book' | 'app'; role: Role; name: string; description: string; coverUrl: string; featured?: boolean; texts?: typeof productTexts.type; files?: typeof productFiles.type; appUrl?: string }, original: Doc<'offers'>['sourceLanguage'], saved?: typeof productTexts.type) {
+function clean(args: { type: typeof productType.type; role: Role; name: string; description: string; coverUrl: string; featured?: boolean; texts?: typeof productTexts.type; files?: typeof productFiles.type; appUrl?: string }, original: Doc<'offers'>['sourceLanguage'], saved?: typeof productTexts.type) {
   const app = args.type === 'app';
   return {
     type: args.type,
     role: args.role,
-    name: cleanText(args.name, 'Nombre', 120, true),
-    description: cleanText(args.description, 'Descripción', 2000),
+    name: cleanText(args.name, 'Nombre', PRODUCT_NAME_MAX, true),
+    description: cleanText(args.description, 'Descripción', PRODUCT_DESCRIPTION_MAX),
     // A product has one description per language; the short one it once had goes on save.
     shortDescription: undefined,
     coverUrl: cleanUrl(args.coverUrl, 'Portada'),
@@ -85,16 +86,8 @@ export const list = query({
     if (!offer) return products;
     const markets = await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', offerId)).collect();
     return products.map(product => ({ ...product, pendingLanguages: markets.filter(market =>
-      !isOriginalMarket(market, offer) && offeredIn(product, market, offer)
+      !isOriginalMarket(market, offer) && soldIn(product, market, offer)
       && pendingProductFields(product, market.language).length).map(market => market.language) }));
-  },
-});
-
-export const get = query({
-  args: { id: v.id('products') },
-  handler: async (ctx, { id }) => {
-    await requireAdmin(ctx);
-    return await ctx.db.get(id);
   },
 });
 

@@ -1,11 +1,10 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api, internal } from './api';
-import { deliveryEmail } from '../convex/emails';
-import { backend, signedIn, mockStripe, mockResend, stripeEvent, sendWebhook, content, product, openStore, openCheckout, WEBHOOK_SECRET } from './helpers';
+import { deliveryEmail } from '../convex/lib/email_templates';
+import { backend, signedIn, mockStripe, mockResend, stripeEvent, sendWebhook, content, product, openStore, openCheckout, WEBHOOK_SECRET, ADMIN, rows, startCheckout } from './helpers';
 import { createQuizTemplate } from '../shared/quiz.js';
-import { withMainPrice } from '../src/panel/OpenMarketDialog.jsx';
+import { withMainPrice } from '../src/panel/offer/OpenMarketDialog.jsx';
 
-const ADMIN = 'owner@example.com';
 const KEY = 'lookup-key-test-only';
 beforeEach(() => {
   vi.stubEnv('ADMIN_EMAILS', ADMIN);
@@ -15,8 +14,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-const rows = (t, table) => t.run(ctx => ctx.db.query(table).collect());
-const start = (t, subdomain, upsellProductIds = []) => t.action(api.checkout.start, { subdomain, upsellProductIds, attemptId: crypto.randomUUID(), via: 'path' });
+const start = (t, subdomain, upsellProductIds = []) => startCheckout(t, { subdomain, upsellProductIds });
 const pay = (t, sessionId, amount, currency, email = 'buyer@example.com') => sendWebhook(t, stripeEvent('checkout.session.completed', {
   id: sessionId, payment_status: 'paid', payment_intent: `pi_${sessionId}`, amount_total: amount, currency,
   customer_details: { email, name: 'Compradora' },
@@ -154,7 +152,7 @@ describe('an offer and its stores', () => {
     const { t, admin, offerId, ids } = await offer();
     // The Portuguese files are their own documents.
     for (const key of ['main', 'bonus', 'extra']) {
-      const saved = await admin.query(api.products.get, { id: ids[key] });
+      const saved = await t.run(ctx => ctx.db.get(ids[key]));
       const { _id, _creationTime, offerId: _offer, position, ...fields } = saved;
       await admin.mutation(api.products.update, { id: ids[key], ...fields, files: [
         { language: 'es', deliverables: [{ title: 'PDF', url: `https://files.example.com/${key}-es.pdf` }] },
@@ -212,7 +210,7 @@ describe('an offer and its stores', () => {
     const count = (await rows(t, 'offers')).length;
     for (const [args, message] of [
       [{ name: ' ', language: 'es' }, 'Nombre: completá este campo.'],
-      [{ name: 'Otra', language: 'es', subdomain: 'peso-us' }, 'Subdominio: ya lo usa otra tienda.'],
+      [{ name: 'Otra', language: 'es', subdomain: 'peso-us' }, 'Subdominio: ya lo usa otro mercado.'],
     ]) await expect(admin.mutation(api.offers.open, args)).rejects.toThrow(message);
     // The currency is not the caller's to choose: every store opens in the base one.
     await expect(admin.mutation(api.offers.open, { name: 'Otra', language: 'es', currency: 'MXN' })).rejects.toThrow();
@@ -243,7 +241,7 @@ describe('an offer and its stores', () => {
       { storeId, language: 'es', status: 'active', subdomain: 'peso-us', source: true, priced: true, published: true, problems: [], pendingTexts: 0 },
       { storeId: br, language: 'pt', status: 'active', subdomain: 'peso-br', source: false, priced: true, published: true, problems: [], pendingTexts: all },
       { storeId: en, language: 'en', status: 'active', subdomain: '', source: false, priced: false, published: false, pendingTexts: all + 2,
-        problems: ['Cargá el precio del producto principal en esta tienda.', 'Falta traducir «Guía» a Inglés. Revisá Idiomas.', '«Guía» no tiene archivo en Inglés.', 'Falta traducir «Recetario» a Inglés. Revisá Idiomas.', '«Recetario» no tiene archivo en Inglés.'] },
+        problems: ['Cargá el precio del producto principal en este mercado.', 'Falta traducir «Guía» a Inglés. Revisá Idiomas.', '«Guía» no tiene archivo en Inglés.', 'Falta traducir «Recetario» a Inglés. Revisá Idiomas.', '«Recetario» no tiene archivo en Inglés.'] },
     ]);
     expect(markets[0]).toMatchObject({ issues: [], pendingProducts: [], unpriced: [] });
     expect(markets[1].unpriced.map(item => item.productId)).toEqual([ids.extra, ids.app]);
@@ -303,7 +301,7 @@ describe('an offer and its stores', () => {
 
     await admin.mutation(api.offers.update, { id: offerId, name: 'Baja de peso' });
     expect((await admin.query(api.stores.get, { id: storeId })).name).toBe('Baja de peso');
-    await expect(admin.mutation(api.offers.remove, { id: offerId })).rejects.toThrow('Eliminá primero las tiendas');
+    await expect(admin.mutation(api.offers.remove, { id: offerId })).rejects.toThrow('Eliminá primero los mercados');
   });
 
   it('answers paid-exists for a buyer of any store of the offer', async () => {
@@ -329,7 +327,7 @@ describe('an offer and its stores', () => {
         () => client.mutation(api.offers.create, { name: 'X', sourceLanguage: 'en' }), () => client.mutation(api.offers.update, { id: offerId, name: 'X' }),
         () => client.mutation(api.offers.open, { name: 'X', language: 'en' }), () => client.query(api.offers.checklist, { id: offerId }),
         () => client.mutation(api.offers.remove, { id: offerId }),
-        () => client.query(api.products.list, { offerId }), () => client.query(api.products.get, { id: ids.main }),
+        () => client.query(api.products.list, { offerId }),
         () => client.mutation(api.products.create, { offerId, ...product('X', 'x', 'bonus') }), () => client.mutation(api.products.remove, { id: ids.bonus }),
         () => client.mutation(api.products.reorder, { offerId, role: 'bonus', ids: [ids.bonus] }),
         () => client.query(api.stores.list, {}), () => client.query(api.stores.get, { id: storeId }), () => client.query(api.stores.sale, { id: storeId }),

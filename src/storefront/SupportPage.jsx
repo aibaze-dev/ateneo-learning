@@ -4,15 +4,14 @@ import { useMutation, useQuery } from 'convex/react';
 import { ArrowLeft, Check, LifeBuoy, LoaderCircle, Mail, MessageSquarePlus, Send } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { PageSkeleton } from '@/components/Field.jsx';
-import { PurchaseLanding } from '@/templates/PostPurchaseContent.jsx';
+import { PurchaseLanding } from '@/storefront/PostPurchaseContent.jsx';
 import { postLabels, purchaseText, supportChatCopy } from '../../shared/purchase-copy.js';
 import { browserLanguage, storeLocale } from '../../shared/languages.js';
 import { storefrontCopy } from '../../shared/storefront-copy.js';
+import { EMAIL_MAX, EMAIL_PATTERN, MESSAGE_MAX, MESSAGE_MIN } from '../../shared/limits.js';
 import { forgetChat, isChatKey, readChat, readEmail, saveChat, saveEmail } from './support-chat.js';
+import { useStoreDocument } from './useStoreDocument.js';
 
-const MESSAGE_MIN = 10;
-const MESSAGE_MAX = 2000;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Public support page of a store, linked from the purchase email and the thank-you page.
 // The first message opens a conversation (contactRequests); from then on it is a chat with the
@@ -72,9 +71,7 @@ export function SupportView({ data, thread = null, initialEmail = '', onSend, on
   // the fixed ones (supportChatCopy). Only the messages people write stay as written.
   const language = data ? data.presentation.language || 'en' : browserLanguage();
   const fixed = supportChatCopy(language);
-  useEffect(() => { if (data) document.title = `${labels.supportPageTitle} · ${data.presentation.brandName || data.storeName}`; }, [data, labels.supportPageTitle]);
-  // Screen readers and the browser's translator read the page in the store's language.
-  useEffect(() => { document.documentElement.lang = storeLocale(language); }, [language]);
+  useStoreDocument({ language, title: data ? `${labels.supportPageTitle} · ${data.presentation.brandName || data.storeName}` : undefined });
 
   if (data === undefined) return <main className="mx-auto max-w-2xl px-5 py-10 sm:px-6"><PageSkeleton label={storefrontCopy(language).loading} /></main>;
   if (data === null) return <main className="mx-auto max-w-2xl space-y-6 px-5 py-10 sm:px-6">
@@ -83,7 +80,7 @@ export function SupportView({ data, thread = null, initialEmail = '', onSend, on
   </main>;
 
   const trimmed = message.trim();
-  const emailOk = EMAIL.test(email.trim());
+  const emailOk = EMAIL_PATTERN.test(email.trim());
   const messageOk = trimmed.length >= MESSAGE_MIN && trimmed.length <= MESSAGE_MAX;
   const emailError = tried && !emailOk ? fixed.emailInvalid : '';
   const messageError = tried && !messageOk ? purchaseText(fixed, 'messageShort', { minimo: MESSAGE_MIN, faltan: MESSAGE_MIN - trimmed.length }) : '';
@@ -109,7 +106,7 @@ export function SupportView({ data, thread = null, initialEmail = '', onSend, on
   }
 
   const hero = <header className="thanks-hero support-hero">
-    <div className="sales-container support-hero-inner">
+    <div className="purchase-container support-hero-inner">
       <span className="support-hero-icon" aria-hidden="true"><LifeBuoy /></span>
       <h1>{labels.supportPageTitle}</h1>
       {labels.supportPageText && <p>{labels.supportPageText}</p>}
@@ -117,7 +114,7 @@ export function SupportView({ data, thread = null, initialEmail = '', onSend, on
   </header>;
 
   return <PurchaseLanding presentation={data.presentation} storeName={data.storeName} hero={hero} className="is-paid is-support">
-    <div className="thanks-body"><div className="sales-container">
+    <div className="thanks-body"><div className="purchase-container">
       <section className="thanks-card support-card">
         {thread === undefined ? <PageSkeleton label={labels.supportPageTitle} />
         : thread ? <SupportChat thread={thread} language={data.presentation.language} storeName={data.presentation.brandName || data.storeName} onReply={onReply} onNewChat={() => { setSentTo(''); onNewChat(); }} />
@@ -130,7 +127,7 @@ export function SupportView({ data, thread = null, initialEmail = '', onSend, on
           <label className="support-field" htmlFor={`${ids}-email`}>
             <span>{labels.supportEmail}</span>
             <span className="support-input"><Mail aria-hidden="true" />
-              <input ref={emailField} id={`${ids}-email`} aria-invalid={Boolean(emailError)} aria-describedby={emailError ? `${ids}-email-error` : undefined} type="email" inputMode="email" autoComplete="email" required maxLength={254} value={email} onChange={event => setEmail(event.target.value)} placeholder={fixed.emailPlaceholder} />
+              <input ref={emailField} id={`${ids}-email`} aria-invalid={Boolean(emailError)} aria-describedby={emailError ? `${ids}-email-error` : undefined} type="email" inputMode="email" autoComplete="email" required maxLength={EMAIL_MAX} value={email} onChange={event => setEmail(event.target.value)} placeholder={fixed.emailPlaceholder} />
             </span>
             {emailError && <small id={`${ids}-email-error`} className="support-field-error">{emailError}</small>}
           </label>

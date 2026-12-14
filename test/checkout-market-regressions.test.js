@@ -161,7 +161,7 @@ it('stale product form does not overwrite a newer translation when only changing
   });
   expect((await f.live('portugal')).offer.main.name).toBe('Guia novo');
   await f.a.mutation(api.products.update, { ...args, coverUrl: 'https://example.com/cover.jpg' });
-  const saved = () => f.a.query(api.products.get, { id: f.ids.main });
+  const saved = () => f.t.run(ctx => ctx.db.get(f.ids.main));
   expect((await saved()).texts.pt.source.name).toBe('Guía nueva');
   expect((await f.live('portugal')).offer.main.name).toBe('Guia novo');
 

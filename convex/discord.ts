@@ -1,7 +1,7 @@
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
 import { internalAction, internalQuery, type Id, type MutationCtx } from './lib/functions';
-import { money } from './emails';
+import { formatMoney } from '../shared/currencies.js';
 import { findLanguage } from '../shared/languages.js';
 
 // Sale alert for the team's Discord channel. Optional: without DISCORD_SALE_BOT_URL nothing is sent.
@@ -44,8 +44,8 @@ function marketLabel(code: string) {
 // its currency code, followed by the store's own price when they paid in another currency. A
 // sale whose offer no longer exists starts at the market.
 export function saleLabel(sale: Omit<Sale, 'status'>, separator: string) {
-  const listed = sale.base ? ` (${money(sale.base.amount, sale.base.currency)})` : '';
-  return [sale.offerName.trim(), marketLabel(sale.language), money(sale.total, sale.currency) + listed].filter(Boolean).join(separator);
+  const listed = sale.base ? ` (${formatMoney(sale.base.amount, sale.base.currency)})` : '';
+  return [sale.offerName.trim(), marketLabel(sale.language), formatMoney(sale.total, sale.currency) + listed].filter(Boolean).join(separator);
 }
 
 // Only the offer, the market and the amounts: no product or buyer text reaches the channel.

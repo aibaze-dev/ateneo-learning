@@ -1,4 +1,5 @@
 import { defaultTexts, tieTexts, withDefaultTexts } from './locales/index.js';
+import { MAX_DISCOUNT_PERCENT } from './limits.js';
 
 // The post-purchase offer. Its texts are `sections` in each language of shared/locales; this is
 // the English one, for content that has no store to follow.
@@ -20,10 +21,10 @@ export const POST_PURCHASE_CONTENT = withDefaultTexts({
 });
 
 // Last post-purchase discount: 10 more points than the store's downsell, or 10% without
-// one, never above 90%. The server charges it with this same rule.
+// one, never above MAX_DISCOUNT_PERCENT. The server charges it with this same rule.
 export const FINAL_EXTRA_PERCENT = 10;
 export function finalDiscountPercent(percent) {
-  return Math.min(percent + FINAL_EXTRA_PERCENT, 90);
+  return Math.min(percent + FINAL_EXTRA_PERCENT, MAX_DISCOUNT_PERCENT);
 }
 export function discountedPrice(price, percent) {
   return Math.max(1, Math.round(price * (100 - percent) / 100));

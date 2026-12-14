@@ -1,7 +1,7 @@
 import { popupJourney } from '../shared/popup-journey.js';
 import { postLabels, backPopupConfig, spamNotice } from '../shared/purchase-copy.js';
 import { STORE_LANGUAGE_CODES } from '../shared/languages.js';
-import { initialFunnel, nextStage, afterDecline, claimReopen, funnelStore } from '../src/storefront/postPurchaseFunnel.js';
+import { initialFunnel, nextStage, afterDecline, claimReopen, funnelStore } from '../src/storefront/post-purchase-funnel.js';
 import { normalizeCheckout } from '../shared/checkout-content.js';
 import { describe, expect, it, vi } from 'vitest';
 import { postPurchaseContent, videoSource } from '../shared/post-purchase.js';
@@ -46,7 +46,7 @@ describe('editable popups and their preview map', () => {
   it('starts each reload at the initial offer even after all previous stages and reopens were used', () => {
     const counts = { visibility: 1, mouse: 2 };
     const storage = new Map([['post-offer:reload', JSON.stringify({ declined: ['offer', 'downsell', 'final'], reopens: counts })]]);
-    vi.stubGlobal('sessionStorage', { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) });
+    vi.stubGlobal('window', { sessionStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) } });
     try {
       for (let load = 0; load < 3; load++) {
         const funnel = funnelStore.read('reload');
@@ -99,7 +99,7 @@ describe('editable popups and their preview map', () => {
 });
 
 describe('thank-you downloads', async () => {
-  const { isDownloadable, downloadName } = await import('../src/storefront/download.js');
+  const { isDownloadable, downloadName } = await import('../shared/download.js');
   it('offers a download for files and keeps pages as links only', () => {
     expect(isDownloadable({ kind: 'file', url: 'https://example.com/x' })).toBe(true);
     expect(isDownloadable({ kind: 'link', url: 'https://example.com/book.pdf' })).toBe(false);
@@ -123,7 +123,7 @@ describe('thank-you downloads', async () => {
 });
 
 describe('thank-you delivery order', async () => {
-  const { groupDeliveries } = await import('../src/storefront/delivery-groups.js');
+  const { groupDeliveries } = await import('../shared/delivery-groups.js');
   it('puts the main product first, then free bonuses, then added products', () => {
     const links = [
       { productName: 'Upsell', role: 'upsell' }, { productName: 'Bonus', role: 'bonus' },
@@ -140,7 +140,7 @@ describe('thank-you delivery order', async () => {
 });
 
 describe('delivery email', async () => {
-  const { deliveryEmail } = await import('../convex/emails.ts');
+  const { deliveryEmail } = await import('../convex/lib/email_templates.ts');
   const base = {
     status: 'paid', email: { status: 'pending', attempts: 0 }, storeName: 'Ateneo', buyer: { email: 'a@example.com', name: '' },
     currency: 'USD', total: 2700, charged: null, reviewReason: 'amount', paymentIntentId: '',

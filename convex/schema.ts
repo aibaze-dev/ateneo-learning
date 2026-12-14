@@ -12,6 +12,15 @@ export const saleOrigin = v.union(v.literal('quiz'), v.literal('custom'), v.lite
 // What leads to the checkout in a market: its quiz or its custom landing (pasted HTML).
 export const landingKind = v.union(v.literal('quiz'), v.literal('custom'));
 export const presencePage = v.union(v.literal('landing'), v.literal('checkout'), v.literal('offer'), v.literal('thanks'));
+// The pages whose views are counted (pageViews): the entrance of a market and its checkout.
+export const viewPage = v.union(v.literal('landing'), v.literal('checkout'));
+// A store's switch: 'active' sells once it lacks nothing, 'draft' is off the air (lib/sale.ts isSelling).
+export const storeStatus = v.union(v.literal('draft'), v.literal('active'));
+// 'app': a web app hosted elsewhere; its only deliverable is the link to it, the same in
+// every language, and the app checks access itself through POST /api/orders/paid-exists.
+export const productType = v.union(v.literal('e-book'), v.literal('app'));
+// A support conversation: waiting for the store, or resolved.
+export const requestStatus = v.union(v.literal('open'), v.literal('closed'));
 
 // Campaign parameters of the ad link (UTM and Meta IDs). Always stored through cleanAttribution.
 export const attribution = v.object(Object.fromEntries(ATTRIBUTION_FIELDS.map(field => [field, v.optional(v.string())])));
@@ -44,7 +53,7 @@ export const checkoutContent = v.object({
   })),
   postOptions: optionalFlags(POST_OPTION_FIELDS),
   popupOptions: optionalFlags(POPUP_OPTION_FIELDS),
-  // A hex. Empty: the default color (shared/classic-design.js CLASSIC_ACCENT).
+  // A hex. Empty: the default color (shared/purchase-theme.js DEFAULT_ACCENT).
   purchaseStyle: v.optional(v.object({ accentColor: v.optional(v.string()) })),
   postPurchaseBenefits: v.optional(v.object({
     enabled: v.optional(v.boolean()), title: v.string(), subtitle: v.optional(v.string()),
@@ -71,18 +80,20 @@ export const offerPostPurchase = v.object({
 });
 
 // The main product with its bonuses and without extras, at a discount, offered when the
-// visitor tries to go back. Texts are the popup and the offer page.
+// visitor tries to go back. The texts of its popup and its page are fixed: every market reads
+// them in its language (shared/locales, `backPopup`).
 export const offerDownsell = v.object({
   enabled: v.boolean(),
   percent: v.number(),
-  modalTitle: v.string(),
-  modalSubtitle: v.string(),
-  acceptText: v.string(),
-  declineText: v.string(),
-  pageTitle: v.string(),
-  pageSubtitle: v.string(),
   // Optional VSL on the offer page. Empty or absent: no video.
   videoUrl: v.optional(v.string()),
+});
+// Retired: an offer saved its popup texts with the discount until every market started reading
+// them from its language. Nothing reads them and saving the downsell drops them. The table still
+// accepts the offers saved with them, and offers.update a panel that still sends them.
+export const savedDownsell = v.object({
+  ...offerDownsell.fields,
+  ...Object.fromEntries(['modalTitle', 'modalSubtitle', 'acceptText', 'declineText', 'pageTitle', 'pageSubtitle'].map(key => [key, v.optional(v.string())])),
 });
 
 
@@ -97,6 +108,9 @@ export const recoveryStep = v.union(v.literal(1), v.literal(2), v.literal(3));
 export const recoveryCopy = v.object({ subject: v.string(), title: v.string(), intro: v.string(), focusTitle: v.string(), focus: v.array(v.string()), ps: v.string() });
 
 export const emailStatus = v.union(v.literal('pending'), v.literal('sent'), v.literal('failed'), v.literal('skipped'));
+// How the sending of one email stands, on the row it belongs to (lib/email_delivery.ts).
+// `error`: why it failed or was left out.
+export const emailDelivery = v.object({ status: emailStatus, attempts: v.number(), updatedAt: v.number(), error: v.optional(v.string()) });
 
 export const itemRole = v.union(
   v.literal('main'), v.literal('bonus'), v.literal('upsell'), v.literal('post_purchase'),
@@ -115,7 +129,7 @@ export default defineSchema({
   pageViews: defineTable({
     deviceType,
     storeId: v.id('stores'),
-    page: v.union(v.literal('landing'), v.literal('checkout')),
+    page: viewPage,
     origin: v.optional(saleOrigin),
     day: v.string(),
     ipHash: v.optional(v.string()),
@@ -134,7 +148,7 @@ export default defineSchema({
     // the offer's original market.
     sourceLanguage: storeLanguage,
     postPurchase: offerPostPurchase,
-    downsell: v.optional(offerDownsell),
+    downsell: v.optional(savedDownsell),
     tracking: v.object({ metaPixelIds: v.array(v.string()) }),
     // The checkout of the offer: what is being edited and what buyers see, in the offer's language.
     purchaseDraft: v.optional(checkoutContent),
@@ -144,9 +158,7 @@ export default defineSchema({
   // A product belongs to one offer and has one role in it.
   products: defineTable({
     offerId: v.id('offers'),
-    // 'app': a web app hosted elsewhere; its only deliverable is the link to it, the same in
-    // every language, and the app checks access itself through POST /api/orders/paid-exists.
-    type: v.union(v.literal('e-book'), v.literal('app')),
+    type: productType,
     role: itemRole,
     // Order inside its role (bonuses and extras).
     position: v.number(),
@@ -186,7 +198,7 @@ export default defineSchema({
   stores: defineTable({
     offerId: v.id('offers'),
     language: storeLanguage,
-    status: v.union(v.literal('draft'), v.literal('active')),
+    status: storeStatus,
     prices: v.array(storePrice),
     subdomain: v.optional(v.string()),
     // Keeps /checkout open while neither the landing nor the quiz is published.
@@ -280,7 +292,7 @@ export default defineSchema({
     sessionAttempt: v.optional(v.number()),
     paymentLocale: v.optional(paymentLocale),
     // Delivery email to the buyer, or the review alert to the admins, sent through Resend.
-    email: v.optional(v.object({ status: emailStatus, attempts: v.number(), updatedAt: v.number(), error: v.optional(v.string()) })),
+    email: v.optional(emailDelivery),
     deliveries: v.array(v.object({ productName: v.string(), title: v.string(), url: v.string() })),
   }).index('by_order', ['orderId'])
     .index('by_status_paid_at', ['status', 'paidAt'])
@@ -309,7 +321,7 @@ export default defineSchema({
     storeId: v.id('stores'),
     email: v.string(),
     message: v.string(),
-    status: v.union(v.literal('open'), v.literal('closed')),
+    status: requestStatus,
     closedAt: v.optional(v.number()),
     // A paid order of this store bought with the same email, when there is one.
     orderId: v.optional(v.id('orders')),
@@ -332,7 +344,7 @@ export default defineSchema({
     closeOnSent: v.optional(v.boolean()),
     // Delivery of a store answer by email. Absent on buyer rows. `round` counts the admin's
     // manual retries, so each one gets its own idempotency key on Resend.
-    email: v.optional(v.object({ status: emailStatus, attempts: v.number(), updatedAt: v.number(), error: v.optional(v.string()), round: v.optional(v.number()) })),
+    email: v.optional(v.object({ ...emailDelivery.fields, round: v.optional(v.number()) })),
   }).index('by_request', ['requestId']),
   // Recovery emails sent from "Checkouts fallidos" to someone who typed their email in the
   // checkout and did not buy. `emailKey` is lib/buyer_email.ts's; `orderId` is the failed
@@ -347,7 +359,7 @@ export default defineSchema({
     // Automatic emails: the order that started them (`orders.recoveryStartedAt`) and whether this
     // is the first, the second or the third. Also saved when it was left out, with the reason in `delivery`.
     sequence: v.optional(v.object({ orderId: v.id('orders'), step: recoveryStep })),
-    delivery: v.object({ status: emailStatus, attempts: v.number(), updatedAt: v.number(), error: v.optional(v.string()) }),
+    delivery: emailDelivery,
     // Personal texts Claude wrote for this email (lib/recovery_ai.ts), saved before the first
     // attempt so retries send the same email. `fixed`: Claude was not available or its text did
     // not pass validation, and the store's fixed texts went out. Absent on emails sent before.

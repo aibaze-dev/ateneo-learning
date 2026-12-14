@@ -1,9 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, product } from './helpers';
+import { backend, signedIn, product, ADMIN } from './helpers';
 import { sentSubdomain, typedSubdomain } from '../shared/subdomain.js';
 
-const ADMIN = 'owner@example.com';
 beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', ADMIN); });
 afterEach(() => { vi.unstubAllEnvs(); });
 
@@ -45,7 +44,7 @@ describe('the subdomain of a new store', () => {
   it('rejects an address another store already uses, in any case, and creates no store', async () => {
     const f = await fixture();
     await f.create('guia');
-    await expect(f.create('GUIA', 'Otra')).rejects.toThrow('Subdominio: ya lo usa otra tienda.');
+    await expect(f.create('GUIA', 'Otra')).rejects.toThrow('Subdominio: ya lo usa otro mercado.');
     expect(await f.stores()).toHaveLength(1);
   });
 

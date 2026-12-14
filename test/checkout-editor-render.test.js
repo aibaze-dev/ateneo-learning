@@ -4,16 +4,16 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { content, product } from './helpers';
-import { CLASSIC_ACCENT } from '../shared/classic-design.js';
+import { DEFAULT_ACCENT } from '../shared/purchase-theme.js';
 import { EMPTY_CHECKOUT, shownCheckout } from '../shared/checkout-content.js';
 import { CHECKOUT_SECTIONS } from '../shared/checkout-sections.js';
-import { PreviewEditing } from '../src/templates/PreviewEditing.jsx';
-import { PostPurchasePreview } from '../src/templates/PostPurchaseContent.jsx';
+import { PreviewEditing } from '../src/storefront/PreviewEditing.jsx';
+import { PostPurchasePreview } from '../src/panel/checkout/PostPurchasePreview.jsx';
 
 // The editor only needs its form here: nothing is sent to a backend.
 vi.mock('convex/react', () => ({ useAction: () => async () => ({}), useMutation: () => async () => ({}), useQuery: () => undefined, useConvex: () => ({ query: async () => null }), useConvexAuth: () => ({ isAuthenticated: true, isLoading: false }) }));
-const { CheckoutEditor } = await import('../src/panel/CheckoutEditor.jsx');
-const { DirectCheckout } = await import('../src/panel/StoreDashboardPage.jsx');
+const { CheckoutEditor } = await import('../src/panel/checkout/CheckoutEditor.jsx');
+const { DirectCheckout } = await import('../src/panel/market/StoreDashboardPage.jsx');
 
 const products = [{ _id: 'p1', ...product('Guía', 'guide') }];
 const offer = { _id: 'o1', name: 'Oferta' };
@@ -64,7 +64,7 @@ describe('the checkout editor', () => {
     const html = render();
     expect(html).toContain('Color del checkout');
     expect(html).toContain('Color por defecto');
-    expect(html).toContain(`value="${CLASSIC_ACCENT}"`);
+    expect(html).toContain(`value="${DEFAULT_ACCENT}"`);
     expect(html).toContain('Copiar prompt de color');
     expect(html).not.toContain('Volver al color por defecto');
     // No other color reaches it: not the quiz's, not a landing's.
@@ -133,14 +133,14 @@ const sectionsOf = html => [...html.matchAll(/data-editor-section="([^"]+)"/g)].
 
 describe('the parts of the preview that open a section of the editor', () => {
   it('name a section the editor has, in every page a buyer sees', () => {
-    const found = pattern => ['templates', 'storefront'].flatMap(folder => readdirSync(new URL(`../src/${folder}/`, import.meta.url))
+    const found = pattern => ['storefront'].flatMap(folder => readdirSync(new URL(`../src/${folder}/`, import.meta.url))
       .filter(name => name.endsWith('.jsx'))
       .flatMap(name => [...readFileSync(new URL(`../src/${folder}/${name}`, import.meta.url), 'utf8').matchAll(pattern)].map(match => [`${folder}/${name}`, match[1]])));
     // A part names its section in the call, or a page passes it down as a prop.
     const called = found(/edit\('([^']+)'\)/g);
     const passed = found(/\b(?:editKey|editorSection) ?= ?['"]([^'"]+)['"]/g);
     expect(called.length).toBeGreaterThan(0);
-    expect(called.map(([file]) => file)).toContain('templates/PostPurchaseContent.jsx');
+    expect(called.map(([file]) => file)).toContain('storefront/PostPurchaseContent.jsx');
     expect(passed.length).toBeGreaterThan(0);
     const ids = [...called, ...passed];
     expect(ids.filter(([, id]) => !Object.hasOwn(CHECKOUT_SECTIONS, id))).toEqual([]);

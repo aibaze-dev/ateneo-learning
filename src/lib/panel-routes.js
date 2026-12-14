@@ -1,14 +1,69 @@
-export const offersPath = '/panel/ofertas';
+// Every address of the panel is written here, once: the screens, the menu, the <Route> patterns
+// and the links between screens all come from these helpers.
+
+export const panelPath = '/panel';
+
+// The screens that belong to no offer.
+export const globalPath = `${panelPath}/global`;
+export const globalAnalyticsPath = `${globalPath}/analiticas`;
+export const languagesPath = `${panelPath}/idiomas`;
+export const offersPath = `${panelPath}/ofertas`;
+export const newOfferPath = `${offersPath}/nueva`;
+export const storesPath = `${panelPath}/tiendas`;
+
+// The sections of an offer and of one of its markets: the last segment of their address. The
+// home of each one has no segment.
+export const OFFER_SECTIONS = {
+  products: 'productos',
+  checkout: 'checkout',
+  languages: 'idiomas',
+  postPurchase: 'post-compra',
+  downsell: 'downsell',
+  settings: 'configuracion',
+};
+export const STORE_SECTIONS = {
+  prices: 'precios',
+  analytics: 'analiticas',
+  landings: 'landings',
+  quiz: 'quiz',
+  custom: 'custom',
+  contacts: 'contactos',
+  orders: 'cobros',
+  failed: 'fallidos',
+  support: 'soporte',
+  settings: 'configuracion',
+};
+// What a link carries besides its address.
+export const QUERY = { language: 'idioma', market: 'mercado', role: 'rol' };
+// The switch on a market's home that opens its checkout without a landing or a quiz.
+export const DIRECT_CHECKOUT_ID = 'checkout-directo';
+
+const withSection = (base, section) => (section ? `${base}/${section}` : base);
+const withQuery = (path, name, value) => (value ? `${path}?${name}=${value}` : path);
+
 export const offerPath = offerId => `${offersPath}/${offerId}`;
-export const productsPath = offerId => `${offerPath(offerId)}/productos`;
-export const storePath = storeId => `/panel/tiendas/${storeId}`;
+export const offerSectionPath = (offerId, section) => withSection(offerPath(offerId), section);
+export const productsPath = offerId => offerSectionPath(offerId, OFFER_SECTIONS.products);
+// One product; `language` opens the tab of that language.
+export const productPath = (offerId, productId, language) => withQuery(`${productsPath(offerId)}/${productId}`, QUERY.language, language);
+// The form of a new product, already placed in a role (main, bonus, upsell, post_purchase).
+export const newProductPath = (offerId, role) => withQuery(`${productsPath(offerId)}/nuevo`, QUERY.role, role);
 // The checkout of an offer, previewed in one of its markets; `hash` opens a section of the editor.
-export const offerCheckoutPath = (offerId, storeId, hash = '') => `${offerPath(offerId)}/checkout${storeId ? `?mercado=${storeId}` : ''}${hash}`;
+export const offerCheckoutPath = (offerId, storeId, hash = '') => `${withQuery(offerSectionPath(offerId, OFFER_SECTIONS.checkout), QUERY.market, storeId)}${hash}`;
+// The same screen, on the market the seller picks in it.
+export const marketSearch = storeId => `?${QUERY.market}=${storeId}`;
 // The translations of an offer in one language.
-export const offerLanguagesPath = (offerId, language) => `${offerPath(offerId)}/idiomas?idioma=${language}`;
+export const offerLanguagesPath = (offerId, language) => withQuery(offerSectionPath(offerId, OFFER_SECTIONS.languages), QUERY.language, language);
+
+export const storePath = storeId => `${storesPath}/${storeId}`;
+export const storeSectionPath = (storeId, section) => withSection(storePath(storeId), section);
+export const directCheckoutPath = storeId => `${storePath(storeId)}#${DIRECT_CHECKOUT_ID}`;
+
+// A path as the panel's own <Routes> declares it: relative to where the panel is mounted.
+export const panelRoute = path => path.slice(panelPath.length + 1);
 
 // Switching stores keeps the section, but leaves resource-specific editors.
+const storeSection = new RegExp(`^${storePath('[^/]+')}/(${Object.values(STORE_SECTIONS).join('|')})(?:/|$)`);
 export function storeSwitchPath(pathname, nextStoreId) {
-  const match = pathname.match(/^\/panel\/tiendas\/[^/]+\/(analiticas|configuracion|precios|landings|quiz|custom|contactos|cobros|fallidos|soporte)(?:\/|$)/);
-  return `${storePath(nextStoreId)}${match ? `/${match[1]}` : ''}`;
+  return storeSectionPath(nextStoreId, pathname.match(storeSection)?.[1]);
 }

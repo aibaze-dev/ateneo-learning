@@ -6,16 +6,18 @@ import { loadStripe } from '@stripe/stripe-js/pure';
 import { Clock, CreditCard, LoaderCircle, UserRound } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { trackPixel } from '@/lib/pixel.js';
-import { majorAmount } from '@/lib/storefront-money.js';
+import { majorAmount } from '../../shared/currencies.js';
 import { Field, ErrorAlert } from '@/components/Field.jsx';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { sessionDeadline, sessionEnded, sessionTimeLeft } from '../../shared/checkout-session.js';
-import { confirmCheckout } from './confirmCheckout.js';
+import { EMAIL_MAX, EMAIL_PATTERN, NAME_MAX } from '../../shared/limits.js';
+import { confirmCheckout } from './confirm-checkout.js';
 import { attributionArgs } from './attribution.js';
-import { detectDeviceType } from './deviceType.js';
+import { detectDeviceType } from './device-type.js';
 import { StepNumber } from './CheckoutBoosters.jsx';
+import { purchaseTheme } from '../../shared/purchase-theme.js';
 
 export const stripeKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY;
 // Stripe.js is only loaded when a payment form is actually shown.
@@ -24,14 +26,21 @@ const stripeFor = locale => {
   if (!stripeInstances.has(locale)) stripeInstances.set(locale, loadStripe(stripeKey, { locale }));
   return stripeInstances.get(locale);
 };
-const appearance = { variables: { colorPrimary: '#075bd8', colorText: '#202a3b', borderRadius: '10px', fontFamily: 'Arial, sans-serif', fontSizeBase: '16px' } };
+// Stripe's form only takes plain colors: the action color of the checkout's palette, which is
+// a hex. One object per color, so the provider does not see a new appearance on every render.
+const appearances = new Map();
+export function stripeAppearance(accentColor) {
+  const colorPrimary = purchaseTheme(accentColor)['--purchase-action'];
+  if (!appearances.has(colorPrimary)) appearances.set(colorPrimary, { variables: { colorPrimary, colorText: '#202a3b', borderRadius: '10px', fontFamily: 'Arial, sans-serif', fontSizeBase: '16px' } });
+  return appearances.get(colorPrimary);
+}
 
 // The icon of a section, or its number when the seller turned on numbered steps.
 const stepIcon = (copy, Icon, step) => copy.numberedSteps && step ? <StepNumber value={step} /> : <Icon aria-hidden="true" />;
 
 // Only email and name: card, wallets and anything else are Stripe's own Payment Element.
 export function PersonalDetails({ buyer, setBuyer, disabled, formId, onBlur, copy = CHECKOUT_DEFAULTS }) {
-  const field = (key, label, autocomplete, type, placeholder, hint) => <Field label={label} hint={hint}>{ids => <Input {...ids} form={formId} name={key} type={type} placeholder={placeholder} autoComplete={autocomplete} required maxLength={key === 'email' ? 254 : 100} value={buyer[key]} disabled={disabled} onChange={event => setBuyer(current => ({ ...current, [key]: event.target.value }))} />}</Field>;
+  const field = (key, label, autocomplete, type, placeholder, hint) => <Field label={label} hint={hint}>{ids => <Input {...ids} form={formId} name={key} type={type} placeholder={placeholder} autoComplete={autocomplete} required maxLength={key === 'email' ? EMAIL_MAX : NAME_MAX} value={buyer[key]} disabled={disabled} onChange={event => setBuyer(current => ({ ...current, [key]: event.target.value }))} />}</Field>;
   return <fieldset disabled={disabled} onBlur={onBlur} className="checkout-personal space-y-3">
     <legend className="mb-6 flex items-center gap-3 text-2xl font-bold">{stepIcon(copy, UserRound, 1)}{copy.personalTitle}</legend>
     <div className="grid gap-5 sm:grid-cols-2">
@@ -57,7 +66,6 @@ function useBuyer(initialBuyer) {
 // Keeps what the visitor typed on the pending order of `sessionId`, so a checkout abandoned
 // before paying still has its contact. Saved shortly after typing stops (autofill included)
 // and when the fields lose focus; the server ignores anything that is not an email.
-const DRAFT_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function useBuyerDraft(sessionId, buyer) {
   const save = useMutation(api.checkout.saveBuyerDraft);
   const latest = useRef({ sessionId, buyer });
@@ -67,7 +75,7 @@ function useBuyerDraft(sessionId, buyer) {
     const { sessionId: id, buyer: current } = latest.current;
     const email = current.email.trim();
     const name = current.name.trim();
-    if (!id || !DRAFT_EMAIL.test(email)) return;
+    if (!id || !EMAIL_PATTERN.test(email)) return;
     const key = JSON.stringify([id, email, name]);
     if (key === sent.current) return;
     sent.current = key;
@@ -136,7 +144,7 @@ function PaymentForm({ buyer, total, currency, totalLabel, onPayingChange, onIni
   return <form id="checkout-payment" onSubmit={submit} className="space-y-6" aria-busy={busy}>
     <h2 className="flex items-center gap-3 text-2xl font-bold">{stepIcon(copy, CreditCard, buyer ? 2 : 0)}{copy.paymentTitle}</h2>
     <ErrorAlert>{state.type === 'error' ? copy.loadError : error}</ErrorAlert>
-    {askEmail && <Field label={copy.emailLabel} hint={copy.emailHint}>{ids => <Input {...ids} type="email" name="email" autoComplete="email" required maxLength={254} placeholder={copy.emailPlaceholder} value={email} disabled={busy} onChange={event => setEmail(event.target.value)} />}</Field>}
+    {askEmail && <Field label={copy.emailLabel} hint={copy.emailHint}>{ids => <Input {...ids} type="email" name="email" autoComplete="email" required maxLength={EMAIL_MAX} placeholder={copy.emailPlaceholder} value={email} disabled={busy} onChange={event => setEmail(event.target.value)} />}</Field>}
     {state.type === 'success' && <PaymentElement options={PAYMENT_ELEMENT_OPTIONS} onReady={() => setReady(true)} onLoadError={() => setLoadError(true)} />}
     {loadError && <ErrorAlert>{copy.methodError}</ErrorAlert>}
     {!ready && state.type !== 'error' && !loadError && <p role="status" className="text-sm text-muted-foreground">{copy.loading}</p>}
@@ -186,7 +194,7 @@ export default function CheckoutPayment({ view, via, selected, total, currency, 
   const stripe = stripeKey ? stripeFor(copy.paymentLocale) : null;
   return <div className="space-y-9">
     <PersonalDetails buyer={buyer} setBuyer={setBuyer} disabled={paying} formId="checkout-payment" onBlur={saveDraft} copy={copy} />
-    {ready && clock.ended && !paying ? <SessionExpired copy={copy} onRenew={renew} /> : ready ? <CheckoutElementsProvider key={`${session.clientSecret}:${copy.paymentLocale}`} stripe={stripe} options={{ clientSecret: session.clientSecret, elementsOptions: { appearance }, adaptivePricing: ADAPTIVE_PRICING }}>
+    {ready && clock.ended && !paying ? <SessionExpired copy={copy} onRenew={renew} /> : ready ? <CheckoutElementsProvider key={`${session.clientSecret}:${copy.paymentLocale}`} stripe={stripe} options={{ clientSecret: session.clientSecret, elementsOptions: { appearance: stripeAppearance(view.content?.style?.accentColor) }, adaptivePricing: ADAPTIVE_PRICING }}>
       <PaymentForm copy={copy} total={total} currency={currency} buyer={buyer} totalLabel={totalLabel} onPayingChange={setProcessing} payRef={payRef} onInitiate={() => trackPixel(view.store.metaPixelIds, 'InitiateCheckout', { value: majorAmount(total, currency), currency })} />
     </CheckoutElementsProvider> : <div className="space-y-6">
       <h2 className="flex items-center gap-3 text-2xl font-bold">{stepIcon(copy, CreditCard, 2)}{copy.paymentTitle}</h2>
@@ -202,7 +210,7 @@ export default function CheckoutPayment({ view, via, selected, total, currency, 
 // `askContact` shows the personal details form; without it the session already knows the buyer.
 // With `sessionId`, `expiresAt` and `onRenew`, an expired session is replaced by a button that
 // asks the page for a new one.
-export function SessionPayment({ clientSecret, sessionId, expiresAt, onRenew, total, currency, totalLabel, askContact = false, initialBuyer, onInitiate = () => {}, onPayingChange = () => {}, copy = CHECKOUT_DEFAULTS }) {
+export function SessionPayment({ clientSecret, sessionId, expiresAt, onRenew, total, currency, totalLabel, askContact = false, initialBuyer, onInitiate = () => {}, onPayingChange = () => {}, copy = CHECKOUT_DEFAULTS, accentColor }) {
   const [buyer, setBuyer] = useBuyer(initialBuyer);
   const [paying, setPayingState] = useState(false);
   const clock = useSessionClock(sessionId ? { sessionId, expiresAt } : null);
@@ -213,7 +221,7 @@ export function SessionPayment({ clientSecret, sessionId, expiresAt, onRenew, to
   const stripe = stripeKey ? stripeFor(copy.paymentLocale) : null;
   return <div className="space-y-8 rounded-xl border bg-card p-5 sm:p-6">
     {askContact && <PersonalDetails buyer={buyer} setBuyer={setBuyer} disabled={paying} formId="checkout-payment" onBlur={saveDraft} copy={copy} />}
-    {ended ? <SessionExpired copy={copy} onRenew={onRenew} heading={false} /> : <CheckoutElementsProvider key={clientSecret} stripe={stripe} options={{ clientSecret, elementsOptions: { appearance }, adaptivePricing: ADAPTIVE_PRICING }}>
+    {ended ? <SessionExpired copy={copy} onRenew={onRenew} heading={false} /> : <CheckoutElementsProvider key={clientSecret} stripe={stripe} options={{ clientSecret, elementsOptions: { appearance: stripeAppearance(accentColor) }, adaptivePricing: ADAPTIVE_PRICING }}>
       <PaymentForm copy={copy} total={total} currency={currency} buyer={askContact ? buyer : null} totalLabel={totalLabel} onPayingChange={setPaying} onInitiate={onInitiate} />
     </CheckoutElementsProvider>}
   </div>;

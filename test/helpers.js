@@ -163,3 +163,38 @@ export function claudeReply(text, { stopReason = 'end_turn' } = {}) {
   const body = events.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join('');
   return new Response(body, { headers: { 'content-type': 'text/event-stream' } });
 }
+
+// The account most tests sign in with to use the panel; each test names it in ADMIN_EMAILS.
+export const ADMIN = 'owner@example.com';
+
+// Every row of a table.
+export const rows = (t, table) => t.run(ctx => ctx.db.query(table).collect());
+
+// A visitor opening the checkout of a store: `subdomain`, the extras they add and anything else
+// checkout.start takes. Each call is a new attempt unless it names one.
+export const startCheckout = (t, { subdomain = 'inversion', upsellProductIds = [], attemptId = crypto.randomUUID(), ...extra } = {}) =>
+  t.action(api.checkout.start, { subdomain, upsellProductIds, attemptId, via: 'path', ...extra });
+
+// Stripe reporting a paid checkout session. `extra` replaces any of its fields.
+export const paidSession = (sessionId, amount, extra = {}) => stripeEvent('checkout.session.completed', {
+  id: sessionId, payment_status: 'paid', payment_intent: `pi_${sessionId}`, amount_total: amount, currency: 'usd',
+  customer_details: { email: 'buyer@example.com', name: 'Ana' }, ...extra,
+});
+
+// A fake translator: "PT " in front of every text, markers kept, like the model is told to.
+// Returns the requests it received. A text `omit` picks, or `translate` returns undefined for, is
+// left out of the answer. `broken` answers no JSON: always, or for the requests it picks by number.
+export function mockTranslator({ translate = text => `PT ${text}`, omit = () => false, broken = false } = {}) {
+  const calls = [];
+  vi.stubGlobal('fetch', async (url, init) => {
+    const body = JSON.parse(init.body);
+    const fails = typeof broken === 'function' ? broken(calls.length) : broken;
+    calls.push(body);
+    const items = JSON.parse(body.messages[0].content).flatMap(({ index, text }) => {
+      const answer = omit(text) ? undefined : translate(text);
+      return answer === undefined ? [] : [{ index, text: answer }];
+    });
+    return claudeReply(fails ? 'not json' : JSON.stringify({ items }));
+  });
+  return calls;
+}

@@ -2,11 +2,13 @@ import { homeOf, liveStore, offerRows, checkoutRecord } from './lib/landing_reco
 import { publicStore } from './lib/address';
 import { purchaseContent } from './lib/purchase';
 import { pixelIds } from '../shared/pixels.js';
+import { BASE_CURRENCY } from '../shared/currencies.js';
 import { v } from 'convex/values';
 import { presencePage } from './schema';
 import { mutation, query, type Doc, type QueryCtx } from './lib/functions';
 import { buildSaleView, buildPostPurchaseView, mainOffer } from './lib/sale_view';
 import { liveDeliveries, productDeliverables } from './lib/deliveries';
+import { hasBought } from './lib/buyer_orders';
 import { liveSale, publicStoreName, resolveSale, type Sale } from './lib/sale';
 import { requireAdmin } from './lib/permissions';
 import { storeProductCover, storeProductName } from '../shared/product-copy.js';
@@ -32,7 +34,7 @@ async function customView(ctx: QueryCtx, store: Sale, landing: Doc<'landings'>) 
   return {
     subdomain: store.subdomain ?? '',
     html: live.html,
-    store: { id: store._id, name: store.mainProductName, currency: store.currency, language: store.language ?? 'en', metaPixelIds: pixelIds(store.tracking) },
+    store: { id: store._id, name: store.mainProductName, currency: BASE_CURRENCY, language: store.language ?? 'en', metaPixelIds: pixelIds(store.tracking) },
     productName: store.mainProductName,
     price: offer.price,
     compareAtPrice: offer.compareAtPrice ?? null,
@@ -107,7 +109,7 @@ export const getDelivery = query({
     let postPurchaseOffer = null;
     if (paid && !order.parentOrderId && sale?.postPurchase.enabled && sale.postPurchase.productId) {
       const children = await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', order._id)).collect();
-      if (!children.some(child => child.status === 'paid' || child.status === 'refunded' || child.status === 'needs_review')) {
+      if (!hasBought(children)) {
         postPurchaseOffer = await buildPostPurchaseView(ctx, sale, content ?? undefined);
       }
     }
@@ -153,7 +155,7 @@ export const previewDelivery = query({
     }
     return {
       status: 'paid' as const, emailed: true, isPostPurchase: false, storeName: content.footer?.brandName || store.mainProductName, subdomain,
-      metaPixelIds: [], currency: store.currency, total: store.offer.price, items, deliveries, postPurchaseOffer: null,
+      metaPixelIds: [], currency: BASE_CURRENCY, total: store.offer.price, items, deliveries, postPurchaseOffer: null,
       presentation: purchasePresentation(content, store.language),
     };
   },

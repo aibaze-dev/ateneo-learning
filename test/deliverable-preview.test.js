@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { previewMode, safeUrl } from '../src/panel/deliverable-preview.js';
+import { previewMode, safeUrl } from '../src/panel/products/deliverable-preview.js';
 
 const file = { kind: 'file', url: 'https://demo.convex.cloud/api/storage/abc' };
 

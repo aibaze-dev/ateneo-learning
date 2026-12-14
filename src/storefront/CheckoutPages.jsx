@@ -1,12 +1,13 @@
+import './checkout.css';
 import { defaultTexts } from '../../shared/locales/index.js';
 import { popupOptions, postLabels, backPopupConfig, offerProductText, purchaseText } from '../../shared/purchase-copy.js';
 import { checkoutConfig, checkoutText } from '../../shared/checkout-copy.js';
-import { storeLocale } from '../../shared/languages.js';
-import { viewLanguage } from '../../shared/landing-copy.js';
+import { viewLanguage } from '../../shared/purchase-notices.js';
 import { readQuizToken } from './quiz-session.js';
-import { PurchaseResult, Video } from '@/templates/PostPurchaseContent.jsx';
+import { PurchaseResult } from '@/storefront/PostPurchaseContent.jsx';
+import { Video } from './PurchaseVideo.jsx';
 import { videoSource } from '../../shared/post-purchase.js';
-import { classicTheme } from '../../shared/classic-design.js';
+import { purchaseTheme } from '../../shared/purchase-theme.js';
 import PostPurchaseModal from './PostPurchaseModal.jsx';
 import PurchaseCelebration from './PurchaseCelebration.jsx';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -14,8 +15,8 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { useAction, useConvexAuth, useQuery } from 'convex/react';
 import { Check, ChevronDown, Gift, LoaderCircle, LockKeyhole, Plus, ShieldCheck, Zap } from 'lucide-react';
 import { api } from '@/lib/api.js';
-import { majorAmount } from '@/lib/storefront-money.js';
-import { useVisitorPrices } from './visitorPrices.js';
+import { majorAmount } from '../../shared/currencies.js';
+import { useVisitorPrices } from './visitor-prices.js';
 import { trackPixel, trackPixelOnce } from '@/lib/pixel.js';
 import { useStoredChat } from './useStoredChat.js';
 import { checkoutTotals, productDiscount } from './offer-totals.js';
@@ -27,7 +28,7 @@ import { Badge } from '@/components/ui/badge';
 import { ErrorAlert } from '@/components/Field.jsx';
 import ExitIntentModal from './ExitIntentModal.jsx';
 import CheckoutPayment, { CheckoutPaymentPreview, SessionPayment, stripeKey, useSessionClock } from './CheckoutPayment.jsx';
-import PostPurchaseOfferCard from '@/templates/PostPurchaseOfferCard.jsx';
+import PostPurchaseOfferCard from '@/storefront/PostPurchaseOfferCard.jsx';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { CheckoutActivityBar, CheckoutOfferTimer, useSimulatedCheckoutSignals } from './CheckoutSignals.jsx';
 import { CheckoutProductHeader, CheckoutSpots, CheckoutTrustGrid, CheckoutUrgencyBar, useSpotsLeft, useUrgencyCountdown } from './CheckoutBoosters.jsx';
@@ -35,8 +36,10 @@ import { useStorePresence } from './useStorePresence.js';
 import { useViewTracking } from './useViewTracking.js';
 import { useQuizContact } from './useQuizContact.js';
 import { attributionArgs } from './attribution.js';
-import { detectDeviceType } from './deviceType.js';
+import { detectDeviceType } from './device-type.js';
 import { backPath } from './store-paths.js';
+import { useStoreDocument } from './useStoreDocument.js';
+import { local as localStore, session as tabStore, storageKeys } from './storage.js';
 
 // The purchase pages: checkout, downsell offer and thank-you page. Storefront.jsx loads this
 // file on demand, so a visit to the custom landing or the quiz does not download them.
@@ -76,6 +79,7 @@ export function Checkout({ view, via }) {
   const origin=location.state?.origin || 'direct';
   useStorePresence(view.subdomain, 'checkout');
   useViewTracking(view.subdomain, 'checkout', view.store.id, origin);
+  useStoreDocument({ title: view.store.name });
 
   // The quiz already asked for name and email: the navigation brings them, the server keeps them on reload.
   const quizContact = useQuizContact(view.subdomain);
@@ -103,7 +107,7 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, onPrevi
   const [selected, setSelected] = useState(() => offer.upsells.filter(upsell => (preview ? view.previewExtras : null)?.includes(upsell.productId)).map(upsell => upsell.productId));
   const [busy, setBusy] = useState(false);
   const content = { ...view.content, ...normalizeCheckout(view.content, viewLanguage(view)) };
-  // A buyer elsewhere reads and pays every price in their own currency (visitorPrices.js).
+  // A buyer elsewhere reads and pays every price in their own currency (visitor-prices.js).
   const { money, totalLabel, charge, settled } = useVisitorPrices(view, { enabled: !preview });
   const navigate = useNavigate();
   const headingRef = useRef(null);
@@ -150,7 +154,7 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, onPrevi
   const guaranteeOn = Boolean(copy.showGuarantee && content.guarantee.enabled && content.guarantee.text);
   const mainName = offerProductText(offer.main, view.content).name;
 
-  return <div className="checkout-page min-h-screen bg-muted/40" style={classicTheme(content.style?.accentColor)}>
+  return <div className="checkout-page min-h-screen bg-muted/40" style={purchaseTheme(content.style?.accentColor)}>
     {copy.showUrgencyBar && <CheckoutUrgencyBar copy={copy} timeLeft={urgencyLeft} />}
     <header className="border-b bg-card"><div className="mx-auto flex max-w-6xl items-center gap-2 px-5 py-4 text-sm font-semibold sm:px-6">
       <LockKeyhole className="size-4 text-primary" aria-hidden="true" />{copy.secure}
@@ -265,7 +269,7 @@ export function DownsellOffer({ view, via }) {
   const { offer, store, downsell } = view;
   const { charge } = useVisitorPrices(view);
   const productName = offerProductText(offer.main, view.content).name;
-  useEffect(() => { document.title = productName; }, [productName]);
+  useStoreDocument({ title: productName });
 
   async function pay(final, fresh = false) {
     if (busy) return;
@@ -321,7 +325,7 @@ export function DownsellOfferView({ view, origin = 'direct', payment, busy = fal
     currency={store.currency} money={money} stage="final" editorSection="popupBack" preview={preview} canPurchase={preview || Boolean(stripeKey)}
     Title={preview ? undefined : DialogTitle} Description={preview ? undefined : DialogDescription}
     onAccept={() => accept(true)} onDecline={leave} />;
-  const theme = classicTheme(view.content?.style?.accentColor);
+  const theme = purchaseTheme(view.content?.style?.accentColor);
   return <div className="offer-page min-h-screen bg-muted/40 break-words" style={theme}>
     <header className="border-b bg-card"><div className="mx-auto flex max-w-xl items-center gap-2 px-5 py-4 text-sm font-semibold sm:px-6">
       <LockKeyhole className="size-4 text-primary" aria-hidden="true" />{checkout.secure}
@@ -362,7 +366,7 @@ export function DownsellOfferView({ view, origin = 'direct', payment, busy = fal
           </dl>
         </div>
       </section>
-      {preview && accepted ? <CheckoutPaymentPreview copy={checkout} totalLabel={money(price)} /> : payment ? <SessionPayment copy={checkout} key={payment.clientSecret} clientSecret={payment.clientSecret} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={() => onPay(useFinal, true)} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} askContact initialBuyer={initialBuyer} /> : <div className="space-y-3">
+      {preview && accepted ? <CheckoutPaymentPreview copy={checkout} totalLabel={money(price)} /> : payment ? <SessionPayment copy={checkout} accentColor={view.content?.style?.accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={() => onPay(useFinal, true)} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} askContact initialBuyer={initialBuyer} /> : <div className="space-y-3">
         {!preview && !stripeKey && <Alert><AlertDescription>{checkout.unavailable}</AlertDescription></Alert>}
         <ErrorAlert>{error}</ErrorAlert>
         <Button size="lg" className="h-auto min-h-14 w-full whitespace-normal py-3 text-base" onClick={() => accept(useFinal)} disabled={busy || (!preview && !stripeKey)}>
@@ -373,23 +377,17 @@ export function DownsellOfferView({ view, origin = 'direct', payment, busy = fal
       <p className="flex justify-center gap-1.5 text-xs text-muted-foreground"><LockKeyhole className="size-3.5" aria-hidden="true" />{checkout.secure}</p>
     </main>
     {finalOpen && canImprove && (preview
-      ? <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4"><section role="dialog" aria-label={copy.finalTitle} className="classic-offer-dialog grid max-h-full w-full max-w-md gap-5 overflow-y-auto p-6" style={theme}>{finalCard}</section></div>
+      ? <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4"><section role="dialog" aria-label={copy.finalTitle} className="offer-dialog grid max-h-full w-full max-w-md gap-5 overflow-y-auto p-6" style={theme}>{finalCard}</section></div>
       : <Dialog open onOpenChange={next => { if (!next) leave(); }}>
-          <DialogContent closeLabel={copy.close} className="classic-offer-dialog" style={theme}>{finalCard}</DialogContent>
+          <DialogContent closeLabel={copy.close} className="offer-dialog" style={theme}>{finalCard}</DialogContent>
         </Dialog>)}
   </div>;
 }
 
 // The celebration plays once per purchase in this browser: a reload of /gracias goes straight
 // to the page.
-const celebratedKey = sessionId => `purchase-celebrated:${sessionId}`;
-function readCelebrated(sessionId) {
-  if (!sessionId) return false;
-  for (const storage of ['localStorage', 'sessionStorage']) {
-    try { if (window[storage].getItem(celebratedKey(sessionId)) === '1') return true; } catch { /* blocked */ }
-  }
-  return false;
-}
+const celebratedIn = [localStore, tabStore];
+const readCelebrated = sessionId => Boolean(sessionId) && celebratedIn.some(storage => storage.get(storageKeys.purchaseCelebrated(sessionId)) === '1');
 export function ThankYou({ via, subdomain }) {
   useStorePresence(subdomain, 'thanks');
   const [params] = useSearchParams();
@@ -421,14 +419,12 @@ function PurchaseThankYou({ sessionId, via, subdomain }) {
     if (delivery?.status === 'paid') trackPixelOnce(`purchase-${sessionId}`, delivery.metaPixelIds, 'Purchase', { value: majorAmount(delivery.total, delivery.currency), currency: delivery.currency });
   }, [delivery, sessionId, preview]);
   function finishCelebration() {
-    // The celebration plays every time a test purchase is opened.
-    for (const storage of preview ? [] : ['localStorage', 'sessionStorage']) {
-      try { window[storage].setItem(celebratedKey(sessionId), '1'); } catch { /* private mode: it may play again */ }
-    }
+    // The celebration plays every time a test purchase is opened; in a private mode it may play again.
+    for (const storage of preview ? [] : celebratedIn) storage.set(storageKeys.purchaseCelebrated(sessionId), '1');
     setPhase('done');
   }
   const presentation = delivery?.presentation ?? { accentColor: context?.content?.style?.accentColor, ...context?.content?.footer, language: context?.store?.language ?? '' };
-  useEffect(() => { document.documentElement.lang = storeLocale(presentation.language); }, [presentation.language]);
+  useStoreDocument({ language: presentation.language, title: presentation.brandName || delivery?.storeName || context?.store?.name });
   const paid = delivery?.status === 'paid';
   const deliveries = delivery?.deliveries ?? [];
   const product = delivery?.items?.find(item => item.role === 'main') ?? delivery?.items?.[0];

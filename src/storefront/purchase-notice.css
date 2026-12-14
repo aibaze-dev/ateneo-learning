@@ -1,19 +1,18 @@
 /* Floating toasts only. Keep these selectors separate from the payment status
-   panel (.purchase-notice) in classic-landing.css. Shared by landing and checkout. The landing sets
-   --classic-promo-height and --classic-sticky-height; elsewhere they default to 0. */
-.purchase-toast-region { position: fixed; top: calc(var(--classic-promo-height, 0px) + 12px); left: 16px; z-index: 40; width: min(300px, calc(100vw - 32px)); pointer-events: none; }
+   panel (.purchase-notice) of the purchase pages. */
+.purchase-toast-region { position: fixed; top: 12px; left: 16px; z-index: 40; width: min(300px, calc(100vw - 32px)); pointer-events: none; }
 .purchase-toast-region.is-bottom { top: auto; bottom: 16px; }
-.purchase-toast { position: relative; display: grid; justify-items: start; gap: 3px; padding: 14px 40px 14px 16px; border: 0; border-radius: 14px; background: #fff; color: var(--classic-ink, #1f1f1f); box-shadow: 0 4px 20px #0000001a; font-family: 'Inter Variable', Inter, system-ui, sans-serif; text-align: left; overflow-wrap: anywhere; pointer-events: auto; animation: purchase-toast-life 6s both; }
+.purchase-toast { position: relative; display: grid; justify-items: start; gap: 3px; padding: 14px 40px 14px 16px; border: 0; border-radius: 14px; background: #fff; color: var(--purchase-ink, #1f1f1f); box-shadow: 0 4px 20px #0000001a; font-family: 'Inter Variable', Inter, system-ui, sans-serif; text-align: left; overflow-wrap: anywhere; pointer-events: auto; animation: purchase-toast-life 6s both; }
 .purchase-toast p { margin: 0; font-size: 14px; line-height: 1.3; color: inherit; }
 .purchase-toast p strong { font-weight: 800; }
-.purchase-toast small { font-size: 11px; color: var(--classic-muted, #737373); }
+.purchase-toast small { font-size: 11px; color: var(--purchase-muted, #737373); }
 .purchase-toast small span { letter-spacing: 1px; }
-.purchase-toast button { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; box-shadow: none; appearance: none; color: var(--classic-faint, #a3a3a3); cursor: pointer; }
+.purchase-toast button { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; box-shadow: none; appearance: none; color: var(--purchase-faint, #a3a3a3); cursor: pointer; }
 .purchase-toast button svg { width: 14px; height: 14px; }
-.purchase-toast button:hover { color: var(--classic-ink, #1f1f1f); }
-.purchase-toast button:focus-visible { outline: 2px solid var(--classic-ink, #1f1f1f); outline-offset: -4px; border-radius: 10px; }
+.purchase-toast button:hover { color: var(--purchase-ink, #1f1f1f); }
+.purchase-toast button:focus-visible { outline: 2px solid var(--purchase-ink, #1f1f1f); outline-offset: -4px; border-radius: 10px; }
 @keyframes purchase-toast-life { 0%, 100% { opacity: 0; transform: translateY(-10px); } 6%, 94% { opacity: 1; transform: translateY(0); } }
 @media (max-width: 640px) {
-  .purchase-toast-region, .purchase-toast-region.is-bottom { top: auto; right: 0; bottom: calc(var(--classic-sticky-height, 0px) + 12px); left: 0; margin-inline: auto; width: min(320px, calc(100vw - 24px)); }
+  .purchase-toast-region, .purchase-toast-region.is-bottom { top: auto; right: 0; bottom: 12px; left: 0; margin-inline: auto; width: min(320px, calc(100vw - 24px)); }
 }
 @media (prefers-reduced-motion: reduce) { .purchase-toast { animation: none; } }

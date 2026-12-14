@@ -1,12 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, openStore, openCheckout, content } from './helpers';
+import { backend, signedIn, openStore, openCheckout, content, ADMIN } from './helpers';
 import { createQuizTemplate } from '../shared/quiz.js';
 import { customAdjustPrompt, customLandingPrompt } from '../shared/custom-landing.js';
 import { CHECKOUT_COLOR_ERROR, CHECKOUT_COLOR_PATH, checkoutColorPrompt, cleanCheckoutColor } from '../shared/checkout-content.js';
-import { CLASSIC_ACCENT } from '../shared/classic-design.js';
+import { DEFAULT_ACCENT } from '../shared/purchase-theme.js';
 
-const ADMIN = 'owner@example.com';
 const token = 'test-upload-token';
 const HTML = '<div class="hero"><h1>Guía</h1><a href="/checkout">Comprar por {{price}}</a></div>';
 const PURPLE = '#7c3aed';
@@ -107,9 +106,9 @@ describe('the color sent to an offer’s checkout', () => {
   it('reaches buyers only when the checkout is published, the same in every market of the offer', async () => {
     const f = await fixture();
     await f.openPortuguese();
-    expect([await f.accent(), await f.accent('guide-pt')]).toEqual([CLASSIC_ACCENT, CLASSIC_ACCENT]);
+    expect([await f.accent(), await f.accent('guide-pt')]).toEqual([DEFAULT_ACCENT, DEFAULT_ACCENT]);
     await f.sendColor({ color: PURPLE });
-    expect([await f.accent(), await f.accent('guide-pt')]).toEqual([CLASSIC_ACCENT, CLASSIC_ACCENT]);
+    expect([await f.accent(), await f.accent('guide-pt')]).toEqual([DEFAULT_ACCENT, DEFAULT_ACCENT]);
     await f.publish();
     expect([await f.accent(), await f.accent('guide-pt')]).toEqual([PURPLE, PURPLE]);
     // The thank-you page is painted like the checkout.
@@ -123,16 +122,16 @@ describe('the color sent to an offer’s checkout', () => {
     // Taken away and published, every market is back on the default color.
     expect(await (await f.sendColor({ color: '' })).json()).toMatchObject({ color: '', live: false });
     await f.publish();
-    expect([await f.accent(), await f.accent('guide-pt')]).toEqual([CLASSIC_ACCENT, CLASSIC_ACCENT]);
+    expect([await f.accent(), await f.accent('guide-pt')]).toEqual([DEFAULT_ACCENT, DEFAULT_ACCENT]);
   });
 
   it('is the only thing that paints the checkout: not the quiz, not a custom landing', async () => {
     const f = await fixture();
     await f.publishQuiz('#e83e8c');
-    expect(await f.t.query(api.storefront.getCheckout, { subdomain: 'guide' })).toMatchObject({ home: 'quiz', content: { style: { accentColor: CLASSIC_ACCENT } } });
+    expect(await f.t.query(api.storefront.getCheckout, { subdomain: 'guide' })).toMatchObject({ home: 'quiz', content: { style: { accentColor: DEFAULT_ACCENT } } });
     await f.publishCustom();
-    expect(await f.t.query(api.storefront.getCheckout, { subdomain: 'guide' })).toMatchObject({ home: 'custom', content: { style: { accentColor: CLASSIC_ACCENT } } });
-    expect((await f.admin.query(api.storefront.previewDelivery, { subdomain: 'guide' })).presentation.accentColor).toBe(CLASSIC_ACCENT);
+    expect(await f.t.query(api.storefront.getCheckout, { subdomain: 'guide' })).toMatchObject({ home: 'custom', content: { style: { accentColor: DEFAULT_ACCENT } } });
+    expect((await f.admin.query(api.storefront.previewDelivery, { subdomain: 'guide' })).presentation.accentColor).toBe(DEFAULT_ACCENT);
     // With a color of its own, whatever leads to it leaves it alone.
     await f.sendColor({ color: PURPLE });
     await f.publish();
@@ -153,7 +152,7 @@ describe('the color sent to an offer’s checkout', () => {
     expect(await f.accent()).toBe(PURPLE);
     await f.saveCheckout({ ...content, purchaseStyle: { accentColor: '' } });
     await f.publish();
-    expect(await f.accent()).toBe(CLASSIC_ACCENT);
+    expect(await f.accent()).toBe(DEFAULT_ACCENT);
   });
 });
 

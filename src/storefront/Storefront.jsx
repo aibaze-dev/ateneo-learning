@@ -8,10 +8,11 @@ import { storefrontCopy } from '../../shared/storefront-copy.js';
 import ErrorBoundary from '@/components/ErrorBoundary.jsx';
 import { PageSkeleton } from '@/components/Field.jsx';
 import { useEarlyLanding } from './early-landing.js';
-import { startCountryLookup } from './visitorCountry.js';
-import { VisitorRatesProvider } from './visitorPrices.js';
+import { startCountryLookup } from './visitor-country.js';
+import { VisitorRatesProvider } from './visitor-prices.js';
 import { attributionArgs, captureAttribution } from './attribution.js';
 import { oldCustomRedirect } from './store-paths.js';
+import { useStoreDocument } from './useStoreDocument.js';
 
 const quizModule = () => import('./Quiz.jsx');
 const Quiz = lazy(quizModule);
@@ -62,9 +63,8 @@ function LandingRoutes({ subdomain, via }) {
   // A visitor elsewhere pays in their own currency: their country is asked for at once, so the
   // answer is there when a page shows a price.
   useEffect(() => { startCountryLookup(); }, []);
-  useEffect(() => {
-    if (!quizRoute && store) document.documentElement.lang = storeLocale(store.language);
-  }, [quizRoute, store?.language, Boolean(store)]);
+  // The quiz names its own language (it may differ from the store's while it is edited).
+  useStoreDocument({ language: quizRoute ? undefined : store?.language });
   const fallback = view?.home === 'quiz' || view?.home === 'checkout' ? <Navigate to={{ pathname: view.home, search, hash }} replace /> : unavailable;
   // Recordings of the funnel of a store that exists: landing, quiz, checkout and offer.
   const exists = Boolean(landing || view);

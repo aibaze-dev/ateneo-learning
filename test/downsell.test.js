@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, mockStripe, stripeEvent, sendWebhook, openStore, openCheckout, WEBHOOK_SECRET } from './helpers';
-import { DOWNSELL_DEFAULTS, discountedPrice, downsellCopy, watchBackIntent } from '../src/storefront/downsell.js';
-import { afterDecline, claimReopen, initialFunnel, nextStage } from '../src/storefront/postPurchaseFunnel.js';
+import { backend, signedIn, mockStripe, stripeEvent, sendWebhook, openStore, openCheckout, WEBHOOK_SECRET, ADMIN, rows, paidSession, startCheckout } from './helpers';
+import { watchBackIntent } from '../src/storefront/exit-intent.js';
+import { discountedPrice } from '../shared/post-purchase.js';
+import { afterDecline, claimReopen, initialFunnel, nextStage } from '../src/storefront/post-purchase-funnel.js';
 
-const ADMIN = 'owner@example.com';
 beforeEach(() => {
   vi.stubEnv('ADMIN_EMAILS', ADMIN);
   vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_only');
@@ -12,13 +12,11 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-const texts = { ...DOWNSELL_DEFAULTS, modalTitle: '  Un regalo  ', pageSubtitle: '' };
-
 // Main ebook $27 with one bonus and one extra, 25% downsell; post-purchase $47 with 30%.
 async function campaign() {
   const t = backend();
   const admin = await signedIn(t, ADMIN);
-  const downsell = { enabled: true, percent: 25, ...texts };
+  const downsell = { enabled: true, percent: 25 };
   const store = await openStore(admin, {
     name: 'Campaña', subdomain: 'inversion', downsell,
     bonuses: [{ key: 'bonus', name: 'Plantillas' }],
@@ -29,40 +27,45 @@ async function campaign() {
   return { t, admin, downsell, ...store };
 }
 
-const start = (t, extra = {}) => t.action(api.checkout.start, { subdomain: 'inversion', upsellProductIds: [], attemptId: crypto.randomUUID(), via: 'path', ...extra });
 const startPost = (t, extra = {}) => t.action(api.checkout.startPostPurchase, { parentSessionId: 'cs_test_1', attemptId: crypto.randomUUID(), via: 'path', ...extra });
-const paid = (sessionId, amount) => stripeEvent('checkout.session.completed', {
-  id: sessionId, payment_status: 'paid', payment_intent: `pi_${sessionId}`, amount_total: amount, currency: 'usd', customer_details: { email: 'buyer@example.com', name: 'Ana' },
-});
-const rows = (t, table) => t.run(ctx => ctx.db.query(table).collect());
 
 describe('main product downsell', () => {
-  it('publishes the discounted price and texts only while the store has it on', async () => {
+  it('publishes the discounted price only while the store has it on', async () => {
     const { t, admin, downsell, offerId } = await campaign();
     const view = await t.query(api.storefront.getCheckout, { subdomain: 'inversion' });
-    expect(view.downsell).toMatchObject({ percent: 25, price: 2025, modalTitle: 'Un regalo', pageSubtitle: '' });
+    expect(view.downsell).toMatchObject({ percent: 25, price: 2025 });
+    // The texts of the popup are fixed: the offer keeps none, also when a panel opened before
+    // this change still sends them.
+    expect(view.downsell.modalTitle).toBeUndefined();
+    await admin.mutation(api.offers.update, { id: offerId, downsell: { ...downsell, modalTitle: 'Un regalo' } });
+    expect((await t.run(ctx => ctx.db.get(offerId))).downsell).toEqual(downsell);
     expect(view.offer.main.price).toBe(2700);
+    // An offer saved when it still kept those texts: they never reach a page, and the next save drops them.
+    await t.run(ctx => ctx.db.patch(offerId, { downsell: { ...downsell, modalTitle: 'Un regalo', pageSubtitle: '' } }));
+    expect((await t.query(api.storefront.getCheckout, { subdomain: 'inversion' })).downsell).not.toHaveProperty('modalTitle');
+    await admin.mutation(api.offers.update, { id: offerId, downsell });
+    expect((await t.run(ctx => ctx.db.get(offerId))).downsell).toEqual(downsell);
     await admin.mutation(api.offers.update, { id: offerId, downsell: { ...downsell, enabled: false } });
     expect((await t.query(api.storefront.getCheckout, { subdomain: 'inversion' })).downsell).toBeNull();
-    await expect(start(t, { downsell: true })).rejects.toThrow();
+    await expect(startCheckout(t, { downsell: true })).rejects.toThrow();
     expect(await rows(t, 'orders')).toHaveLength(0);
   });
 
   it('charges the discounted main product with its bonuses and never with extras', async () => {
     const { t, admin, ids } = await campaign();
     const stripe = mockStripe();
-    await expect(start(t, { downsell: true, upsellProductIds: [ids.upsell] })).rejects.toThrow();
-    await start(t, { downsell: true });
+    await expect(startCheckout(t, { downsell: true, upsellProductIds: [ids.upsell] })).rejects.toThrow();
+    await startCheckout(t, { downsell: true });
     expect(stripe.requests[0].body['line_items[0][price_data][unit_amount]']).toBe('2025');
     const [order] = await rows(t, 'orders');
     expect(order).toMatchObject({ downsell: true, total: 2025 });
     expect(order.items.map(item => [item.role, item.price])).toEqual([['main', 2025], ['bonus', 0]]);
 
     // A charge at the regular price does not deliver the discounted order: it is held for review.
-    await sendWebhook(t, paid('cs_test_1', 2700));
+    await sendWebhook(t, paidSession('cs_test_1', 2700));
     expect(await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' })).toMatchObject({ status: 'needs_review', deliveries: [] });
-    await start(t, { downsell: true });
-    await sendWebhook(t, paid('cs_test_2', 2025));
+    await startCheckout(t, { downsell: true });
+    await sendWebhook(t, paidSession('cs_test_2', 2025));
     const delivery = await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_2' });
     expect(delivery.deliveries.map(link => link.url)).toEqual(['https://files.example.com/main.pdf', 'https://files.example.com/bonus.pdf']);
     expect((await admin.query(api.orders.list, {}))[0]).toMatchObject({ downsell: true, total: 2025, status: 'paid' });
@@ -71,7 +74,7 @@ describe('main product downsell', () => {
   it('opens the discounted order in a Payment Element session that asks for contact details', async () => {
     const { t } = await campaign();
     const stripe = mockStripe();
-    await start(t, { downsell: true, elements: true });
+    await startCheckout(t, { downsell: true, elements: true });
     expect(stripe.requests[0].body).toMatchObject({ ui_mode: 'elements', 'name_collection[individual][enabled]': 'true', 'line_items[0][price_data][unit_amount]': '2025' });
     expect(stripe.requests[0].body.customer_email).toBeUndefined();
   });
@@ -82,18 +85,18 @@ describe('main product downsell', () => {
     const { downsell } = await t.query(api.storefront.getCheckout, { subdomain: 'inversion' });
     expect(downsell).toMatchObject({ percent: 25, price: 2025, finalPercent: 35, finalPrice: 1755 });
     const attemptId = crypto.randomUUID();
-    await start(t, { downsell: true, finalDownsell: true, attemptId });
+    await startCheckout(t, { downsell: true, finalDownsell: true, attemptId });
     expect(stripe.requests[0].body['line_items[0][price_data][unit_amount]']).toBe('1755');
     expect((await rows(t, 'orders'))[0]).toMatchObject({ total: 1755, finalDownsell: true });
-    await expect(start(t, { downsell: true, attemptId })).rejects.toThrow();
-    await expect(start(t, { finalDownsell: true })).rejects.toThrow();
+    await expect(startCheckout(t, { downsell: true, attemptId })).rejects.toThrow();
+    await expect(startCheckout(t, { finalDownsell: true })).rejects.toThrow();
     expect(await rows(t, 'orders')).toHaveLength(1);
   });
 
   it('leaves the regular checkout at full price', async () => {
     const { t } = await campaign();
     mockStripe();
-    await start(t);
+    await startCheckout(t);
     const [order] = await rows(t, 'orders');
     expect(order.total).toBe(2700);
     expect(order.downsell).toBeUndefined();
@@ -114,8 +117,8 @@ describe('post-purchase downsell', () => {
   it('offers the discount after the first payment and charges it only when asked', async () => {
     const { t } = await campaign();
     const stripe = mockStripe();
-    await start(t);
-    await sendWebhook(t, paid('cs_test_1', 2700));
+    await startCheckout(t);
+    await sendWebhook(t, paidSession('cs_test_1', 2700));
     expect((await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' })).postPurchaseOffer).toMatchObject({ price: 4700, downsellPercent: 30, downsellPrice: 3290 });
 
     await startPost(t);
@@ -131,8 +134,8 @@ describe('post-purchase downsell', () => {
     const { t, admin, offerId } = await campaign();
     await admin.mutation(api.offers.update, { id: offerId, postPurchase: { enabled: true } });
     mockStripe();
-    await start(t);
-    await sendWebhook(t, paid('cs_test_1', 2700));
+    await startCheckout(t);
+    await sendWebhook(t, paidSession('cs_test_1', 2700));
     const offer = (await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' })).postPurchaseOffer;
     expect(offer).toMatchObject({ price: 4700 });
     expect(offer.downsellPrice).toBeUndefined();
@@ -140,10 +143,8 @@ describe('post-purchase downsell', () => {
   });
 });
 
-describe('downsell copy and prices', () => {
-  it('falls back to the default texts and rounds to the minor unit', () => {
-    expect(downsellCopy({ modalTitle: ' ', acceptText: 'Quiero verla' })).toEqual({ ...DOWNSELL_DEFAULTS, acceptText: 'Quiero verla' });
-    expect(downsellCopy(null)).toEqual(DOWNSELL_DEFAULTS);
+describe('downsell prices', () => {
+  it('rounds to the minor unit', () => {
     expect(discountedPrice(1699000, 25)).toBe(1274250);
     expect(discountedPrice(999, 25)).toBe(749);
   });
@@ -204,8 +205,8 @@ describe('post-purchase last discount', () => {
   it('charges 10 more points than the downsell in its own order', async () => {
     const { t } = await campaign();
     const stripe = mockStripe();
-    await start(t);
-    await sendWebhook(t, paid('cs_test_1', 2700));
+    await startCheckout(t);
+    await sendWebhook(t, paidSession('cs_test_1', 2700));
     expect((await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' })).postPurchaseOffer).toMatchObject({ finalPercent: 40, finalPrice: 2820 });
 
     await startPost(t, { downsell: true });
@@ -221,8 +222,8 @@ describe('post-purchase last discount', () => {
     const { t, admin, offerId } = await campaign();
     await admin.mutation(api.offers.update, { id: offerId, postPurchase: { enabled: true } });
     mockStripe();
-    await start(t);
-    await sendWebhook(t, paid('cs_test_1', 2700));
+    await startCheckout(t);
+    await sendWebhook(t, paidSession('cs_test_1', 2700));
     expect((await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' })).postPurchaseOffer).toMatchObject({ finalPercent: 10, finalPrice: 4230 });
     await startPost(t, { downsell: true, finalDownsell: true });
     expect((await rows(t, 'orders')).find(order => order.finalDownsell)).toMatchObject({ total: 4230 });
@@ -232,8 +233,8 @@ describe('post-purchase last discount', () => {
     const { t, admin, offerId } = await campaign();
     await admin.mutation(api.offers.update, { id: offerId, postPurchase: { enabled: true, downsellPercent: 85 } });
     mockStripe();
-    await start(t);
-    await sendWebhook(t, paid('cs_test_1', 2700));
+    await startCheckout(t);
+    await sendWebhook(t, paidSession('cs_test_1', 2700));
     expect((await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' })).postPurchaseOffer).toMatchObject({ finalPercent: 90, finalPrice: 470 });
   });
 });

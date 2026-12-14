@@ -3,6 +3,7 @@ import { mainDiscountPrices, postPurchaseContent } from '../../shared/post-purch
 import type { Doc, QueryCtx } from './functions';
 import { discounted, finalPostPurchasePercent } from './pricing';
 import { pixelIds } from '../../shared/pixels.js';
+import { BASE_CURRENCY } from '../../shared/currencies.js';
 import type { Sale } from './sale';
 import type { PurchaseContent } from './purchase';
 
@@ -17,7 +18,7 @@ export async function buildPostPurchaseView(ctx: QueryCtx, store: Sale, content?
   if (!product) return null;
   const { name, description } = storeProductCopy(product, store.language);
   return {
-    name, description, coverUrl: storeProductCover(product, store.language), price: config.price, currency: store.currency,
+    name, description, coverUrl: storeProductCover(product, store.language), price: config.price, currency: BASE_CURRENCY,
     content: { ...postPurchaseContent(content, store.language), language: store.language ?? '', postOptions: content?.postOptions ?? {}, popupOptions: content?.popupOptions ?? {}, checkout: content?.checkout ?? {} },
     ...(config.downsellPercent ? { downsellPercent: config.downsellPercent, downsellPrice: discounted(config.price, config.downsellPercent) } : {}),
     finalPercent: finalPostPurchasePercent(config), finalPrice: discounted(config.price, finalPostPurchasePercent(config)),
@@ -69,7 +70,7 @@ export async function buildSaleView(ctx: QueryCtx, store: Sale, content: Purchas
   return {
     subdomain: store.subdomain ?? '',
     content,
-    store: { id: store._id, name: content.footer?.brandName || store.mainProductName, currency: store.currency, ...(store.language ? { language: store.language } : {}), metaPixelIds: pixelIds(store.tracking) },
+    store: { id: store._id, name: content.footer?.brandName || store.mainProductName, currency: BASE_CURRENCY, ...(store.language ? { language: store.language } : {}), metaPixelIds: pixelIds(store.tracking) },
     offer: { main: { ...main, price: store.offer.price }, bonuses, upsells },
     downsell: store.downsell?.enabled ? { ...store.downsell, ...mainDiscountPrices(store.offer.price, store.downsell.percent) } : null,
     activity: { sales: await paidSales(ctx, store) },

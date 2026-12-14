@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, mockStripe, stripeEvent, sendWebhook, openStore, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, mockStripe, stripeEvent, sendWebhook, openStore, WEBHOOK_SECRET, ADMIN, rows, paidSession } from './helpers';
 import { ATTRIBUTION_MAX_LENGTH, MAX_SOURCE_ROWS, attributionMetadata, cleanAttribution, filterByCampaign, groupSources, parseAttribution, sortSources, topSource } from '../shared/attribution.js';
 import { createReport, dateKey } from '../shared/analytics.js';
 import { ATTRIBUTION_TTL_MS, attributionStorageKey, createAttributionStore } from '../src/storefront/attribution.js';
@@ -10,7 +10,6 @@ import business from '../src/config/businessData.json';
 // convex-test does not implement the native request metadata syscall.
 vi.mock('../convex/lib/analytics_ip', async original => ({ ...await original(), requestIp: vi.fn(async () => '192.0.2.1') }));
 
-const ADMIN = 'owner@example.com';
 beforeEach(() => {
   vi.stubEnv('ADMIN_EMAILS', ADMIN);
   vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_only');
@@ -221,9 +220,7 @@ describe('campaign stored with visits, quiz sessions and orders', () => {
     await admin.mutation(api.quizzes.publish, { storeId });
     return { t, admin, storeId };
   }
-  const rows = (t, table) => t.run(ctx => ctx.db.query(table).collect());
-  const start = (t, extra = {}) => t.action(api.checkout.start, { subdomain: 'inversion', upsellProductIds: [], attemptId: crypto.randomUUID(), via: 'path', ...extra });
-  const paid = (sessionId, amount) => stripeEvent('checkout.session.completed', { id: sessionId, payment_status: 'paid', payment_intent: `pi_${sessionId}`, amount_total: amount, currency: 'usd', customer_details: { email: 'buyer@example.com', name: 'Ana' } });
+    const start = (t, extra = {}) => t.action(api.checkout.start, { subdomain: 'inversion', upsellProductIds: [], attemptId: crypto.randomUUID(), via: 'path', ...extra });
   // A view as each page sends it: the landing names itself.
   const view = (t, page, extra = {}) => t.mutation(api.analytics.recordView, { subdomain: 'inversion', page, ...(page === 'landing' ? { origin: 'quiz' } : {}), eventId: crypto.randomUUID(), ...extra });
 
@@ -259,18 +256,18 @@ describe('campaign stored with visits, quiz sessions and orders', () => {
     }
     expect(stripe.requests[1].body).toEqual(stripe.requests[0].body);
 
-    await sendWebhook(t, paid('cs_test_1', 2700));
+    await sendWebhook(t, paidSession('cs_test_1', 2700));
     await t.action(api.checkout.startPostPurchase, { parentSessionId: 'cs_test_1', attemptId: crypto.randomUUID(), via: 'path' });
     const orders = await rows(t, 'orders');
     expect(orders[1]).toMatchObject({ parentOrderId: orders[0]._id, attribution: AD });
     expect(stripe.requests[2].body['metadata[ad_id]']).toBe('120210000000003');
-    await sendWebhook(t, paid('cs_test_2', 4700));
+    await sendWebhook(t, paidSession('cs_test_2', 4700));
 
     // A direct buyer: no campaign on the order and no campaign metadata sent to Stripe.
     await start(t);
     expect('attribution' in (await rows(t, 'orders'))[2]).toBe(false);
     expect(Object.keys(stripe.requests[3].body).filter(key => /utm_|_id\]/.test(key))).toEqual([]);
-    await sendWebhook(t, paid('cs_test_3', 2700));
+    await sendWebhook(t, paidSession('cs_test_3', 2700));
 
     await view(t, 'landing', { attribution: AD });
     await view(t, 'checkout', { attribution: AD });

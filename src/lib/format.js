@@ -1,14 +1,11 @@
 import { ConvexError } from 'convex/values';
 import business from '@/config/businessData.json';
-import { currencyDigits, formatCurrency } from '../../shared/currencies.js';
+import { currencyDigits } from '../../shared/currencies.js';
 
-// Amounts are stored as integers in the currency's minor unit. The panel shows the ISO code
-// so stores in different currencies that share a symbol ($) are not confused.
+// Amounts are stored as integers in the currency's minor unit. The panel shows them with their
+// ISO code (shared/currencies.js formatMoney), so currencies that share a symbol ($) are not confused.
+export { formatMoney } from '../../shared/currencies.js';
 const digits = currencyDigits;
-
-export function formatMoney(amount, currency) {
-  return formatCurrency(amount, currency, { code: true });
-}
 
 // Strict on purpose: no thousands separators and no more decimals than the currency has.
 // "19.990" in CLP or "16.990" in ARS is rejected (NaN) instead of becoming 20 or 16,99.
@@ -39,9 +36,47 @@ export function fromMinor(amount, currency) {
   return amount ? (amount / 10 ** digits(currency)).toFixed(digits(currency)) : '';
 }
 
-export function formatDate(timestamp) {
-  return new Intl.DateTimeFormat(business.locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: business.timeZone }).format(timestamp);
-}
+// The panel is in Spanish: every number and date it shows is written in this one locale, and
+// nobody else in the panel calls Intl. Amounts keep their own formatter (formatMoney).
+export const PANEL_LOCALE = 'es-AR';
+
+// Each formatter is built the first time it is used: a page that only imports this module (the
+// public quiz reads errorText from it) creates none.
+const lazy = make => { let made; return () => (made ??= make()); };
+const numberFormat = options => lazy(() => new Intl.NumberFormat(PANEL_LOCALE, options));
+const dateFormat = options => lazy(() => new Intl.DateTimeFormat(PANEL_LOCALE, options));
+const formats = {
+  number: numberFormat(),
+  decimal: numberFormat({ maximumFractionDigits: 2 }),
+  compact: numberFormat({ notation: 'compact', maximumFractionDigits: 1 }),
+  percent: numberFormat({ style: 'percent', maximumFractionDigits: 1 }),
+  rate: numberFormat({ style: 'percent', maximumFractionDigits: 2 }),
+  // 24-hour clock, as Spanish writes the time.
+  date: dateFormat({ dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23', timeZone: business.timeZone }),
+  clock: dateFormat({ timeZone: business.timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),
+  day: dateFormat({ day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }),
+  weekday: dateFormat({ weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }),
+};
+
+// A count of people, purchases or anything else that is not money.
+export const formatNumber = value => formats.number().format(value);
+// A ratio that is not a percentage (ROAS, sales needed), with up to two decimals.
+export const formatDecimal = value => formats.decimal().format(value);
+// Chart axes: 1,2 K instead of 1.200.
+export const formatCompact = value => formats.compact().format(value);
+// `value` is a fraction (0.25 is 25 %). A share of a total, with one decimal.
+export const formatPercent = value => formats.percent().format(value);
+// A conversion or click rate, which is small enough to need two decimals.
+export const formatRate = value => formats.rate().format(value);
+
+// A moment, in the time zone of the business: date and time, or the time alone.
+export const formatDate = timestamp => formats.date().format(timestamp);
+export const formatClock = timestamp => formats.clock().format(timestamp);
+// A business day is a YYYY-MM-DD key already in the business time zone; noon UTC keeps the date.
+const dayDate = day => new Date(`${day}T12:00:00Z`);
+export const formatDay = day => formats.day().format(dayDate(day));
+// The same day without the year and with its weekday, for the tooltip of a daily chart.
+export const formatWeekday = day => formats.weekday().format(dayDate(day));
 
 // Server validation messages are written for people; anything else gets the fallback.
 export function errorText(error, fallback = 'No se pudo completar la acción. Volvé a intentar.') {

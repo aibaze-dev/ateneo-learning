@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { claimExitIntent, exitIntentCopy, claimSessionExit, canShowExit, leftDocument } from '../src/storefront/exitIntent.js';
+import { claimExitIntent, exitIntentCopy, claimSessionExit, canShowExit, leftDocument } from '../src/storefront/exit-intent.js';
 
 const money = amount => `$${amount / 100}`;
 const view = (offer = {}, content = {}) => ({
@@ -71,7 +71,7 @@ describe('exit intent cooldown', () => {
 describe('exit intent session', () => {
   it('shows up to twice per tab in each store and reads saved counts after a reload', () => {
     const store = new Map([['exit-intent:v2:prior:checkout', '1']]);
-    vi.stubGlobal('sessionStorage', { getItem: key => store.get(key), setItem: (key, value) => store.set(key, value) });
+    vi.stubGlobal('window', { sessionStorage: { getItem: key => store.get(key), setItem: (key, value) => store.set(key, value) } });
     expect(claimSessionExit('test')).toBe(true);
     expect(canShowExit('test')).toBe(true);
     expect(claimSessionExit('test')).toBe(true);
@@ -82,7 +82,7 @@ describe('exit intent session', () => {
   });
   it('keeps the limit in memory when storage is blocked', () => {
     const blocked = () => { throw new Error('blocked'); };
-    vi.stubGlobal('sessionStorage', { getItem: blocked, setItem: blocked });
+    vi.stubGlobal('window', { sessionStorage: { getItem: blocked, setItem: blocked } });
     expect(claimSessionExit('blocked')).toBe(true);
     expect(claimSessionExit('blocked')).toBe(true);
     expect(canShowExit('blocked')).toBe(false);

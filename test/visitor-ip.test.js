@@ -1,13 +1,12 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, openStore, openCheckout, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, openStore, openCheckout, WEBHOOK_SECRET, ADMIN, startCheckout } from './helpers';
 import { clientIp } from '../convex/lib/request_ip';
 
 // convex-test does not implement the native getRequestMetadata syscall; only the transport
 // metadata is replaced, everything else runs.
 vi.mock('../convex/lib/request_ip', () => ({ clientIp: vi.fn(async () => null) }));
 
-const ADMIN = 'owner@example.com';
 beforeEach(() => {
   vi.stubEnv('ADMIN_EMAILS', ADMIN);
   vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_only');
@@ -24,14 +23,13 @@ async function campaign() {
   return { t, admin };
 }
 
-const start = (t, extra = {}) => t.action(api.checkout.start, { subdomain: 'inversion', upsellProductIds: [], attemptId: crypto.randomUUID(), via: 'path', ...extra });
 const orders = t => t.run(ctx => ctx.db.query('orders').collect());
 
 describe('visitor IP on orders', () => {
   it('keeps the IP of the browser that opened the checkout, and the post-purchase order repeats it', async () => {
     const { t, admin } = await campaign();
     mockStripe(); mockResend(); mockDiscord();
-    const { sessionId } = await start(t);
+    const { sessionId } = await startCheckout(t);
     expect((await orders(t))[0].ip).toBe('192.0.2.7');
     await sendWebhook(t, stripeEvent('checkout.session.completed', {
       id: sessionId, payment_status: 'paid', payment_intent: `pi_${sessionId}`, amount_total: 2700, currency: 'usd',
@@ -48,9 +46,9 @@ describe('visitor IP on orders', () => {
     const { t } = await campaign();
     mockStripe();
     clientIp.mockRejectedValue(new Error('no metadata'));
-    await start(t);
+    await startCheckout(t);
     clientIp.mockResolvedValue('not-an-ip');
-    await start(t);
+    await startCheckout(t);
     expect((await orders(t)).map(order => order.ip)).toEqual([undefined, undefined]);
     await expect(t.action(api.checkout.start, { subdomain: 'inversion', upsellProductIds: [], attemptId: crypto.randomUUID(), via: 'path', ip: '203.0.113.9' })).rejects.toThrow();
   });
@@ -60,8 +58,8 @@ it('keeps the original checkout device through payment and records the post-purc
   const { t } = await campaign();
   mockStripe(); mockResend(); mockDiscord();
   const attemptId = crypto.randomUUID();
-  const { sessionId } = await start(t, { attemptId, deviceType: 'mobile' });
-  await start(t, { attemptId, deviceType: 'desktop' });
+  const { sessionId } = await startCheckout(t, { attemptId, deviceType: 'mobile' });
+  await startCheckout(t, { attemptId, deviceType: 'desktop' });
   await sendWebhook(t, stripeEvent('checkout.session.completed', {
     id: sessionId, payment_status: 'paid', payment_intent: 'pi_initial', amount_total: 2700, currency: 'usd',
     customer_details: { email: 'buyer@example.com', name: 'Compradora' },

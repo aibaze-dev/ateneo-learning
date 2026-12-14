@@ -3,16 +3,15 @@ import { checkoutConfig } from '../../shared/checkout-copy.js';
 import { useEffect, useRef, useState } from 'react';
 import { useAction } from 'convex/react';
 import { api } from '@/lib/api.js';
-import { classicTheme } from '../../shared/classic-design.js';
-import { postPurchaseStage } from '@/templates/PostPurchaseContent.jsx';
-import PostPurchaseOfferCard from '@/templates/PostPurchaseOfferCard.jsx';
+import { purchaseTheme } from '../../shared/purchase-theme.js';
+import PostPurchaseOfferCard from '@/storefront/PostPurchaseOfferCard.jsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { SessionPayment, stripeKey } from './CheckoutPayment.jsx';
 import { sessionEnded } from '../../shared/checkout-session.js';
-import { detectDeviceType } from './deviceType.js';
-import { useVisitorPrices } from './visitorPrices.js';
-import { claimExitIntent, leftDocument } from './exitIntent.js';
-import { afterDecline, claimReopen, funnelStore, nextStage, postOfferDeadline } from './postPurchaseFunnel.js';
+import { detectDeviceType } from './device-type.js';
+import { useVisitorPrices } from './visitor-prices.js';
+import { claimExitIntent, leftDocument } from './exit-intent.js';
+import { afterDecline, claimReopen, funnelStore, nextStage, postOfferDeadline, postPurchaseStage } from './post-purchase-funnel.js';
 
 // The post-purchase offer of the thank-you page, in a modal that opens on load.
 // Payment happens inside the same modal; the amounts are charged by the server.
@@ -110,10 +109,10 @@ export default function PostPurchaseModal({ offer, sessionId, via, accentColor, 
   const guard = event => { if (paying || busy) event.preventDefault(); };
 
   return <Dialog open={open} onOpenChange={next => { if (next) setOpen(true); else if (!paying && !busy) dismiss(); }}>
-    <DialogContent closeLabel={labels.close} className="classic-offer-dialog post-offer-dialog max-w-lg" style={classicTheme(accentColor)} onInteractOutside={guard} onEscapeKeyDown={guard}>
+    <DialogContent closeLabel={labels.close} className="offer-dialog post-offer-dialog max-w-lg" style={purchaseTheme(accentColor)} onInteractOutside={guard} onEscapeKeyDown={guard}>
       <PostPurchaseOfferCard offer={offer} currency={currency} money={money} stage={stage} deadline={deadline} busy={busy} error={error} canPurchase={Boolean(stripeKey)}
         onAccept={accept} onDecline={decline} Title={DialogTitle} Description={DialogDescription}
-        payment={payment?.stage === stage ? <SessionPayment copy={checkoutConfig({ content: offer.content, store: { language: offer.content?.language || undefined } })} key={payment.clientSecret} clientSecret={payment.clientSecret} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={renew} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} onPayingChange={setPaying} /> : null} />
+        payment={payment?.stage === stage ? <SessionPayment copy={checkoutConfig({ content: offer.content, store: { language: offer.content?.language || undefined } })} accentColor={accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={renew} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} onPayingChange={setPaying} /> : null} />
     </DialogContent>
   </Dialog>;
 }

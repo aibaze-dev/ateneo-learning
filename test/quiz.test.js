@@ -147,7 +147,7 @@ describe('simplified quiz authoring and shared presentation', () => {
   expect(await report()).toMatchObject({ started: 3, sessions: 4, contacts: 1, finalPage: 2, checkout: 1, screens: [{ count: 0 }, { count: 3 }, { count: 2 }] });
  });
  it('retains bonuses, extras, downsell, post-purchase attribution and delivery after webhooks',async()=>{
-  const f=await fixture({bonuses:[{key:'bonus',name:'Bono',value:900}],upsells:[{key:'extra',name:'Extra',price:500}],post:{key:'post',name:'Curso',price:700},downsell:{enabled:true,percent:20,modalTitle:'Oferta',modalSubtitle:'',acceptText:'Aceptar',declineText:'Salir',pageTitle:'Oferta',pageSubtitle:''}});const extra=f.ids.extra;
+  const f=await fixture({bonuses:[{key:'bonus',name:'Bono',value:900}],upsells:[{key:'extra',name:'Extra',price:500}],post:{key:'post',name:'Curso',price:700},downsell:{enabled:true,percent:20}});const extra=f.ids.extra;
   await publish(f);const key=token();await complete(f,key);mockStripe();
   const args={subdomain:'guide',origin:'quiz',quizToken:key,upsellProductIds:[extra],via:'path'};
   await f.t.action(api.checkout.start,{...args,attemptId:crypto.randomUUID()});
@@ -259,18 +259,6 @@ describe('funnel quiz: images, live feedback, loading and final page', () => {
   const heading = q.results[0].blocks.find(b => b.type === 'planSummary').title;
   expect(personalize(heading, contextFor(q, {}))).toBe('Tu plan está *listo*');
   expect(personalize(heading, contextFor(q, { contact: { name: 'Ana', email: '' } }))).toBe('Ana, tu plan está *listo*');
- });
- it('only admins upload step images; non-images are rejected and deleted', async () => {
-  const f = await fixture();
-  await expect(f.t.mutation(api.quizzes.imageUploadUrl, {})).rejects.toThrow();
-  expect(typeof await f.admin.mutation(api.quizzes.imageUploadUrl, {})).toBe('string');
-  // convex-test does not keep the uploaded content type, so the accepted path is not covered here.
-  const image = await f.t.run(ctx => ctx.storage.store(new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: 'image/jpeg' })));
-  await expect(f.t.mutation(api.quizzes.imageUrl, { storageId: image })).rejects.toThrow();
-  expect(await f.t.run(ctx => ctx.storage.getUrl(image))).not.toBeNull();
-  const html = await f.t.run(ctx => ctx.storage.store(new Blob(['<script>x</script>'], { type: 'text/html' })));
-  expect(await f.admin.mutation(api.quizzes.imageUrl, { storageId: html })).toEqual({ error: expect.stringMatching(/imagen/) });
-  expect(await f.t.run(ctx => ctx.storage.getUrl(html))).toBeNull();
  });
  it('moves the indicator with the chosen level or a number and follows answers in recommendation bars', () => {
   const q = createFunnelTemplate();

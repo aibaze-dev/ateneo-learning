@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { NOTICE_REGIONS, formatLandingText, localizedDefault, noticeRegion, viewLanguage } from '../shared/landing-copy.js';
+import { NOTICE_REGIONS, localizedDefault, noticeRegion, viewLanguage } from '../shared/purchase-notices.js';
+import { formatText } from '../shared/locales/index.js';
 
 describe('purchase notices', () => {
   it('shows the purchase notice and the verified seal in the store language', () => {
@@ -22,7 +23,7 @@ describe('purchase notices', () => {
     expect(NOTICE_REGIONS.br.names).toHaveLength(NOTICE_REGIONS.intl.names.length);
   });
   it('replaces repeated tokens without interpreting inserted values', () => {
-    expect(formatLandingText('{cantidad} spots left at this price', { cantidad: 7 })).toBe('7 spots left at this price');
-    expect(formatLandingText('{nombre}: {nombre} {desconocido}', { nombre: '{cantidad}' })).toBe('{cantidad}: {cantidad} {desconocido}');
+    expect(formatText('{cantidad} spots left at this price', { cantidad: 7 })).toBe('7 spots left at this price');
+    expect(formatText('{nombre}: {nombre} {desconocido}', { nombre: '{cantidad}' })).toBe('{cantidad}: {cantidad} {desconocido}');
   });
 });

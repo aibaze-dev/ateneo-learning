@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api, internal } from './api';
-import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, openStore, openCheckout, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, openStore, openCheckout, WEBHOOK_SECRET, ADMIN, paidSession } from './helpers';
 import { readRates } from '../convex/fx';
 import { COUNTRIES, COUNTRY_CURRENCIES, countryCurrency } from '../shared/country-currency.js';
 import { currencyDigits } from '../shared/currencies.js';
@@ -11,13 +11,12 @@ import { customAdjustPrompt, customLandingPrompt, customPriceValues, fillCustomV
 import { LARGEST_ORDER, localAmount, localCurrency, localOrder } from '../shared/local-prices.js';
 import { quizCopy } from '../shared/quiz-copy.js';
 import { OfferCard } from '../src/storefront/QuizResult.jsx';
-import { COUNTRY_WAIT_MS, createCountryLookup } from '../src/storefront/visitorCountry.js';
-import { VisitorMoneyProvider, visitorPrices } from '../src/storefront/visitorPrices.js';
+import { COUNTRY_WAIT_MS, createCountryLookup } from '../src/storefront/visitor-country.js';
+import { VisitorMoneyProvider, visitorPrices } from '../src/storefront/visitor-prices.js';
 
 // A visitor elsewhere reads and pays the store's prices in their own currency: the currency of
 // the country they are in (country.is), each price at the day's rate (Frankfurter), rounded down
 // to a whole amount. The page and the server price with the same rule and the same rates.
-const ADMIN = 'owner@example.com';
 beforeEach(() => {
   vi.stubEnv('ADMIN_EMAILS', ADMIN);
   vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_only');
@@ -27,7 +26,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals();
 
 const DAY = 24 * 60 * 60 * 1000;
 const fx = { base: 'USD', date: '2026-12-13', fetchedAt: Date.now(), rates: { MXN: 19.8847, EUR: 0.92472, JPY: 155.3, GBP: 0.79, COP: 4380.5, XOF: 606.6, CHF: 0.88, KWD: 0.307, ARS: 1065.5, UZS: 12800, VND: 25400, IDR: 16200 } };
-const local = code => localCurrency(code, fx, 'USD');
+const local = code => localCurrency(code, fx);
 const row = (quote, rate, date = '2026-12-13') => ({ date, base: 'USD', quote, rate });
 
 describe('the day\'s exchange rates', () => {
@@ -132,51 +131,51 @@ describe('a price in the visitor\'s currency', () => {
     expect(LARGEST_ORDER).toBe(500);
     expect(local('UZS')).toBeNull();
     for (const code of ['ARS', 'VND', 'IDR', 'COP']) expect(local(code), code).toMatchObject({ currency: code });
-    expect(localCurrency('MXN', null, 'USD')).toBeNull();
-    expect(localCurrency('MXN', undefined, 'USD')).toBeNull();
-    expect(localCurrency('MXN', fx, 'EUR')).toBeNull();
-    expect(localCurrency('MXN', { ...fx, rates: { MXN: 0 } }, 'USD')).toBeNull();
+    expect(localCurrency('MXN', null)).toBeNull();
+    expect(localCurrency('MXN', undefined)).toBeNull();
+    expect(localCurrency('MXN', { ...fx, base: 'EUR' })).toBeNull();
+    expect(localCurrency('MXN', { ...fx, rates: { MXN: 0 } })).toBeNull();
     // The server's answer can sit in a cache: whoever prices checks the age of the rates.
-    expect(localCurrency('MXN', fx, 'USD', fx.fetchedAt + 7 * DAY)).not.toBeNull();
-    expect(localCurrency('MXN', fx, 'USD', fx.fetchedAt + 7 * DAY + 1)).toBeNull();
-    expect(localCurrency('MXN', { ...fx, fetchedAt: undefined }, 'USD')).toBeNull();
+    expect(localCurrency('MXN', fx, fx.fetchedAt + 7 * DAY)).not.toBeNull();
+    expect(localCurrency('MXN', fx, fx.fetchedAt + 7 * DAY + 1)).toBeNull();
+    expect(localCurrency('MXN', { ...fx, fetchedAt: undefined })).toBeNull();
   });
 
   it('is the store\'s price at that rate, rounded down to a whole amount', () => {
     // 19 USD × 19.8847 = 377.81; 17 → 338.04; 97 → 1928.82. In centavos, as the order keeps them.
-    expect([1900, 1700, 9700].map(amount => localAmount(amount, local('MXN'), 'USD'))).toEqual([37700, 33800, 192800]);
+    expect([1900, 1700, 9700].map(amount => localAmount(amount, local('MXN')))).toEqual([37700, 33800, 192800]);
     // Never up, however close.
-    expect(localAmount(1900, { currency: 'MXN', rate: 377.99 / 19 }, 'USD')).toBe(37700);
-    expect(localAmount(1900, { currency: 'MXN', rate: 378 / 19 }, 'USD')).toBe(37800);
+    expect(localAmount(1900, { currency: 'MXN', rate: 377.99 / 19 })).toBe(37700);
+    expect(localAmount(1900, { currency: 'MXN', rate: 378 / 19 })).toBe(37800);
     // Yen and CFA francs have no cents; Stripe counts them whole, and so does the order.
-    expect(localAmount(1900, local('JPY'), 'USD')).toBe(2950);
-    expect(localAmount(1900, local('XOF'), 'USD')).toBe(11525);
+    expect(localAmount(1900, local('JPY'))).toBe(2950);
+    expect(localAmount(1900, local('XOF'))).toBe(11525);
     expect([currencyDigits('XOF'), currencyDigits('CHF'), currencyDigits('JPY'), currencyDigits('UGX'), currencyDigits('KWD')]).toEqual([0, 2, 0, 2, 3]);
     // Strong currencies lose the most to the rounding: 17.57 € are 17 €, 16.72 francs are 16.
-    expect([localAmount(1900, local('EUR'), 'USD'), localAmount(1900, local('CHF'), 'USD'), localAmount(1900, local('GBP'), 'USD')]).toEqual([1700, 1600, 1500]);
+    expect([localAmount(1900, local('EUR')), localAmount(1900, local('CHF')), localAmount(1900, local('GBP'))]).toEqual([1700, 1600, 1500]);
     // What costs something never rounds down to nothing: 0.99 USD are 0.91 €, charged as 1 €.
-    expect([localAmount(99, local('EUR'), 'USD'), localAmount(1, local('GBP'), 'USD'), localAmount(99, local('MXN'), 'USD')]).toEqual([100, 100, 1900]);
+    expect([localAmount(99, local('EUR')), localAmount(1, local('GBP')), localAmount(99, local('MXN'))]).toEqual([100, 100, 1900]);
     // Nothing free starts costing, and without a currency the amount is the store's, to the cent.
-    expect(localAmount(0, local('MXN'), 'USD')).toBe(0);
-    expect(localAmount(0, local('EUR'), 'USD')).toBe(0);
-    expect(localAmount(1999, null, 'USD')).toBe(1999);
+    expect(localAmount(0, local('MXN'))).toBe(0);
+    expect(localAmount(0, local('EUR'))).toBe(0);
+    expect(localAmount(1999, null)).toBe(1999);
   });
 
   it('prices an order item by item: its total is the sum of what the page shows', () => {
     const items = [{ name: 'Guía', role: 'main', price: 1900 }, { name: 'Recetario', role: 'bonus', price: 0 }, { name: 'Plan', role: 'upsell', price: 900 }];
-    expect(localOrder(items, local('MXN'), 'USD')).toEqual({ total: 55500, items: [{ name: 'Guía', role: 'main', price: 37700 }, { name: 'Recetario', role: 'bonus', price: 0 }, { name: 'Plan', role: 'upsell', price: 17800 }] });
+    expect(localOrder(items, local('MXN'))).toEqual({ total: 55500, items: [{ name: 'Guía', role: 'main', price: 37700 }, { name: 'Recetario', role: 'bonus', price: 0 }, { name: 'Plan', role: 'upsell', price: 17800 }] });
     // Not the sum converted: 28 USD at once would be 556 pesos.
-    expect(localAmount(2800, local('MXN'), 'USD')).toBe(55600);
-    expect(localOrder(items, null, 'USD')).toEqual({ total: 2800, items });
+    expect(localAmount(2800, local('MXN'))).toBe(55600);
+    expect(localOrder(items, null)).toEqual({ total: 2800, items });
     // An order beyond what Stripe charges in that currency is not priced in it: 1,000 dollars
     // are over a million Argentine pesos.
-    expect(localOrder([{ name: 'Guía', price: 90_000 }], local('ARS'), 'USD')).toEqual({ total: 95_895_000, items: [{ name: 'Guía', price: 95_895_000 }] });
-    expect(localOrder([{ name: 'Guía', price: 100_000 }], local('ARS'), 'USD')).toBeNull();
-    expect(localOrder([{ name: 'Guía', price: 60_000 }, { name: 'Plan', price: 40_000 }], local('ARS'), 'USD')).toBeNull();
+    expect(localOrder([{ name: 'Guía', price: 90_000 }], local('ARS'))).toEqual({ total: 95_895_000, items: [{ name: 'Guía', price: 95_895_000 }] });
+    expect(localOrder([{ name: 'Guía', price: 100_000 }], local('ARS'))).toBeNull();
+    expect(localOrder([{ name: 'Guía', price: 60_000 }, { name: 'Plan', price: 40_000 }], local('ARS'))).toBeNull();
   });
 
   it('is written on the page as it is charged: whole, in the way of its currency', () => {
-    const pesos = visitorPrices(local('MXN'), 'USD');
+    const pesos = visitorPrices(local('MXN'));
     expect([pesos.money(1900), pesos.money(9700), pesos.money.currency, pesos.currency]).toEqual(['$377', '$1,928', 'MXN', 'MXN']);
     // The saving is the difference of the two amounts on screen, and a total carries its code.
     expect(pesos.money.minus(9700, 1900)).toBe('$1,551');
@@ -185,16 +184,16 @@ describe('a price in the visitor\'s currency', () => {
     expect([pesos.money([1900, 900]), pesos.totalLabel([1900, 900]), pesos.money.minus(9700, [1900, 900])]).toEqual(['$555', '$555 MXN', '$1,373']);
     expect(pesos.charge([1900, 900])).toEqual({ total: 55500, currency: 'MXN' });
     expect(pesos.charge(1900)).toEqual({ total: 37700, currency: 'MXN' });
-    for (const [code, written] of [['JPY', /^[¥￥]2,950$/], ['EUR', /^17\s€$/], ['GBP', /^£15$/], ['COP', /^\$\s?83[.,]229$/]]) expect(visitorPrices(local(code), 'USD').money(1900), code).toMatch(written);
+    for (const [code, written] of [['JPY', /^[¥￥]2,950$/], ['EUR', /^17\s€$/], ['GBP', /^£15$/], ['COP', /^\$\s?83[.,]229$/]]) expect(visitorPrices(local(code)).money(1900), code).toMatch(written);
 
     // An order too large to charge in pesos is charged, and written, in dollars: on the page as
     // on the server.
-    const argentine = visitorPrices(local('ARS'), 'USD');
+    const argentine = visitorPrices(local('ARS'));
     expect([argentine.money(1900), argentine.totalLabel([1900, 900]), argentine.charge([1900, 900])]).toEqual(['$\u00a020.244', '$\u00a029.833 ARS', { total: 2_983_300, currency: 'ARS' }]);
     expect([argentine.charge([60_000, 40_000]), argentine.totalLabel([60_000, 40_000]), argentine.money.minus(150_000, [60_000, 40_000])]).toEqual([{ total: 100_000, currency: 'USD' }, '$1,000.00 USD', '$500.00']);
 
     // The store's own currency: its prices, to the cent.
-    const dollars = visitorPrices(null, 'usd');
+    const dollars = visitorPrices(null);
     expect([dollars.money(1900), dollars.money.minus(9700, 1900), dollars.totalLabel([1900, 900]), dollars.currency]).toEqual(['$19.00', '$78.00', '$28.00 USD', 'USD']);
     expect(dollars.charge([1900, 900])).toEqual({ total: 2800, currency: 'USD' });
   });
@@ -274,7 +273,7 @@ describe('the amounts of a custom landing', () => {
   });
 
   it('writes them all in the visitor\'s currency, the price as the checkout charges it', () => {
-    const { money } = visitorPrices(local('MXN'), 'USD');
+    const { money } = visitorPrices(local('MXN'));
     const values = customPriceValues({ price: 1900, compareAtPrice: 9700, currency: 'USD', money });
     expect(resolveCustomHtml(html, values)).toBe('<a href="/checkout">Comprar por $377</a><s>$1,928</s><span>Ahorrás $1,551 MXN</span><p>Bono: valor $338</p><p>$188</p>');
     // Without a discount the parts that announce one go, as before; the other amounts stay.
@@ -302,7 +301,7 @@ describe('the price card of the quiz', () => {
   const card = money => renderToStaticMarkup(createElement(VisitorMoneyProvider, { value: money }, createElement(OfferCard, { view, t: text => text, copy: quizCopy(undefined, 'es'), onCheckout() {} })));
 
   it('reads in the visitor\'s currency what the checkout charges, the discount unchanged', () => {
-    const html = card(visitorPrices(local('MXN'), 'USD').money);
+    const html = card(visitorPrices(local('MXN')).money);
     expect(html).toContain('<span class="quiz-offer-amount">$377</span>');
     expect(html).toContain('$1,928</s>');
     expect(html).toContain('<s>$338</s>');
@@ -311,7 +310,7 @@ describe('the price card of the quiz', () => {
   });
 
   it('reads in the store\'s currency for a visitor who pays in it, and in the panel\'s preview, which provides none', () => {
-    for (const html of [card(visitorPrices(null, 'USD').money), renderToStaticMarkup(createElement(OfferCard, { view, t: text => text, copy: quizCopy(undefined, 'es'), onCheckout() {} }))]) {
+    for (const html of [card(visitorPrices(null).money), renderToStaticMarkup(createElement(OfferCard, { view, t: text => text, copy: quizCopy(undefined, 'es'), onCheckout() {} }))]) {
       expect(html).toContain('<span class="quiz-offer-amount">$19.00</span>');
       expect(html).toContain('$97.00</s>');
       expect(html).toContain('<s>$17.00</s>');
@@ -321,7 +320,7 @@ describe('the price card of the quiz', () => {
 
 describe('an order of a buyer elsewhere', () => {
   const HOOK = 'https://discord.example/webhook';
-  const downsell = { enabled: true, percent: 20, modalTitle: 'Esperá', modalSubtitle: 'Una oferta', acceptText: 'Quiero', declineText: 'No', pageTitle: 'Oferta', pageSubtitle: 'Solo hoy' };
+  const downsell = { enabled: true, percent: 20 };
   // A store in dollars: a guide at 19, a free bonus, an extra at 9, and an app offered after
   // the purchase at 47. The day's rates say Stripe charges in pesos, euros and yen.
   async function store({ rates = { MXN: 19.8847, EUR: 0.92472, JPY: 155.3, ARS: 1065.5 }, chargeable = ['USD', 'MXN', 'EUR', 'JPY'], fetchedAt = Date.now() } = {}) {
@@ -335,7 +334,7 @@ describe('an order of a buyer elsewhere', () => {
     return { t, admin, ...opened };
   }
   const start = (t, args = {}) => t.action(api.checkout.start, { subdomain: 'curso', upsellProductIds: [], attemptId: crypto.randomUUID(), via: 'path', elements: true, ...args });
-  const paid = (sessionId, amount, currency) => stripeEvent('checkout.session.completed', { id: sessionId, payment_status: 'paid', payment_intent: `pi_${sessionId}`, amount_total: amount, currency, customer_details: { email: 'ana@example.com', name: 'Ana' } });
+  const paid = (sessionId, amount, currency) => paidSession(sessionId, amount, { currency, customer_details: { email: 'ana@example.com', name: 'Ana' } });
   const table = (t, name) => t.run(ctx => ctx.db.query(name).collect());
 
   it('is priced, charged and kept in their currency: each price at the day\'s rate, rounded down', async () => {

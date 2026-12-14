@@ -2,12 +2,13 @@ import { useEffect } from 'react';
 import { useMutation } from 'convex/react';
 import { api } from '@/lib/api.js';
 import business from '@/config/businessData.json';
-import { createVisitTracker } from './visitTracking.js';
+import { createVisitTracker } from './visit-tracking.js';
 import { attributionArgs } from './attribution.js';
-import { detectDeviceType } from './deviceType.js';
+import { detectDeviceType } from './device-type.js';
+import { browserStorage } from './storage.js';
 
 const tracker = createVisitTracker({
-  getStorage: () => window.localStorage,
+  getStorage: browserStorage.local,
   getLocks: () => navigator.locks,
   timeZone: business.timeZone,
 });

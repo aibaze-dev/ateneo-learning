@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { backend, signedIn, openStore, openCheckout, mockResend } from './helpers';
 import { postLabels } from '../shared/purchase-copy.js';
-import { CLASSIC_ACCENT } from '../shared/classic-design.js';
+import { DEFAULT_ACCENT } from '../shared/purchase-theme.js';
 import { clientIp } from '../convex/lib/request_ip';
 
 // convex-test does not implement getRequestMetadata: only the transport address is replaced.
@@ -70,7 +70,7 @@ describe('public support form', () => {
     const page = await t.query(api.contact_requests.page, { subdomain });
     expect(page.storeName).toBe('Libro');
     // Its texts follow the store's language; the color is the brand's until the checkout sets one.
-    expect(page.presentation).toEqual({ language: 'en', accentColor: CLASSIC_ACCENT, brandName: '', termsUrl: '', privacyUrl: '' });
+    expect(page.presentation).toEqual({ language: 'en', accentColor: DEFAULT_ACCENT, brandName: '', termsUrl: '', privacyUrl: '' });
     await t.run(async ctx => ctx.db.patch((await ctx.db.query('stores').first())._id, { language: 'pt' }));
     expect((await t.query(api.contact_requests.page, { subdomain })).presentation.language).toBe('pt');
     expect(await t.query(api.contact_requests.page, { subdomain: 'missing-store' })).toBeNull();
@@ -188,7 +188,7 @@ describe('replying by email from the panel', () => {
     expect(body.html).not.toContain('Please don’t reply');
     expect(body.text).toContain('Responder aquí: https://shop.example.com/l/soporte-test/soporte');
 
-    const { supportReplyEmail } = await import('../convex/emails.ts');
+    const { supportReplyEmail } = await import('../convex/lib/email_templates.ts');
     const base = { to: 'a@example.com', reply: 'Olá', question: 'Ajuda', storeName: 'Loja', supportUrl: 'https://shop.example.com/l/loja/soporte' };
     const pt = supportReplyEmail({ ...base, language: 'pt' });
     expect(pt.subject).toBe('Re: sua mensagem para Loja');
@@ -272,7 +272,7 @@ describe('replying by email from the panel', () => {
 });
 
 describe('support link in the purchase email', async () => {
-  const { deliveryEmail, supportUrl } = await import('../convex/emails.ts');
+  const { deliveryEmail, supportUrl } = await import('../convex/lib/email_templates.ts');
   const base = {
     status: 'paid', email: { status: 'pending', attempts: 0 }, storeName: 'Ateneo', buyer: { email: 'a@example.com', name: '' },
     currency: 'USD', total: 2000, charged: null, reviewReason: 'amount', paymentIntentId: '',

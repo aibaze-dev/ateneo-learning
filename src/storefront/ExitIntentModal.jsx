@@ -2,13 +2,12 @@ import { backPopupConfig } from '../../shared/purchase-copy.js';
 import { checkoutConfig } from '../../shared/checkout-copy.js';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check } from 'lucide-react';
-import { storefrontMoney as formatMoney } from '@/lib/storefront-money.js';
-import { classicTheme } from '../../shared/classic-design.js';
+import { buyerAmount as formatMoney } from '../../shared/currencies.js';
+import { purchaseTheme } from '../../shared/purchase-theme.js';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import BackPopupContent from './DownsellModal.jsx';
-import { watchBackIntent } from './downsell.js';
-import { canShowExit, claimSessionExit, claimExitIntent, exitIntentCopy, leftDocument } from './exitIntent.js';
+import { canShowExit, claimSessionExit, claimExitIntent, exitIntentCopy, leftDocument, watchBackIntent } from './exit-intent.js';
 
 // Shown when the mouse leaves the checkout, at least 10s apart.
 // `onCta` runs after the modal closes and decides where the visitor lands. `money` writes its
@@ -42,12 +41,12 @@ export default function ExitIntentModal({ view, onCta, onOffer, disabled = false
   const copy = exitIntentCopy(view, money);
   const accent = view.content.style?.accentColor;
   // The same look as the post-purchase modal: same palette and CTA.
-  const theme = classicTheme(accent);
+  const theme = purchaseTheme(accent);
   const finish = action => { afterClose.current = action; setStage(null); };
 
   // The dialog stays mounted so it can hand the focus back when it closes.
   return <Dialog open={open} onOpenChange={next => { if (!next) setStage(null); }}>
-    <DialogContent closeLabel={checkoutConfig(view).exitClose} className="classic-offer-dialog" style={theme} onCloseAutoFocus={event => {
+    <DialogContent closeLabel={checkoutConfig(view).exitClose} className="offer-dialog" style={theme} onCloseAutoFocus={event => {
       event.preventDefault();
       const callback = afterClose.current;
       afterClose.current = null;
@@ -61,7 +60,7 @@ export default function ExitIntentModal({ view, onCta, onOffer, disabled = false
   </Dialog>;
 }
 
-function ExitContent({ copy, useCta, onDiscount, Title = "h2", Description = "p" }) {
+export function ExitContent({ copy, useCta, onDiscount, Title = "h2", Description = "p" }) {
   return <>
       <div className="space-y-3 pr-8">
         <p className="text-4xl leading-none" aria-hidden="true">{copy.emoji}</p>
@@ -73,16 +72,4 @@ function ExitContent({ copy, useCta, onDiscount, Title = "h2", Description = "p"
       {onDiscount && <Button variant="ghost" type="button" onClick={onDiscount}>{copy.discountButton}</Button>}
       <p className="text-center text-xs leading-5 text-muted-foreground">{copy.closing}</p>
   </>;
-}
-
-export function ExitIntentPreview({ view, onDiscount }) {
-  const [open, setOpen] = useState(true);
-  if (!open) return <button type="button" className="m-5 rounded-lg border bg-card p-3" onClick={() => setOpen(true)}>Volver a abrir la vista previa</button>;
-  const copy = exitIntentCopy(view, amount => formatMoney(amount, view.store.currency));
-  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-    <section role="dialog" aria-modal="false" aria-label={copy.title} style={classicTheme(view.content.style?.accentColor)} className="classic-offer-dialog relative grid max-h-full w-full max-w-md gap-5 overflow-y-auto p-6 text-foreground">
-      <button type="button" className="absolute right-3 top-3 size-11" aria-label={checkoutConfig(view).exitClose} onClick={() => setOpen(false)}>×</button>
-      <ExitContent copy={copy} useCta={() => setOpen(false)} onDiscount={onDiscount} />
-    </section>
-  </div>;
 }

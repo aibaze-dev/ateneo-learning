@@ -1,8 +1,9 @@
 import { checkoutOptions } from './checkout-copy.js';
 import { POST_PURCHASE_CONTENT } from './post-purchase.js';
 import { tieTexts } from './locales/index.js';
-import { CLASSIC_ACCENT } from './classic-design.js';
-import { NOTICE_REGION_BY_LANGUAGE } from './landing-copy.js';
+import { DEFAULT_ACCENT } from './purchase-theme.js';
+import { NOTICE_REGION_BY_LANGUAGE } from './purchase-notices.js';
+import { isHexColor } from './limits.js';
 
 // The checkout of an offer: what its seller sets for /checkout, /oferta, /gracias, their popups
 // and the post-purchase offer. It is saved on the offer and every market shows it. The fixed
@@ -10,7 +11,7 @@ import { NOTICE_REGION_BY_LANGUAGE } from './landing-copy.js';
 // (shared/locales). The list matches `checkoutContent` in convex/schema.ts.
 export const EMPTY_CHECKOUT = {
   checkout: {}, postOptions: {}, popupOptions: {},
-  // A hex, or empty for the default color (CLASSIC_ACCENT in classic-design.js).
+  // A hex, or empty for the default color (DEFAULT_ACCENT in purchase-theme.js).
   purchaseStyle: { accentColor: '' },
   postPurchaseBenefits: POST_PURCHASE_CONTENT.postPurchaseBenefits,
   postPurchaseVideo: POST_PURCHASE_CONTENT.postPurchaseVideo,
@@ -31,13 +32,11 @@ export function normalizeCheckout(content = {}, language) {
 const comparable = content => JSON.stringify(normalizeCheckout(content, 'en'));
 export const checkoutPending = (draft, published) => Boolean(draft) && comparable(draft) !== comparable(published);
 
-// A color as the purchase pages take it: a six-digit hex.
-export const isHexColor = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 // The checkout as one market shows it: the document, the color that paints its pages (its own
 // or the default) and the region its example purchase notices come from.
 export const shownCheckout = (content, language) => ({
   ...content,
-  style: { accentColor: isHexColor(content?.purchaseStyle?.accentColor) ? content.purchaseStyle.accentColor : CLASSIC_ACCENT },
+  style: { accentColor: isHexColor(content?.purchaseStyle?.accentColor) ? content.purchaseStyle.accentColor : DEFAULT_ACCENT },
   activity: { noticeRegion: NOTICE_REGION_BY_LANGUAGE[language] },
 });
 // What every page and email around a purchase is dressed with: the store's language and the
