@@ -40,7 +40,7 @@ const FailedCheckoutsPage = lazy(() => import('./sales/FailedCheckoutsPage.jsx')
 
 const OFFER_NAV = { id: 'offer', label: 'Oferta', items: [
   { path: '', label: 'Inicio y mercados', icon: LayoutDashboard },
-  { path: OFFER_SECTIONS.products, label: 'Productos', icon: BookOpen },
+  { path: OFFER_SECTIONS.products, label: 'Entregables', icon: BookOpen },
   { path: OFFER_SECTIONS.checkout, label: 'Checkout', icon: CreditCard },
   { path: OFFER_SECTIONS.languages, label: 'Idiomas', icon: Languages, badge: 'languages' },
   { path: OFFER_SECTIONS.postPurchase, label: 'Oferta post-compra', icon: Sparkles },
