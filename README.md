@@ -279,7 +279,7 @@ La traducción usa la API de Claude y necesita `ANTHROPIC_API_KEY`. Sin ella, el
 
 **Monedas.** Los precios se cargan en la moneda base, la de `src/config/businessData.json` (USD): no se elige al crear una oferta ni al abrir un mercado. A quien visita desde otro país se le muestra y se le cobra en su moneda, con un precio que calcula Ateneo. No se usa Adaptive Pricing de Stripe: la conversión es propia.
 
-- El país sale de `https://api.country.is/`, pedido desde el navegador una vez por pestaña.
+- El país sale de `https://api.country.is/`, pedido desde el navegador una vez por pestaña. Si falla o tarda más de 1,5 segundos, se le pregunta a `https://ipwho.is/` (`src/storefront/visitor-country.js`).
 - La cotización sale de [Frankfurter](https://frankfurter.dev): tabla `fxRates`, renovada por `convex/crons.ts` todos los días a las 00:00 UTC (`npx convex run fx:refresh` para cargarla a mano).
 - Cada precio es el de la tienda a esa cotización, **redondeado para abajo y sin decimales** (`shared/local-prices.js`, la misma regla en las páginas y en el servidor).
 - Solo se cobra en las monedas que Stripe confirma para la cuenta. Con cualquier falla, o con cotizaciones de más de 7 días, se cobra en la moneda base.

@@ -223,9 +223,58 @@ describe('the country of the visitor', () => {
     expect(again).not.toHaveBeenCalled();
   });
 
-  it('is unknown, and never an error, whatever goes wrong', async () => {
+  // country.is and the service asked when it fails, each with its own answer.
+  const FALLBACK_URL = 'https://ipwho.is/?fields=country_code';
+  const services = (main, fallback) => vi.fn((url, init) => (url === FALLBACK_URL ? fallback : main)(init));
+  const gives = body => async () => Response.json(body);
+  const asked = request => request.mock.calls.map(([url]) => url);
+  const after = (ms, body) => () => new Promise(resolve => setTimeout(() => resolve(Response.json(body)), ms));
+  const never = ({ signal }) => new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))));
+
+  it('is asked to the second service as soon as country.is fails', async () => {
+    vi.useFakeTimers(); // Never advanced: a failure is not waited on.
+    for (const main of [
+      // No status at all, as behind some VPNs.
+      async () => { throw new TypeError('Failed to fetch'); },
+      async () => new Response('blocked', { status: 429 }), async () => new Response('<html>'),
+      gives({}), gives(null), gives({ country: 'XX' }),
+    ]) {
+      const kept = storage(), request = services(main, gives({ country_code: 'MX' }));
+      const lookup = createCountryLookup({ getStorage: () => kept, request });
+      expect(await lookup.start()).toBe('MX');
+      expect(asked(request)).toEqual(['https://api.country.is/', FALLBACK_URL]);
+      expect(kept.data.get('visitor_country')).toBe('MX');
+    }
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('is asked to the second service when country.is is slow, and the first answer wins', async () => {
+    vi.useFakeTimers();
+    const start = request => createCountryLookup({ getStorage: () => null, request }).start();
+
+    const hung = services(never, gives({ country_code: 'MX' }));
+    const rescued = start(hung);
+    await vi.advanceTimersByTimeAsync(1499);
+    expect(asked(hung)).toEqual(['https://api.country.is/']);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await rescued).toBe('MX');
+    // The request nobody waits for any more is cancelled.
+    expect(hung.mock.calls[0][1].signal.aborted).toBe(true);
+
+    const slow = start(services(after(2000, { country: 'CO' }), never));
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await slow).toBe('CO');
+
+    // In time, if barely: the second service is left alone.
+    const inTime = services(after(1400, { country: 'CL' }), gives({ country_code: 'MX' }));
+    const answered = start(inTime);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect([await answered, asked(inTime)]).toEqual(['CL', ['https://api.country.is/']]);
+  });
+
+  it('is unknown, and never an error, whatever goes wrong with both', async () => {
     for (const request of [
-      answer({ ip: '203.0.113.9' }), answer({ country: 'Mexico' }), answer({ country: 'mx' }), answer(null), answer([]),
+      answer({ ip: '203.0.113.9' }), answer({ country: 'Mexico', country_code: 'Mexico' }), answer({ country: 'mx', country_code: 'mx' }), answer({ country: 'XX', country_code: 'XX' }), answer(null), answer([]),
       vi.fn(async () => new Response('blocked', { status: 429 })), vi.fn(async () => new Response('<html>')), vi.fn(async () => { throw new TypeError('Failed to fetch'); }),
     ]) {
       const kept = storage();
