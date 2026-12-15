@@ -33,6 +33,7 @@ No se traducen:
 
 - **La landing custom.** Es HTML subido por el agente o pegado: cada mercado tiene la suya. Mientras un mercado no tenga la suya publicada, su dirección muestra su quiz o, si está activado, el checkout solo.
 - **El quiz después de creado.** La pantalla Idiomas no lo incluye: los cambios se hacen en el quiz de cada mercado.
+- **Las portadas.** Cada producto puede tener la suya en cada idioma, desde su ficha. Un idioma sin portada propia muestra la del idioma original.
 - **Los archivos y las apps.** Cada ebook necesita su archivo en cada idioma; una app usa el mismo link en todos.
 - **Los videos y los enlaces.** Se muestran los originales, salvo que cargues una versión para ese idioma en Idiomas.
 - **Marcas y nombres propios**, y los marcadores entre llaves como `{nombre}`. Una traducción automática que cambia un marcador se descarta.
@@ -52,9 +53,9 @@ Está en el menú de la oferta (`/panel/ofertas/:offerId/idiomas`). Tiene una pe
 - **Correcciones a mano.** Lo que corregís queda marcado y la traducción automática no lo reemplaza. Tiene que conservar los marcadores entre llaves del original. Si vaciás el campo, el texto vuelve a quedar pendiente. Si después cambiás el texto original, es un texto nuevo: se traduce otra vez y la corrección anterior no se le aplica.
 - **Videos y enlaces.** Cargá una versión solo de los que cambian con el idioma: un video hablado, los términos legales. Vacío usa el original.
 
-## Archivos por idioma
+## Portada, textos y archivos por idioma
 
-En **Productos → Editar**, la ficha tiene una pestaña por cada idioma en que la oferta vende. Cada pestaña reúne lo de ese idioma: el nombre, la descripción y, en un ebook, sus archivos (documentos o enlaces, hasta 30). No hay textos generales aparte: el idioma original de la oferta es la primera pestaña, y de ahí salen las traducciones. Con «Preparar otro idioma» podés dejar listos los textos y el archivo de un idioma antes de abrir su mercado. El comprador recibe los archivos del idioma de la tienda donde compró. Una app no tiene archivos: entrega su link, el mismo en todos los idiomas.
+En **Productos → Editar**, la ficha tiene una pestaña por cada idioma en que la oferta vende. Cada pestaña reúne lo de ese idioma: la portada, el nombre, la descripción y, en un ebook, sus archivos (documentos o enlaces, hasta 30). No hay textos generales aparte: el idioma original de la oferta es la primera pestaña, y de ahí salen las traducciones. Con «Preparar otro idioma» podés dejar listos la portada, los textos y el archivo de un idioma antes de abrir su mercado. El comprador recibe los archivos del idioma de la tienda donde compró. Una app no tiene archivos: entrega su link, el mismo en todos los idiomas.
 
 Una tienda no vende mientras algún producto que entrega (el principal, los bonos y los que tienen precio en esa tienda) no tenga archivo en su idioma: aunque esté activa, no es pública hasta completarlo.
 

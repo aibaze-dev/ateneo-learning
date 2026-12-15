@@ -1,6 +1,6 @@
-// What a buyer reads about a product, in the language of the store that sells it: a name and a
-// description. The product's own fields are written in the offer's language; `texts` holds them
-// in the other languages.
+// What a buyer sees of a product, in the language of the store that sells it: a name, a
+// description and a cover. The product's own fields are those of the offer's language; `texts`
+// and `covers` hold them in the other languages.
 
 // A translation edited by hand has no source marker. A generated translation is current
 // only for the exact original it was translated from.
@@ -14,7 +14,8 @@ export function readyProduct(product, language, original) {
   return language === original || Boolean(product.previousTexts?.[language]) || !pendingProductFields(product, language).length;
 }
 
-export const storeProductCover = (product, language) => product.previousTexts?.[language]?.coverUrl ?? product.coverUrl;
+// A cover is never translated: a language without its own shows the original one.
+export const storeProductCover = (product, language) => product.previousTexts?.[language]?.coverUrl ?? (product.covers?.[language] || product.coverUrl);
 
 export function storeProductName(product, language) {
   return product?.previousTexts?.[language]?.name || product?.texts?.[language || 'en']?.name || product?.name;

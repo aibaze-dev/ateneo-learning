@@ -3,7 +3,7 @@ import { v } from 'convex/values';
 import { mutation, query, type Doc, type Id, type MutationCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { cleanText, cleanUrl, fail } from './lib/validation';
-import { itemRole, productFiles, productTexts, productType, storeLanguage } from './schema';
+import { itemRole, productCovers, productFiles, productTexts, productType, storeLanguage } from './schema';
 import { cleanProductTexts, editedProductTexts, previousCopies, queueProducts } from './lib/product_texts';
 import { soldIn } from './lib/sold';
 import { homeOf, offerRows } from './lib/landing_records';
@@ -19,6 +19,8 @@ const fields = {
   name: v.string(),
   description: v.string(),
   coverUrl: v.string(),
+  // The cover in the other store languages; omitted keeps the saved ones.
+  covers: v.optional(productCovers),
   featured: v.optional(v.boolean()),
   // Name and description in the other store languages; omitted keeps the saved ones.
   texts: v.optional(productTexts),
@@ -53,7 +55,14 @@ function cleanFiles(files: typeof productFiles.type) {
   });
 }
 
-function clean(args: { type: typeof productType.type; role: Role; name: string; description: string; coverUrl: string; featured?: boolean; texts?: typeof productTexts.type; files?: typeof productFiles.type; appUrl?: string }, original: Doc<'offers'>['sourceLanguage'], saved?: typeof productTexts.type) {
+// Only the covers of the other languages: the one of the offer's language is `coverUrl`.
+function cleanCovers(covers: typeof productCovers.type, original: Doc<'offers'>['sourceLanguage']): typeof productCovers.type | undefined {
+  const own = Object.entries(covers).filter(([language]) => language !== original)
+    .map(([language, url]) => [language, cleanUrl(url ?? '', 'Portada por idioma')]).filter(([, url]) => url);
+  return own.length ? Object.fromEntries(own) : undefined;
+}
+
+function clean(args: { type: typeof productType.type; role: Role; name: string; description: string; coverUrl: string; covers?: typeof productCovers.type; featured?: boolean; texts?: typeof productTexts.type; files?: typeof productFiles.type; appUrl?: string }, original: Doc<'offers'>['sourceLanguage'], saved?: typeof productTexts.type) {
   const app = args.type === 'app';
   return {
     type: args.type,
@@ -63,6 +72,7 @@ function clean(args: { type: typeof productType.type; role: Role; name: string; 
     // A product has one description per language; the short one it once had goes on save.
     shortDescription: undefined,
     coverUrl: cleanUrl(args.coverUrl, 'Portada'),
+    ...(args.covers !== undefined ? { covers: cleanCovers(args.covers, original) } : {}),
     ...(args.featured !== undefined ? { featured: args.featured } : {}),
     ...(args.texts !== undefined ? { texts: cleanProductTexts(args.texts, saved, original) } : {}),
     // An app delivers exactly one thing: the link to it. An e-book delivers its files.

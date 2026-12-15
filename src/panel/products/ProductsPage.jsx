@@ -55,7 +55,7 @@ export default function ProductsPage() {
     <div className="space-y-3">
       <Button asChild variant="ghost" className="-ml-3"><Link to={offerPath(offerId)}><ArrowLeft aria-hidden="true" />Inicio de la oferta</Link></Button>
       <h1 id="products-title" className="text-3xl font-semibold tracking-tight">Productos</h1>
-      <p className="text-sm leading-6 text-muted-foreground">Los productos de «{offer.name}». Se cargan una vez para todos sus mercados: cada e-book lleva un archivo por idioma, y el precio se define en cada mercado.</p>
+      <p className="text-sm leading-6 text-muted-foreground">Los productos de «{offer.name}». Se cargan una vez para todos sus mercados: cada uno tiene su portada, su nombre y su descripción por idioma, los e-books también su archivo, y el precio se define en cada mercado.</p>
     </div>
     <ErrorAlert>{error}</ErrorAlert>
     {PRODUCT_ROLES.map(({ role, title, singular, icon: Icon, limit, description }) => {

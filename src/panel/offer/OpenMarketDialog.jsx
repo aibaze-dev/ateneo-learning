@@ -165,7 +165,7 @@ export default function OpenMarketDialog({ offer, market, products, onClose }) {
           {products.length > 1 && <p className="text-xs leading-5 text-muted-foreground">{hasInherited
             ? 'Los precios de los bonos, los extras y la post-compra también vienen del mercado original, así que el checkout ofrece lo mismo. Se cambian en Precios del mercado.'
             : 'Los precios de los bonos, los extras y la post-compra se cargan después, en Precios del mercado.'}</p>}
-          {!market.known && <p className="text-xs leading-5 text-muted-foreground">El archivo de cada e-book en {name} se sube después, en Productos.</p>}
+          {!market.known && <p className="text-xs leading-5 text-muted-foreground">La portada de cada producto en {name} y el archivo de cada e-book se suben después, en Productos. Sin portada propia se muestra la original.</p>}
         </fieldset> : <p className="text-sm leading-6 text-muted-foreground">La oferta todavía no tiene producto principal. <Link className="underline underline-offset-4" to={productsPath(offer._id)}>Cargalo en Productos</Link> y después ponele precio en este mercado.</p>}
         <ErrorAlert>{error}</ErrorAlert>
         <div className="flex flex-wrap items-center gap-2">
