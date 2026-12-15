@@ -3,7 +3,7 @@ import { PAYMENT_LOCALES, STORE_LANGUAGES, STORE_LANGUAGE_CODES, findLanguage, i
 import { NOTICE_REGIONS, NOTICE_REGION_BY_LANGUAGE } from '../shared/purchase-notices.js';
 import { ENGLISH, LOCALES } from '../shared/locales/index.js';
 import { TEXT_COUNT, languageStatus, missing } from '../shared/locales/status.js';
-import { productTexts, storeLanguage } from '../convex/schema';
+import { productCovers, productTexts, storeLanguage } from '../convex/schema';
 
 // The process for a new store language (README «Agregar un idioma de tienda»): add its file to
 // shared/locales/ and run this file. Each failure names a section and a text that is missing.
@@ -29,6 +29,7 @@ describe('the store languages', () => {
   it('reach the server validators, Stripe’s form and the messages that list them', () => {
     expect(storeLanguage.members.map(member => member.value)).toEqual(STORE_LANGUAGE_CODES);
     expect(Object.keys(productTexts.fields)).toEqual(STORE_LANGUAGE_CODES);
+    expect(Object.keys(productCovers.fields)).toEqual(STORE_LANGUAGE_CODES);
     const englishOnly = ['ca','sr','uk','mk','sq','is','hy','ka','kk','hi','bn'];
     expect(PAYMENT_LOCALES).toEqual([...STORE_LANGUAGE_CODES.filter(code => !englishOnly.includes(code)), 'auto']);
     for (const code of STORE_LANGUAGE_CODES) expect(isStoreLanguage(code), code).toBe(true);

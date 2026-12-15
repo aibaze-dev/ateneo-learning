@@ -38,6 +38,8 @@ const perStoreLanguage = <T>(value: T) => Object.fromEntries(STORE_LANGUAGE_CODE
 const translatedFields = { name: v.optional(v.string()), description: v.optional(v.string()), details: v.optional(v.string()) };
 const savedProductText = v.object({ ...translatedFields, source: v.optional(v.object(translatedFields)) });
 export const productTexts = v.object(perStoreLanguage(v.optional(savedProductText)));
+// The cover in the languages other than the offer's. One without an entry shows `coverUrl`.
+export const productCovers = v.object(perStoreLanguage(v.optional(v.string())));
 // What the buyer of an e-book receives, per language: its file in that language.
 export const productFiles = v.array(v.object({ language: storeLanguage, deliverables: v.array(deliverable) }));
 export const paymentLocale = v.union(...PAYMENT_LOCALES.map(code => v.literal(code)));
@@ -173,7 +175,9 @@ export default defineSchema({
     // Retired with `details`: nothing reads it and saving the product drops it.
     shortDescription: v.optional(v.string()),
     featured: v.optional(v.boolean()),
+    // The cover in the offer's language; `covers` holds the ones of the other languages.
     coverUrl: v.string(),
+    covers: v.optional(productCovers),
     // E-book: what the buyer receives, one list per language the offer sells in.
     files: v.optional(productFiles),
     appUrl: v.optional(v.string()),

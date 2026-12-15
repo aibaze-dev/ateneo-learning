@@ -5,7 +5,7 @@ import { dropLiveHtml, forStore } from './lib/landing_records';
 import { mainOffer } from './lib/sale_view';
 import { resolveSale } from './lib/sale';
 import { fail } from './lib/validation';
-import { storeProductName } from '../shared/product-copy.js';
+import { storeProductCover, storeProductName } from '../shared/product-copy.js';
 import { BASE_CURRENCY } from '../shared/currencies.js';
 import { cleanCustomHtml, customPending, customPriceValues, discountParts, validateCustomHtml } from '../shared/custom-landing.js';
 
@@ -40,13 +40,15 @@ export const get = query({
     const bonuses = [];
     // Images the store already has, for the prompt: the agent uses them instead of leaving gaps.
     const images: { label: string; url: string }[] = [];
-    if (offer?.product.coverUrl) images.push({ label: `Portada de ${storeProductName(offer.product, store.language) ?? offer.product.name}`, url: offer.product.coverUrl });
+    const cover = offer && storeProductCover(offer.product, store.language);
+    if (cover) images.push({ label: `Portada de ${storeProductName(offer.product, store.language) ?? offer.product.name}`, url: cover });
     for (const bonus of sale?.offer.bonuses ?? []) {
       const product = await ctx.db.get(bonus.productId);
       if (!product) continue;
       const name = storeProductName(product, store.language) ?? product.name;
       bonuses.push(name);
-      if (product.coverUrl) images.push({ label: `Portada del bono ${name}`, url: product.coverUrl });
+      const bonusCover = storeProductCover(product, store.language);
+      if (bonusCover) images.push({ label: `Portada del bono ${name}`, url: bonusCover });
     }
     const draft = landing?.customDraftId ? await ctx.db.get(landing.customDraftId) : null;
     return {

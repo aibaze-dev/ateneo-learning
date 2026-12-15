@@ -1,4 +1,4 @@
-import { storeProductDescription, storeProductName } from '../shared/product-copy.js';
+import { storeProductCover, storeProductDescription, storeProductName } from '../shared/product-copy.js';
 import { v } from 'convex/values';
 import { BOUGHT_STATUSES, buyerOrders } from './lib/buyer_orders';
 import { isSelling, marketName } from './lib/sale';
@@ -191,7 +191,10 @@ async function buildContext(ctx: QueryCtx, storeId: Id<'stores'>, key: string, o
   const content = await purchaseContent(ctx, store);
   const language = store.language ?? '';
   const products = await Promise.all(order.items.map(item => ctx.db.get(item.productId)));
-  const items = order.items.map((item, index) => ({ name: item.name, role: item.role, ...(products[index]?.coverUrl ? { coverUrl: products[index]!.coverUrl } : {}) }));
+  const items = order.items.map((item, index) => {
+    const product = products[index], coverUrl = product && storeProductCover(product, language);
+    return { name: item.name, role: item.role, ...(coverUrl ? { coverUrl } : {}) };
+  });
   const mainIndex = Math.max(0, order.items.findIndex(item => item.role === 'main'));
   const main = products[mainIndex];
   const description = plain(storeProductDescription(main, language), 600);

@@ -25,6 +25,7 @@ Los compradores no tienen cuenta: se representan con los datos de su compra.
 - **Cada producto pertenece a una sola oferta**; no hay catálogo compartido entre ofertas.
 - **Una sola tabla con un lugar por producto** (principal, bono, extra previo al pago, post-compra). No crear tablas separadas por lugar.
 - **Dos tipos**: `e-book` (entrega documentos o enlaces) y `app` (una web-app alojada afuera, que entrega un link y decide quién entra consultando si ese email compró la oferta).
+- **Portada, nombre y descripción por idioma.** El producto se carga una sola vez, pero cada mercado muestra los de su idioma. Los textos se traducen solos; la portada la sube el vendedor y, si falta, se usa la del idioma original.
 - **Los precios son del mercado, no del producto.** La misma oferta puede costar distinto en cada mercado, y cambiar un precio no duplica el producto. Un bono no se cobra: solo tiene un valor informativo.
 
 ### Checkout

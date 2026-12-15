@@ -22,7 +22,7 @@ import { PRODUCT_ROLES } from './product-roles.js';
 import { MAX_DELIVERABLES, PRODUCT_DESCRIPTION_MAX, PRODUCT_NAME_MAX } from '../../../shared/limits.js';
 
 // `extra`: languages the offer does not sell in yet that the seller is preparing here.
-const EMPTY = { type: 'e-book', role: 'main', appUrl: '', featured: false, name: '', description: '', coverUrl: '', texts: {}, files: {}, extra: [] };
+const EMPTY = { type: 'e-book', role: 'main', appUrl: '', featured: false, name: '', description: '', coverUrl: '', covers: {}, texts: {}, files: {}, extra: [] };
 const KINDS = [{ value: 'file', label: 'Documento', icon: FileText }, { value: 'link', label: 'Enlace', icon: Link2 }];
 const TYPES = [{ value: 'e-book', label: 'Ebook', icon: BookOpen }, { value: 'app', label: 'App', icon: AppWindow }];
 const languageName = code => findLanguage(code)?.name ?? code;
@@ -175,8 +175,9 @@ function ProductForm({ offerId, productId }) {
     const texts = Object.fromEntries(Object.entries(existing.texts ?? {}).filter(([code]) => code !== original).map(([code, text]) => [code, { name: text?.name ?? '', description: text?.description ?? '' }]));
     initialTexts.current = texts;
     const files = Object.fromEntries((existing.files ?? []).map(entry => [entry.language, entry.deliverables]));
-    const written = code => Boolean(texts[code]?.name || texts[code]?.description || files[code]?.length);
-    setForm({ ...storeProductCopy(existing, original), coverUrl, role, type, texts, files, appUrl: existing.appUrl ?? '', featured: existing.featured ?? false,
+    const covers = { ...existing.covers };
+    const written = code => Boolean(covers[code] || texts[code]?.name || texts[code]?.description || files[code]?.length);
+    setForm({ ...storeProductCopy(existing, original), coverUrl, covers, role, type, texts, files, appUrl: existing.appUrl ?? '', featured: existing.featured ?? false,
       extra: STORE_LANGUAGES.map(language => language.code).filter(code => !sold.includes(code) && written(code)) });
   }, [existing, offer, stores, form]);
 
@@ -200,6 +201,9 @@ function ProductForm({ offerId, productId }) {
   const setFiles = (code, items) => set({ files: { ...form.files, [code]: items } });
   const textOf = code => (code === original ? { name: form.name, description: form.description } : form.texts[code] ?? { name: '', description: '' });
   const setText = (code, patch) => set(code === original ? patch : { texts: { ...form.texts, [code]: { ...textOf(code), ...patch } } });
+  // An upload ends later than the render that started it: it only touches its own cover.
+  const coverOf = code => (code === original ? form.coverUrl : form.covers[code] ?? '');
+  const setCover = (code, url) => setForm(state => ({ ...state, ...(code === original ? { coverUrl: url } : { covers: { ...state.covers, [code]: url } }) }));
   // The panel can show the previous complete copy while the translation is pending.
   const shown = (code, field) => textOf(code)[field].trim() || existing?.previousTexts?.[code]?.[field] || '';
   const unfinished = code => !app && filesOf(code).some(item => !item.title.trim() || !item.url.trim());
@@ -212,10 +216,10 @@ function ProductForm({ offerId, productId }) {
   if (!roles.includes(form.role) && roles.length) setForm(state => ({ ...state, role: roles[0] }));
 
   const removeLanguage = code => {
-    const written = textOf(code).name.trim() || textOf(code).description.trim() || filesOf(code).length > 0;
-    if (written && !window.confirm(`¿Quitar ${lowerName(code)}? Se borran sus textos y sus archivos de este producto.`)) return;
+    const written = coverOf(code) || textOf(code).name.trim() || textOf(code).description.trim() || filesOf(code).length > 0;
+    if (written && !window.confirm(`¿Quitar ${lowerName(code)}? Se borran su portada, sus textos y sus archivos de este producto.`)) return;
     const without = record => Object.fromEntries(Object.entries(record).filter(([key]) => key !== code));
-    set({ extra: form.extra.filter(item => item !== code), texts: without(form.texts), files: without(form.files) });
+    set({ extra: form.extra.filter(item => item !== code), covers: without(form.covers), texts: without(form.texts), files: without(form.files) });
     setActive(original);
   };
 
@@ -275,7 +279,6 @@ function ProductForm({ offerId, productId }) {
             <p className="text-xs leading-5 text-muted-foreground">{app ? 'Una web-app fuera de esta plataforma: el comprador recibe su link y la app valida el acceso.' : 'Documentos o enlaces que el comprador recibe después del pago.'}</p>
           </div>
           <RoleCards value={form.role} onChange={role => set({ role })} available={roles} disabled={busy} />
-          <ImageField label="Portada" value={form.coverUrl} onChange={coverUrl => set({ coverUrl })} disabled={busy} uploadOnly hint="Opcional. La misma en todos los idiomas: se muestra en el checkout y este panel." />
           {(form.role === 'upsell' || form.featured) && <div className="product-toggle">
             <Star className="size-5 shrink-0 text-primary" aria-hidden="true" />
             <div className="min-w-0 flex-1">
@@ -287,8 +290,8 @@ function ProductForm({ offerId, productId }) {
         </section>
 
         <section ref={languageSection} className="product-panel scroll-mt-28" aria-labelledby="section-languages">
-          <SectionHeading id="section-languages" icon={Languages} title={app ? 'Nombre y descripción por idioma' : 'Nombre, descripción y archivos por idioma'}
-            description={`Cada mercado muestra lo de su idioma. Escribís en ${lowerName(original)}, el idioma original de la oferta, y los demás se traducen solos${app ? '' : '; el archivo de cada idioma lo subís vos'}.`} />
+          <SectionHeading id="section-languages" icon={Languages} title={app ? 'Portada, nombre y descripción por idioma' : 'Portada, nombre, descripción y archivos por idioma'}
+            description={`Cada mercado muestra lo de su idioma. Escribís en ${lowerName(original)}, el idioma original de la oferta, y los textos de los demás se traducen solos; ${app ? 'la portada de cada idioma la subís' : 'la portada y los archivos de cada idioma los subís'} vos.`} />
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <LanguageTabs id={tabsId} languages={languages} original={original} current={current} onSelect={setActive} issue={issue} />
             {free.length > 0 && <div className="w-full sm:w-60"><NativeSelect aria-label="Preparar otro idioma" value="" disabled={busy}
@@ -299,8 +302,10 @@ function ProductForm({ offerId, productId }) {
           </div>
           <div key={current} role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-tab-${current}`} className="product-tabpanel">
             {current !== original && <p className="rounded-lg bg-muted px-3 py-2.5 text-xs leading-5 text-muted-foreground">
-              {needed.includes(current) ? `La oferta vende en ${lowerName(current)}.` : `La oferta todavía no vende en ${lowerName(current)}: lo que cargues acá queda listo para cuando abras ese mercado.`} No hace falta escribir nada: lo que dejes vacío se traduce solo.
+              {needed.includes(current) ? `La oferta vende en ${lowerName(current)}.` : `La oferta todavía no vende en ${lowerName(current)}: lo que cargues acá queda listo para cuando abras ese mercado.`} No hace falta escribir nada: los textos que dejes vacíos se traducen solos.
             </p>}
+            <ImageField label={`Portada en ${lowerName(current)}`} value={coverOf(current)} onChange={url => setCover(current, url)} disabled={busy} uploadOnly
+              hint={current === original ? 'Opcional. Se muestra en el checkout, la entrega y los emails. Los idiomas sin portada propia usan esta.' : `Opcional. Sin una propia, los mercados en ${lowerName(current)} muestran la portada en ${lowerName(original)}.`} />
             <Field label="Nombre" hint={current === original ? undefined : translationHint('name')}>{props => <Input {...props} value={text.name} placeholder={current === original ? (app ? 'Ej.: Planificador de comidas' : 'Ej.: Guía de huerta en casa') : form.name}
               onChange={event => setText(current, { name: event.target.value })} maxLength={PRODUCT_NAME_MAX} required={current === original} disabled={busy} />}</Field>
             <div className="space-y-1.5">
@@ -324,7 +329,7 @@ function ProductForm({ offerId, productId }) {
         <div className="product-panel gap-4 p-4">
           <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase"><ShoppingBag className="size-3.5" aria-hidden="true" />Así se ve en {lowerName(current)}</p>
           <div className={cn('product-preview', form.featured && 'is-featured')}>
-            <CoverArt src={form.coverUrl} title={shown(current, 'name')} variant={app ? 'tool' : 'book'} className="product-preview-cover" />
+            <CoverArt src={coverOf(current) || form.coverUrl} title={shown(current, 'name')} variant={app ? 'tool' : 'book'} className="product-preview-cover" />
             <div className="min-w-0 space-y-1.5">
               <p className="text-sm leading-snug font-semibold break-words">{shown(current, 'name') || `Nombre ${app ? 'de la app' : 'del ebook'}`}</p>
               <p className="line-clamp-3 text-xs leading-5 text-muted-foreground">{shown(current, 'description') || 'La descripción aparece acá.'}</p>
