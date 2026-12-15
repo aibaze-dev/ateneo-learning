@@ -3,14 +3,19 @@ import { browserStorage, safeStorage, storageKeys } from './storage.js';
 
 // The country the visitor is in, asked once per tab to country.is (their IP to its ISO code).
 // It is asked from the browser, not from the server: the service limits requests per IP, and
-// from the server every visitor would count as the same one. It only chooses the currency a
-// landing estimates its prices in, so anything unexpected (a blocker, a timeout, an odd answer)
-// is «unknown»: the landing then shows the store's own prices.
-const SOURCE = 'https://api.country.is/';
+// from the server every visitor would count as the same one. It only chooses the currency the
+// visitor reads and pays in, so when nobody can tell (a blocker, a timeout, an odd answer) it is
+// «unknown»: the store's own prices.
+const SOURCE = { url: 'https://api.country.is/', country: body => body?.country };
+// Asked only when country.is fails, which it does behind some VPNs, or is slow to answer. Never
+// first: its free limit (1,000 a day) is shared by all the visitors of the domain.
+const FALLBACK = { url: 'https://ipwho.is/?fields=country_code', country: body => body?.country_code };
+const FALLBACK_AFTER_MS = 1500;
 const KEY = storageKeys.visitorCountry;
-// How long the answer is waited for: the custom landing holds its page that long at most.
+// How long an answer is waited for, from either: the custom landing holds its page that long at most.
 export const COUNTRY_WAIT_MS = 3000;
-const valid = code => typeof code === 'string' && /^[A-Z]{2}$/.test(code);
+// XX is how an IP of no known country is answered.
+const valid = code => typeof code === 'string' && /^[A-Z]{2}$/.test(code) && code !== 'XX';
 
 // `read()`: undefined while nobody has answered, null when the country is unknown, else its code.
 export function createCountryLookup({ getStorage, request, timeoutMs = COUNTRY_WAIT_MS }) {
@@ -28,12 +33,25 @@ export function createCountryLookup({ getStorage, request, timeoutMs = COUNTRY_W
   const ask = async () => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    // The country a service answers; rejects when it gives none.
+    const from = async source => {
+      const response = await request(source.url, { signal: controller.signal });
+      const country = response.ok ? source.country(await response.json()) : null;
+      if (!valid(country)) throw new Error('Unknown country');
+      return country;
+    };
+    let slow;
+    const late = new Promise((resolve, reject) => { slow = setTimeout(reject, FALLBACK_AFTER_MS); });
     try {
-      const response = await request(SOURCE, { signal: controller.signal });
-      const body = response.ok ? await response.json() : null;
-      return settle(valid(body?.country) ? body.country : null);
+      const first = from(SOURCE);
+      // A slow country.is is still listened to: whichever answers first is taken.
+      return settle(await Promise.race([first, late]).catch(() => Promise.any([first, from(FALLBACK)])));
     } catch { return settle(null); }
-    finally { clearTimeout(timer); }
+    finally {
+      clearTimeout(timer);
+      clearTimeout(slow);
+      controller.abort();
+    }
   };
   return {
     read() {
