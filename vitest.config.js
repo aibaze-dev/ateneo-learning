@@ -7,7 +7,7 @@ export default defineConfig({
     name: 'test-convex-references',
     enforce: 'pre',
     resolveId(source, importer) {
-      if (source === './_generated/api' && importer?.includes('/convex/')) {
+      if (['./_generated/api', '../_generated/api'].includes(source) && importer?.includes('/convex/')) {
         return fileURLToPath(new URL('./test/api.js', import.meta.url));
       }
     },
