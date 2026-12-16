@@ -147,17 +147,20 @@
 .wizard-progress span { display: block; height: 100%; background: var(--primary); transition: width .2s; }
 @media (max-width: 639px) { .wizard { padding: 20px; } .wizard.is-closed { grid-template-columns: auto minmax(0, 1fr); } }
 .editor-preview-panel { position: sticky; top: 96px; border: 1px solid var(--border); border-radius: 16px; overflow: hidden; background: var(--card); min-width: 0; }
-.editor-preview-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+.editor-grid:not(.preview-expanded) .editor-preview-panel { max-height: calc(100dvh - 108px); overflow-y: auto; }
+.editor-preview-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; padding: 12px; border-bottom: 1px solid var(--border); }
+.editor-preview-options > div { min-width: 0; }
+.editor-preview-toolbar > div:first-child { flex-basis: 150px; }
+.editor-preview-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
 .editor-preview-toolbar strong { display: block; font-size: 13px; }
 .editor-preview-toolbar span { display: block; font-size: 10px; color: var(--muted-foreground); margin-top: 4px; }
-.editor-preview-viewport { height: 72vh; min-height: 480px; background: var(--muted); padding: 16px; overflow: hidden; }
-.editor-preview-canvas { height: 100%; margin-inline: auto; overflow: hidden; border-radius: 8px; }
-.editor-preview-viewport iframe { display: block; margin-inline: auto; border: none; width: 1040px; height: 100%; background: white; border-radius: 8px; }
-.editor-preview-viewport.is-mobile iframe { width: min(100%, 390px); }
+.editor-preview-viewport { background: var(--muted); padding: 16px; overflow: clip; }
+.editor-preview-canvas { margin-inline: auto; overflow: clip; border-radius: 8px; }
+.editor-preview-viewport iframe { display: block; border: none; background: white; }
 [data-editor-section] { cursor: pointer; }
 [data-editor-section]:is(:hover, :focus-visible):not(:has([data-editor-section]:hover)) { outline: 3px solid var(--primary); outline-offset: -3px; }
-/* Let clicks on disabled purchase buttons and embedded media reach the section. */
-[data-editor-section] :is(button:disabled, iframe, video) { pointer-events: none; }
+[data-editor-section] button:disabled { pointer-events: none; }
+html:has(#preview-root dialog[open]) { overflow: hidden; }
 .editor-save-bar { position: sticky; bottom: 12px; z-index: 10; display: grid; gap: 10px; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); box-shadow: 0 -4px 20px #0001; }
 .preview-expanded .editor-form { display: none; }
 .preview-expanded .editor-preview-panel { position: static; }
@@ -371,4 +374,12 @@
   .presence-stage { grid-template-columns: 1fr; }
   .presence-stage dt { font-size: 12px; }
   .presence-stage dd { justify-content: space-between; }
+}
+/* Translation of a new market (offer/TranslationProgress.jsx): its length is unknown, so the bar
+   moves without measuring anything. Without motion it stays as a plain full line. */
+.translation-bar { height: 4px; overflow: hidden; background: var(--muted); }
+.translation-bar span { display: block; height: 100%; background: var(--primary); }
+@media (prefers-reduced-motion: no-preference) {
+  .translation-bar span { width: 40%; border-radius: 999px; animation: translation-slide 1.8s ease-in-out infinite; }
+  @keyframes translation-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 }

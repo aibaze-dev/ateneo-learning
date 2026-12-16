@@ -131,6 +131,63 @@ const previewOf = props => renderToStaticMarkup(createElement(MemoryRouter, null
   createElement(PreviewEditing, { onSelectSection: () => {} }, createElement(PostPurchasePreview, { view, ...props }))));
 const sectionsOf = html => [...html.matchAll(/data-editor-section="([^"]+)"/g)].map(match => match[1]);
 
+describe('the simulated post-purchase journey', () => {
+  it('keeps the first offer, the confirmation and the wheel separate', () => {
+    const celebration = previewOf({ state: 'celebration' });
+    expect(celebration).toContain('purchase-celebration');
+    expect(celebration).not.toContain('<dialog');
+    const initial = previewOf();
+    expect(initial).toContain('<dialog');
+    expect(initial).toContain('offer-intro');
+    expect(initial).not.toContain('page-wheel');
+    const page = previewOf({ modal: false });
+    expect(page).toContain('offer-pitch');
+    expect(page).not.toContain('<dialog');
+    expect(page).not.toContain('page-wheel');
+    const wheel = previewOf({ stage: 'wheel' });
+    expect(wheel).toContain('page-wheel');
+    expect(wheel).not.toContain('<dialog');
+    expect(wheel).not.toContain('wheel-checkout');
+    const disabled = { ...view, content: { ...view.content, popupOptions: { postDownsell: false } } };
+    expect(previewOf({ view: disabled, stage: 'wheel' })).not.toContain('page-wheel');
+  });
+
+  it('loads only one player at a time and keeps the price and actions outside the scrolling media', () => {
+    const postPurchaseVideo = { enabled: true, url: 'https://example.com/intro.mp4', format: 'reel' };
+    const videoView = { ...view, content: { ...view.content, postPurchaseVideo } };
+    const intro = previewOf({ view: videoView });
+    expect(intro.match(/<video /g)).toHaveLength(1);
+    expect(intro).toMatch(/offer-intro-body.*<video .*offer-intro-decision.*47.00 USD.*offer-actions/s);
+    const wheel = previewOf({ view: videoView, stage: 'wheel' });
+    expect(wheel.match(/<video /g)).toHaveLength(1);
+    expect(wheel).not.toContain('<dialog');
+  });
+
+  it.each([['offer', '47.00'], ['downsell', '37.60'], ['final', '32.90']])('opens payment at the %s price without collecting a second contact', (stage, price) => {
+    const dialog = previewOf({ stage, state: 'payment' }).split('<dialog')[1];
+    expect(dialog).toContain('post-payment-summary');
+    expect(dialog).toContain('Curso');
+    expect(dialog).not.toContain('Descripción de Curso');
+    expect(dialog).toContain('checkout-pay');
+    expect(dialog).toContain(`Pagar $${price} USD`);
+    expect(dialog).not.toContain('type="email"');
+    expect(dialog).not.toContain('<iframe');
+  });
+
+  it('shows the selected products and their actual file and site labels without live links', () => {
+    const main = { ...view.offer.main, deliverables: [
+      { title: 'Cuaderno', kind: 'file', url: 'https://example.org/download.pdf' },
+      { title: 'Curso online', kind: 'link', url: 'https://example.org/app' },
+    ] };
+    const receipt = previewOf({ state: 'paid', view: { ...view, offer: { ...view.offer, main } } });
+    expect(receipt).toContain('Cuaderno');
+    expect(receipt).toContain('Curso online');
+    expect(receipt).toContain('is-web');
+    expect(receipt).toContain('$36.00 USD');
+    expect(receipt).not.toContain('https://example.org/');
+  });
+});
+
 describe('the parts of the preview that open a section of the editor', () => {
   it('name a section the editor has, in every page a buyer sees', () => {
     const found = pattern => ['storefront'].flatMap(folder => readdirSync(new URL(`../src/${folder}/`, import.meta.url))

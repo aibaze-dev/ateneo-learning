@@ -1,7 +1,7 @@
 import { popupJourney } from '../shared/popup-journey.js';
 import { postLabels, backPopupConfig, spamNotice } from '../shared/purchase-copy.js';
 import { STORE_LANGUAGE_CODES } from '../shared/languages.js';
-import { initialFunnel, nextStage, afterDecline, claimReopen, funnelStore } from '../src/storefront/post-purchase-funnel.js';
+import { initialFunnel, canSpin, claimReopen, funnelStore, openingStage } from '../src/storefront/post-purchase-funnel.js';
 import { normalizeCheckout } from '../shared/checkout-content.js';
 import { describe, expect, it, vi } from 'vitest';
 import { postPurchaseContent, videoSource } from '../shared/post-purchase.js';
@@ -43,46 +43,39 @@ describe('post-purchase presentation', () => {
 
 describe('editable popups and their preview map', () => {
   const offer = { name: 'Curso', price: 4700, downsellPrice: 3760, finalPrice: 3290, content: {} };
-  it('starts each reload at the initial offer even after all previous stages and reopens were used', () => {
+  it('keeps the reopen counts across reloads, also from records of the earlier funnel', () => {
     const counts = { visibility: 1, mouse: 2 };
     const storage = new Map([['post-offer:reload', JSON.stringify({ declined: ['offer', 'downsell', 'final'], reopens: counts })]]);
     vi.stubGlobal('window', { sessionStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) } });
     try {
       for (let load = 0; load < 3; load++) {
         const funnel = funnelStore.read('reload');
-        expect(nextStage(offer, funnel)).toBe('offer');
-        expect(funnel.reopens).toEqual(counts);
-        const declined = afterDecline(offer, funnel, 'offer', false);
-        expect(declined.stage).toBe('downsell');
-        funnelStore.write('reload', declined.funnel);
+        expect(funnel).toEqual({ reopens: counts });
+        expect(openingStage(offer)).toBe('offer');
+        funnelStore.write('reload', funnel);
       }
     } finally { vi.unstubAllGlobals(); }
   });
   const view = () => ({ content: normalizeCheckout({}), postPurchaseOffer: offer, downsell: { price: 2000, finalPrice: 1730 }, offer: { main: { name: 'Guía', price: 2700 }, bonuses: [], upsells: [] } });
   it('lists every modal even when unavailable, using actual configuration', () => {
-    expect(popupJourney(view())).toHaveLength(6);
+    expect(popupJourney(view())).toHaveLength(7);
     expect(popupJourney(view()).every(item => item.enabled)).toBe(true);
     const disabled = popupJourney({ ...view(), downsell: null, postPurchaseOffer: null, content: { checkout: { showExit: false } } });
-    expect(disabled).toHaveLength(6);
+    expect(disabled).toHaveLength(7);
     expect(disabled.filter(item => item.enabled)).toEqual([]);
-    const noTriggers = popupJourney({ ...view(), content: { popupOptions: { postOnLoad: false, postOnReturn: false, postOnExit: false } } });
-    expect(noTriggers.find(item => item.target === 'post').enabled).toBe(true);
-    expect(noTriggers.find(item => item.target === 'post-final').enabled).toBe(false);
-    const onlyOnLoad = popupJourney({ ...view(), content: { popupOptions: { postOnReturn: false, postOnExit: false } } });
-    expect(onlyOnLoad.find(item => item.target === 'post-downsell').enabled).toBe(true);
-    expect(onlyOnLoad.find(item => item.target === 'post-final').enabled).toBe(false);
+    const enabled = popupOptions => Object.fromEntries(popupJourney({ ...view(), content: { popupOptions } }).map(item => [item.target, item.enabled]));
+    expect(enabled({ postDownsell: false })).toMatchObject({ post: true, 'post-wheel': false, 'post-downsell': false, 'post-final': true });
+    // The last discount arrives with the second email.
+    expect(enabled({ postEmails: false })).toMatchObject({ 'post-wheel': true, 'post-final': false });
+    expect(enabled({ postFinal: false })['post-final']).toBe(false);
   });
   it('honors disabled steps and triggers while keeping the existing funnel limits', () => {
-    const configured = { ...offer, content: { popupOptions: { postDownsell: false, postOnReturn: false } } };
-    const decline = afterDecline(configured, initialFunnel(), 'offer', false);
-    expect(decline.stage).toBeNull();
-    expect(claimReopen(configured, decline.funnel, 'visibility')).toBeNull();
-    const reopened = claimReopen(configured, decline.funnel, 'mouse');
-    expect(nextStage(configured, reopened)).toBe('final');
-    expect(nextStage({ ...offer, content: { popupOptions: { postEnabled: false, postOnLoad: false } } }, initialFunnel())).toBe('offer');
-    const noFinal = { ...offer, content: { popupOptions: { postFinal: false } } };
-    expect(nextStage(noFinal, { ...initialFunnel(), declined: ['offer', 'downsell'] })).toBeNull();
-    expect(popupJourney({ ...view(), content: { popupOptions: { postFinal: false } } }).find(item => item.target === 'post-final').enabled).toBe(false);
+    const noWheel = { ...offer, content: { popupOptions: { postDownsell: false } } };
+    expect(canSpin(noWheel)).toBe(false);
+    expect(claimReopen(noWheel, initialFunnel(), 'mouse')).toBeNull();
+    const noReturn = { ...offer, content: { popupOptions: { postOnReturn: false } } };
+    expect(claimReopen(noReturn, initialFunnel(), 'visibility')).toBeNull();
+    expect(claimReopen(noReturn, initialFunnel(), 'mouse')).not.toBeNull();
   });
   it('keeps the downsell and thank-you labels fixed, and only the options in the checkout document', () => {
     expect(backPopupConfig({ downsell: { modalTitle: 'Oferta anterior' } }).modalTitle).toBe(backPopupConfig().modalTitle);
@@ -163,6 +156,9 @@ describe('delivery email', async () => {
     expect(text).toContain('Total paid: $27.00');
     expect(text).toMatch(/^Thank you for your purchase!\n\nHi,\nYour payment is confirmed/);
     expect(text.indexOf('Ebook: $20.00')).toBeLessThan(text.indexOf('Bonus site: Free'));
+  });
+  it.each([['ru', 'Здравствуйте!'], ['ro', 'Bună ziua,'], ['hy', 'Բարև ձեզ։']])('leaves no loose comma in the greeting of an order without a name in %s', (language, greeting) => {
+    expect(deliveryEmail({ ...base, presentation: { language } }).text).toContain(`\n\n${greeting}\n`);
   });
   it('uses the texts of the store language and the checkout color, and escapes buyer data', () => {
     const { html, subject } = deliveryEmail({ ...base, buyer: { email: 'a@example.com', name: '<b>Ana</b>' }, presentation: { accentColor: '#2f6fed', language: 'es', postLabels: { emailSubject: 'Tus accesos de {tienda}' } } });

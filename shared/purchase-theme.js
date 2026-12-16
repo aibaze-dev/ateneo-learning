@@ -1,7 +1,7 @@
 import brand from '../src/config/brandData.json';
 import { HEX_COLOR } from './limits.js';
 
-// The palette of the purchase pages (checkout, /oferta, /gracias, their popups) and of the
+// The palette of the purchase pages (checkout, /oferta, /post-purchase, their popups) and of the
 // purchase emails. It is built from one color: the checkout's own, or the default of the brand
 // config (`checkoutColor`), the only place that names it.
 const TUNED_ACCENT = '#f56b20';
@@ -39,6 +39,7 @@ export function purchaseTheme(value) {
   const ctaEnd = standard ? '#ff9e3d' : accent;
   return {
     '--purchase-accent': accent,
+    '--wheel-hue-shift': standard ? '-30' : '48',
     '--purchase-action': action, '--purchase-on-action': readableOn(action),
     '--purchase-cta-start': ctaStart, '--purchase-cta-end': ctaEnd, '--purchase-cta-text': standard ? '#ffffff' : buttonInk(ctaStart),
     '--purchase-banner-start': standard ? '#e83a00' : shade(.85), '--purchase-banner-mid': standard ? '#ff5c1a' : accent,

@@ -11,7 +11,8 @@ import { useEarlyLanding } from './early-landing.js';
 import { startCountryLookup } from './visitor-country.js';
 import { VisitorRatesProvider } from './visitor-prices.js';
 import { attributionArgs, captureAttribution } from './attribution.js';
-import { oldCustomRedirect } from './store-paths.js';
+import { oldCustomRedirect, oldThanksRedirect } from './store-paths.js';
+import { POST_PURCHASE_PATH, UNSUBSCRIBE_PATH } from '../../shared/post-purchase.js';
 import { useStoreDocument } from './useStoreDocument.js';
 
 const quizModule = () => import('./Quiz.jsx');
@@ -24,6 +25,7 @@ const Checkout = lazy(() => checkoutPages().then(module => ({ default: module.Ch
 const DownsellOffer = lazy(() => checkoutPages().then(module => ({ default: module.DownsellOffer })));
 const ThankYou = lazy(() => checkoutPages().then(module => ({ default: module.ThankYou })));
 const SupportPage = lazy(() => import('./SupportPage.jsx'));
+const UnsubscribePage = lazy(() => import('./UnsubscribePage.jsx'));
 const customModule = () => import('./CustomLanding.jsx');
 const CustomLanding = lazy(customModule);
 
@@ -84,13 +86,16 @@ function LandingRoutes({ subdomain, via }) {
 // `via` records whether the visit came through the subdomain or the /l/<subdomain> path,
 // so the server sends the buyer back to the same address after paying.
 export default function Storefront({ subdomain, via }) {
+  const location = useLocation();
   // Read while rendering: the quiz and the checkout navigate to addresses without the
   // campaign parameters, and child effects run before this component's own.
   captureAttribution(subdomain);
   // A store that fails to load has no language to read: the visitor's browser picks one.
   // The day's exchange rates are asked once here: every page prices with the same ones.
   return <ErrorBoundary copy={storefrontCopy(browserLanguage())}><Suspense fallback={<StorefrontStatus subdomain={subdomain} />}><VisitorRatesProvider><Routes>
-    <Route path="gracias" element={<ThankYou via={via} subdomain={subdomain} />} />
+    <Route path={POST_PURCHASE_PATH} element={<ThankYou via={via} subdomain={subdomain} />} />
+    <Route path="gracias" element={<Navigate to={oldThanksRedirect(location)} replace />} />
+    <Route path={UNSUBSCRIBE_PATH} element={<UnsubscribePage />} />
     <Route path="soporte" element={<SupportPage subdomain={subdomain} />} />
     <Route path="*" element={<LandingRoutes subdomain={subdomain} via={via} />} />
   </Routes></VisitorRatesProvider></Suspense></ErrorBoundary>;

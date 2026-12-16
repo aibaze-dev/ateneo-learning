@@ -1,7 +1,7 @@
 // Minimal Resend REST client over fetch, like the Stripe one: no SDK in the Convex runtime.
 const API = 'https://api.resend.com/emails';
 
-export type EmailMessage = { from: string; to: string[]; subject: string; html: string; text: string; replyTo?: string };
+export type EmailMessage = { from: string; to: string[]; subject: string; html: string; text: string; replyTo?: string; headers?: Record<string, string> };
 export type SendResult = { ok: true; id: string } | { ok: false; retryable: boolean; error: string };
 
 export function resendSettings() {
@@ -20,6 +20,7 @@ export async function sendEmail(apiKey: string, message: EmailMessage, idempoten
       body: JSON.stringify({
         from: message.from, to: message.to, subject: message.subject, html: message.html, text: message.text,
         ...(message.replyTo ? { reply_to: message.replyTo } : {}),
+        ...(message.headers ? { headers: message.headers } : {}),
       }),
     });
   } catch {

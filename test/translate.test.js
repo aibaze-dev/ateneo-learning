@@ -78,7 +78,7 @@ describe('a store in another language', () => {
     expect(calls[0].system).toContain('portugués de Brasil');
     // Translations run on Opus; the writing assistants' ANTHROPIC_MODEL doesn't change it.
     expect(calls[0].model).toBe('claude-opus-5-5');
-    expect(calls[0].output_config.effort).toBe('medium');
+    expect(calls[0].output_config.effort).toBe('high');
     expect(await status(f)).toEqual({ ...before, pending: 0, pendingProducts: 0 });
     expect((await list(f)).texts.every(item => item.text === `PT ${item.source}` && !item.manual)).toBe(true);
 

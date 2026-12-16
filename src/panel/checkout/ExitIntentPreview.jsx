@@ -1,19 +1,21 @@
-import { useState } from 'react';
 import { checkoutConfig } from '../../../shared/checkout-copy.js';
-import { buyerAmount as formatMoney } from '../../../shared/currencies.js';
+import { backPopupConfig, popupOptions } from '../../../shared/purchase-copy.js';
 import { purchaseTheme } from '../../../shared/purchase-theme.js';
+import { PreviewDialog } from '@/components/ui/dialog';
 import { ExitContent } from '@/storefront/ExitIntentModal.jsx';
+import BackPopupContent from '@/storefront/DownsellModal.jsx';
+import { PlainTitle, PlainDescription } from '@/storefront/PostPurchaseOfferCard.jsx';
 import { exitIntentCopy } from '@/storefront/exit-intent.js';
+import { visitorPrices } from '@/storefront/visitor-prices.js';
 
-// The exit pop-up of the checkout as the editor shows it: it opens no session and tracks nothing.
-export function ExitIntentPreview({ view, onDiscount }) {
-  const [open, setOpen] = useState(true);
-  if (!open) return <button type="button" className="m-5 rounded-lg border bg-card p-3" onClick={() => setOpen(true)}>Volver a abrir la vista previa</button>;
-  const copy = exitIntentCopy(view, amount => formatMoney(amount, view.store.currency));
-  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-    <section role="dialog" aria-modal="false" aria-label={copy.title} style={purchaseTheme(view.content.style?.accentColor)} className="offer-dialog relative grid max-h-full w-full max-w-md gap-5 overflow-y-auto p-6 text-foreground">
-      <button type="button" className="absolute right-3 top-3 size-11" aria-label={checkoutConfig(view).exitClose} onClick={() => setOpen(false)}>×</button>
-      <ExitContent copy={copy} useCta={() => setOpen(false)} onDiscount={onDiscount} />
-    </section>
-  </div>;
+export function ExitIntentPreview({ view, discount, onDismiss, onDiscount, onOffer }) {
+  const copy = exitIntentCopy(view, visitorPrices(null).money);
+  const back = backPopupConfig(view);
+  const canDiscount = view.downsell && popupOptions(view.content).backCheckout;
+  return <PreviewDialog className="offer-dialog" style={purchaseTheme(view.content.style?.accentColor)}
+    aria-label={discount ? back.modalTitle : copy.title} closeLabel={checkoutConfig(view).exitClose} onDismiss={onDismiss}>
+    {discount
+      ? <BackPopupContent copy={back} Title={PlainTitle} Description={PlainDescription} onAccept={onOffer} onDecline={onDismiss} />
+      : <ExitContent copy={copy} Title={PlainTitle} Description={PlainDescription} useCta={onDismiss} onDiscount={canDiscount ? onDiscount : undefined} />}
+  </PreviewDialog>;
 }

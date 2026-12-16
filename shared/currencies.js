@@ -118,7 +118,7 @@ export function buyerAmount(amount, currency) {
   return whole ? formatWholeAmount(amount / 10 ** digits, currency) : formatCurrency(amount, currency);
 }
 
-// What the buyer reads as the total they paid, on /gracias and in the receipt email.
+// What the buyer reads as the total they paid, on /post-purchase and in the receipt email.
 export function paidTotal({ total, currency }) {
   return withCurrencyCode(buyerAmount(total, currency), currency);
 }

@@ -35,19 +35,23 @@ export function trackPageView(pixelIds) {
   trackPixel(fresh, 'PageView');
 }
 
+// The browser's storages that work, for the marks of the events already sent.
+function marks() {
+  const stores = [];
+  try { if (localStorage) stores.push(localStorage); } catch { /* blocked or missing */ }
+  try { if (sessionStorage) stores.push(sessionStorage); } catch { /* blocked or missing */ }
+  return stores;
+}
+export const pixelTracked = key => marks().some(store => { try { return Boolean(store.getItem(key)); } catch { return false; } });
+
 // Fires an event once per browser session for a given key (for example a paid checkout).
-// Once per browser: the landing can send a buyer back to /gracias in a later visit,
+// Once per browser: the landing can send a buyer back to /post-purchase in a later visit,
 // and that visit must not count the purchase again. The tab's storage still covers browsers
 // that block localStorage.
 export function trackPixelOnce(key, pixelIds, event, params) {
   if (!pixelIds?.length) return;
-  const stores = [];
-  try { if (localStorage) stores.push(localStorage); } catch { /* blocked or missing */ }
-  try { if (sessionStorage) stores.push(sessionStorage); } catch { /* blocked or missing */ }
-  for (const store of stores) {
-    try { if (store.getItem(key)) return; } catch { /* unreadable */ }
-  }
-  for (const store of stores) {
+  if (pixelTracked(key)) return;
+  for (const store of marks()) {
     try { store.setItem(key, '1'); } catch { /* full or blocked: the event is still sent */ }
   }
   trackPixel(pixelIds, event, params, key);

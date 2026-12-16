@@ -21,7 +21,7 @@
   .purchase-hero-heading { margin-bottom: 30px; }
   .purchase-hero-heading p { font-size: 15px; line-height: 1.75; }
 }
-.post-offer-preview-dialog, .post-offer-dialog, .purchase-landing { overflow-wrap: anywhere; }
+.post-offer-dialog, .purchase-landing { overflow-wrap: anywhere; }
 
 /* Thank-you and post-purchase pages, plus the offer dialogs. */
 .purchase-pages.purchase-landing {
@@ -93,18 +93,15 @@
 .purchase-spinner { display: inline-block; width: .9em; height: .9em; margin-right: 12px; vertical-align: -.1em; }
 .purchase-video { display: grid; gap: 10px; width: 100%; min-width: 0; }
 .purchase-video h3 { text-align: center; }
-.post-offer-timer {
-  text-align: center;
-  font-size: clamp(3rem, 12vw, 4.5rem);
-  font-weight: 850;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.1;
-  color: var(--purchase-accent);
+.purchase-player { display: grid; grid-template-columns: minmax(0, 1fr); }
+.purchase-player > * { grid-area: 1 / 1; }
+.purchase-unmute {
+  z-index: 1; place-self: start center; display: flex; align-items: center; gap: 7px;
+  margin-top: 12px; max-width: calc(100% - 8px); padding: 8px 12px; min-height: 44px;
+  border: 1px solid #ffffff80; border-radius: 20px; color: white; background: #000d;
+  font-size: 14px; font-weight: 800; line-height: 1.25; text-align: center;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .post-offer-timer[data-running="true"] { animation: post-offer-timer-pulse 1.5s ease-in-out infinite alternate; }
-}
-@keyframes post-offer-timer-pulse { to { opacity: .68; } }
+.purchase-unmute svg { width: 18px; height: 18px; flex: none; }
 .purchase-video iframe, .purchase-video video { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 12px; background: #000; box-shadow: 0 12px 26px color-mix(in srgb, var(--purchase-ink) 10%, transparent); }
 .offer-dialog .purchase-video :is(iframe, video):not(:fullscreen) {
   justify-self: center;
@@ -133,17 +130,3 @@
   .purchase-pages.purchase-landing .purchase-masthead { padding: 32px 0; }
 }
 @media (prefers-reduced-motion: reduce) { .purchase-spinner { animation: none; } }
-
-/* Panel preview of the post-purchase modal: a static copy of the dialog over the thank-you page. */
-.post-offer-preview { position: relative; min-height: 100%; }
-.post-offer-preview-overlay { position: absolute; inset: 0; z-index: 10; display: flex; justify-content: center; align-items: flex-start; padding: 24px 16px; background: #00000099; }
-.post-offer-preview-dialog { position: sticky; top: 24px; display: grid; gap: 20px; width: 100%; max-width: 32rem; padding: 24px; color: var(--foreground); }
-.post-offer-preview-close { position: absolute; top: 12px; right: 12px; display: grid; width: 44px; height: 44px; place-items: center; color: var(--muted-foreground); }
-.post-offer-preview-close svg { width: 20px; height: 20px; }
-@media (min-width: 640px) { .post-offer-preview-dialog { padding: 32px; } }
-.post-offer-preview-dialog.is-inline { position: relative; top: auto; max-width: 40rem; margin: 0 auto; }
-
-/* The preview keeps long modal copy inside the same scrollable viewport as a live dialog. */
-.post-offer-preview { min-height: 100vh; }
-.post-offer-preview-dialog { max-height: calc(100dvh - 48px); overflow-y: auto; }
-.post-offer-preview-dialog.is-inline { max-height: none; overflow: visible; }

@@ -7,7 +7,7 @@ Una oferta se arma una sola vez, en el idioma de su primer mercado: ese es su id
 La moneda no se elige: todas las tiendas cargan sus precios en USD (la moneda de `src/config/businessData.json`) y a quien visita desde otro país se le muestra y se le cobra en la suya. Ver «Monedas: cobro en la moneda del visitante».
 
 1. **Abrí el mercado.** Elegí el idioma y el subdominio desde el inicio de la oferta. El checkout es de la oferta, así que ya está disponible. Para vender, el mercado necesita dirección, precios, archivos, las fichas de productos traducidas y una puerta de entrada: su landing custom, su quiz o el checkout abierto solo.
-2. **Completá la ventana que se abre.** Apenas se crea el mercado aparece una ventana. Avisa que el checkout, los productos y el quiz se están traduciendo (puede tardar uno o dos minutos; no la cierres) y, mientras tanto, muestra el precio del producto principal (en USD) que vino del mercado original, para confirmarlo o cambiarlo.
+2. **Completá la ventana que se abre.** Apenas se crea el mercado aparece una ventana. Muestra en qué paso va la traducción (primero el checkout y los productos, después el quiz) y cuánto tiempo lleva; puede tardar unos minutos y no hay que cerrarla. Mientras tanto, pide el precio del producto principal (en USD) que vino del mercado original, para confirmarlo o cambiarlo.
 3. **Revisá el quiz del mercado.** Si el mercado original tiene quiz, el nuevo recibe una copia traducida. Queda publicada si el original está publicado y todos los textos volvieron traducidos; si no, queda en borrador para terminarla. Desde ahí es de este mercado: se edita y se publica en sus Landings, y los cambios del original no le llegan. La pantalla del quiz tiene un botón para volver a crearlo desde el original; reemplaza lo que hayas editado.
 4. **Cargá los demás precios** de esa tienda (bonos, extras y post-compra).
 5. **Cargá el archivo de cada ebook en ese idioma**, en Productos.
@@ -25,7 +25,7 @@ Al abrir un mercado en otro idioma, se traducen con Claude:
 - el nombre y la descripción de cada producto;
 - el quiz, una sola vez: el mercado recibe una copia traducida del quiz del mercado original, que después se edita por separado.
 
-Los botones, avisos, instrucciones y errores de `/checkout`, `/oferta`, `/gracias` y los pop-ups de compra no se traducen ni se editan: salen del catálogo del idioma de cada mercado (`shared/locales`). Stripe sigue ese idioma o usa inglés cuando no lo admite.
+Los botones, avisos, instrucciones y errores de `/checkout`, `/oferta`, `/post-purchase` y los pop-ups de compra no se traducen ni se editan: salen del catálogo del idioma de cada mercado (`shared/locales`). Stripe sigue ese idioma o usa inglés cuando no lo admite.
 
 En **Oferta → Checkout** elegí un mercado para la vista previa. «Publicar checkout» aplica el checkout a todos los mercados; antes traduce lo que falte, y no publica si a algún mercado le queda un texto sin traducir. La opción de abrir el checkout sin landing ni quiz se decide en el inicio de cada mercado.
 
@@ -164,6 +164,6 @@ La columna Stripe indica el idioma del formulario de pago según la [lista de Ch
 
 - **Datos del esquema anterior.** El deployment de desarrollo todavía tiene datos del esquema anterior, que el actual no valida: hay que vaciarlo antes de desplegar.
 - **Pantallas del panel.** Las del modelo actual (checkout de la oferta, quiz y landing custom por mercado, apertura de mercados) se verificaron con tests y build, no en un navegador.
-- **Pago real en otra moneda.** Falta hacer la «Prueba antes de producción» de arriba con la cuenta de Stripe.
-- **Revisión nativa.** Los 37 idiomas agregados se tradujeron de forma automática, con correcciones manuales en botones, estados de pago y otros textos. Falta la revisión de hablantes nativos: naturalidad, terminología, mensajes de error y contexto comercial, sobre todo en correos y soporte.
+- **Pago en otra moneda.** El 2026-12-16 se pagó en rupias (INR) en el entorno de desarrollo, con la tarjeta de prueba india y 3D Secure: la orden quedó pagada en INR por el importe mostrado. De la «Prueba antes de producción» de arriba faltan otras monedas (una sin decimales), el descuento, la post-compra, el recibo y la comisión de conversión.
+- **Revisión nativa.** Los textos fijos de los 37 idiomas agregados se corrigieron uno por uno en diciembre de 2026, sin hablantes nativos. Falta esa revisión, primero en los de menor confianza (islandés, armenio, georgiano, kazajo, letón, estonio, macedonio, albanés, bengalí, tailandés, húngaro, finés, danés y noruego): naturalidad, terminología, mensajes de error y contexto comercial, sobre todo en correos y soporte.
 - **Servicios externos.** Faltan los cobros de prueba reales con sus webhooks, la entrega de correo, la recuperación, el soporte y la traducción con los proveedores configurados, además de comprobar dispositivos reales, el formulario real de Stripe y los clientes de correo.

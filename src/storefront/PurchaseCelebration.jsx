@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Check, Cpu, GraduationCap, Lightbulb } from 'lucide-react';
 import { postLabels, purchaseText } from '../../shared/purchase-copy.js';
 import { purchaseTheme } from '../../shared/purchase-theme.js';
@@ -19,13 +19,17 @@ const ORBIT = [
   { Icon: Cpu, className: 'is-technology' },
 ];
 
-// Word by word, so a line never breaks inside a word; letters keep one running index.
-function Letters({ text }) {
+// Word by word, so a line never breaks inside a word; letters keep one running index. A word with
+// combining marks (Hindi, Bengali, Thai) moves whole: split, its vowels come off their consonants.
+export function Letters({ text }) {
   let index = 0;
-  return text.split(' ').map((word, wordIndex, words) => <span key={wordIndex} className="celebration-word">
-    {[...word].map(letter => <span key={index} className="celebration-letter" style={{ '--i': index++ }}>{letter}</span>)}
-    {wordIndex < words.length - 1 && ' '}
-  </span>);
+  // The space goes between the words: inside an inline-block it would not be drawn.
+  return text.split(' ').map((word, wordIndex) => <Fragment key={wordIndex}>
+    {wordIndex > 0 && ' '}
+    <span className="celebration-word">
+      {(/\p{M}/u.test(word) ? [word] : [...word]).map(letter => <span key={index} className="celebration-letter" style={{ '--i': index++ }}>{letter}</span>)}
+    </span>
+  </Fragment>);
 }
 
 // The product as a 3D book: its real cover when there is one, a designed cover otherwise.
@@ -57,11 +61,11 @@ export default function PurchaseCelebration({ productName = '', coverUrl = '', p
   // Moves the book onto the main card. Without a visible target it just fades with the rest.
   function flyToTarget() {
     const wrap = book.current;
-    const target = document.querySelector('[data-celebration-target]');
+    const target = wrap?.ownerDocument.querySelector('[data-celebration-target]');
     if (!wrap || !target || !wrap.animate) return;
     const from = wrap.getBoundingClientRect();
     const to = target.getBoundingClientRect();
-    if (!to.width || to.bottom < 0 || to.top > window.innerHeight) return;
+    if (!to.width || to.bottom < 0 || to.top > wrap.ownerDocument.defaultView.innerHeight) return;
     const dx = to.left + to.width / 2 - (from.left + from.width / 2);
     const dy = to.top + to.height / 2 - (from.top + from.height / 2);
     // The hero book is measured with its own tilt; its width is the reliable size.
@@ -85,25 +89,27 @@ export default function PurchaseCelebration({ productName = '', coverUrl = '', p
   }
 
   useEffect(() => {
+    const doc = canvas.current.ownerDocument;
+    const viewport = doc.defaultView;
     const colors = [theme['--purchase-accent'], theme['--purchase-action'], theme['--purchase-cta-start'], theme['--purchase-cta-end'], theme['--purchase-banner-start'], tint(theme['--purchase-accent'], .45), tint(theme['--purchase-accent'], .75)];
     const confetti = !reduced && canvas.current ? createConfetti(canvas.current, colors) : null;
     const timers = [
       setTimeout(() => {
         confetti?.burst();
-        try { navigator.vibrate?.([14, 50, 26]); } catch { /* not supported */ }
+        try { if (viewport === window) navigator.vibrate?.([14, 50, 26]); } catch { /* not supported */ }
       }, BURST_AT),
       setTimeout(() => confetti?.cannons(), CANNONS_AT),
       setTimeout(leave, reduced ? REDUCED_DURATION : DURATION),
     ];
     const onKey = event => { if (['Escape', 'Enter', ' '].includes(event.key)) leave(); };
-    window.addEventListener('keydown', onKey);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    viewport.addEventListener('keydown', onKey);
+    const overflow = doc.body.style.overflow;
+    doc.body.style.overflow = 'hidden';
     return () => {
       timers.forEach(clearTimeout);
       confetti?.destroy();
-      window.removeEventListener('keydown', onKey);
-      document.body.style.overflow = overflow;
+      viewport.removeEventListener('keydown', onKey);
+      doc.body.style.overflow = overflow;
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 

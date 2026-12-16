@@ -8,8 +8,8 @@ import { TEXT_COUNT } from './status.js';
 // line here is still listed, by its name.
 const SECTION_NOTES = {
   storefront: 'páginas de carga, de error y no disponible, y nombres para lectores de pantalla',
-  post: '/gracias, email de compra y formulario de soporte',
-  spamNotice: 'aviso de revisar spam en /gracias',
+  post: '/post-purchase, email de compra y formulario de soporte',
+  spamNotice: 'aviso de revisar spam en /post-purchase',
   supportChat: 'chat de soporte del comprador',
   supportReply: 'email que responde un mensaje de soporte',
   recovery: 'email de recuperación de un checkout sin terminar',
@@ -19,6 +19,8 @@ const SECTION_NOTES = {
   paymentPreview: 'vista previa del pago en el editor: tarjeta, número, vencimiento, código y cómo se escribe el vencimiento',
   checkout: 'checkout y su pop-up de salida',
   backPopup: 'pop-ups de descuento y página /oferta',
+  wheel: 'ruleta de descuento de la oferta post-compra',
+  offerEmail: 'emails de las 24 y 48 h a quien no tomó la oferta post-compra, y la página para darse de baja',
   sections: 'títulos con los que nace la oferta post-compra y etiqueta del contador del checkout',
 };
 const count = value => typeof value === 'string' ? 1 : value && typeof value === 'object' ? Object.values(value).reduce((total, item) => total + count(item), 0) : 0;

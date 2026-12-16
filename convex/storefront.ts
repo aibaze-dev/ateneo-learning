@@ -8,6 +8,7 @@ import { presencePage } from './schema';
 import { mutation, query, type Doc, type QueryCtx } from './lib/functions';
 import { buildSaleView, buildPostPurchaseView, mainOffer } from './lib/sale_view';
 import { liveDeliveries, productDeliverables } from './lib/deliveries';
+import { unlockedStage } from './lib/post_purchase';
 import { hasBought } from './lib/buyer_orders';
 import { liveSale, publicStoreName, resolveSale, type Sale } from './lib/sale';
 import { requireAdmin } from './lib/permissions';
@@ -80,6 +81,12 @@ export const heartbeat = mutation({
   },
 });
 
+// What another order of the same buyer hands over: nothing until its own payment is confirmed.
+async function paidDeliveries(ctx: QueryCtx, order: Doc<'orders'> | null) {
+  const transaction = order && await ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', order._id)).first();
+  return order && transaction?.status === 'paid' ? await liveDeliveries(ctx, order, transaction.deliveries) : [];
+}
+
 // The Stripe session id from the return URL is the only key to this screen. Links are
 // returned only while the server has the payment confirmed.
 export const getDelivery = query({
@@ -99,18 +106,16 @@ export const getDelivery = query({
     const content = store ? await purchaseContent(ctx, store) : null;
 
     let deliveries = paid ? await liveDeliveries(ctx, order, transaction.deliveries) : [];
-    if (paid && order.parentOrderId) {
-      const parentId = order.parentOrderId;
-      const parentOrder = await ctx.db.get(parentId);
-      const parent = await ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', parentId)).first();
-      if (parentOrder && parent?.status === 'paid') deliveries = [...await liveDeliveries(ctx, parentOrder, parent.deliveries), ...deliveries];
-    }
+    if (paid && order.parentOrderId) deliveries = [...await paidDeliveries(ctx, await ctx.db.get(order.parentOrderId)), ...deliveries];
 
     let postPurchaseOffer = null;
-    if (paid && !order.parentOrderId && sale?.postPurchase.enabled && sale.postPurchase.productId) {
+    if (paid && !order.parentOrderId) {
       const children = await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', order._id)).collect();
-      if (!hasBought(children)) {
-        postPurchaseOffer = await buildPostPurchaseView(ctx, sale, content ?? undefined);
+      // The emails and the browser lead back to the first purchase: it also hands over the second.
+      for (const child of children) deliveries.push(...await paidDeliveries(ctx, child));
+      if (!hasBought(children) && sale?.postPurchase.enabled) {
+        const view = await buildPostPurchaseView(ctx, sale, content ?? undefined);
+        postPurchaseOffer = view && { ...view, stage: unlockedStage(order, sale.postPurchase) };
       }
     }
 
@@ -131,10 +136,10 @@ export const getDelivery = query({
   },
 });
 
-// /gracias?session_id=preview, for a signed-in admin only: the thank-you page of a store as a
+// /post-purchase?session_id=preview, for a signed-in admin only: the thank-you page of a store as a
 // buyer of its main product and bonuses would see it today, with the published texts and the
 // real access links. No order exists: nothing is charged or emailed, no Purchase event is sent,
-// and the post-purchase offer (which charges) is left out.
+// and the post-purchase offer is shown but cannot be paid (`startPostPurchase` finds no purchase).
 export const previewDelivery = query({
   args: { subdomain: v.string() },
   handler: async (ctx, { subdomain }) => {
@@ -145,6 +150,7 @@ export const previewDelivery = query({
     const content = await purchaseContent(ctx, store);
     const offered = [{ productId: store.offer.mainProductId, role: 'main' as const, price: store.offer.price }, ...store.offer.bonuses.map(bonus => ({ productId: bonus.productId, role: 'bonus' as const, price: 0 }))];
     const items = [], deliveries = [];
+    const post = store.postPurchase.enabled ? await buildPostPurchaseView(ctx, store, content) : null;
     for (const { productId, role, price } of offered) {
       const product = await ctx.db.get(productId);
       if (!product) continue;
@@ -155,7 +161,7 @@ export const previewDelivery = query({
     }
     return {
       status: 'paid' as const, emailed: true, isPostPurchase: false, storeName: content.footer?.brandName || store.mainProductName, subdomain,
-      metaPixelIds: [], currency: BASE_CURRENCY, total: store.offer.price, items, deliveries, postPurchaseOffer: null,
+      metaPixelIds: [], currency: BASE_CURRENCY, total: store.offer.price, items, deliveries, postPurchaseOffer: post && { ...post, stage: 'offer' as const },
       presentation: purchasePresentation(content, store.language),
     };
   },

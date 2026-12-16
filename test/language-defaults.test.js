@@ -238,7 +238,7 @@ describe('a store is born in its language', () => {
     expect(subject).toBe(locale.post.emailSubject.replace('{tienda}', 'Tienda'));
   });
 
-  it('lets an admin, and nobody else, open /gracias with a test purchase of the store', async () => {
+  it('lets an admin, and nobody else, open /post-purchase with a test purchase of the store', async () => {
     const { t, admin, storeId } = await create('pl');
     const sample = await admin.query(api.storefront.previewDelivery, { subdomain: 'tienda' });
     expect(sample).toMatchObject({ status: 'paid', storeName: 'Ebook', total: 2700, postPurchaseOffer: null, metaPixelIds: [], presentation: { language: 'pl' } });

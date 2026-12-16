@@ -5,7 +5,7 @@ import { DEFAULT_ACCENT } from './purchase-theme.js';
 import { NOTICE_REGION_BY_LANGUAGE } from './purchase-notices.js';
 import { isHexColor } from './limits.js';
 
-// The checkout of an offer: what its seller sets for /checkout, /oferta, /gracias, their popups
+// The checkout of an offer: what its seller sets for /checkout, /oferta, /post-purchase, their popups
 // and the post-purchase offer. It is saved on the offer and every market shows it. The fixed
 // texts of those pages are not part of it: they follow the language of each market
 // (shared/locales). The list matches `checkoutContent` in convex/schema.ts.

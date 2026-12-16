@@ -14,6 +14,7 @@ export function PreviewEditing({ onSelectSection, children }) {
 export function usePreviewSection() {
   const onSelectSection = useContext(PreviewEditingContext);
   function select(event) {
+    if (event.target.closest('video, iframe, .purchase-unmute, .wheel-media')) return;
     const section = event.target.closest('[data-editor-section]');
     if (!section) return;
     event.preventDefault();

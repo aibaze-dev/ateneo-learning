@@ -18,8 +18,11 @@ export function isDownloadable(link) {
   } catch { return false; }
 }
 
+// Latin letters lose their accents; every other alphabet keeps its letters and marks as they are.
 export function downloadName(title, type = '', url = '') {
-  const base = (title || 'download').normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\w\s.-]/g, '').trim().replace(/\s+/g, '-').slice(0, 80) || 'download';
+  const plain = (title || '').normalize('NFKD').replace(/(\p{Script=Latin})[\u0300-\u036f]+/gu, '$1').normalize('NFC')
+    .replace(/[^\p{L}\p{M}\p{N}\s._-]/gu, '').trim().replace(/\s+/g, '-');
+  const base = [...plain].slice(0, 80).join('') || 'download';
   if (FILE_PATH.test(base)) return base;
   const mime = type.split(';')[0].trim().toLowerCase();
   let extension = EXTENSIONS[mime] ?? '';

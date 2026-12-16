@@ -44,7 +44,7 @@ export const productCovers = v.object(perStoreLanguage(v.optional(v.string())));
 export const productFiles = v.array(v.object({ language: storeLanguage, deliverables: v.array(deliverable) }));
 export const paymentLocale = v.union(...PAYMENT_LOCALES.map(code => v.literal(code)));
 // The checkout of an offer, as its seller sets it (shared/checkout-content.js): the options of
-// /checkout, /gracias and their popups, the color that paints them, the post-purchase offer's own
+// /checkout, /post-purchase and their popups, the color that paints them, the post-purchase offer's own
 // content, and the guarantee and the brand they show. The fixed texts of those pages are not
 // saved: they follow the language of each market.
 export const checkoutContent = v.object({
@@ -107,6 +107,7 @@ export const paymentStatus = v.union(
 );
 
 export const recoveryStep = v.union(v.literal(1), v.literal(2), v.literal(3));
+export const postPurchaseStep = v.union(v.literal(1), v.literal(2));
 export const recoveryCopy = v.object({ subject: v.string(), title: v.string(), intro: v.string(), focusTitle: v.string(), focus: v.array(v.string()), ps: v.string() });
 
 export const emailStatus = v.union(v.literal('pending'), v.literal('sent'), v.literal('failed'), v.literal('skipped'));
@@ -253,6 +254,8 @@ export default defineSchema({
     downsell: v.optional(v.boolean()),
     // Post-purchase only: the last, fixed extra discount offered after the downsell. Also has `downsell`.
     finalDownsell: v.optional(v.boolean()),
+    // Post-purchase only: paid from the page as opened by one of its emails (lib/email_origin.ts).
+    fromEmail: v.optional(v.boolean()),
     buyer: v.optional(v.object({ email: v.string(), name: v.string() })),
     // Normalized `buyer.email` (see lib/buyer_email.ts), always written together with `buyer`.
     buyerEmailKey: v.optional(v.string()),
@@ -263,6 +266,12 @@ export default defineSchema({
     recoveryStartedAt: v.optional(v.number()),
     // How many emails were planned then. Absent: two, from before the third one existed.
     recoverySteps: v.optional(v.number()),
+    // Only on the first purchase. What its buyer unlocked of the post-purchase offer
+    // (lib/post_purchase.ts): the wheel's discount, and the last one, which comes with the
+    // second email. `postEmailsStartedAt`: when those emails were planned.
+    postSpunAt: v.optional(v.number()),
+    postFinalAt: v.optional(v.number()),
+    postEmailsStartedAt: v.optional(v.number()),
     status: paymentStatus,
     // The currency the buyer is charged in: the store's or, for a buyer elsewhere, their own
     // (shared/local-prices.js). `total` and the prices of `items` are in it.
@@ -287,6 +296,9 @@ export default defineSchema({
     stripeSessionExpiresAt: v.optional(v.number()),
     stripePaymentIntentId: v.optional(v.string()),
     paidAt: v.optional(v.number()),
+    // When a browser took the Purchase event of this payment: the page is opened again from the
+    // emails, in other browsers, and the sale counts once.
+    pixelClaimedAt: v.optional(v.number()),
     // What Stripe actually charged when it did not match the order (status needs_review).
     charged: v.optional(v.object({ amount: v.number(), currency: v.string() })),
     // Why the charge is held: wrong amount, a second purchase of the same post-purchase
@@ -373,6 +385,20 @@ export default defineSchema({
     // instead of asking again. null: that text did not pass validation and the fixed one goes out.
     copies: v.optional(v.array(v.union(recoveryCopy, v.null()))),
   }).index('by_store_email', ['storeId', 'emailKey']).index('by_store_delivery', ['storeId', 'delivery.status']),
+  // The emails to a buyer who did not take the post-purchase offer (post_purchase_emails.ts).
+  // Also saved when one was left out, with the reason in `delivery`. Its id is the key of the
+  // unsubscribe link.
+  postPurchaseEmails: defineTable({
+    storeId: v.id('stores'),
+    // The first purchase.
+    orderId: v.id('orders'),
+    step: postPurchaseStep,
+    to: v.string(),
+    delivery: emailDelivery,
+  }).index('by_order', ['orderId', 'step']),
+  // Who asked for no more promotional emails (`emailKey` is lib/buyer_email.ts's). It covers every
+  // store: they all write from the same address. The purchase and support emails still go out.
+  emailOptOuts: defineTable({ emailKey: v.string() }).index('by_email', ['emailKey']),
   webhookEvents: defineTable({
     stripeEventId: v.string(),
     type: v.string(),

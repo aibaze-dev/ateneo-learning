@@ -27,7 +27,7 @@ export function clarityTags(subdomain, attribution) {
 let started = false;
 
 // Starts Clarity once per page load, in production builds only. Recording then follows the
-// visitor through the funnel; /gracias opens with a full page load, where nothing starts it.
+// visitor through the funnel; /post-purchase opens with a full page load, where nothing starts it.
 export function startClarity(tags = {}) {
   const projectId = tracking.clarityProjectId;
   if (started || !projectId || !import.meta.env.PROD) return;

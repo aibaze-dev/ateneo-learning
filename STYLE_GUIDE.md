@@ -5,9 +5,9 @@ El panel usa shadcn/ui (estilo New York, Radix, JavaScript), Tailwind CSS 4 y Lu
 ## Identidad y tema
 
 - Leé esta guía, `src/theme.css` y los componentes existentes antes de construir pantallas.
-- `src/theme.css` contiene imports de Tailwind, fuente, tokens semánticos y accesibilidad global. `src/styles.css` contiene la composición de lo que no es panel ni tienda (la página de acceso). El entrypoint importa ambos: mantené esa separación. La composición de cada lado se carga con su chunk y no va en `styles.css`: la del panel en `src/panel/panel.css` (lo importa `Panel.jsx`), la del checkout en `src/storefront/checkout.css` (lo importa `CheckoutPages.jsx`) y la de `/gracias`, `/soporte` y la oferta post-compra en `src/storefront/purchase-pages.css`.
+- `src/theme.css` contiene imports de Tailwind, fuente, tokens semánticos y accesibilidad global. `src/styles.css` contiene la composición de lo que no es panel ni tienda (la página de acceso). El entrypoint importa ambos: mantené esa separación. La composición de cada lado se carga con su chunk y no va en `styles.css`: la del panel en `src/panel/panel.css` (lo importa `Panel.jsx`), la del checkout en `src/storefront/checkout.css` (lo importa `CheckoutPages.jsx`) y la de `/post-purchase`, `/soporte` y la oferta post-compra en `src/storefront/purchase-pages.css`.
 - El panel usa el color de marca en los tokens `--primary`, `--ring` y `--accent` de `src/theme.css`. Conservá contraste en botones y texto; un color de marca claro necesita texto oscuro.
-- Las páginas de compra (checkout, `/oferta`, `/gracias`, sus pop-ups y los mails) no usan esos tokens: toman su paleta del color del checkout de la oferta (`shared/purchase-theme.js`). Ahí no va ningún color de marca fijo.
+- Las páginas de compra (checkout, `/oferta`, `/post-purchase`, sus pop-ups y los mails) no usan esos tokens: toman su paleta del color del checkout de la oferta (`shared/purchase-theme.js`). Ahí no va ningún color de marca fijo.
 - Usá `bg-background`, `bg-card`, `text-foreground`, `text-muted-foreground`, `border-border`, `bg-primary` y sus pares de foreground. No disperses colores hex por los componentes. Los estados de error no dependen del color de marca.
 - El panel tiene tema claro y oscuro (`src/components/InternalTheme.jsx`): un color nuevo necesita su valor en `.dark`. Las páginas de compra son siempre claras.
 

@@ -19,6 +19,9 @@ export const EMAIL_STATES = {
 const REASONS = {
   ...EMAIL_ERRORS,
   store_inactive: 'el mercado no estaba activo',
+  offer_inactive: 'la oferta post-compra o sus emails estaban apagados',
+  refunded: 'la compra se reembolsó',
+  opted_out: 'pidió no recibir más promociones',
   recent_email: 'ya le había llegado otro email hacía poco',
   not_planned: 'su checkout venció antes de que existiera este email',
   late: 'pasó la hora y no salió',

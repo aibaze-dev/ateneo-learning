@@ -143,7 +143,7 @@ export function CustomLandingEditor({ data, storeId, checkoutPath = '', onSave, 
         {!hasDiscount && !hidden.length && <p role="note" className="text-muted-foreground">Este mercado no tiene un precio normal mayor al de venta. La landing oculta el precio tachado y el ahorro.</p>}
       </aside>
     </div>
-    {checkoutPath && <p className="text-sm leading-6 text-muted-foreground">El color del checkout, de /gracias y de los mails se configura en el <Link className="underline" to={checkoutPath}>Checkout de la oferta</Link>, con su propio prompt.</p>}
+    {checkoutPath && <p className="text-sm leading-6 text-muted-foreground">El color del checkout, de /post-purchase y de los mails se configura en el <Link className="underline" to={checkoutPath}>Checkout de la oferta</Link>, con su propio prompt.</p>}
     <ErrorAlert>{prompts.error}</ErrorAlert>
     <ErrorAlert>{error}</ErrorAlert>
     {status && <p role="status" className="text-sm">{status}</p>}

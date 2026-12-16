@@ -45,7 +45,7 @@ it('offers support while the payment is being confirmed, in the store language',
     createElement(PurchaseResult, { status, presentation: { language }, storeName: 'Guide' })));
   const pending = result('pending', 'de');
   expect(pending).toContain('support-band');
-  expect(pending).toContain('Wird Hilfe benötigt?');
+  expect(pending).toContain('Brauchen Sie Hilfe?');
   expect(pending).toContain('href="/soporte"');
   expect(result('pending', 'es')).toContain('Contactar a soporte');
   expect(result('failed', 'es')).not.toContain('support-band');

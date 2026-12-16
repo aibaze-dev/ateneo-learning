@@ -22,5 +22,7 @@ export const api = {
   recovery: { automation: ref('recovery:automation'), errorsByStore: ref('recovery:errorsByStore') },
   storefront: {getLanguage: ref('storefront:getLanguage'), previewDelivery: ref('storefront:previewDelivery'), getCheckout:ref('storefront:getCheckout'), getHome: ref('storefront:getHome'), getDelivery: ref('storefront:getDelivery'), heartbeat: ref('storefront:heartbeat') },
   checkout: { start: ref('checkout:start'), startPostPurchase: ref('checkout:startPostPurchase'), sessionStatus: ref('checkout:sessionStatus'), saveBuyerDraft: ref('checkout:saveBuyerDraft') },
+  postPurchase: { spin: ref('post_purchase:spin'), claimPurchaseEvent: ref('post_purchase:claimPurchaseEvent') },
+  postPurchaseEmails: { unsubscribePage: ref('post_purchase_emails:unsubscribePage'), unsubscribe: ref('post_purchase_emails:unsubscribe') },
   contactRequests: { page: ref('contact_requests:page'), create: ref('contact_requests:create'), list: ref('contact_requests:list'), counts: ref('contact_requests:counts'), openByStore: ref('contact_requests:openByStore'), setStatus: ref('contact_requests:setStatus'), canReply: ref('contact_requests:canReply'), reply: ref('contact_requests:reply'), thread: ref('contact_requests:thread'), send: ref('contact_requests:send'), retryEmail: ref('contact_requests:retryEmail') },
 };

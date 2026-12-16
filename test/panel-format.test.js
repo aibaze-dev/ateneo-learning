@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import business from '../src/config/businessData.json';
-import { PANEL_LOCALE, formatClock, formatCompact, formatDate, formatDay, formatDecimal, formatNumber, formatPercent, formatRate, formatWeekday } from '../src/lib/format.js';
+import { PANEL_LOCALE, formatClock, formatCompact, formatDate, formatDay, formatDecimal, formatElapsed, formatNumber, formatPercent, formatRate, formatWeekday } from '../src/lib/format.js';
 
 // ICU separates some parts with non-breaking spaces; the tests read them as plain ones.
 const plain = text => text.replace(/[  ]/g, ' ');
@@ -28,5 +28,10 @@ describe('numbers and dates of the panel', () => {
     expect(formatClock(moment)).toBe(local);
     expect(formatDate(moment)).toMatch(/dic/);
     expect(formatDate(moment)).toContain('2026');
+  });
+
+  it('writes the time spent waiting in minutes and seconds', () => {
+    expect([0, 999, 5000, 65400, 600000].map(formatElapsed)).toEqual(['0:00', '0:00', '0:05', '1:05', '10:00']);
+    expect(formatElapsed(-1)).toBe('0:00');
   });
 });

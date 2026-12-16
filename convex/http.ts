@@ -7,6 +7,7 @@ import { httpAction } from './lib/functions';
 import { timingSafeEqual } from './lib/stripe';
 import { FILE_ROUTE, MEDIA_ROUTE, storageUrl } from './lib/email_media';
 import { MEDIA } from '../shared/media.js';
+import { UNSUBSCRIBE_API_PATH } from './lib/email_templates';
 import { CUSTOM_MAX_BYTES, CUSTOM_STORE_VIEW, CUSTOM_TOO_BIG, CUSTOM_UPLOAD_PATH, cleanCustomHtml, customPriceValues, customStorePage, validateCustomHtml } from '../shared/custom-landing.js';
 import { CHECKOUT_COLOR_ERROR, CHECKOUT_COLOR_PATH, cleanCheckoutColor } from '../shared/checkout-content.js';
 
@@ -97,6 +98,17 @@ http.route({
 });
 
 // Verify the original body before processing payments or accepting a dispute.
+// The «unsubscribe» button of mail clients (List-Unsubscribe-Post, RFC 8058): one POST, no page.
+// The link a person opens is the store's /baja, which asks before doing it.
+http.route({
+  path: UNSUBSCRIBE_API_PATH,
+  method: 'POST',
+  handler: httpAction(async (ctx, request) => {
+    const done = await ctx.runMutation(internal.post_purchase_emails.oneClick, { id: new URL(request.url).searchParams.get('id') ?? '' });
+    return json({ ok: done }, done ? 200 : 404);
+  }),
+});
+
 http.route({
   path: '/api/stripe/webhook',
   method: 'POST',

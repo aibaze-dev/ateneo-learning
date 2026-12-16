@@ -1,4 +1,5 @@
 import { postLabels } from '../../shared/purchase-copy.js';
+import PostPurchaseWheel from './PostPurchaseWheel.jsx';
 import { checkoutConfig } from '../../shared/checkout-copy.js';
 import { useEffect, useRef, useState } from 'react';
 import { useAction } from 'convex/react';
@@ -6,26 +7,28 @@ import { api } from '@/lib/api.js';
 import { purchaseTheme } from '../../shared/purchase-theme.js';
 import PostPurchaseOfferCard from '@/storefront/PostPurchaseOfferCard.jsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { SessionPayment, stripeKey } from './CheckoutPayment.jsx';
+import { SessionPayment } from './CheckoutPayment.jsx';
 import { sessionEnded } from '../../shared/checkout-session.js';
 import { detectDeviceType } from './device-type.js';
 import { useVisitorPrices } from './visitor-prices.js';
 import { claimExitIntent, leftDocument } from './exit-intent.js';
-import { afterDecline, claimReopen, funnelStore, nextStage, postOfferDeadline, postPurchaseStage } from './post-purchase-funnel.js';
+import { claimReopen, funnelStore, postOfferDeadline, postPurchaseStage } from './post-purchase-funnel.js';
 
-// The post-purchase offer of the thank-you page, in a modal that opens on load.
-// Payment happens inside the same modal; the amounts are charged by the server.
-// `paid` is the currency the buyer paid the purchase in: the offer is written, and charged, in it.
-export default function PostPurchaseModal({ offer, sessionId, via, accentColor, paid }) {
+// The modal over the buyer's page: the offer at the full price, once; the wheel, for whoever was
+// leaving without spinning the one on the page; and the payment, which always happens here. The
+// amounts are charged by the server. The page (PostPurchasePage.jsx) owns `modal`: whether it is
+// open, its step and, with `pay`, that the buyer already accepted; and `spinning`, the turn of
+// either wheel. `onClosed` comes once it is off the screen. `paid` is the currency the buyer paid
+// the purchase in: the offer is written, and charged, in it.
+export default function PostPurchaseModal({ offer, sessionId, via, accentColor, videoPosition, paid, fromEmail = false, canPurchase, modal, onModal, onClosed, spinning, onSpin, onBusyChange }) {
   // The receipt can predate a change of currency. The new offer carries its own.
   const { currency } = offer;
+  const { open, stage } = modal;
   const labels = postLabels(offer.content);
   const start = useAction(api.checkout.startPostPurchase);
   const [funnel, setFunnelState] = useState(() => funnelStore.read(sessionId));
-  const [stage, setStage] = useState('offer');
-  const [open, setOpen] = useState(true);
   const [deadline] = useState(() => postOfferDeadline(sessionId));
-  const [reopened, setReopened] = useState(false);
+  const [won, setWon] = useState(false);
   const [payment, setPayment] = useState(null);
   const { money, totalLabel, charge } = useVisitorPrices({ store: { currency } }, { currency: paid ?? currency });
   const [busy, setBusy] = useState(false);
@@ -34,43 +37,31 @@ export default function PostPurchaseModal({ offer, sessionId, via, accentColor, 
   const attempts = useRef(new Map());
   // Always the latest values, for the window listeners.
   const live = useRef({});
-  live.current = { funnel, open, offer };
+  live.current = { funnel, open, offer, spinning };
 
   function setFunnel(next) { setFunnelState(next); funnelStore.write(sessionId, next); }
+  function show(next, how) { setPayment(null); setError(''); onModal(next, how); }
+  const dismiss = () => { setWon(false); show({ open: false, stage, pay: false }, { won }); };
 
-  function decline() {
-    const result = afterDecline(offer, funnel, stage, reopened);
-    setFunnel(result.funnel);
-    setPayment(null); setError('');
-    if (result.stage) setStage(result.stage);
-    else setOpen(false);
-  }
-
-  // Closing with the X or outside counts as declining this step, without moving on.
-  function dismiss() {
-    if (!funnel.declined.includes(stage)) setFunnel({ ...funnel, declined: [...funnel.declined, stage] });
-    setPayment(null); setError(''); setOpen(false);
-  }
-
-  // Coming back to the tab (once) or the mouse leaving the page (twice) reopens the
-  // modal on the next step not declined yet.
+  // Coming back to the tab (once) or the mouse leaving the page (twice) reopens the modal on the
+  // wheel, while it was not spun.
   useEffect(() => {
-    let hidden = document.visibilityState === 'hidden';
+    // A page opened in a background tab was not left yet: the first look at it is not a return.
+    let hidden = false;
     function reopen(trigger) {
-      const { funnel: current, open: isOpen, offer: currentOffer } = live.current;
-      if (isOpen) return;
+      const { funnel: current, open: isOpen, offer: currentOffer, spinning: turning } = live.current;
+      if (isOpen || turning) return;
       const claimed = claimReopen(currentOffer, current, trigger);
       if (!claimed) return;
       setFunnel(claimed);
-      setStage(nextStage(currentOffer, claimed));
-      setPayment(null); setError(''); setReopened(true); setOpen(true);
+      show({ open: true, stage: 'wheel', pay: false });
     }
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') { hidden = true; return; }
       if (hidden) { hidden = false; reopen('visibility'); }
     };
     const onLeave = event => {
-      if (leftDocument(event, window) && !live.current.open && claimExitIntent(`post-offer:${sessionId}`)) reopen('mouse');
+      if (leftDocument(event, window) && !live.current.open && !live.current.spinning && claimExitIntent(`post-offer:${sessionId}`)) reopen('mouse');
     };
     document.addEventListener('visibilitychange', onVisibility);
     document.documentElement.addEventListener('pointerleave', onLeave);
@@ -80,8 +71,11 @@ export default function PostPurchaseModal({ offer, sessionId, via, accentColor, 
     };
   }, [sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The page's button already is the buyer's «yes»: the modal opens on the payment.
+  useEffect(() => { if (open && modal.pay) accept(); }, [modal]); // eslint-disable-line react-hooks/exhaustive-deps
+
   async function accept() {
-    if (busy || !stage) return;
+    if (busy || !canPurchase) return;
     setBusy(true); setError('');
     // One attempt per step: retrying the same step reuses its order and Stripe session.
     let attempt = attempts.current.get(stage);
@@ -92,7 +86,7 @@ export default function PostPurchaseModal({ offer, sessionId, via, accentColor, 
       const result = await start({
         parentSessionId: sessionId, attemptId: attempt.id, deviceType: detectDeviceType(), via, elements: true,
         ...(stage !== 'offer' ? { downsell: true } : {}), ...(stage === 'final' ? { finalDownsell: true } : {}),
-        ...(attempt.failed ? { retry: true } : {}),
+        ...(fromEmail ? { fromEmail: true } : {}), ...(attempt.failed ? { retry: true } : {}),
       });
       attempt.expiresAt = result.expiresAt;
       setPayment({ stage, ...result });
@@ -103,16 +97,16 @@ export default function PostPurchaseModal({ offer, sessionId, via, accentColor, 
   // An expired session cannot be paid: the same step starts again with a new order.
   function renew() { attempts.current.delete(stage); setPayment(null); accept(); }
 
-  if (!stage) return null;
   const { price } = postPurchaseStage(offer, stage);
-  // While Stripe confirms the payment the modal cannot be dismissed.
-  const guard = event => { if (paying || busy) event.preventDefault(); };
+  // The modal cannot be dismissed while Stripe confirms the payment or the wheel turns.
+  const guard = event => { if (paying || busy || spinning) event.preventDefault(); };
 
-  return <Dialog open={open} onOpenChange={next => { if (next) setOpen(true); else if (!paying && !busy) dismiss(); }}>
-    <DialogContent closeLabel={labels.close} className="offer-dialog post-offer-dialog max-w-lg" style={purchaseTheme(accentColor)} onInteractOutside={guard} onEscapeKeyDown={guard}>
-      <PostPurchaseOfferCard offer={offer} currency={currency} money={money} stage={stage} deadline={deadline} busy={busy} error={error} canPurchase={Boolean(stripeKey)}
-        onAccept={accept} onDecline={decline} Title={DialogTitle} Description={DialogDescription}
-        payment={payment?.stage === stage ? <SessionPayment copy={checkoutConfig({ content: offer.content, store: { language: offer.content?.language || undefined } })} accentColor={accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={renew} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} onPayingChange={setPaying} /> : null} />
+  return <Dialog open={open} onOpenChange={next => { if (!next && !paying && !busy && !spinning) dismiss(); }}>
+    <DialogContent closeLabel={labels.close} className="offer-dialog post-offer-dialog max-w-lg" style={purchaseTheme(accentColor)} onInteractOutside={guard} onEscapeKeyDown={guard} onCloseAutoFocus={onClosed}>
+      {stage === 'wheel' ? <PostPurchaseWheel offer={offer} onSpin={onSpin} onBusyChange={onBusyChange} onWon={() => { setWon(true); show({ open: true, stage: 'downsell', pay: false }); }} onDecline={dismiss} Title={DialogTitle} Description={DialogDescription} />
+      : <PostPurchaseOfferCard offer={offer} currency={currency} money={money} stage={stage} won={won} deadline={deadline} videoPosition={videoPosition} showVideo={!modal.pay} busy={busy} error={error} canPurchase={canPurchase}
+        onAccept={accept} onDecline={dismiss} Title={DialogTitle} Description={DialogDescription}
+        payment={payment?.stage === stage ? <SessionPayment copy={checkoutConfig({ content: offer.content, store: { language: offer.content?.language || undefined } })} accentColor={accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={renew} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} onPayingChange={setPaying} /> : null} />}
     </DialogContent>
   </Dialog>;
 }

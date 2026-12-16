@@ -9,6 +9,8 @@ export const storageKeys = {
   attribution: subdomain => `ebook_attribution_${subdomain}`,
   browserId: 'ebook_analytics_browser_id',
   visit: (storeId, page) => `ebook_analytics_visit_${storeId}_${page}`,
+  // The Stripe session of the last paid purchase, for /post-purchase without one.
+  lastPurchase: subdomain => `last-purchase:${String(subdomain).toLowerCase()}`,
   supportChat: subdomain => `support-chat:${String(subdomain).toLowerCase()}`,
   supportEmail: subdomain => `support-email:${String(subdomain).toLowerCase()}`,
   // sessionStorage: lasts while the tab is open.
