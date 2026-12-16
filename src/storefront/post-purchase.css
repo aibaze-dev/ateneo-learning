@@ -128,13 +128,13 @@
 .wheel-action:active:not(:disabled) { transform: translateY(1px); }
 :is(.offer-wheel, .page-wheel, .offer-intro) .wheel-action:focus-visible { outline: 3px solid white; outline-offset: 4px; }
 
-/* Opening offer. Keep landscape video full-width and use a second column for a cover
-   or a vertical player when the dialog (including the editor preview) is wide enough. */
+/* Use a second column when the dialog (including the editor preview) is wide enough. */
 .offer-dialog:has(.offer-intro) {
   container-type: inline-size; max-width: 640px; padding: 0; grid-template-columns: minmax(0, 1fr);
   box-shadow: 0 24px 90px #0008, 0 0 44px var(--wheel-glow);
 }
 .offer-dialog:has(.offer-intro-cover, .offer-intro .purchase-video[data-portrait="true"]) { max-width: 840px; }
+.offer-dialog:has(.offer-intro .purchase-video[data-portrait="false"]) { max-width: 1020px; }
 .offer-dialog:has(.offer-intro) > button { z-index: 1; top: 6px; right: 6px; border-radius: 50%; color: white; }
 .offer-dialog:has(.offer-intro) > button:hover { background: #ffffff18; }
 .offer-intro {
@@ -142,9 +142,21 @@
   text-align: center; --primary: var(--wheel-light); --page-muted: var(--purchase-on-night);
 }
 .offer-intro header { padding-inline: 30px; text-wrap: balance; }
-.offer-intro .wheel-kicker { color: var(--wheel-light); font-size: 11px; margin: 0 0 8px; letter-spacing: .14em; }
-.offer-intro .wheel-kicker svg { fill: currentColor; width: 13px; height: 13px; }
-.offer-intro [data-slot="dialog-title"] { font-size: clamp(26px, 6.6cqi, 36px); font-weight: 950; letter-spacing: -.035em; line-height: 1.06; }
+.offer-intro-steps {
+  display: flex; justify-content: center; align-items: center; gap: 10px; margin: 0 auto 12px;
+  color: var(--purchase-on-night); font-size: 13px; font-weight: 700; line-height: 1.2;
+}
+.offer-intro-steps li { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.offer-intro-steps svg { flex: none; width: 22px; height: 22px; padding: 4px; border-radius: 50%; background: #ffffff18; stroke-width: 2.6; }
+.offer-intro-steps [aria-current] { font-weight: 900; color: white; }
+.offer-intro-steps [aria-current] svg { background: var(--wheel-gradient); box-shadow: 0 0 14px var(--wheel-glow); }
+.offer-intro-steps::after {
+  content: ''; order: 1; height: 1px; flex: 0 1 28px; min-width: 10px;
+  background: linear-gradient(90deg, #ffffff40, var(--wheel-light));
+}
+.offer-intro-steps li:last-child { order: 2; }
+.offer-intro [data-slot="dialog-title"] { color: var(--wheel-light); font-size: clamp(26px, 6.6cqi, 36px); font-weight: 950; letter-spacing: -.035em; line-height: 1.06; }
+.offer-intro [data-slot="dialog-title"] span { color: white; }
 .offer-intro .purchase-video { gap: 8px; margin-bottom: -10px; }
 .offer-intro .purchase-video h3 { color: var(--wheel-light); font-size: 15px; font-weight: 800; text-wrap: balance; }
 .offer-intro .purchase-video :is(iframe, video):not(:fullscreen) {
@@ -183,13 +195,18 @@
 }
 .post-offer-timer svg { width: 17px; height: 17px; }
 .offer-intro .offer-actions { gap: 9px; }
+.offer-intro [data-slot="button"].wheel-action { padding-block: 10px; }
+.offer-intro-cta { display: grid; gap: 3px; min-width: 0; }
+.offer-intro-cta > span { display: flex; justify-content: center; align-items: center; gap: 8px; }
+.offer-intro-cta small { font-size: 12px; line-height: 1.2; font-weight: 650; text-transform: none; letter-spacing: normal; }
 .offer-intro .offer-actions [data-variant="ghost"] { order: 1; color: var(--purchase-on-night); text-decoration: underline; text-underline-offset: 3px; }
 .offer-intro .offer-actions [data-variant="ghost"]:hover { background: #ffffff14; }
 .offer-intro .offer-actions p svg { color: var(--wheel-light); }
 @container (min-width: 680px) {
-  .offer-intro:has(.offer-intro-cover, .purchase-video[data-portrait="true"]) {
+  .offer-intro:has(.offer-intro-cover, .purchase-video) {
     grid-template-columns: 44% minmax(0, 1fr); grid-template-rows: auto max-content auto; column-gap: 30px; padding-block: 36px 24px;
   }
+  .offer-intro:has(.purchase-video[data-portrait="false"]) { grid-template-columns: 52% minmax(0, 1fr); }
   .offer-intro-body > :is(.offer-intro-cover, .purchase-video) { grid-area: 1 / 1 / 4; align-self: center; }
   .offer-intro header { align-self: end; padding-inline: 12px; }
   .offer-intro-decision { align-self: start; }
@@ -353,9 +370,12 @@
     padding: 20px 16px 14px; scrollbar-width: thin; scrollbar-color: var(--wheel-light) transparent;
   }
   .offer-intro header { padding-inline: 16px; }
-  .offer-intro .wheel-kicker { padding-inline: 9px; font-size: 10px; letter-spacing: .1em; gap: 6px; margin-bottom: 6px; }
+  .offer-intro-steps { font-size: 11px; gap: 6px; margin-bottom: 8px; }
+  .offer-intro-steps li { gap: 4px; }
+  .offer-intro-steps svg { width: 18px; height: 18px; padding: 3px; }
+  .offer-intro-steps::after { flex-basis: 16px; }
   .offer-intro [data-slot="dialog-title"] { font-size: clamp(21px, 6cqi, 26px); line-height: 1.12; }
-  .offer-intro .purchase-video :is(iframe, video):not(:fullscreen) { width: min(100%, calc(clamp(172px, 100svh - 380px, 42svh) * var(--vsl-ratio))); }
+  .offer-intro .purchase-video :is(iframe, video):not(:fullscreen) { width: min(100%, calc(clamp(172px, 100svh - 400px, 42svh) * var(--vsl-ratio))); }
   .offer-intro .purchase-video { gap: 6px; }
   .offer-intro-cover { padding: 4px; }
   .offer-intro-cover img { max-height: min(36svh, 340px); }
@@ -379,10 +399,18 @@
   .page-wheel:has(.wheel-media) { scroll-margin-top: 10px; }
   :is(.post-offer-dialog, .page-wheel) [data-slot="button"].wheel-action { font-size: 15px; }
   .offer-intro-price strong { font-size: 26px; }
-  .offer-intro .wheel-kicker svg { display: none; }
+  .offer-intro-body { padding-top: 15px; gap: 9px; }
+  .offer-intro-steps { margin-bottom: 6px; }
+  .offer-intro-decision { padding-top: 10px; gap: 8px; }
   .post-offer-timer { font-size: 16px; }
 }
 @media (max-width: 350px) {
+  .offer-intro header { padding-inline: 12px; }
+  .offer-intro-steps { margin-inline: -12px 12px; gap: 4px; font-size: 10.5px; }
+  .offer-intro-steps li { gap: 3px; }
+  .offer-intro-steps::after { flex-basis: 10px; }
+  .offer-intro [data-slot="dialog-title"] { font-size: 19px; }
+  .offer-intro-cover img { max-height: min(31svh, 340px); }
   :is(.offer-intro, .wheel-checkout) .wheel-action svg:not(.animate-spin) { display: none; }
   .post-payment-summary { gap: 6px 10px; }
   .post-payment-summary > div { padding-right: 0; }

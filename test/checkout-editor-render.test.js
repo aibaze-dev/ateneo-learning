@@ -44,6 +44,8 @@ describe('the checkout editor', () => {
     expect(isOn(render({ checkout: { ...checkout, draft: content } }), 'Mostrar contador')).toBe(true);
     // The options of the other tabs are in the form too.
     expect(html).toContain('Impulso de conversión');
+    expect(isOn(html, 'Barra roja de urgencia')).toBe(true);
+    expect(isOn(html, 'Tarjeta con el producto')).toBe(true);
     expect(html).toContain('Mostrar oferta al volver atrás en el checkout');
     expect(html).toContain('Mostrar portada de la oferta');
     // The fixed texts follow each market's language: the form has no field for them.

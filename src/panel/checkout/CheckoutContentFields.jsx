@@ -36,7 +36,7 @@ function BoostFields({ copy, onChange, disabled }) {
   ];
   return <section id="checkout-boost-options" className="dashboard-card space-y-5 p-5 sm:p-6">
     <div className="space-y-1.5"><h2 className="flex items-center gap-2 text-lg font-semibold"><Flame className="size-5 text-primary" aria-hidden="true" />Impulso de conversión</h2>
-      <p className="text-sm leading-6 text-muted-foreground">Piezas opcionales para empujar la compra. Todas empiezan apagadas; al activar una aparecen sus ajustes.</p></div>
+      <p className="text-sm leading-6 text-muted-foreground">La barra de urgencia y la tarjeta del producto vienen activadas por defecto. Podés ajustar cada opción por separado.</p></div>
     <div className="boost-list">{Object.entries(CHECKOUT_BOOST_FLAGS).filter(([key]) => key !== 'spotsDecrease').map(([key, label]) => {
       const settings = settingsOf(key);
       const on = Boolean(copy[key]);
