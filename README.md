@@ -281,7 +281,7 @@ Lo que la oferta dice en su idioma original se muestra traducido en los mercados
 - **Imágenes, videos y enlaces** (`translations.setMedia`): cada idioma puede tener su versión de un video o un enlace de la oferta, por ejemplo un video hablado o los términos legales. Vacío usa el original.
 - **Pantalla Idiomas** (`/panel/ofertas/:offerId/idiomas`, `src/panel/offer/OfferLanguagesPage.jsx`): una pestaña por cada idioma en que la oferta vende además del original, con sus pendientes, «Traducir lo pendiente», la tabla original → traducción (filtros y búsqueda; se guarda al salir de cada campo) y los medios por idioma. El menú de la oferta muestra cuántos textos faltan.
 
-La traducción usa la API de Claude y necesita `ANTHROPIC_API_KEY`. Sin ella, el mercado se abre igual y sus textos quedan pendientes.
+La traducción usa la API de Claude con esfuerzo alto (`effort: 'high'` en `convex/lib/translator.ts`) y necesita `ANTHROPIC_API_KEY`. Sin ella, el mercado se abre igual y sus textos quedan pendientes.
 
 ## Idiomas de tienda y monedas de cobro
 

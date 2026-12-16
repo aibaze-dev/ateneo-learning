@@ -36,8 +36,8 @@ export async function translateTexts(texts: string[], target: Language, productT
       system: system(target) + (productTitles.size ? '\nPara los textos marcados productTitle, traducí el título comercial del producto o bono al idioma de destino, conservando las marcas y nombres propios.' : ''),
       user: JSON.stringify(batch.map((text, index) => ({ index, text, ...(productTitles.has(text) && { productTitle: true }) }))),
       schema: SCHEMA,
-      // Medium: Opus reviews grammar and tone (Lithuanian cases, Portuguese agreement) before answering.
-      effort: 'medium',
+      // High: Opus reviews grammar and tone (Lithuanian cases, Portuguese agreement) before answering.
+      effort: 'high',
     });
     if (!Array.isArray(raw?.items)) return null;
     const byIndex = new Map<number, string>(raw.items.map((item: { index: number; text: string }) => [item.index, item.text]));

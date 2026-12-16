@@ -15,17 +15,16 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { ErrorAlert, Field } from '@/components/Field.jsx';
 import { MarketLabel } from '../PanelContext.jsx';
+import TranslationProgress from './TranslationProgress.jsx';
 
 // What is happening to the texts of the offer in the language of the market just opened.
 // `state`: 'running', 'done', 'failed', or 'known' for a language the offer already sells in.
+// `step`: what is being translated while it runs (TranslationProgress).
 // `quiz`: what happened with the market's own quiz, said once the translation is done.
-function TranslationStatus({ state, language, error, offerId, onRetry, quiz = '' }) {
+function TranslationStatus({ state, step, language, error, offerId, onRetry, quiz = '' }) {
   const name = languageLabel(language);
   const box = 'flex items-start gap-3 rounded-lg border p-4 text-sm leading-6';
-  if (state === 'running') return <div className={box} role="status">
-    <LoaderCircle className="mt-0.5 size-5 shrink-0 animate-spin text-primary" aria-hidden="true" />
-    <p><strong className="font-semibold">Traduciendo a {name}…</strong> El checkout y los productos de la oferta se están traduciendo. Si el mercado original tiene quiz, también se copia traducido a este. Puede tardar uno o dos minutos: mientras tanto, completá lo de abajo.</p>
-  </div>;
+  if (state === 'running') return <TranslationProgress language={language} step={step} />;
   if (state === 'failed') return <div className={`${box} border-destructive/40`} role="alert">
     <CircleAlert className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden="true" />
     <div className="space-y-3">
@@ -66,6 +65,7 @@ export default function OpenMarketDialog({ offer, market, products, onClose }) {
   const setPrices = useMutation(api.stores.setPrices);
   const setTexts = useMutation(api.products.setTexts);
   const [translation, setTranslation] = useState(market.known ? 'known' : 'running');
+  const [step, setStep] = useState('offer');
   const [translationError, setTranslationError] = useState('');
   const store = useQuery(api.stores.get, { id: market.storeId });
   // The price table the market was opened with, as first read: what came from the original
@@ -91,9 +91,10 @@ export default function OpenMarketDialog({ offer, market, products, onClose }) {
   const hasInherited = Boolean(inherited?.length);
 
   async function runTranslation() {
-    setTranslation('running'); setTranslationError('');
+    setTranslation('running'); setStep('offer'); setTranslationError('');
     try {
       await translate({ offerId: offer._id, language });
+      setStep('quiz');
       // The market's own quiz: the original market's, translated. A retry never replaces one it
       // already made, and a copy that fails does not undo the translation of the offer.
       try {
@@ -149,7 +150,7 @@ export default function OpenMarketDialog({ offer, market, products, onClose }) {
         <DialogTitle>Mercado abierto</DialogTitle>
         <DialogDescription><span className="font-medium text-foreground"><MarketLabel store={market} /></span> · Ya está creado{hasInherited ? ', con los precios y el checkout del mercado original. Revisá lo de abajo para empezar a vender.' : '. Completá lo que le falta para empezar a vender.'}</DialogDescription>
       </div>
-      <TranslationStatus state={translation} language={language} error={translationError} offerId={offer._id} onRetry={runTranslation} quiz={quizNote} />
+      <TranslationStatus state={translation} step={step} language={language} error={translationError} offerId={offer._id} onRetry={runTranslation} quiz={quizNote} />
       <form onSubmit={submit} className="space-y-5" aria-busy={busy}>
         {main ? <fieldset className="space-y-4" disabled={busy}>
           <legend className="text-base font-semibold">Producto principal</legend>

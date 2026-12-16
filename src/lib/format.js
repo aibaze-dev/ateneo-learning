@@ -72,6 +72,11 @@ export const formatRate = value => formats.rate().format(value);
 // A moment, in the time zone of the business: date and time, or the time alone.
 export const formatDate = timestamp => formats.date().format(timestamp);
 export const formatClock = timestamp => formats.clock().format(timestamp);
+// Time spent waiting, as minutes and seconds: 1:05.
+export function formatElapsed(ms) {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
 // A business day is a YYYY-MM-DD key already in the business time zone; noon UTC keeps the date.
 const dayDate = day => new Date(`${day}T12:00:00Z`);
 export const formatDay = day => formats.day().format(dayDate(day));
