@@ -3,7 +3,7 @@ import { v } from 'convex/values';
 import { mutation, query, type Doc } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { cleanPercent, cleanText, fail } from './lib/validation';
-import { homeOf, offerRows } from './lib/landing_records';
+import { homeOf, marketRows, offerRows } from './lib/landing_records';
 import { isOriginalMarket, openStore } from './lib/markets';
 import { offerSources, pendingFor } from './lib/localize';
 import { offerPostPurchase, savedDownsell, storeLanguage } from './schema';
@@ -12,6 +12,8 @@ import { lacksPrice, pricedIds } from './lib/sold';
 import { storeProductName } from '../shared/product-copy.js';
 import { videoSource } from '../shared/post-purchase.js';
 import { MAX_PIXELS } from '../shared/pixels.js';
+import { checkoutPending } from '../shared/checkout-content.js';
+import { customPending } from '../shared/custom-landing.js';
 
 // Optional VSL of the downsell page: only known players or a stored/direct video file.
 function cleanVideoUrl(value: string | undefined) {
@@ -98,8 +100,7 @@ export const open = mutation({
   },
 });
 
-// What is left before each store of the offer sells well: its own problems (prices, files) and
-// the texts its language still shows untranslated.
+// Sales blockers, translations and saved edits that buyers cannot see yet.
 export const checklist = query({
   args: { id: v.id('offers') },
   handler: async (ctx, { id }) => {
@@ -111,13 +112,15 @@ export const checklist = query({
     const products = await offerProducts(ctx, id);
     const main = withRole(products, 'main')[0];
     const sources = offerSources(offer);
-    // One read of stores and products for the whole sidebar. Never send files or translation bodies to it.
-    const pending = new Map<string, Awaited<ReturnType<typeof pendingFor>>>();
-    for (const code of new Set(stores.map(store => store.language))) {
-      pending.set(code, await pendingFor(ctx, offer, code, sources, { stores, products }));
-    }
-    return stores.map(store => {
-      const todo = pending.get(store.language)!;
+    const checkout = checkoutPending(offer.purchaseDraft, offer.purchasePublished);
+    // One market per language. Only send flags to the sidebar, never the drafts or publications.
+    return Promise.all(stores.map(async store => {
+      const rowsHere = marketRows(rows, store.language);
+      const quiz = rowsHere.find(row => row.kind === 'quiz');
+      const [todo, liveQuiz] = await Promise.all([
+        pendingFor(ctx, offer, store.language, sources, { stores, products }),
+        quiz?.publicationId && quiz.quizDraft ? ctx.db.get(quiz.publicationId) : null,
+      ]);
       const priced = pricedIds(store);
       const issues = saleIssues(store, products, offer);
       const waiting = new Set(todo.products.map(item => item.productId));
@@ -128,13 +131,18 @@ export const checklist = query({
         storeId: store._id, language: store.language, status: store.status, subdomain: store.subdomain ?? '',
         source: isOriginalMarket(store, offer),
         priced: Boolean(main && priced.has(main._id)),
-        published: Boolean(homeOf(rows, store)),
+        published: Boolean(homeOf(rowsHere, store)),
+        changes: {
+          checkout,
+          custom: rowsHere.some(customPending),
+          quiz: Boolean(liveQuiz && JSON.stringify(quiz?.quizDraft) !== JSON.stringify(liveQuiz.content)),
+        },
         problems: issues.map(issue => issue.message), issues,
         pendingTexts: todo.texts.length + todo.products.length,
         pendingProducts: products.filter(product => waiting.has(product._id)).map(item),
         unpriced: products.filter(product => lacksPrice(product, store, offer, priced)).map(item),
       };
-    });
+    }));
   },
 });
 

@@ -2,7 +2,7 @@ import { postLabels, postOptions, purchaseText, wheelCopy } from '../../shared/p
 import { quizCopy } from '../../shared/quiz-copy.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { checkoutTimeLeft } from '@/storefront/checkout-signals.js';
-import { ArrowRight, Check, Clock3, LoaderCircle, LockKeyhole, Sparkles, Zap } from 'lucide-react';
+import { ArrowRight, Check, Clock3, LoaderCircle, LockKeyhole, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ErrorAlert } from '@/components/Field.jsx';
 import { buyerAmount } from '../../shared/currencies.js';
@@ -114,8 +114,8 @@ export default function PostPurchaseOfferCard({ offer, currency, money = amount 
     <div className="offer-intro-body">
       <header {...edit('postPurchase')}>
         <ol className="offer-intro-steps">
-          <li><Check aria-hidden="true" />{labels.paidEyebrow}</li>
-          <li aria-current="step"><Sparkles aria-hidden="true" />{labels.offerStep}</li>
+          <li><span aria-hidden="true">1</span>{labels.paidEyebrow}</li>
+          <li aria-current="step"><span aria-hidden="true">2</span>{labels.offerStep}</li>
         </ol>
         <Title ref={titleRef} tabIndex={-1}>{before}<span>{title}</span>{after}</Title>
       </header>
@@ -123,7 +123,7 @@ export default function PostPurchaseOfferCard({ offer, currency, money = amount 
       <div className="offer-intro-details">
         {videoHint}
         <div className="offer-intro-summary">
-          {hasVideo && coverImage}
+          {(hasVideo || subtitle) && coverImage}
           {subtitle ? <Description>{subtitle}</Description> : <Description className="sr-only">{labels.offerDescription}</Description>}
         </div>
         {benefitList}
