@@ -20,6 +20,11 @@ export function writingLanguage(code) {
   return language.variant + ('translationNote' in language ? '. ' + language.translationNote : '');
 }
 
+// Languages whose letters hang from one continuous line (Devanagari, Bengali): space between letters
+// cuts it, and their marks need taller lines. src/theme.css has the same list for the pages.
+const JOINED_LETTERS = new Set(['hi', 'bn']);
+export const joinsLetters = code => JOINED_LETTERS.has(code);
+
 export function findLanguage(code) {
   return LANGUAGES.find(language => language.code === code) ?? null;
 }

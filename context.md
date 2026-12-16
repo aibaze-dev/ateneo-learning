@@ -62,7 +62,7 @@ Los compradores no tienen cuenta: se representan con los datos de su compra.
 
 - **Sin cobro de un clic.** La oferta post-compra se paga con otro checkout normal y es otra orden, hija de la primera. Así, rechazarla, abandonarla o que falle su pago no invalida lo ya comprado.
 - **La post-compra es la página, no solo un modal.** Después de pagar, `/post-purchase` vende el producto de post-compra y los entregables van al costado. Sin oferta, la página es solo la de los entregables. Motivo: casi todos cierran el primer modal.
-- **Al rechazarla aparece una ruleta con el descuento** (downsell post-compra). Por decisión del dueño cae siempre en el mismo premio. Es el número más alto de la rueda y ningún texto dice que el resultado sea al azar.
+- **Al rechazarla aparece una ruleta con el descuento** (downsell post-compra). Está en la página y no en el modal, para que no se pierda al cerrarlo: después de girar queda detenida en el premio. Por decisión del dueño cae siempre en el mismo premio. Es el número más alto de la rueda y ningún texto dice que el resultado sea al azar.
 - **El descuento ganado queda en la compra**, no en el navegador: vale al recargar y desde otro dispositivo.
 - **Dos emails a quien no la compró**: a las 24 h con el precio ganado (o la invitación a girar) y a las 48 h con el último descuento. Por eso ningún texto dice que el precio es «solo acá» o que termina al cerrar la ventana. Son promocionales: siempre llevan baja.
 - **Downsell del producto principal**: al intentar salir del checkout se ofrece el principal con sus bonos, sin extras, a un porcentaje de descuento. El importe lo calcula el servidor. El descuento es público mientras esté activo: quien conozca la dirección `/oferta` puede comprar con él.

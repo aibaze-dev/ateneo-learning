@@ -130,8 +130,20 @@
   .thanks-book { --w: 140px; }
   .purchase-pages.purchase-landing .thanks-hero-copy > p { margin-inline: auto; font-size: 16px; }
   .thanks-hero-actions { flex-direction: column; }
-  .thanks-hero-primary, .thanks-hero-secondary { width: 100%; }
+  .thanks-hero-primary, .thanks-hero-secondary { width: 100%; padding: 10px 16px; }
+  .thanks-hero-primary, .thanks-hero-secondary, .purchase-landing .purchase-open { white-space: normal; text-align: center; }
+  .thanks-hero-primary svg, .thanks-hero-secondary svg, .purchase-landing .purchase-open svg { flex: none; }
   .thanks-book-cover strong { font-size: 15px; }
+}
+@media (max-width: 760px) and (max-height: 740px) {
+  .thanks-hero { padding-top: 14px; }
+  .thanks-hero-art { min-height: clamp(144px, 28svh, 208px); }
+  .thanks-book { --w: clamp(80px, 15svh, 110px); }
+  .thanks-book-seal { width: 42px; height: 42px; }
+  .thanks-book-cover { padding: 12px; }
+  .thanks-book-cover strong { font-size: 12px; }
+  .purchase-pages.purchase-landing .thanks-hero h1 { margin: 14px 0 10px; font-size: 30px; }
+  .thanks-hero-actions { margin-top: 18px; gap: 8px; }
 }
 @media (max-width: 540px) {
   .thanks-body { margin-top: -96px; padding-bottom: 56px; }

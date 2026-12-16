@@ -151,10 +151,10 @@ function ThanksHero({ eyebrow, title, subtitle, main, preview, labels }) {
           {main && preview && (main.kind === 'link'
             ? <span className="thanks-hero-primary is-disabled" aria-disabled="true">{labels.openSite}<ExternalLink aria-hidden="true" /></span>
             : <span className="thanks-hero-primary is-disabled" aria-disabled="true"><Download aria-hidden="true" />{labels.download}</span>)}
-          <a className="thanks-hero-secondary" href="#accesos" onClick={event => { event.preventDefault(); document.getElementById('accesos')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{labels.seeLinks}<ArrowDown aria-hidden="true" /></a>
+          <a className="thanks-hero-secondary" href="#accesos" onClick={event => { event.preventDefault(); event.currentTarget.ownerDocument.getElementById('accesos')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{labels.seeLinks}<ArrowDown aria-hidden="true" /></a>
         </div>
       </div>
-      {main && <div className="thanks-hero-art"><span className="thanks-hero-halo" /><ProductBook name={main.productName} coverUrl={main.coverUrl} target={!preview} web={preview ? main.kind === 'link' : !isDownloadable(main)} /></div>}
+      {main && <div className="thanks-hero-art"><span className="thanks-hero-halo" /><ProductBook name={main.productName} coverUrl={main.coverUrl} target web={preview ? main.kind === 'link' : !isDownloadable(main)} /></div>}
     </div>
   </header>;
 }
@@ -165,7 +165,7 @@ function ThanksStrip({ title, subtitle, main, labels }) {
   return <header className="thanks-strip"><div className="purchase-container thanks-strip-inner">
     <span className="thanks-strip-cover" data-celebration-target="cover">{main ? <DeliveryThumb link={main} group="main" /> : <span className="thanks-thumb" aria-hidden="true"><Check /></span>}<i aria-hidden="true"><Check /></i></span>
     <div><h1>{title}</h1>{subtitle && <p>{subtitle}</p>}</div>
-    <a className="thanks-hero-secondary" href="#accesos" onClick={event => { event.preventDefault(); document.getElementById('accesos')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{labels.seeLinks}<ArrowDown aria-hidden="true" /></a>
+    <a className="thanks-hero-secondary" href="#accesos" onClick={event => { event.preventDefault(); event.currentTarget.ownerDocument.getElementById('accesos')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{labels.seeLinks}<ArrowDown aria-hidden="true" /></a>
   </div></header>;
 }
 

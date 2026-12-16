@@ -10,7 +10,7 @@ import { offerEmailCopy, wheelCopy, postLabels, purchaseText, recoveryCopy, RECO
 import { groupDeliveries } from '../../shared/delivery-groups.js';
 import { isDownloadable } from '../../shared/download.js';
 import { formatMoney, paidTotal, buyerAmount } from '../../shared/currencies.js';
-import { STORE_LANGUAGE_CODES } from '../../shared/languages.js';
+import { STORE_LANGUAGE_CODES, joinsLetters } from '../../shared/languages.js';
 import { isHexColor } from '../../shared/limits.js';
 
 // The emails of the app as pure functions: data in, `{ to, subject, html, text }` out. Queueing
@@ -118,14 +118,15 @@ const PHONE_HERO_CSS = '.email-hero{padding:34px 20px 36px!important}.email-titl
 type Document = { lang: string; title: string; preheader: string; css: string; background: string; ink: string; content: string; font?: string; padding?: string; lightOnly?: boolean };
 
 function shell({ lang, title, preheader, css, background, ink, content, font = FONT, padding = '32px 16px 40px', lightOnly = true }: Document) {
+  const joined = joinsLetters(lang);
   return `<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${lightOnly ? '<meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light">' : ''}<title>${escapeHtml(title)}</title>
-<style>@media only screen and (max-width:600px){${css}}</style></head>
+<style>@media only screen and (max-width:600px){${css}}${joined ? '.email-title{line-height:1.3!important}' : ''}</style></head>
 <body style="margin:0;padding:0;background-color:${background};font-family:${font};color:${ink};-webkit-text-size-adjust:100%">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all">${escapeHtml(preheader)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${background}" style="width:100%;border-collapse:collapse"><tr><td class="email-shell" align="center" style="padding:${padding}">
 <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
-${content}
+${joined ? content.replace(/letter-spacing:[^;"]+;?/g, '') : content}
 <!--[if mso]></td></tr></table><![endif]-->
 </td></tr></table></body></html>`;
 }

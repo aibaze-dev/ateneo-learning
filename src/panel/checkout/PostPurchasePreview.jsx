@@ -1,80 +1,125 @@
-import { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { RESULT_STATES, postLabels } from '../../../shared/purchase-copy.js';
 import { checkoutConfig } from '../../../shared/checkout-copy.js';
-import { normalizeCheckout } from '../../../shared/checkout-content.js';
-import { buyerAmount as money } from '../../../shared/currencies.js';
+import { purchasePresentation } from '../../../shared/checkout-content.js';
 import { purchaseTheme } from '../../../shared/purchase-theme.js';
+import { PreviewDialog } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
 import { CheckoutPaymentPreview } from '@/storefront/CheckoutPayment.jsx';
 import { PurchaseResult, PurchaseSection } from '@/storefront/PostPurchaseContent.jsx';
+import PurchaseCelebration from '@/storefront/PurchaseCelebration.jsx';
 import PostPurchaseOfferCard, { PlainDescription, PlainTitle } from '@/storefront/PostPurchaseOfferCard.jsx';
 import PostPurchaseWheel from '@/storefront/PostPurchaseWheel.jsx';
 import { PostPurchasePitch } from '@/storefront/PostPurchasePage.jsx';
-import { initialFunnel, afterDecline, canSpin, claimReopen, postOfferDeadline, postPurchaseStage } from '@/storefront/post-purchase-funnel.js';
+import { visitorPrices } from '@/storefront/visitor-prices.js';
+import { initialFunnel, canSpin, claimReopen, postOfferDeadline, postPurchaseStage } from '@/storefront/post-purchase-funnel.js';
 
-// The buyer's page (/post-purchase), with and without the offer, as the checkout's editor shows it.
-// No payment session or tracking is started by these preview actions.
-export function PostPurchasePreview({ view, stage = 'offer', modal = true, state = 'offer', onStageChange }) {
+const paymentStates = { payment: 'ready', processing: 'processing', 'payment-error': 'error', 'payment-loading': 'loading' };
+const { money } = visitorPrices(null);
+
+// The first receipt includes selected extras. After a second payment the server returns both
+// sets of accesses and the receipt of that second order alone.
+function previewPurchase(view, bought) {
+  const { main, bonuses = [], upsells = [] } = view.offer;
+  const products = [{ ...main, role: 'main' }, ...bonuses.map(item => ({ ...item, role: 'bonus' })),
+    ...upsells.map(item => ({ ...item, role: 'upsell' }))];
+  if (bought) products.push({ ...bought, role: 'post_purchase' });
+  const deliveries = products.flatMap(product => (product.deliverables ?? [{ title: '' }]).map(link => ({
+    ...link, productName: product.name, role: product.role, coverUrl: product.coverUrl,
+  })));
+  const items = (bought ? products.slice(-1) : products).map(({ name, role, price = 0 }) => ({ name, role, price }));
+  return { deliveries, order: { items, total: items.reduce((sum, item) => sum + item.price, 0), currency: view.store.currency } };
+}
+
+// Uses the buyer's components, with a local spin and payment in place of Convex and Stripe.
+// The editor remounts this flow on an explicit jump or restart, not on its own stage changes.
+export function PostPurchasePreview({ view, stage = 'offer', modal = true, state = 'offer', onStageChange, controls }) {
+  const { content, postPurchaseOffer: offer, store } = view;
+  const presentation = purchasePresentation(content, store.language);
+  const labels = postLabels(content, store.language);
+  const [phase, setPhase] = useState(state === 'celebration' ? 'celebrating' : 'done');
   const [deadline] = useState(() => postOfferDeadline());
-  const language = view.store?.language ?? '';
-  const content = { ...view.content, ...normalizeCheckout(view.content, language) };
-  const labels = postLabels(content, language);
-  // The offer card reads its labels from its own content: it carries the store's language too.
-  const offerContent = { ...view.content, language };
-  const offer = view.postPurchaseOffer;
-  const [dismissed, setDismissed] = useState(false);
-  const [accepted, setAccepted] = useState(false);
-  const [funnel, setFunnel] = useState(initialFunnel);
-  const [shown, setShown] = useState(stage);
+  const [open, setOpen] = useState(stage !== 'wheel' && (Boolean(paymentStates[state]) || ['preparing', 'error', 'videoError'].includes(state) || (modal && stage === 'offer')));
+  const [bought, setBought] = useState(null);
+  const [spinning, setSpinning] = useState(false);
   const [won, setWon] = useState(false);
-  const internalStage = useRef(null);
-  // The last discount comes with an email: the page opens at that price, without a modal.
-  const restart = () => { setDismissed(stage === 'final'); setAccepted(false); setShown(stage); setWon(stage === 'downsell'); setFunnel(initialFunnel()); };
-  useEffect(() => { if (internalStage.current === stage) { internalStage.current = null; return; } restart(); }, [stage, state, modal]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The price the page shows behind the modal: until the wheel stops, the full one.
-  const unlocked = shown === 'wheel' ? 'offer' : shown;
-  const configuredOffer = { ...offer, content: offerContent, stage: unlocked };
-  function showStage(next) { setShown(next); setAccepted(false); setDismissed(false); if (onStageChange) { internalStage.current = next; onStageChange(next); } }
-  const dismiss = () => { setDismissed(true); setAccepted(false); setWon(false); };
-  function decline() {
-    const next = afterDecline(configuredOffer, shown);
-    if (next) showStage(next);
-    else dismiss();
+  const [funnel, setFunnel] = useState(initialFunnel);
+  const videoPosition = useRef(null);
+  const wheelTitle = useRef(null);
+  const bringWheel = useRef(false);
+  const page = useRef(null);
+  const unlocked = stage === 'wheel' ? 'offer' : stage;
+  const configuredOffer = { ...offer, content: { ...content, language: store.language }, stage: unlocked };
+  const available = canSpin(configuredOffer);
+  const unavailableStage = (stage === 'wheel' && !available) || (stage === 'downsell' && !offer?.downsellPrice);
+  const showOffer = !bought && !RESULT_STATES.includes(state);
+  const active = showOffer && offer && !unavailableStage;
+  const locked = spinning || state === 'processing' || state === 'preparing';
+  const { deliveries, order } = previewPurchase(view, bought);
+
+  function showStage(next, inModal, nextState = 'offer') {
+    setOpen(inModal);
+    onStageChange?.(next, nextState, inModal);
   }
+  const accept = () => showStage(stage, true, 'payment');
+  function dismiss() {
+    if (locked) return;
+    bringWheel.current = won || (stage === 'offer' && available);
+    setWon(false);
+    showStage(stage === 'offer' && available ? 'wheel' : stage, false);
+  }
+  useLayoutEffect(() => {
+    if (open || !bringWheel.current) return;
+    bringWheel.current = false;
+    const title = wheelTitle.current;
+    title?.focus({ preventScroll: true });
+    title?.closest('section').scrollIntoView({ block: 'start' });
+  }, [open]);
   function reopen(trigger) {
     const next = claimReopen(configuredOffer, funnel, trigger);
-    if (!next) return;
-    setFunnel(next); showStage('wheel');
+    if (!next || spinning) return;
+    setFunnel(next); showStage('wheel', true);
   }
-  const example = role => product => ({ productName: product.name, title: '', role, ...(product.coverUrl ? { coverUrl: product.coverUrl } : {}) });
-  const examples = view.offer ? [example('main')(view.offer.main), ...(view.offer.bonuses || []).map(example('bonus')), ...(view.offer.upsells || []).map(example('upsell'))] : [];
-  const exampleItems = view.offer ? [{ name: view.offer.main.name, role: 'main', price: view.offer.main.price ?? 0 }, ...(view.offer.bonuses || []).map(product => ({ name: product.name, role: 'bonus', price: 0 })), ...(view.offer.upsells || []).map(product => ({ name: product.name, role: 'upsell', price: product.price ?? 0 }))] : [];
-  const exampleOrder = exampleItems.length ? { items: exampleItems, total: exampleItems.reduce((sum, item) => sum + item.price, 0), currency: view.store?.currency } : null;
-  const unavailableStage = (shown === 'downsell' || shown === 'wheel') && !offer?.downsellPrice;
-  const showOffer = !RESULT_STATES.includes(state);
-  const paymentCopy = checkoutConfig(view);
-  const paying = accepted || ['payment', 'processing', 'payment-error', 'payment-loading'].includes(state);
-  const showModal = offer && !unavailableStage && showOffer && (modal && !dismissed || accepted);
-  const card = showModal && (shown === 'wheel'
-    ? <PostPurchaseWheel offer={configuredOffer} onSpin={async () => {}} onWon={() => { setWon(true); showStage('downsell'); }} onDecline={dismiss} Title={PlainTitle} Description={PlainDescription} />
-    : <PostPurchaseOfferCard offer={configuredOffer} currency={view.store.currency} stage={shown} won={won} deadline={deadline}
-      preview previewState={state} busy={state === 'preparing'} error={state === 'error' ? labels.startError : ''} canPurchase
-      onAccept={() => setAccepted(true)} onDecline={decline}
-      payment={paying ? <CheckoutPaymentPreview askContact={false} copy={paymentCopy} state={state === 'processing' ? state : state === 'payment-error' ? 'error' : state === 'payment-loading' ? 'loading' : 'ready'} totalLabel={money(postPurchaseStage(offer, shown).price, view.store.currency)} /> : null} />);
-  const pitch = offer && showOffer && !unavailableStage && <PostPurchasePitch offer={configuredOffer} currency={view.store.currency} preview
-    onAccept={() => setAccepted(true)} onSpin={() => showStage('wheel')} />;
-  return <div className="post-offer-preview">
-    <PurchaseResult presentation={{ accentColor: content.style.accentColor, ...content.footer, language }} storeName={view.store?.name} offer={pitch || null}
-      status={RESULT_STATES.includes(state) && !['saved', 'empty'].includes(state) ? state : 'paid'} emailed={state !== 'saved'} deliveries={state === 'empty' ? [] : examples} order={state === 'empty' ? null : exampleOrder} preview>
-      {unavailableStage && offer && showOffer && <PurchaseSection><p className="purchase-notice">No hay un descuento de post-compra configurado: sin él no hay ruleta. Configuralo en Downsell para ver este paso con su precio real.</p></PurchaseSection>}
-      {!offer && showOffer && <PurchaseSection><p className="purchase-notice">Activá la oferta post-compra y elegí un producto en «Oferta post-compra» para previsualizarla. Sin ella, el comprador ve esta página.</p></PurchaseSection>}
-      {pitch && modal && dismissed && !accepted && canSpin(configuredOffer) && <PurchaseSection><div className="space-y-4 rounded-xl border p-5 text-sm leading-6"><p>El modal se cerró y la página queda con la oferta. Probá los disparadores que lo reabren en la ruleta.</p><div className="flex flex-wrap gap-3">{['visibility', 'mouse'].map(trigger => <button key={trigger} type="button" className="rounded-lg border p-3 disabled:opacity-40" disabled={!claimReopen(configuredOffer, funnel, trigger)} onClick={() => reopen(trigger)}>{trigger === 'visibility' ? 'Volver a la pestaña' : 'Salir con el mouse'}</button>)}</div></div></PurchaseSection>}
+  function completePayment() {
+    setBought({ ...offer, price: postPurchaseStage(offer, unlocked).price });
+    showStage(stage, false, 'paid');
+    setPhase('celebrating');
+    page.current.ownerDocument.defaultView.scrollTo({ top: 0, behavior: 'instant' });
+  }
+  const turn = { onSpin: async () => {}, onBusyChange: setSpinning };
+  const pitch = active && <PostPurchasePitch offer={configuredOffer} currency={store.currency} money={money} preview
+    videoPosition={videoPosition} showVideo={!open || stage !== 'offer'} showWheel={stage === 'wheel'} busy={spinning} wheelTitle={wheelTitle} {...turn}
+    onAccept={accept} onWon={() => showStage('downsell', false)} />;
+  const payment = paymentStates[state] && active && <CheckoutPaymentPreview session askContact={false} copy={checkoutConfig(view)}
+    state={paymentStates[state]} totalLabel={money.named(postPurchaseStage(offer, unlocked).price)} onPay={completePayment} />;
+  const product = bought ?? view.offer.main;
+  const cover = deliveries.find(link => link.role === 'main' && link.coverUrl)?.coverUrl ?? deliveries.find(link => link.coverUrl)?.coverUrl;
+  const celebrating = phase === 'celebrating' || phase === 'leaving';
+  return <div ref={page}>
+    <PurchaseResult presentation={presentation} storeName={store.name} offer={pitch || null}
+      status={RESULT_STATES.includes(state) && !['saved', 'empty'].includes(state) ? state : 'paid'} emailed={state !== 'saved'}
+      deliveries={state === 'empty' ? [] : deliveries} order={state === 'empty' ? null : order} preview
+      entrance={phase === 'celebrating' ? '' : phase === 'done' ? 'is-entering' : 'is-entering is-handoff'}>
+      {unavailableStage && offer && showOffer && <PurchaseSection><p className="purchase-notice">Para ver este paso, configurá un descuento de post-compra y activá la ruleta.</p></PurchaseSection>}
+      {!offer && showOffer && state !== 'celebration' && <PurchaseSection><p className="purchase-notice">Activá la oferta post-compra y elegí un producto para previsualizarla.</p></PurchaseSection>}
+      {celebrating && <PurchaseCelebration productName={product.name} coverUrl={cover} presentation={presentation}
+        onExitStart={() => setPhase('leaving')} onDone={() => setPhase('arrived')} />}
     </PurchaseResult>
-    {showModal && <div className="post-offer-preview-overlay">
-      <div role="dialog" aria-modal="false" aria-label={labels.offerDescription} className="offer-dialog post-offer-preview-dialog" style={purchaseTheme(content.style.accentColor)}>
-        <button type="button" className="post-offer-preview-close" disabled={state === 'processing' || state === 'preparing'} aria-label={labels.close} onClick={dismiss}><X /></button>
-        {card}
-      </div>
-    </div>}
+    {!celebrating && active && open && <PreviewDialog className="offer-dialog post-offer-dialog max-w-lg" style={purchaseTheme(presentation.accentColor)}
+      aria-label={labels.offerDescription} closeLabel={labels.close} locked={locked} onDismiss={dismiss}>
+      {stage === 'wheel'
+        ? <PostPurchaseWheel offer={configuredOffer} {...turn} onWon={() => { setWon(true); showStage('downsell', true); }}
+            onDecline={dismiss} Title={PlainTitle} Description={PlainDescription} />
+        : <PostPurchaseOfferCard offer={configuredOffer} currency={store.currency} money={money} stage={stage} won={won} deadline={deadline} videoPosition={videoPosition}
+            preview previewState={state} busy={state === 'preparing'} error={state === 'error' ? labels.startError : ''} canPurchase
+            onAccept={accept} onDecline={dismiss} payment={payment} />}
+    </PreviewDialog>}
+    {controls && active && !open && available && stage === 'wheel' && createPortal(<div className="editor-preview-actions">
+      {['visibility', 'mouse'].map(trigger => <Button key={trigger} type="button" variant="outline"
+        disabled={spinning || !claimReopen(configuredOffer, funnel, trigger)} onClick={() => reopen(trigger)}>
+        {trigger === 'visibility' ? 'Simular regreso a la pestaña' : 'Simular salida con el mouse'}
+      </Button>)}
+    </div>, controls)}
   </div>;
 }

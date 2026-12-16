@@ -3,7 +3,7 @@ import { api } from './api';
 import { backend, signedIn, mockStripe, stripeEvent, sendWebhook, openStore, openCheckout, WEBHOOK_SECRET, ADMIN, rows, paidSession, startCheckout } from './helpers';
 import { watchBackIntent } from '../src/storefront/exit-intent.js';
 import { discountedPrice, WHEEL_WIN_INDEX, wheelSegments } from '../shared/post-purchase.js';
-import { afterDecline, canSpin, claimReopen, initialFunnel, openingStage, wheelRotation } from '../src/storefront/post-purchase-funnel.js';
+import { canSpin, claimReopen, initialFunnel, openingStage, wheelRotation } from '../src/storefront/post-purchase-funnel.js';
 
 beforeEach(() => {
   vi.stubEnv('ADMIN_EMAILS', ADMIN);
@@ -309,26 +309,25 @@ describe('post-purchase page steps', () => {
   const withWheel = { price: 4700, downsellPrice: 3290, downsellPercent: 30, finalPrice: 2820 };
   const withoutWheel = { price: 4700, finalPrice: 4230 };
 
-  it('opens on the full price, and a «No» leads to the wheel', () => {
+  it('opens on the full price, with a wheel for the page to show after it', () => {
     expect(openingStage(withWheel)).toBe('offer');
-    expect(afterDecline(withWheel, 'offer')).toBe('wheel');
-    expect(afterDecline(withWheel, 'wheel')).toBeNull();
-    expect(afterDecline({ ...withWheel, stage: 'downsell' }, 'downsell')).toBeNull();
+    expect(canSpin(withWheel)).toBe(true);
   });
 
-  it('closes after a «No» when the store set no discount', () => {
+  it('has no wheel when the store set no discount', () => {
     expect(openingStage(withoutWheel)).toBe('offer');
-    expect(afterDecline(withoutWheel, 'offer')).toBeNull();
+    expect(canSpin(withoutWheel)).toBe(false);
     expect(claimReopen(withoutWheel, initialFunnel(), 'visibility')).toBeNull();
   });
 
-  it('leaves who already has a discount with the page, and takes who comes from an email to the wheel', () => {
+  it('leaves who already has a discount with the page, and opens no modal for who comes from an email', () => {
     for (const stage of ['downsell', 'final']) {
       expect(openingStage({ ...withWheel, stage })).toBeNull();
       expect(canSpin({ ...withWheel, stage })).toBe(false);
       expect(claimReopen({ ...withWheel, stage }, initialFunnel(), 'mouse')).toBeNull();
     }
-    expect(openingStage(withWheel, true)).toBe('wheel');
+    expect(openingStage(withWheel, true)).toBeNull();
+    expect(canSpin(withWheel)).toBe(true);
     expect(openingStage(withoutWheel, true)).toBeNull();
   });
 

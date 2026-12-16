@@ -29,18 +29,17 @@ export function useUrgencyCountdown(subdomain, minutes, { preview = false } = {}
   const [now, setNow] = useState(Date.now);
   const [deadline, setDeadline] = useState(() => preview ? null : urgencyDeadline(key, length, Date.now()));
   useEffect(() => {
-    if (preview) return;
-    let current = urgencyDeadline(key, length, Date.now());
+    let current = preview ? Date.now() + length : urgencyDeadline(key, length, Date.now());
     setDeadline(current);
     setNow(Date.now());
     const clock = setInterval(() => {
       const time = Date.now();
-      if (time >= current) { current = urgencyDeadline(key, length, time); setDeadline(current); }
+      if (time >= current) { current = preview ? time + length : urgencyDeadline(key, length, time); setDeadline(current); }
       setNow(time);
     }, 1000);
     return () => clearInterval(clock);
   }, [key, length, preview]);
-  if (preview || deadline === null) return checkoutTimeLeft(length, 0);
+  if (deadline === null) return checkoutTimeLeft(length, 0);
   return checkoutTimeLeft(deadline, now);
 }
 
@@ -60,8 +59,7 @@ export function useSpotsLeft(subdomain, start, { preview = false, minimum = 3, d
   const key = storageKeys.spots(subdomain, initial);
   const [spots, setSpots] = useState(() => preview ? initial : savedSpots(key, floor, initial));
   useEffect(() => {
-    if (preview) { setSpots(initial); return; }
-    let current = savedSpots(key, floor, initial);
+    let current = preview ? initial : savedSpots(key, floor, initial);
     setSpots(current);
     let timer;
     const tick = () => {
@@ -69,7 +67,7 @@ export function useSpotsLeft(subdomain, start, { preview = false, minimum = 3, d
         if (current > floor) {
           current -= 1;
           setSpots(current);
-          storage.set(key, String(current));
+          if (!preview) storage.set(key, String(current));
         }
         tick();
       }, 35_000 + Math.random() * 55_000);

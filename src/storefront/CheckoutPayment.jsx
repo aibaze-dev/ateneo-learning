@@ -228,22 +228,23 @@ export function SessionPayment({ clientSecret, sessionId, expiresAt, onRenew, to
 }
 
 // The preview mounts no Stripe provider, creates no orders and sends no analytics.
-export function CheckoutPaymentPreview({ copy, totalLabel, state = 'ready', askContact = true }) {
+export function CheckoutPaymentPreview({ copy, totalLabel, state = 'ready', askContact = true, onPay, session = false }) {
   const [buyer, setBuyer] = useState({ email: '', name: '' });
   const paymentLabels = PAYMENT_PREVIEW_LABELS[copy.paymentLocale] ?? PAYMENT_PREVIEW_LABELS.en;
   const messages = { loading: copy.loading, loadingSecure: copy.loadingSecure, unavailable: copy.unavailable, error: copy.confirmError, loadError: copy.loadError, methodError: copy.methodError, sessionError: copy.sessionError, changedError: copy.changedError, emailError: copy.emailError, nameError: copy.nameError };
-  return <div className="space-y-9">
+  const showCard = !['loadingSecure', 'unavailable', 'sessionError', 'loadError'].includes(state);
+  return <div className={session ? 'space-y-8 rounded-xl border bg-card p-5 sm:p-6' : 'space-y-9'}>
     {askContact && <PersonalDetails buyer={buyer} setBuyer={setBuyer} copy={copy} disabled={state === 'processing'} />}
     <section className="space-y-6">
       <h2 className="flex items-center gap-3 text-2xl font-bold">{stepIcon(copy, CreditCard, askContact ? 2 : 0)}{copy.paymentTitle}</h2>
       {messages[state] && (['loading', 'loadingSecure', 'unavailable'].includes(state) ? <p role="status" className="text-sm text-muted-foreground">{messages[state]}</p> : <ErrorAlert>{messages[state]}</ErrorAlert>)}
       {state === 'sessionError' && <Button type="button" variant="outline">{copy.retry}</Button>}
-      <div className="space-y-4 rounded-xl border p-4">
+      {showCard && <div className="space-y-4 rounded-xl border p-4">
         <p className="flex items-center gap-2 text-sm font-medium"><CreditCard aria-hidden="true" />{paymentLabels[0]}</p>
         <Field label={paymentLabels[1]}>{ids => <Input {...ids} disabled placeholder="1234 1234 1234 1234" />}</Field>
         <div className="grid grid-cols-2 gap-3">{paymentLabels.slice(2, 4).map((label, index) => <Field key={label} label={label}>{ids => <Input {...ids} disabled placeholder={index === 0 ? paymentLabels[4] : 'CVC'} />}</Field>)}</div>
-      </div>
-      <Button className="checkout-pay h-auto min-h-16 w-full whitespace-normal text-lg" type="button" disabled>{state === 'processing' ? copy.processing : checkoutText(copy, 'pay', { importe: totalLabel })}</Button>
+      </div>}
+      <Button className="checkout-pay h-auto min-h-16 w-full whitespace-normal text-lg" type="button" disabled={!onPay || state !== 'ready'} onClick={() => onPay()}>{state === 'processing' ? <><LoaderCircle className="animate-spin" aria-hidden="true" />{copy.processing}</> : checkoutText(copy, 'pay', { importe: totalLabel })}</Button>
     </section>
   </div>;
 }

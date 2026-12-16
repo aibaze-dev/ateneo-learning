@@ -15,6 +15,7 @@ export function tint(hex, amount) {
 }
 
 export function createConfetti(canvas, colors) {
+  const viewport = canvas.ownerDocument.defaultView;
   const context = canvas.getContext('2d');
   const pieces = [];
   let frame = 0;
@@ -23,7 +24,7 @@ export function createConfetti(canvas, colors) {
   let last = 0;
 
   function resize() {
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const ratio = Math.min(viewport.devicePixelRatio || 1, 2);
     width = canvas.clientWidth; height = canvas.clientHeight;
     canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -77,7 +78,7 @@ export function createConfetti(canvas, colors) {
   }
 
   resize();
-  window.addEventListener('resize', resize);
+  viewport.addEventListener('resize', resize);
   return {
     // A burst from the center and two cannons from the bottom corners.
     burst(x = .5, y = .42) { add({ x, y, angle: -Math.PI / 2, spread: Math.PI * 2, speed: 17, count: 110 }); },
@@ -85,6 +86,6 @@ export function createConfetti(canvas, colors) {
       add({ x: -.02, y: 1, angle: -Math.PI / 3, spread: .55, speed: 30, count: 60 });
       add({ x: 1.02, y: 1, angle: -Math.PI * 2 / 3, spread: .55, speed: 30, count: 60 });
     },
-    destroy() { cancelAnimationFrame(frame); frame = 0; pieces.length = 0; window.removeEventListener('resize', resize); },
+    destroy() { cancelAnimationFrame(frame); frame = 0; pieces.length = 0; viewport.removeEventListener('resize', resize); },
   };
 }

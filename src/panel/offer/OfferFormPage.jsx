@@ -200,7 +200,7 @@ export default function OfferFormPage({ section = 'settings' }) {
         </CardContent>
       </Card>
       <Card>
-        <CardHeader><CardTitle>Ruleta y descuentos de la oferta post-compra</CardTitle><CardDescription>Si el comprador responde «No, gracias», gira una ruleta que siempre cae en este descuento, el más alto de la rueda. El precio queda guardado en su compra. Si no compra, un email se lo recuerda a las 24 h y otro le lleva, a las 48 h, 10 puntos más de descuento (o 10% si no hay descuento configurado).</CardDescription></CardHeader>
+        <CardHeader><CardTitle>Ruleta y descuentos de la oferta post-compra</CardTitle><CardDescription>Si el comprador responde «No, gracias», la página le muestra una ruleta que siempre cae en este descuento, el más alto de la rueda. El precio queda guardado en su compra. Si no compra, un email se lo recuerda a las 24 h y otro le lleva, a las 48 h, 10 puntos más de descuento (o 10% si no hay descuento configurado).</CardDescription></CardHeader>
         <CardContent className="space-y-5">
           {form.postEnabled
             ? <Field label="Descuento % (opcional)" hint={`${PERCENT_RANGE}, sobre el precio de la oferta post-compra de cada mercado. Vacío: sin ruleta.`}>{props => percentInput(props, form.postDownPercent, postDownPercent => set({ postDownPercent }))}</Field>

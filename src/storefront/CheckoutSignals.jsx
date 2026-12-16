@@ -12,20 +12,20 @@ export function useSimulatedCheckoutSignals(subdomain, { preview = false } = {})
   const [now, setNow] = useState(Date.now);
 
   useEffect(() => {
-    if (preview) { setDeadline(null); return; }
-    let current = checkoutDeadline(subdomain, storage);
+    const saved = preview ? null : storage;
+    let current = checkoutDeadline(subdomain, saved);
     setDeadline(current);
     setNow(Date.now());
     const clock = setInterval(() => {
       const time = Date.now();
-      if (time >= current) { current = checkoutDeadline(subdomain, storage, time); setDeadline(current); }
+      if (time >= current) { current = checkoutDeadline(subdomain, saved, time); setDeadline(current); }
       setNow(time);
     }, 1000);
     const activity = setInterval(() => setShoppers(previous => randomShoppers(previous)), 15_000);
     return () => { clearInterval(clock); clearInterval(activity); };
   }, [subdomain, preview]);
 
-  return { shoppers: preview ? 5 : shoppers, timeLeft: preview ? '14:37' : deadline === null ? null : checkoutTimeLeft(deadline, now) };
+  return { shoppers, timeLeft: deadline === null ? null : checkoutTimeLeft(deadline, now) };
 }
 
 export function CheckoutActivityBar({ shoppers, copy = CHECKOUT_DEFAULTS }) {

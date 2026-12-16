@@ -20,8 +20,9 @@ export default function DemoPurchaseToasts({ copy = PURCHASE_NOTICE_COPY, placem
   const { names: NAMES, places: PLACES } = NOTICE_REGIONS[noticeRegion(region)];
   const [purchase, setPurchase] = useState(null);
   useEffect(() => {
-    if (preview) { setPurchase({ name: NAMES[0], place: PLACES[0], minutes: 5 }); return; }
-    setPurchase(null);
+    // Let the editor show the first example immediately, then follow the buyer's cadence.
+    if (preview) setPurchase({ name: NAMES[0], place: PLACES[0], minutes: 5 });
+    else setPurchase(null);
     let timer;
     let previous;
     const schedule = (first = false) => {
@@ -38,7 +39,8 @@ export default function DemoPurchaseToasts({ copy = PURCHASE_NOTICE_COPY, placem
       setPurchase(null);
       if (!document.hidden) schedule(true);
     };
-    schedule(true);
+    if (preview) timer = setTimeout(() => { setPurchase(null); schedule(); }, 6000);
+    else schedule(true);
     document.addEventListener('visibilitychange', onVisibility);
     return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', onVisibility); };
   }, [preview, NAMES, PLACES]);

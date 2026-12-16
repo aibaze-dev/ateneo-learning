@@ -51,3 +51,10 @@ export function productTextChanges(initial, edited) {
   }
   return changes;
 }
+
+// The files or app a buyer receives in this market. The editor only keeps their labels
+// and kinds in its preview, never their URLs.
+export function storeProductDeliverables(product, language) {
+  if (product.type === 'app') return product.appUrl ? [{ title: storeProductName(product, language), url: product.appUrl, kind: 'link' }] : [];
+  return product.files?.find(entry => entry.language === (language || 'en'))?.deliverables ?? [];
+}

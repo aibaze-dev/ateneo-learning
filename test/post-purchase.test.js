@@ -1,7 +1,7 @@
 import { popupJourney } from '../shared/popup-journey.js';
 import { postLabels, backPopupConfig, spamNotice } from '../shared/purchase-copy.js';
 import { STORE_LANGUAGE_CODES } from '../shared/languages.js';
-import { initialFunnel, afterDecline, claimReopen, funnelStore, openingStage } from '../src/storefront/post-purchase-funnel.js';
+import { initialFunnel, canSpin, claimReopen, funnelStore, openingStage } from '../src/storefront/post-purchase-funnel.js';
 import { normalizeCheckout } from '../shared/checkout-content.js';
 import { describe, expect, it, vi } from 'vitest';
 import { postPurchaseContent, videoSource } from '../shared/post-purchase.js';
@@ -71,7 +71,7 @@ describe('editable popups and their preview map', () => {
   });
   it('honors disabled steps and triggers while keeping the existing funnel limits', () => {
     const noWheel = { ...offer, content: { popupOptions: { postDownsell: false } } };
-    expect(afterDecline(noWheel, 'offer')).toBeNull();
+    expect(canSpin(noWheel)).toBe(false);
     expect(claimReopen(noWheel, initialFunnel(), 'mouse')).toBeNull();
     const noReturn = { ...offer, content: { popupOptions: { postOnReturn: false } } };
     expect(claimReopen(noReturn, initialFunnel(), 'visibility')).toBeNull();

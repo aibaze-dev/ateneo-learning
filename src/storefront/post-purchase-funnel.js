@@ -5,10 +5,10 @@ import { session, storageKeys } from './storage.js';
 //
 // The page shows the offer at the best price the buyer unlocked (`offer.stage`, from the server):
 // `offer`, the full price; `downsell`, the wheel's discount; `final`, the last one, which comes
-// with the second email. Over it, a modal opens once at the full price and a «No» turns it into
-// the wheel. Whoever closes it without spinning finds the wheel on the page, and the modal comes
-// back on it when they return to the tab or the mouse leaves the page. Once there is a discount
-// the modal only opens to pay.
+// with the second email. Over it, a modal opens at the full price; a «No» closes it and the page
+// shows the wheel, which stays there resting on the prize. Until it is spun, the modal comes back
+// with the same wheel when the buyer returns to the tab or the mouse leaves the page. Once there
+// is a discount the modal only opens to pay.
 
 export const REOPEN_LIMITS = { visibility: 1, mouse: 2 };
 
@@ -31,15 +31,8 @@ export const unlockedStage = offer => offer.stage ?? 'offer';
 export const canSpin = offer => unlockedStage(offer) === 'offer' && popupOptions(offer.content).postDownsell && Boolean(offer.downsellPrice);
 
 // The step the modal opens on by itself, or null to leave the buyer with the page. Who comes from
-// an email already said no to the full price: they go to the wheel.
-export function openingStage(offer, fromEmail = false) {
-  if (unlockedStage(offer) !== 'offer') return null;
-  if (!fromEmail) return 'offer';
-  return canSpin(offer) ? 'wheel' : null;
-}
-
-// What a «No» on `stage` leads to, or null to close the modal.
-export const afterDecline = (offer, stage) => stage === 'offer' && canSpin(offer) ? 'wheel' : null;
+// an email already said no to the full price: they find the wheel on the page.
+export const openingStage = (offer, fromEmail = false) => unlockedStage(offer) === 'offer' && !fromEmail ? 'offer' : null;
 
 // Whether a trigger may open the modal again, on the wheel, and the funnel with the use counted.
 export function claimReopen(offer, funnel, trigger) {

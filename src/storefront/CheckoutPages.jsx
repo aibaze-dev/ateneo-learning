@@ -15,6 +15,7 @@ import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react
 import { useAction, useConvexAuth, useMutation, useQuery } from 'convex/react';
 import { Check, ChevronDown, Gift, LoaderCircle, LockKeyhole, Plus, ShieldCheck, Zap } from 'lucide-react';
 import { api } from '@/lib/api.js';
+import { sessionExpiresAt } from '../../shared/checkout-session.js';
 import { majorAmount } from '../../shared/currencies.js';
 import { useVisitorPrices } from './visitor-prices.js';
 import { pixelTracked, trackPixel, trackPixelOnce } from '@/lib/pixel.js';
@@ -29,7 +30,7 @@ import { ErrorAlert } from '@/components/Field.jsx';
 import ExitIntentModal from './ExitIntentModal.jsx';
 import CheckoutPayment, { CheckoutPaymentPreview, SessionPayment, stripeKey, useSessionClock } from './CheckoutPayment.jsx';
 import PostPurchaseOfferCard from '@/storefront/PostPurchaseOfferCard.jsx';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTitle, DialogDescription, PreviewDialog } from '@/components/ui/dialog';
 import { CheckoutActivityBar, CheckoutOfferTimer, useSimulatedCheckoutSignals } from './CheckoutSignals.jsx';
 import { CheckoutProductHeader, CheckoutSpots, CheckoutTrustGrid, CheckoutUrgencyBar, useSpotsLeft, useUrgencyCountdown } from './CheckoutBoosters.jsx';
 import { useStorePresence } from './useStorePresence.js';
@@ -87,14 +88,13 @@ export function Checkout({ view, via }) {
 }
 
 
-export function CheckoutView({ view, via, initialBuyer, preview = false, onPreviewExtras, previewState = 'ready' }) {
+export function CheckoutView({ view, via, initialBuyer, preview = false, onPreviewExtras, onPreviewPay, previewState = 'ready' }) {
   const location = useLocation();
   const origin = preview ? 'direct' : location.state?.origin || 'direct';
   const { shoppers } = useSimulatedCheckoutSignals(view.subdomain, { preview });
   // The countdown is the real life of the Stripe session; it appears once the session exists.
-  const [session, setSession] = useState(null);
-  const sessionClock = useSessionClock(preview ? null : session);
-  const timeLeft = preview ? '29:37' : sessionClock.timeLeft;
+  const [session, setSession] = useState(() => preview ? { expiresAt: sessionExpiresAt() * 1000 } : null);
+  const { timeLeft } = useSessionClock(session);
   const copy = checkoutConfig(view);
   const t = (key, values) => checkoutText(copy, key, values);
   const { offer } = view;
@@ -238,7 +238,7 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, onPrevi
         </section> : <CheckoutOfferTimer timeLeft={copy.showTimer && !copy.showUrgencyBar ? timeLeft : null} label={defaultTexts('promotion', view.store.language).timerLabel} />}
       </aside>
       <section className={`min-w-0 space-y-8 lg:col-start-1 ${copy.showProductHeader ? 'lg:row-start-2' : 'lg:row-start-1'}`}>
-        {preview ? <CheckoutPaymentPreview copy={copy} totalLabel={money(lines)} state={previewState} /> : <CheckoutPayment origin={origin} quizToken={origin==='quiz'?readQuizToken(view.subdomain):undefined} initialBuyer={initialBuyer} view={view} via={via} selected={selected} total={charged.total} currency={charged.currency} ready={settled} totalLabel={totalLabel(lines)} onPayingChange={setBusy} payRef={payRef} onSession={setSession} />}
+        {preview ? <CheckoutPaymentPreview copy={copy} totalLabel={totalLabel(lines)} state={previewState} onPay={onPreviewPay} /> : <CheckoutPayment origin={origin} quizToken={origin==='quiz'?readQuizToken(view.subdomain):undefined} initialBuyer={initialBuyer} view={view} via={via} selected={selected} total={charged.total} currency={charged.currency} ready={settled} totalLabel={totalLabel(lines)} onPayingChange={setBusy} payRef={payRef} onSession={setSession} />}
         {spotsOn || sealsOn ? <div className="checkout-reassurance">
           {spotsOn && <CheckoutSpots copy={copy} spots={spots} />}
           {sealsOn ? <CheckoutTrustGrid copy={copy} guarantee={guaranteeOn} guaranteeDays={content.guarantee.days} /> : trust}
@@ -288,7 +288,7 @@ export function DownsellOffer({ view, via }) {
   return <DownsellOfferView view={view} origin={origin} payment={payment} busy={busy} error={error} onPay={pay} initialBuyer={quizContact ?? undefined} />;
 }
 
-export function DownsellOfferView({ view, origin = 'direct', payment, busy = false, error = '', onPay, initialBuyer, preview = false, previewFinal = false }) {
+export function DownsellOfferView({ view, origin = 'direct', payment, busy = false, error = '', onPay, initialBuyer, preview = false, previewFinal = false, onPreviewPay, onPreviewLeave }) {
   const { offer, store, downsell } = view;
   const copy = backPopupConfig(view);
   const checkout = checkoutConfig(view);
@@ -305,7 +305,8 @@ export function DownsellOfferView({ view, origin = 'direct', payment, busy = fal
   const canImprove = downsell.finalPrice < downsell.price;
   const leave = () => {
     setFinalOpen(false);
-    if (!preview) navigate(backPath(view, origin) ?? '../checkout');
+    if (preview) onPreviewLeave?.();
+    else navigate(backPath(view, origin) ?? '../checkout');
   };
   function accept(final) {
     setUseFinal(final);
@@ -336,7 +337,7 @@ export function DownsellOfferView({ view, origin = 'direct', payment, busy = fal
         <h1 className="text-3xl font-semibold tracking-tight">{copy.pageTitle}</h1>
         <p className="leading-7 text-muted-foreground">{copy.pageSubtitle}</p>
       </div>
-      {downsell.videoUrl && videoSource(downsell.videoUrl) && <Video key={downsell.videoUrl} video={{ enabled: true, url: downsell.videoUrl, title: '' }} autoPlay={!preview} editKey="popupBack" labels={labels} preview={preview} />}
+      {downsell.videoUrl && videoSource(downsell.videoUrl) && <Video key={downsell.videoUrl} video={{ enabled: true, url: downsell.videoUrl, title: '' }} autoPlay language={store.language} editKey="popupBack" labels={labels} preview={preview} />}
       <CheckoutOfferTimer timeLeft={checkout.showTimer ? timeLeft : null} label={defaultTexts('promotion', view.store.language).timerLabel} />
       <section className="overflow-hidden rounded-xl border bg-card" aria-label={copy.offerLabel}>
         <div className="space-y-4 p-5">
@@ -366,7 +367,7 @@ export function DownsellOfferView({ view, origin = 'direct', payment, busy = fal
           </dl>
         </div>
       </section>
-      {preview && accepted ? <CheckoutPaymentPreview copy={checkout} totalLabel={money(price)} /> : payment ? <SessionPayment copy={checkout} accentColor={view.content?.style?.accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={() => onPay(useFinal, true)} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} askContact initialBuyer={initialBuyer} /> : <div className="space-y-3">
+      {preview && accepted ? <CheckoutPaymentPreview copy={checkout} session totalLabel={totalLabel(price)} onPay={onPreviewPay && (() => onPreviewPay(price))} /> : payment ? <SessionPayment copy={checkout} accentColor={view.content?.style?.accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={() => onPay(useFinal, true)} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} askContact initialBuyer={initialBuyer} /> : <div className="space-y-3">
         {!preview && !stripeKey && <Alert><AlertDescription>{checkout.unavailable}</AlertDescription></Alert>}
         <ErrorAlert>{error}</ErrorAlert>
         <Button size="lg" className="h-auto min-h-14 w-full whitespace-normal py-3 text-base" onClick={() => accept(useFinal)} disabled={busy || (!preview && !stripeKey)}>
@@ -377,7 +378,7 @@ export function DownsellOfferView({ view, origin = 'direct', payment, busy = fal
       <p className="flex justify-center gap-1.5 text-xs text-muted-foreground"><LockKeyhole className="size-3.5" aria-hidden="true" />{checkout.secure}</p>
     </main>
     {finalOpen && canImprove && (preview
-      ? <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4"><section role="dialog" aria-label={copy.finalTitle} className="offer-dialog grid max-h-full w-full max-w-md gap-5 overflow-y-auto p-6" style={theme}>{finalCard}</section></div>
+      ? <PreviewDialog aria-label={copy.finalTitle} closeLabel={copy.close} onDismiss={leave} className="offer-dialog" style={theme}>{finalCard}</PreviewDialog>
       : <Dialog open onOpenChange={next => { if (!next) leave(); }}>
           <DialogContent closeLabel={copy.close} className="offer-dialog" style={theme}>{finalCard}</DialogContent>
         </Dialog>)}

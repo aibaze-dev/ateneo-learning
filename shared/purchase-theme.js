@@ -39,6 +39,7 @@ export function purchaseTheme(value) {
   const ctaEnd = standard ? '#ff9e3d' : accent;
   return {
     '--purchase-accent': accent,
+    '--wheel-hue-shift': standard ? '-30' : '48',
     '--purchase-action': action, '--purchase-on-action': readableOn(action),
     '--purchase-cta-start': ctaStart, '--purchase-cta-end': ctaEnd, '--purchase-cta-text': standard ? '#ffffff' : buttonInk(ctaStart),
     '--purchase-banner-start': standard ? '#e83a00' : shade(.85), '--purchase-banner-mid': standard ? '#ff5c1a' : accent,
