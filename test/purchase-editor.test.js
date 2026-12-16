@@ -145,7 +145,7 @@ describe('the whole checkout through its editor', () => {
     const read = () => f.admin.query(api.offer_checkout.get, { offerId });
     const sent = filled(checkoutContent);
     expect(missing(checkoutContent, sent)).toEqual([]);
-    expect(sent).toMatchObject({ checkout: { showTimer: false, showUrgencyBar: true, urgencyMinutes: 120, urgencyColor: '#aa5500' }, purchaseStyle: { accentColor: '#0055aa' },
+    expect(sent).toMatchObject({ checkout: { showTimer: false, showUrgencyBar: false, showProductHeader: false, urgencyMinutes: 120, urgencyColor: '#aa5500' }, purchaseStyle: { accentColor: '#0055aa' },
       postPurchaseBenefits: { enabled: false }, postPurchaseVideo: { enabled: true, url: STORED_VIDEO, format: 'landscape' }, guarantee: { enabled: true, days: 365 } });
     expect(sent.postPurchaseBenefits.items).toHaveLength(2);
 

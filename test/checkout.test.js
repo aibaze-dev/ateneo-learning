@@ -12,9 +12,12 @@ describe('checkout configuration publication', () => {
     const { t, admin, offerId } = await campaign();
     const publicView = () => t.query(api.storefront.getCheckout, { subdomain: 'inversion' });
     const legacy = await publicView();
-    expect(checkoutConfig(legacy)).toMatchObject({ secure: 'Secure checkout', showActivity: true, showUrgencyBar: false });
+    expect(checkoutConfig(legacy)).toMatchObject({
+      secure: 'Secure checkout', showActivity: true, showUrgencyBar: true, showProductHeader: true,
+      numberedSteps: false, showSpots: false, showTrustGrid: false, compactSummary: false,
+    });
     const draft = normalizeCheckout(content);
-    draft.checkout = checkoutOptions({ ...CHECKOUT_DEFAULTS, showActivity: false, showExit: false, notifications: true, showUrgencyBar: true, showSpots: true, urgencyMinutes: 15, spotsLeft: 12, spotsMin: 4, spotsDecrease: false, urgencyColor: '#1f6feb' });
+    draft.checkout = checkoutOptions({ ...CHECKOUT_DEFAULTS, showActivity: false, showExit: false, notifications: true, showUrgencyBar: false, showProductHeader: false, showSpots: true, urgencyMinutes: 15, spotsLeft: 12, spotsMin: 4, spotsDecrease: false, urgencyColor: '#1f6feb' });
     const save = value => admin.mutation(api.offer_checkout.saveDraft, { offerId, content: value });
     await save(draft);
     expect((await admin.query(api.offers.get, { id: offerId })).purchaseDraft.checkout).toEqual(draft.checkout);

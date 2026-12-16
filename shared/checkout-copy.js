@@ -3,7 +3,7 @@ import { defaultTexts, section, formatText } from './locales/index.js';
 import { HEX_COLOR } from './limits.js';
 
 export const CHECKOUT_FLAGS = { showActivity: 'Mostrar barra de actividad simulada', showTimer: 'Mostrar contador (en el checkout, el vencimiento real de la sesión de pago)', notifications: 'Mostrar avisos de compra simulados', showTrust: 'Mostrar sellos de confianza', showGuarantee: 'Mostrar garantía configurada', showExit: 'Mostrar popup al salir' };
-// Optional conversion pieces: every one starts off, so a checkout only changes when its seller turns them on.
+// Optional checkout features. Saved settings override the defaults below.
 export const CHECKOUT_BOOST_FLAGS = {
   showUrgencyBar: 'Barra roja de urgencia arriba, con cuenta regresiva',
   showProductHeader: 'Tarjeta con el producto y su precio arriba del formulario',
@@ -13,8 +13,8 @@ export const CHECKOUT_BOOST_FLAGS = {
   compactSummary: 'Resumen del pedido plegable en celulares',
   spotsDecrease: 'Los cupos bajan solos mientras el visitante mira',
 };
-// Flags of those pieces that start on (they refine a piece that is itself off by default).
-const BOOST_FLAGS_ON = ['spotsDecrease'];
+// Automatic decreases only apply when the seller enables the spots counter.
+const BOOST_FLAGS_ON = ['showUrgencyBar', 'showProductHeader', 'spotsDecrease'];
 // Numbers of those pieces: minutes of the urgency countdown and spots it starts with.
 // `flag`: the piece the number belongs to, so the panel shows it next to its switch.
 export const CHECKOUT_BOOST_NUMBERS = {
@@ -36,8 +36,7 @@ export const checkoutText = (copy, key, values = {}) => formatText(copy[key], va
 // The editor's checkout preview mounts no Stripe form: these stand in for Stripe's own card
 // labels (card, number, expiry, security code, and how the expiry is written) in the payment form language.
 export const PAYMENT_PREVIEW_LABELS = section('paymentPreview');
-// What a checkout starts with in a language: its texts, every option on, and Stripe's form
-// in the language of the store.
+// Checkout defaults and Stripe's form in the store language.
 const FLAGS = Object.fromEntries(Object.keys(CHECKOUT_FLAGS).map(key => [key, true]));
 export const checkoutDefaults = language => ({ ...defaultTexts('checkout', language), ...FLAGS, ...BOOST_DEFAULTS, paymentLocale: stripeLanguage(language) });
 

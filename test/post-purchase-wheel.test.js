@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { PostPurchasePitch } from '../src/storefront/PostPurchasePage.jsx';
 import PostPurchaseOfferCard from '../src/storefront/PostPurchaseOfferCard.jsx';
 import { wheelCopy } from '../shared/purchase-copy.js';
+import { LOCALES } from '../shared/locales/index.js';
 
 const offer = { name: 'Recetas', price: 2700, downsellPrice: 1890, downsellPercent: 30, content: { language: 'es' } };
 const money = amount => `$${(amount / 100).toFixed(2)}`;
@@ -57,6 +58,31 @@ describe('first post-purchase dialog', () => {
     offer: { ...offer, coverUrl: '/cover.webp', content: { ...offer.content, ...content } },
     ...props,
   }));
+
+  it('confirms the purchase and presents a separate full-price offer with an immediate opt-out', () => {
+    const html = render();
+    expect(html).toContain('Compra confirmada');
+    expect(html).toContain('aria-current="step"');
+    expect(html).toContain('Oferta especial');
+    expect(html).toContain('¡Llévate también «<span>Recetas</span>»!');
+    expect(html).toContain(money.named(offer.price));
+    expect(html).not.toContain('<del');
+    expect(html).toContain('Sí, lo quiero ahora');
+    expect(html).toContain('Pago único · Sin suscripción');
+    expect(html).toContain('Es un cobro aparte.');
+    expect(html).toContain('No, gracias');
+    expect(render({ postOptions: { showPaymentNote: false } })).not.toMatch(/Pago único|Es un cobro aparte/);
+    expect(render({}, { busy: true })).not.toContain('Sí, lo quiero ahora');
+  });
+
+  it('puts the product in its localized headline and uses the store language for the action', () => {
+    for (const [language, { post }] of Object.entries(LOCALES)) {
+      const text = render({ language }).replace(/<[^>]+>/g, '');
+      expect(post.introTitle.match(/{producto}/g)).toHaveLength(1);
+      expect(text).toContain(post.introTitle.replace('{producto}', offer.name));
+      expect(text).toContain(post.introCta);
+    }
+  });
 
   it('uses a large cover unless a video takes its place, and respects hidden covers', () => {
     const cover = render();

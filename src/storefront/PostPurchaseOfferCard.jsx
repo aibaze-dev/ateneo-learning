@@ -1,7 +1,8 @@
 import { postLabels, postOptions, purchaseText, wheelCopy } from '../../shared/purchase-copy.js';
+import { quizCopy } from '../../shared/quiz-copy.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { checkoutTimeLeft } from '@/storefront/checkout-signals.js';
-import { ArrowRight, Check, Clock3, LoaderCircle, LockKeyhole, Sparkle, Zap } from 'lucide-react';
+import { ArrowRight, Check, Clock3, LoaderCircle, LockKeyhole, Sparkles, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ErrorAlert } from '@/components/Field.jsx';
 import { buyerAmount } from '../../shared/currencies.js';
@@ -65,9 +66,10 @@ export default function PostPurchaseOfferCard({ offer, currency, money = amount 
   const title = final ? copy.finalTitle || defaults.finalTitle : discounted ? copy.downsellTitle || offer.name : offer.name;
   const subtitle = final ? copy.finalText : discounted ? copy.downsellText : offer.description;
   const ctaText = won ? purchaseText(wheelCopy(offer.content?.language), 'pay', { importe: total })
-    : final ? copy.finalCtaText || defaults.finalCtaText : discounted ? copy.downsellCtaText || defaults.downsellCtaText : copy.ctaText || defaults.ctaText;
+    : final ? copy.finalCtaText || defaults.finalCtaText : discounted ? copy.downsellCtaText || defaults.downsellCtaText : labels.introCta;
   const hasVideo = showVideo && video.enabled && Boolean(videoSource(video.url));
   const intro = !discounted;
+  const [before, after] = labels.introTitle.split('{producto}');
   const cover = options.showCover && offer.coverUrl !== failedCover ? offer.coverUrl : null;
   const coverImage = cover && <img src={cover} alt="" onError={() => setFailedCover(cover)} />;
   // The buyer has already read the pitch. Keep the product, price and separate
@@ -97,8 +99,10 @@ export default function PostPurchaseOfferCard({ offer, currency, money = amount 
     <ErrorAlert>{error}</ErrorAlert>
     <Button type="button" size="lg" className={intro || won ? 'wheel-action offer-buy-pulse' : 'h-auto min-h-12 w-full py-3 text-base whitespace-normal'} onClick={onAccept} disabled={busy || !canPurchase}>
       {busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}
-      {busy ? labels.preparing : ctaText}
-      {!busy && <ArrowRight aria-hidden="true" />}
+      {busy ? labels.preparing : intro ? <span className="offer-intro-cta">
+        <span>{ctaText}<ArrowRight aria-hidden="true" /></span>
+        {options.showPaymentNote && <small>{quizCopy(null, offer.content?.language).paymentNote}</small>}
+      </span> : <>{ctaText}<ArrowRight aria-hidden="true" /></>}
     </Button>
     <Button type="button" variant="ghost" className="h-auto min-h-11 w-full whitespace-normal" onClick={onDecline} disabled={busy || !onDecline}>{copy.declineText || defaults.declineText}</Button>
     {options.showTrust && <p className="flex flex-wrap justify-center gap-4 text-xs text-muted-foreground"><span className="inline-flex items-center gap-1"><Zap className="size-3.5" aria-hidden="true" />{labels.access}</span><span className="inline-flex items-center gap-1"><LockKeyhole className="size-3.5" aria-hidden="true" />{labels.secure}</span></p>}
@@ -109,8 +113,11 @@ export default function PostPurchaseOfferCard({ offer, currency, money = amount 
   if (intro) return <div className="offer-intro">
     <div className="offer-intro-body">
       <header {...edit('postPurchase')}>
-        {copy.eyebrow && <p className="wheel-kicker"><Sparkle aria-hidden="true" />{copy.eyebrow}<Sparkle aria-hidden="true" /></p>}
-        <Title ref={titleRef} tabIndex={-1}>{title}</Title>
+        <ol className="offer-intro-steps">
+          <li><Check aria-hidden="true" />{labels.paidEyebrow}</li>
+          <li aria-current="step"><Sparkles aria-hidden="true" />{labels.offerStep}</li>
+        </ol>
+        <Title ref={titleRef} tabIndex={-1}>{before}<span>{title}</span>{after}</Title>
       </header>
       {player || (cover && <div className="offer-intro-cover">{coverImage}</div>)}
       <div className="offer-intro-details">
