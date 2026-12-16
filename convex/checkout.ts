@@ -6,6 +6,9 @@ import { action, internalMutation, mutation, query, type Doc, type Id, type Muta
 import { buildDownsellOrder, buildInitialOrder, buildPostPurchaseOrder } from './lib/pricing';
 import { createEmbeddedCheckoutSession, type LineItem } from './lib/stripe';
 import { queueEmail } from './emails';
+import { schedulePostPurchaseEmails } from './post_purchase_emails';
+import { POST_PURCHASE_PATH } from '../shared/post-purchase.js';
+import { stageUnlocked } from './lib/post_purchase';
 import { scheduleRecovery } from './recovery';
 import { queueSaleAlert } from './discord';
 import { queuePushoverAlert } from './pushover';
@@ -30,6 +33,8 @@ const attemptId = v.string();
 const downsell = v.optional(v.boolean());
 // Post-purchase only: the last discount, offered after the downsell. Sent together with `downsell`.
 const finalDownsell = v.optional(v.boolean());
+// Post-purchase only: the page was opened from one of the emails of the offer.
+const fromEmail = v.optional(v.boolean());
 const origin = v.optional(saleOrigin);
 const quizToken = v.optional(v.string());
 // Address of the browser, read by the action from Convex's own request metadata (never from
@@ -177,7 +182,7 @@ export const createOrder = internalMutation({
 });
 
 export const createPostPurchaseOrder = internalMutation({
-  args: { parentSessionId: v.string(), attemptId, downsell, finalDownsell, retry, deviceType },
+  args: { parentSessionId: v.string(), attemptId, downsell, finalDownsell, fromEmail, retry, deviceType },
   handler: async (ctx, args): Promise<OpenOrder> => {
     checkAttempt(args.attemptId);
     const parentTransaction = await ctx.db.query('transactions')
@@ -192,6 +197,7 @@ export const createPostPurchaseOrder = internalMutation({
     // Another tab (or a reload) that already opened this offer shares its order, and with it
     // the same Stripe session, so the buyer can only pay it once.
     const stage = args.finalDownsell ? 'final' : args.downsell ? 'downsell' : 'offer';
+    if (!stageUnlocked(parent, stage)) fail('Este descuento todavía no está disponible.');
     const stageOf = (child: Doc<'orders'>) => child.finalDownsell ? 'final' : child.downsell ? 'downsell' : 'offer';
     // A session that already ran out cannot be paid: that step starts a new order instead.
     let open: Doc<'orders'> | undefined;
@@ -205,6 +211,7 @@ export const createPostPurchaseOrder = internalMutation({
       store, attemptId: args.attemptId, currency: parent.currency, deviceType: args.deviceType, ip: parent.ip, parentOrderId: parent._id, downsell: stage !== 'offer', finalDownsell: stage === 'final', origin:parent.origin, quizSessionId:parent.quizSessionId, attribution: parent.attribution, retry: args.retry,
       build: async () => buildPostPurchaseOrder(store, await loadProducts(ctx, store.postPurchase.productId ? [store.postPurchase.productId] : []), stage),
     });
+    if (args.fromEmail) await ctx.db.patch(order.orderId, { fromEmail: true });
     // The buyer just paid the parent order: their email is reused instead of asked again.
     return { ...order, customerEmail: parent.buyer?.email || undefined };
   },
@@ -246,7 +253,7 @@ async function openSession(ctx: { runMutation: (ref: any, args: any) => Promise<
     lineItems: order.lineItems,
     // Always the campaign stored on the order: a retry must send Stripe the same parameters.
     metadata: attributionMetadata(order.attribution),
-    returnUrl: `${base}/gracias?session_id={CHECKOUT_SESSION_ID}`,
+    returnUrl: `${base}/${POST_PURCHASE_PATH}?session_id={CHECKOUT_SESSION_ID}`,
   });
   if (!session) throw new ConvexError('No se pudo iniciar el pago. Volvé a intentar en unos minutos.');
   // Stripe forgets idempotency keys after about a day; a late retry then gets a different
@@ -272,11 +279,11 @@ export const start = action({
 });
 
 export const startPostPurchase = action({
-  args: { parentSessionId: v.string(), attemptId, via, downsell, finalDownsell, retry, deviceType, elements: v.optional(v.boolean()) },
+  args: { parentSessionId: v.string(), attemptId, via, downsell, finalDownsell, fromEmail, retry, deviceType, elements: v.optional(v.boolean()) },
   handler: async (ctx, args): Promise<StartedSession> => {
     stripeSettings();
     const order: OpenOrder = await ctx.runMutation(internal.checkout.createPostPurchaseOrder, {
-      parentSessionId: args.parentSessionId, deviceType: args.deviceType, attemptId: args.attemptId, downsell: args.downsell, finalDownsell: args.finalDownsell, retry: args.retry,
+      parentSessionId: args.parentSessionId, deviceType: args.deviceType, attemptId: args.attemptId, downsell: args.downsell, finalDownsell: args.finalDownsell, fromEmail: args.fromEmail, retry: args.retry,
     });
     return await openSession(ctx, order, args.via, args.elements);
   },
@@ -377,6 +384,7 @@ async function applyPayment(ctx: MutationCtx, transaction: Doc<'transactions'>, 
   if (status === 'paid') {
     await queueSaleAlert(ctx, transaction._id);
     await queuePushoverAlert(ctx, transaction._id);
+    await schedulePostPurchaseEmails(ctx, transaction.orderId);
   }
   return status === 'needs_review' ? 'rejected' : 'processed';
 }

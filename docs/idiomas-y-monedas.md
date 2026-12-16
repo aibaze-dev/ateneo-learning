@@ -25,7 +25,7 @@ Al abrir un mercado en otro idioma, se traducen con Claude:
 - el nombre y la descripción de cada producto;
 - el quiz, una sola vez: el mercado recibe una copia traducida del quiz del mercado original, que después se edita por separado.
 
-Los botones, avisos, instrucciones y errores de `/checkout`, `/oferta`, `/gracias` y los pop-ups de compra no se traducen ni se editan: salen del catálogo del idioma de cada mercado (`shared/locales`). Stripe sigue ese idioma o usa inglés cuando no lo admite.
+Los botones, avisos, instrucciones y errores de `/checkout`, `/oferta`, `/post-purchase` y los pop-ups de compra no se traducen ni se editan: salen del catálogo del idioma de cada mercado (`shared/locales`). Stripe sigue ese idioma o usa inglés cuando no lo admite.
 
 En **Oferta → Checkout** elegí un mercado para la vista previa. «Publicar checkout» aplica el checkout a todos los mercados; antes traduce lo que falte, y no publica si a algún mercado le queda un texto sin traducir. La opción de abrir el checkout sin landing ni quiz se decide en el inicio de cada mercado.
 
@@ -165,5 +165,5 @@ La columna Stripe indica el idioma del formulario de pago según la [lista de Ch
 - **Datos del esquema anterior.** El deployment de desarrollo todavía tiene datos del esquema anterior, que el actual no valida: hay que vaciarlo antes de desplegar.
 - **Pantallas del panel.** Las del modelo actual (checkout de la oferta, quiz y landing custom por mercado, apertura de mercados) se verificaron con tests y build, no en un navegador.
 - **Pago real en otra moneda.** Falta hacer la «Prueba antes de producción» de arriba con la cuenta de Stripe.
-- **Revisión nativa.** Los 37 idiomas agregados se tradujeron de forma automática, con correcciones manuales en botones, estados de pago y otros textos. Falta la revisión de hablantes nativos: naturalidad, terminología, mensajes de error y contexto comercial, sobre todo en correos y soporte.
+- **Revisión nativa.** Los textos fijos de los 37 idiomas agregados se corrigieron uno por uno en diciembre de 2026, sin hablantes nativos. Falta esa revisión, primero en los de menor confianza (islandés, armenio, georgiano, kazajo, letón, estonio, macedonio, albanés, bengalí, tailandés, húngaro, finés, danés y noruego): naturalidad, terminología, mensajes de error y contexto comercial, sobre todo en correos y soporte.
 - **Servicios externos.** Faltan los cobros de prueba reales con sus webhooks, la entrega de correo, la recuperación, el soporte y la traducción con los proveedores configurados, además de comprobar dispositivos reales, el formulario real de Stripe y los clientes de correo.

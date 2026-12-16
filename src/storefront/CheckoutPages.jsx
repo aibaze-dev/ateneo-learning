@@ -6,18 +6,18 @@ import { viewLanguage } from '../../shared/purchase-notices.js';
 import { readQuizToken } from './quiz-session.js';
 import { PurchaseResult } from '@/storefront/PostPurchaseContent.jsx';
 import { Video } from './PurchaseVideo.jsx';
-import { videoSource } from '../../shared/post-purchase.js';
+import { openedFromEmail, videoSource } from '../../shared/post-purchase.js';
 import { purchaseTheme } from '../../shared/purchase-theme.js';
-import PostPurchaseModal from './PostPurchaseModal.jsx';
+import PostPurchaseOffer from './PostPurchasePage.jsx';
 import PurchaseCelebration from './PurchaseCelebration.jsx';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { useAction, useConvexAuth, useQuery } from 'convex/react';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useAction, useConvexAuth, useMutation, useQuery } from 'convex/react';
 import { Check, ChevronDown, Gift, LoaderCircle, LockKeyhole, Plus, ShieldCheck, Zap } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { majorAmount } from '../../shared/currencies.js';
 import { useVisitorPrices } from './visitor-prices.js';
-import { trackPixel, trackPixelOnce } from '@/lib/pixel.js';
+import { pixelTracked, trackPixel, trackPixelOnce } from '@/lib/pixel.js';
 import { useStoredChat } from './useStoredChat.js';
 import { checkoutTotals, productDiscount } from './offer-totals.js';
 import { normalizeCheckout } from '../../shared/checkout-content.js';
@@ -384,7 +384,7 @@ export function DownsellOfferView({ view, origin = 'direct', payment, busy = fal
   </div>;
 }
 
-// The celebration plays once per purchase in this browser: a reload of /gracias goes straight
+// The celebration plays once per purchase in this browser: a reload of the page goes straight
 // to the page.
 const celebratedIn = [localStore, tabStore];
 const readCelebrated = sessionId => Boolean(sessionId) && celebratedIn.some(storage => storage.get(storageKeys.purchaseCelebrated(sessionId)) === '1');
@@ -392,32 +392,45 @@ export function ThankYou({ via, subdomain }) {
   useStorePresence(subdomain, 'thanks');
   const [params] = useSearchParams();
   const sessionId = params.get('session_id') || '';
-  return <PurchaseThankYou key={sessionId} sessionId={sessionId} via={via} subdomain={subdomain} />;
+  // The bare address: the last purchase of this browser. Only a shortcut to its address, where the
+  // server answers as always.
+  const last = sessionId ? null : localStore.get(storageKeys.lastPurchase(subdomain));
+  if (last) return <Navigate to={{ search: `?${new URLSearchParams({ session_id: last })}` }} replace />;
+  // The emails of the offer open the page days later, maybe on another device.
+  return <PurchaseThankYou key={sessionId} sessionId={sessionId} via={via} subdomain={subdomain} fromEmail={openedFromEmail(params)} />;
 }
 
 // `?session_id=preview` is a test purchase for the store's admins: the page as a buyer would see it
 // today, with no order behind it. Anyone else gets the page of a purchase that was not found.
 const PREVIEW_SESSION = 'preview';
 
-function PurchaseThankYou({ sessionId, via, subdomain }) {
+function PurchaseThankYou({ sessionId, via, subdomain, fromEmail }) {
   const preview = sessionId === PREVIEW_SESSION;
   const { isAuthenticated, isLoading } = useConvexAuth();
   const purchase = useQuery(api.storefront.getDelivery, sessionId && !preview ? { sessionId } : 'skip');
   const sample = useQuery(api.storefront.previewDelivery, preview && isAuthenticated ? { subdomain } : 'skip');
   const delivery = !preview ? purchase : isLoading || isAuthenticated ? sample : null;
+  const claimPurchaseEvent = useMutation(api.postPurchase.claimPurchaseEvent);
   // A support conversation already open in this browser: the support card leads back to it.
   const supportChat = useStoredChat(subdomain);
   // The store's look is only needed while the purchase loads or cannot be found.
   const context = useQuery(api.storefront.getCheckout, delivery?.presentation ? 'skip' : { subdomain });
   // celebrating → leaving (the book flies to its card, the page enters) → done (offer can open).
-  const [phase, setPhase] = useState(() => (readCelebrated(sessionId) ? 'done' : 'celebrating'));
+  const [phase, setPhase] = useState(() => (fromEmail || readCelebrated(sessionId) ? 'done' : 'celebrating'));
   // Once the book has flown to the page, the page keeps its hand-off classes.
   const [handoff, setHandoff] = useState(false);
   useEffect(() => {
     // A test purchase sends no Purchase event.
     if (preview) return;
-    if (delivery?.status === 'paid') trackPixelOnce(`purchase-${sessionId}`, delivery.metaPixelIds, 'Purchase', { value: majorAmount(delivery.total, delivery.currency), currency: delivery.currency });
-  }, [delivery, sessionId, preview]);
+    if (delivery?.status !== 'paid') return;
+    localStore.set(storageKeys.lastPurchase(subdomain), sessionId);
+    const key = `purchase-${sessionId}`;
+    if (!delivery.metaPixelIds.length || pixelTracked(key)) return;
+    const track = () => trackPixelOnce(key, delivery.metaPixelIds, 'Purchase', { value: majorAmount(delivery.total, delivery.currency), currency: delivery.currency });
+    // One sale, one event, on whichever device opens the page first. If the server cannot tell,
+    // this browser's own mark decides.
+    claimPurchaseEvent({ sessionId }).then(mine => { if (mine) track(); }, track);
+  }, [delivery, sessionId, preview, subdomain, claimPurchaseEvent]);
   function finishCelebration() {
     // The celebration plays every time a test purchase is opened; in a private mode it may play again.
     for (const storage of preview ? [] : celebratedIn) storage.set(storageKeys.purchaseCelebrated(sessionId), '1');
@@ -431,8 +444,8 @@ function PurchaseThankYou({ sessionId, via, subdomain }) {
   const cover = deliveries.find(link => link.role === 'main' && link.coverUrl)?.coverUrl ?? deliveries.find(link => link.coverUrl)?.coverUrl ?? '';
   const celebrating = paid && phase === 'celebrating';
   const entrance = !paid || celebrating ? '' : `is-entering${handoff ? ' is-handoff' : ''}`;
-  return <PurchaseResult status={sessionId && delivery === undefined ? 'loading' : delivery?.status ?? 'missing'} presentation={presentation} storeName={delivery?.storeName ?? context?.store?.name} emailed={delivery?.emailed} deliveries={deliveries} order={paid ? { items: delivery.items, total: delivery.total, currency: delivery.currency } : null} entrance={entrance} supportChat={supportChat}>
+  return <PurchaseResult status={sessionId && delivery === undefined ? 'loading' : delivery?.status ?? 'missing'} presentation={presentation} storeName={delivery?.storeName ?? context?.store?.name} emailed={delivery?.emailed} deliveries={deliveries} order={paid ? { items: delivery.items, total: delivery.total, currency: delivery.currency } : null} entrance={entrance} supportChat={supportChat}
+    offer={paid && delivery.postPurchaseOffer && <PostPurchaseOffer key={delivery.postPurchaseOffer.currency} offer={delivery.postPurchaseOffer} sessionId={sessionId} via={via} paid={delivery.currency} accentColor={presentation.accentColor} ready={phase === 'done'} fromEmail={fromEmail} test={preview} />}>
     {paid && phase !== 'done' && <PurchaseCelebration productName={product?.name ?? ''} coverUrl={cover} presentation={presentation} onExitStart={() => { setHandoff(true); setPhase('leaving'); }} onDone={finishCelebration} />}
-    {paid && phase === 'done' && delivery.postPurchaseOffer && <PostPurchaseModal key={delivery.postPurchaseOffer.currency} offer={delivery.postPurchaseOffer} sessionId={sessionId} via={via} paid={delivery.currency} accentColor={presentation.accentColor} />}
   </PurchaseResult>;
 }

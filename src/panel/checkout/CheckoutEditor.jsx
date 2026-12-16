@@ -38,7 +38,7 @@ function Section({ id, description, children, defaultOpen = false }) {
   </details>;
 }
 
-// The editor of an offer's checkout: /checkout, its popups, /gracias, the post-purchase offer and
+// The editor of an offer's checkout: /checkout, its popups, /post-purchase and
 // the color that paints them. The document is the offer's and is written in its language
 // (`checkout.sourceLanguage`); `store` is the market the preview shows it in, with what that
 // market sells, and `translation` the texts of that market's language.
@@ -209,20 +209,23 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
         {field('postPurchaseVideo', 'title', 'Título del video (opcional)', { maxLength: 120 })}
         <p className="text-xs leading-6 text-muted-foreground">Con el VSL apagado se muestra la portada del producto.</p>
       </Section>
-      <Section id="postPurchaseDownsell" description="Segundo paso del modal: si dicen que no, el mismo producto más barato">
-        <p className="text-xs leading-6 text-muted-foreground">Este paso aparece solo si configurás un descuento para la post-compra en Downsell. El importe y el porcentaje se calculan automáticamente.</p>
-        <Button type="button" variant="outline" disabled={!preview?.postPurchaseOffer?.downsellPrice} onClick={() => { setPreviewTarget('post-downsell'); setShowPreview(true); }}><Eye aria-hidden="true" />Ver oferta con descuento</Button>
+      <Section id="postPurchaseDownsell" description="Si dicen que no, una ruleta les da el mismo producto más barato">
+        <p className="text-xs leading-6 text-muted-foreground">La ruleta aparece solo si configurás un descuento para la post-compra en Downsell. Siempre cae en ese descuento, que es el número más alto de la rueda; los demás se calculan a partir de él.</p>
+        <div className="flex flex-wrap gap-3">
+          <Button type="button" variant="outline" disabled={!preview?.postPurchaseOffer?.downsellPrice} onClick={() => { setPreviewTarget('post-wheel'); setShowPreview(true); }}><Eye aria-hidden="true" />Ver la ruleta</Button>
+          <Button type="button" variant="outline" disabled={!preview?.postPurchaseOffer?.downsellPrice} onClick={() => { setPreviewTarget('post-downsell'); setShowPreview(true); }}><Eye aria-hidden="true" />Ver oferta con descuento</Button>
+        </div>
       </Section>
-      <Section id="postPurchaseFinal" description="Último paso: el precio más bajo, cuando el comprador vuelve a la página">
-        <p className="text-xs leading-6 text-muted-foreground">Se muestra si el comprador rechazó las ofertas anteriores y vuelve a la pestaña o mueve el mouse fuera de la página. El descuento es 10 puntos más que el de la oferta con descuento (10% si no hay) y se calcula automáticamente.</p>
-        <Button type="button" variant="outline" disabled={!preview?.postPurchaseOffer} onClick={() => { setPreviewTarget('post-final'); setShowPreview(true); }}><Eye aria-hidden="true" />Ver última oportunidad</Button>
+      <Section id="postPurchaseFinal" description="El precio más bajo, con el email de las 48 h">
+        <p className="text-xs leading-6 text-muted-foreground">A quien no compró le llegan dos emails: a las 24 h, con el precio que ganó en la ruleta (o la invitación a girarla), y a las 48 h, con este último descuento, que queda en su página. El descuento es 10 puntos más que el de la oferta con descuento (10% si no hay) y se calcula automáticamente.</p>
+        <Button type="button" variant="outline" disabled={!preview?.postPurchaseOffer} onClick={() => { setPreviewTarget('post-final'); setShowPreview(true); }}><Eye aria-hidden="true" />Ver último descuento</Button>
       </Section>
     </>,
     popups: <>
       <section className="dashboard-card space-y-5 p-5 sm:p-6">
         <h2 className="text-lg font-semibold">Después del pago</h2>
-        <p className="text-sm text-muted-foreground">La oferta post-compra activa se abre al terminar la animación de /gracias.</p>
-        <OptionFields fields={Object.fromEntries(['postOnReturn', 'postOnExit', 'postDownsell', 'postFinal'].map(key => [key, POPUP_OPTION_FIELDS[key]]))} value={popupOptions(content)} onChange={patch => change('popupOptions', patch)} disabled={Boolean(busy)} />
+        <p className="text-sm text-muted-foreground">La oferta post-compra activa es el contenido de /post-purchase, y además se abre en un modal al terminar la animación.</p>
+        <OptionFields fields={Object.fromEntries(['postOnReturn', 'postOnExit', 'postDownsell', 'postEmails', 'postFinal'].map(key => [key, POPUP_OPTION_FIELDS[key]]))} value={popupOptions(content)} onChange={patch => change('popupOptions', patch)} disabled={Boolean(busy)} />
         <Link className="inline-block text-sm underline underline-offset-4" to={offerSectionPath(offer._id, OFFER_SECTIONS.downsell)}>Configurar descuento y video de la oferta principal</Link>
       </section>
       <Section id="popupCheckout" description="Aviso cuando el mouse sale del checkout" defaultOpen>
@@ -232,14 +235,14 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
         <OptionFields fields={{ backCheckout: POPUP_OPTION_FIELDS.backCheckout }} value={popupOptions(content)} onChange={patch => change('popupOptions', patch)} disabled={Boolean(busy)} />
         <Link to={productsPath(offer._id)} className="text-sm underline">Ver el producto principal y los bonos</Link>
       </Section>
-      <Section id="popupPost" description="Oferta inicial, descuento y última oportunidad">
+      <Section id="popupPost" description="Oferta inicial, ruleta, descuento y emails">
         <Button type="button" variant="outline" onClick={() => selectTab('post')}>Configurar post-compra</Button>
       </Section>
     </>,
     checkout: <CheckoutContentFields copy={content.checkout} onChange={patch => change('checkout', patch)} disabled={Boolean(busy)} pricesPath={storeId ? storeSectionPath(storeId, STORE_SECTIONS.prices) : undefined} onOpenPopups={() => openSection('popupCheckout')}>
       <section id="checkoutColor" className="dashboard-card space-y-4 p-5 sm:p-6">
         <h2 className="text-lg font-semibold">Color del checkout</h2>
-        <Field label="Color" hint="Pinta el checkout, sus popups, /oferta, /gracias y los emails de compra, en todos los mercados. El texto de los botones ajusta su contraste solo.">{ids => <div className="flex flex-wrap items-center gap-3">
+        <Field label="Color" hint="Pinta el checkout, sus popups, /oferta, /post-purchase y los emails de compra, en todos los mercados. El texto de los botones ajusta su contraste solo.">{ids => <div className="flex flex-wrap items-center gap-3">
           <input {...ids} type="color" className="h-11 w-14 cursor-pointer rounded border" value={ownColor || DEFAULT_ACCENT} onChange={event => change('purchaseStyle', { accentColor: event.target.value })} disabled={Boolean(busy)} />
           <span className="text-sm text-muted-foreground">{ownColor ? `Color propio: ${ownColor}` : 'Color por defecto'}</span>
           {ownColor && <Button type="button" variant="ghost" size="sm" disabled={Boolean(busy)} onClick={() => change('purchaseStyle', { accentColor: '' })}>Volver al color por defecto</Button>}
@@ -265,7 +268,7 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
 
   return <Tabs.Root value={activeTab} onValueChange={selectTab} className="editor">
     <div className="mb-6 space-y-2">
-      <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="text-xl font-semibold tracking-tight">Diseño y comportamiento</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Los textos de /checkout, /oferta, /gracias y sus popups siguen el idioma del mercado. El nombre, la descripción y la portada se toman de cada producto.</p></div><Button type="button" variant="outline" onClick={() => setShowPreview(value => !value)}><Eye aria-hidden="true" />{showPreview ? 'Volver al formulario' : 'Ampliar vista previa'}</Button></div>
+      <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="text-xl font-semibold tracking-tight">Diseño y comportamiento</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Los textos de /checkout, /oferta, /post-purchase y sus popups siguen el idioma del mercado. El nombre, la descripción y la portada se toman de cada producto.</p></div><Button type="button" variant="outline" onClick={() => setShowPreview(value => !value)}><Eye aria-hidden="true" />{showPreview ? 'Volver al formulario' : 'Ampliar vista previa'}</Button></div>
       <p className="text-xs leading-6 text-muted-foreground">{dirty ? 'Tenés cambios sin guardar.' : pending ? 'Hay cambios guardados sin publicar.' : checkout.published ? 'Lo publicado está al día.' : 'Se usa el checkout predeterminado.'}</p>
     </div>
     <Tabs.List className="editor-settings-tabs" aria-label="Configuración del checkout">
@@ -284,13 +287,13 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
           {(activeTab === 'popups' || activeTab === 'post') && <div className="editor-preview-actions">{activeTab === 'popups' && <Button type="button" variant="outline" onClick={() => document.querySelector('.popup-journey')?.scrollIntoView({ block: 'start' })}><MapIcon aria-hidden="true" />Mapa de modales</Button>}<Button type="button" variant="outline" onClick={() => setPreviewRevision(value => value + 1)}><RotateCcw aria-hidden="true" />Reiniciar recorrido</Button></div>}
           <div className="border-b p-3">
             <Field label="Página de la vista previa">{ids => <NativeSelect {...ids} value={previewTarget} onChange={event => { const target = event.target.value; setPreviewTarget(target); setPostState(target === 'post-thanks' ? 'paid' : 'offer'); setActiveTab(target.startsWith('popup') ? 'popups' : target === 'checkout' ? 'checkout' : activeTab === 'popups' ? 'popups' : 'post'); }}>
-              <option value="checkout">Checkout</option><option value="post-thanks">/gracias · compra confirmada</option><option value="post">Post-compra · oferta inicial</option>{Object.entries(POPUP_PREVIEW_TARGETS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}<option value="post-downsell">Post-compra · una oportunidad más</option><option value="post-final">Post-compra · última oportunidad</option>
+              <option value="checkout">Checkout</option><option value="post-thanks">/post-purchase · sin oferta</option><option value="post">/post-purchase · oferta inicial</option>{Object.entries(POPUP_PREVIEW_TARGETS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}<option value="post-wheel">/post-purchase · ruleta</option><option value="post-downsell">/post-purchase · precio ganado</option><option value="post-final">/post-purchase · último descuento</option>
             </NativeSelect>}</Field>
             {previewTarget.startsWith('post') && <Field className="mt-3" label="Estado de post-compra">{ids => <NativeSelect {...ids} value={postState} onChange={event => setPostState(event.target.value)}>{Object.entries(PURCHASE_PREVIEW_STATES).filter(([key]) => previewTarget !== 'post-thanks' || RESULT_STATES.includes(key)).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</NativeSelect>}</Field>}
-            {previewTarget.startsWith('post') && previewTarget !== 'post-thanks' && <label className="mt-3 flex min-h-11 items-center gap-3 text-sm font-medium"><Switch aria-label="Mostrar la oferta como modal" checked={postAsModal} onCheckedChange={setPostAsModal} />Ver como modal</label>}
+            {previewTarget.startsWith('post') && previewTarget !== 'post-thanks' && <label className="mt-3 flex min-h-11 items-center gap-3 text-sm font-medium"><Switch aria-label="Mostrar la oferta como modal" checked={postAsModal} onCheckedChange={setPostAsModal} />Ver el modal sobre la página</label>}
             {previewTarget === 'checkout' && <Field className="mt-3" label="Estado del checkout">{ids => <NativeSelect {...ids} value={checkoutState} onChange={event => setCheckoutState(event.target.value)}>{Object.entries({ ready: 'Formulario listo', loadingSecure: 'Carga inicial', loading: 'Cargando medios', processing: 'Procesando pago', unavailable: 'Pagos deshabilitados', error: 'Error de confirmación', loadError: 'Error de carga', methodError: 'Error del medio', sessionError: 'Error al iniciar', changedError: 'Precio actualizado', emailError: 'Falta email', nameError: 'Falta nombre', exit: 'Popup al salir' }).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</NativeSelect>}</Field>}
           </div>
-          {preview ? <CheckoutFrame key={storeId} onPreviewExtras={ids => setSelections(current => ({ ...current, [storeId]: ids }))} previewRevision={previewRevision} view={preview} mode={mode} target={previewTarget} checkoutState={checkoutState} postState={postState} onPostStageChange={stage => setPreviewTarget({ offer: 'post', downsell: 'post-downsell', final: 'post-final' }[stage])} postAsModal={postAsModal} onSelectSection={openSection} /> : <p className="p-6 text-sm">La vista previa requiere un mercado con producto principal, traducción y precio.</p>}
+          {preview ? <CheckoutFrame key={storeId} onPreviewExtras={ids => setSelections(current => ({ ...current, [storeId]: ids }))} previewRevision={previewRevision} view={preview} mode={mode} target={previewTarget} checkoutState={checkoutState} postState={postState} onPostStageChange={stage => setPreviewTarget({ offer: 'post', wheel: 'post-wheel', downsell: 'post-downsell', final: 'post-final' }[stage])} postAsModal={postAsModal} onSelectSection={openSection} /> : <p className="p-6 text-sm">La vista previa requiere un mercado con producto principal, traducción y precio.</p>}
         </aside>}
       </div>
     </Tabs.Content>)}

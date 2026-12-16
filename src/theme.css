@@ -196,7 +196,7 @@
   --accent-foreground: var(--foreground);
 }
 
-/* /gracias and /soporte: always light, apart from the panel's theme. Their colors come from the
+/* /post-purchase and /soporte: always light, apart from the panel's theme. Their colors come from the
    checkout's palette (storefront purchase-pages.css). */
 .purchase-pages {
   color-scheme: light;

@@ -38,7 +38,10 @@ describe('post-purchase offer', () => {
     expect(second.deliveries.map(link => link.url)).toEqual([
       'https://files.example.com/main.pdf', 'https://files.example.com/bonus.pdf', 'https://files.example.com/post.pdf',
     ]);
-    expect((await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' })).postPurchaseOffer).toBeNull();
+    // The emails and the browser lead back to the first purchase: it hands over everything too.
+    const back = await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' });
+    expect(back.postPurchaseOffer).toBeNull();
+    expect(back.deliveries).toEqual(second.deliveries);
     await expect(startPost(t, 'cs_test_1')).rejects.toThrow();
     await expect(startPost(t, 'cs_test_3')).rejects.toThrow();
   });
@@ -77,6 +80,7 @@ describe('post-purchase offer', () => {
     await start(t);
     await sendWebhook(t, paidSession('cs_test_1', 2700));
     await startPost(t, 'cs_test_1');
+    await t.mutation(api.post_purchase.spin, { sessionId: 'cs_test_1' });
     await t.action(api.checkout.startPostPurchase, { parentSessionId: 'cs_test_1', attemptId: attempt(), via: 'path', downsell: true });
     await sendWebhook(t, paidSession('cs_test_2', 4700));
     await sendWebhook(t, paidSession('cs_test_3', 2350));

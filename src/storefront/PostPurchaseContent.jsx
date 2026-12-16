@@ -4,6 +4,7 @@ import { PageSkeleton } from '@/components/Field.jsx';
 import { usePreviewSection } from './PreviewEditing.jsx';
 import './purchase-pages.css';
 import './thank-you.css';
+import './post-purchase.css';
 import { useState } from 'react';
 import { ArrowDown, ArrowRight, BookOpen, LifeBuoy, Check, MessageCircle, Download, ExternalLink, Gift, Globe, LoaderCircle, MailWarning, PlusCircle, Receipt, Star } from 'lucide-react';
 import brand from '@/config/brandData.json';
@@ -158,6 +159,16 @@ function ThanksHero({ eyebrow, title, subtitle, main, preview, labels }) {
   </header>;
 }
 
+// Top of the page while there is an offer to show: the payment is confirmed and the accesses are
+// one tap away, in as little height as possible. The celebration's book lands on the cover.
+function ThanksStrip({ title, subtitle, main, labels }) {
+  return <header className="thanks-strip"><div className="purchase-container thanks-strip-inner">
+    <span className="thanks-strip-cover" data-celebration-target="cover">{main ? <DeliveryThumb link={main} group="main" /> : <span className="thanks-thumb" aria-hidden="true"><Check /></span>}<i aria-hidden="true"><Check /></i></span>
+    <div><h1>{title}</h1>{subtitle && <p>{subtitle}</p>}</div>
+    <a className="thanks-hero-secondary" href="#accesos" onClick={event => { event.preventDefault(); document.getElementById('accesos')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{labels.seeLinks}<ArrowDown aria-hidden="true" /></a>
+  </div></header>;
+}
+
 const ROLE_ORDER = { main: 0, bonus: 1, upsell: 2, post_purchase: 3 };
 
 // Ticket-like receipt: every item of the order, bonuses as «Free», and the total paid, with the
@@ -201,8 +212,9 @@ function SpamNotice({ language }) {
   </p>;
 }
 
-// `entrance` adds the page's entrance classes after the celebration (see ThankYou).
-export function PurchaseResult({ status = 'paid', presentation = {}, storeName, deliveries = [], order = null, emailed = true, preview = false, entrance = '', supportChat = null, children }) {
+// `entrance` adds the page's entrance classes after the celebration (see ThankYou). With `offer`,
+// the post-purchase offer is the page and the purchase moves to its sidebar.
+export function PurchaseResult({ status = 'paid', presentation = {}, storeName, deliveries = [], order = null, emailed = true, preview = false, entrance = '', supportChat = null, offer = null, children }) {
   const copy = postLabels(presentation);
   if (status !== 'paid') {
     const titles = { loading: 'loadingTitle', missing: 'missingTitle', pending: 'pendingTitle', needs_review: 'reviewTitle', refunded: 'refundedTitle', failed: 'failedTitle', expired: 'failedTitle' };
@@ -211,12 +223,26 @@ export function PurchaseResult({ status = 'paid', presentation = {}, storeName, 
       <PurchaseSection><div className="purchase-notice">{status === 'loading' ? <PageSkeleton label={copy.loadingTitle} /> : <p role="status">{copy[messages[status] ?? 'expiredText']}</p>}
         {['failed', 'expired'].includes(status) && <Link onClick={event => { if (preview) event.preventDefault(); }} className="purchase-open purchase-notice-action" to="..">{copy.back}<ArrowRight aria-hidden="true" /></Link>}
       </div>
-        {/* While the payment is confirmed the buyer has no accesses yet: same help as /gracias. */}
+        {/* While the payment is confirmed the buyer has no accesses yet: same help as once it is paid. */}
         {status === 'pending' && <SupportBand labels={copy} preview={preview} chat={supportChat} language={presentation.language} storeName={presentation.brandName || storeName} />}
         {status === 'pending' && brand.purchaseEmail && <SpamNotice language={presentation.language} />}</PurchaseSection>
     </PurchaseLanding>;
   }
   const main = groupDeliveries(deliveries)[0]?.links[0] ?? null;
+  const support = <SupportBand labels={copy} preview={preview} chat={supportChat} language={presentation.language} storeName={presentation.brandName || storeName} />;
+  const spam = brand.purchaseEmail && <SpamNotice language={presentation.language} />;
+  if (offer) return <PurchaseLanding preview={preview} presentation={presentation} storeName={storeName} className={`is-paid has-offer offer-page ${entrance}`}
+    hero={<ThanksStrip title={copy.paidTitle} subtitle={emailed ? copy.emailedText : copy.savedText} main={main} labels={copy} />}>
+    <div className="purchase-container offer-layout">
+      <div className="offer-layout-main">{offer}</div>
+      <div className="offer-layout-side">
+        <DeliveryLinks deliveries={deliveries} preview={preview} labels={copy} />
+        <OrderSummary order={order} labels={copy} />
+        {support}{spam}
+      </div>
+    </div>
+    {children}
+  </PurchaseLanding>;
   const hero = <ThanksHero eyebrow={copy.paidEyebrow} title={copy.paidTitle} subtitle={emailed ? copy.emailedText : copy.savedText} main={main} preview={preview} labels={copy} />;
   return <PurchaseLanding preview={preview} presentation={presentation} storeName={storeName} hero={hero} className={`is-paid ${entrance}`}>
     <div className="thanks-body"><div className="purchase-container">
@@ -224,8 +250,7 @@ export function PurchaseResult({ status = 'paid', presentation = {}, storeName, 
         <DeliveryLinks deliveries={deliveries} preview={preview} labels={copy} />
         <OrderSummary order={order} labels={copy} />
       </div>
-      <SupportBand labels={copy} preview={preview} chat={supportChat} language={presentation.language} storeName={presentation.brandName || storeName} />
-      {brand.purchaseEmail && <SpamNotice language={presentation.language} />}
+      {support}{spam}
     </div></div>
     {children}
   </PurchaseLanding>;

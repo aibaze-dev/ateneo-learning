@@ -1,4 +1,4 @@
-import { postLabels, postOptions, purchaseText } from '../../shared/purchase-copy.js';
+import { postLabels, postOptions, purchaseText, wheelCopy } from '../../shared/purchase-copy.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { checkoutTimeLeft } from '@/storefront/checkout-signals.js';
 import { ArrowRight, Check, LoaderCircle, LockKeyhole, Zap } from 'lucide-react';
@@ -11,7 +11,7 @@ import { Video } from './PurchaseVideo.jsx';
 import { postPurchaseStage } from './post-purchase-funnel.js';
 import { storefrontCopy } from '../../shared/storefront-copy.js';
 
-const PlainTitle = props => <h2 data-slot="dialog-title" className="text-2xl font-semibold tracking-tight" {...props} />;
+export const PlainTitle = props => <h2 data-slot="dialog-title" className="text-2xl font-semibold tracking-tight" {...props} />;
 function OfferTimer({ deadline, label }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -30,17 +30,19 @@ function OfferTimer({ deadline, label }) {
     {checkoutTimeLeft(deadline, now)}
   </div>;
 }
-const PlainDescription = ({ className = '', ...props }) => <p data-slot="dialog-description" className={`leading-7 text-muted-foreground ${className}`} {...props} />;
+export const PlainDescription = ({ className = '', ...props }) => <p data-slot="dialog-description" className={`leading-7 text-muted-foreground ${className}`} {...props} />;
 
 // Content of the post-purchase modal: the thank-you page shows it inside a dialog and the
 // panel preview inside a mock of that dialog. `payment` replaces the buttons once accepted.
-// `money` writes the prices; without it they are in `currency`, the store's.
-export default function PostPurchaseOfferCard({ offer, currency, money = amount => buyerAmount(amount, currency), stage, deadline, preview = false, previewState = 'offer', busy = false, error = '', canPurchase = false, onAccept, onDecline, payment = null, editorSection, Title = PlainTitle, Description = PlainDescription }) {
+// `money` writes the prices; without it they are in `currency`, the store's. `won`: the buyer comes
+// from the wheel, so the card opens with what it gave them.
+export default function PostPurchaseOfferCard({ offer, currency, money = amount => buyerAmount(amount, currency), stage, won = false, deadline, preview = false, previewState = 'offer', busy = false, error = '', canPurchase = false, onAccept, onDecline, payment = null, editorSection, Title = PlainTitle, Description = PlainDescription }) {
   const edit = usePreviewSection();
   const titleRef = useRef(null);
   const previousStage = useRef(stage);
+  // The wheel is another component: its result arrives with a new card, so it takes the focus too.
   useLayoutEffect(() => {
-    if (previousStage.current === stage) return;
+    if (previousStage.current === stage && !won) return;
     previousStage.current = stage;
     const heading = titleRef.current;
     const dialog = heading?.closest('[role="dialog"]');
@@ -48,7 +50,7 @@ export default function PostPurchaseOfferCard({ offer, currency, money = amount 
     heading.focus({ preventScroll: true });
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     dialog.scrollTo({ top: 0, behavior: reducedMotion ? 'instant' : 'smooth' });
-  }, [stage]);
+  }, [stage, won]);
   const { postPurchase: copy, postPurchaseVideo: video, postPurchaseBenefits: benefits } = postPurchaseContent(offer.content);
   const labels = postLabels(offer.content);
   const options = postOptions(offer.content);
@@ -56,18 +58,20 @@ export default function PostPurchaseOfferCard({ offer, currency, money = amount 
   const { price, percent } = postPurchaseStage(offer, stage);
   const discounted = stage !== 'offer';
   const final = stage === 'final';
-  const title = final ? copy.finalTitle || defaults.finalTitle : discounted ? copy.downsellTitle || offer.name : offer.name;
-  const subtitle = final ? copy.finalText : discounted ? copy.downsellText : offer.description;
+  const wheel = wheelCopy(offer.content?.language);
+  const title = won ? purchaseText(wheel, 'off', { porcentaje: percent }) : final ? copy.finalTitle || defaults.finalTitle : discounted ? copy.downsellTitle || offer.name : offer.name;
+  const subtitle = won ? wheel.saved : final ? copy.finalText : discounted ? copy.downsellText : offer.description;
   const ctaText = final ? copy.finalCtaText || defaults.finalCtaText : discounted ? copy.downsellCtaText || defaults.downsellCtaText : copy.ctaText || defaults.ctaText;
   const hasVideo = video.enabled && Boolean(videoSource(video.url));
   const showBenefits = !payment && benefits.enabled && benefits.items.length > 0;
-  const timer = deadline && <OfferTimer deadline={deadline} label={storefrontCopy(offer.content?.language).offerCountdown} />;
+  // Only at the full price: a discount already unlocked is saved on the purchase and does not run out.
+  const timer = deadline && !discounted && <OfferTimer deadline={deadline} label={storefrontCopy(offer.content?.language).offerCountdown} />;
 
   return <>
     <div {...edit(editorSection ?? (final ? 'postPurchaseFinal' : discounted ? 'postPurchaseDownsell' : 'postPurchase'))} className="space-y-2 pr-8">
       {copy.eyebrow && !discounted && <p className="text-xs font-bold tracking-widest text-primary uppercase">{copy.eyebrow}</p>}
-      {discounted && options.showDiscount && <p className="text-xs font-bold tracking-widest text-primary uppercase">{purchaseText(labels, 'discount', { porcentaje: percent })}</p>}
-      <Title ref={titleRef} tabIndex={-1}>{title}</Title>
+      {discounted && options.showDiscount && <p className="text-xs font-bold tracking-widest text-primary uppercase">{won ? wheel.won : purchaseText(labels, 'discount', { porcentaje: percent })}</p>}
+      <Title ref={titleRef} tabIndex={-1} {...(won ? { className: 'offer-won-title' } : {})}>{title}</Title>
       {subtitle ? <Description>{subtitle}</Description> : <Description className="sr-only">{labels.offerDescription}</Description>}
     </div>
     {preview && previewState === 'videoError' && !hasVideo && <p className="text-sm text-muted-foreground">Activá un video en Post-compra para revisar su mensaje de error.</p>}

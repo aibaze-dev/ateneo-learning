@@ -7,6 +7,7 @@ import { internalAction, internalMutation, internalQuery, query } from './lib/fu
 import type { Doc, Id, MutationCtx, QueryCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { emailKey } from './lib/buyer_email';
+import { optedOut } from './lib/opt_outs';
 import { purchaseContent } from './lib/purchase';
 import { resendSettings, sendEmail } from './lib/resend';
 import { nextDelivery } from './lib/email_delivery';
@@ -163,6 +164,7 @@ export const sendAutomatic = internalMutation({
     const store = await ctx.db.get(storeId);
     const reason = !last || await boughtOffer(ctx, storeId, key) ? 'status_changed'
       : !(await isSelling(ctx, store)) ? 'store_inactive'
+      : await optedOut(ctx, key) ? 'opted_out'
       : !resendSettings() ? 'not_configured'
       : Date.now() - lastEmailAt(previous) < AUTOMATIC_GAP_MS ? 'recent_email' : undefined;
     // The email is about the person's latest attempt, which may not be the one that started these.

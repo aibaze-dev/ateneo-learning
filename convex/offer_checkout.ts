@@ -8,7 +8,7 @@ import { offerSources, translationOf } from './lib/localize';
 import { resolveSale } from './lib/sale';
 import { cleanCheckoutColor } from '../shared/checkout-content.js';
 
-// The checkout of an offer: /checkout, /oferta, /gracias, their popups, the post-purchase offer
+// The checkout of an offer: /checkout, /oferta, /post-purchase, their popups, the post-purchase offer
 // and the color that paints them. It belongs to the offer, so it is edited and published once
 // and every market shows it in its own language.
 

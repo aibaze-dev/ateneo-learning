@@ -61,7 +61,10 @@ Los compradores no tienen cuenta: se representan con los datos de su compra.
 ### Post-compra y descuentos
 
 - **Sin cobro de un clic.** La oferta post-compra se paga con otro checkout normal y es otra orden, hija de la primera. Así, rechazarla, abandonarla o que falle su pago no invalida lo ya comprado.
-- **Al rechazar la post-compra se puede ofrecer el mismo producto con descuento** (downsell post-compra).
+- **La post-compra es la página, no solo un modal.** Después de pagar, `/post-purchase` vende el producto de post-compra y los entregables van al costado. Sin oferta, la página es solo la de los entregables. Motivo: casi todos cierran el primer modal.
+- **Al rechazarla aparece una ruleta con el descuento** (downsell post-compra). Por decisión del dueño cae siempre en el mismo premio. Es el número más alto de la rueda y ningún texto dice que el resultado sea al azar.
+- **El descuento ganado queda en la compra**, no en el navegador: vale al recargar y desde otro dispositivo.
+- **Dos emails a quien no la compró**: a las 24 h con el precio ganado (o la invitación a girar) y a las 48 h con el último descuento. Por eso ningún texto dice que el precio es «solo acá» o que termina al cerrar la ventana. Son promocionales: siempre llevan baja.
 - **Downsell del producto principal**: al intentar salir del checkout se ofrece el principal con sus bonos, sin extras, a un porcentaje de descuento. El importe lo calcula el servidor. El descuento es público mientras esté activo: quien conozca la dirección `/oferta` puede comprar con él.
 
 ### Órdenes y entrega
@@ -69,7 +72,7 @@ Los compradores no tienen cuenta: se representan con los datos de su compra.
 - **Los productos comprados se guardan dentro de la orden** (`orders.items`), sin tabla `orderItems`. Cada item conserva una copia de lo vendido; los bonos también quedan registrados. No reconstruir una compra histórica desde los precios actuales.
 - **Cobros y entregas en una sola tabla** (`transactions`), presentada en el panel como «Cobros y entregas». No crear `payments` y `entitlements` por separado.
 - **Entregables por idioma.** El comprador recibe los del idioma del mercado donde compró. Una app entrega el mismo link en todos.
-- **Los links no van en las respuestas públicas.** Se muestran con el `session_id` de Stripe de la compra, solo mientras el servidor tiene el pago confirmado, y también por email si el envío está configurado. No hay biblioteca de comprador.
+- **Los links no van en las respuestas públicas.** Se muestran con el `session_id` de Stripe de la compra (el navegador recuerda el último, como atajo), solo mientras el servidor tiene el pago confirmado, y también por email si el envío está configurado. No hay biblioteca de comprador.
 - Limitación conocida: una vez entregado un link externo, que se pueda compartir depende de los permisos del servicio de destino.
 
 ### Panel y acceso

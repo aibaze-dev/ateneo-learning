@@ -1,4 +1,4 @@
-/* Paid thank-you page (/gracias): a hero with the product as a book, the buyer's library
+/* Paid thank-you page (/post-purchase): a hero with the product as a book, the buyer's library
    and a receipt. The palette of the checkout: cream paper, warm ink and the accent. */
 .purchase-pages.purchase-landing.purchase-landing.is-paid { background: var(--purchase-paper); }
 
@@ -146,7 +146,7 @@
   .purchase-landing.is-paid *, .purchase-landing.is-paid *::before, .purchase-landing.is-paid *::after { animation: none !important; }
 }
 
-/* Support: a band under the library on /gracias, and the /soporte page with the same hero. */
+/* Support: a band under the library on /post-purchase, and the /soporte page with the same hero. */
 .support-band { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 18px; margin-top: 24px; padding: 22px clamp(20px, 3vw, 30px); }
 .support-band-icon, .support-hero-icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: var(--page-soft); color: var(--purchase-action); }
 .support-band-icon svg { width: 24px; height: 24px; }

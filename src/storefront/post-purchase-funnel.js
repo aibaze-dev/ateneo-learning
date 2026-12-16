@@ -1,11 +1,14 @@
 import { popupOptions } from '../../shared/purchase-copy.js';
 import { session, storageKeys } from './storage.js';
-// Steps of the post-purchase modal on the thank-you page. Pure, so the rules can be tested.
+// Steps of the post-purchase offer on the buyer's page (/post-purchase). Pure, so the rules can
+// be tested.
 //
-// First opening: offer → (declined) downsell, when the store set one → (declined) closed.
-// Each later opening, after the buyer comes back to the tab or the mouse leaves the page,
-// continues from the next step not seen yet, up to the last discount. After declining the
-// last discount the modal stays closed until the page is loaded again.
+// The page shows the offer at the best price the buyer unlocked (`offer.stage`, from the server):
+// `offer`, the full price; `downsell`, the wheel's discount; `final`, the last one, which comes
+// with the second email. Over it, a modal opens once at the full price and a «No» turns it into
+// the wheel. Whoever closes it without spinning finds the wheel on the page, and the modal comes
+// back on it when they return to the tab or the mouse leaves the page. Once there is a discount
+// the modal only opens to pay.
 
 export const REOPEN_LIMITS = { visibility: 1, mouse: 2 };
 
@@ -20,36 +23,33 @@ export function postOfferDeadline(sessionId) {
   return deadline;
 }
 
-export const initialFunnel = () => ({ declined: [], reopens: { visibility: 0, mouse: 0 } });
+export const initialFunnel = () => ({ reopens: { visibility: 0, mouse: 0 } });
 
-export function stagesFor(offer) {
-  const options = popupOptions(offer.content);
-  return ['offer', ...(options.postDownsell && offer.downsellPrice ? ['downsell'] : []), ...(options.postFinal ? ['final'] : [])];
+export const unlockedStage = offer => offer.stage ?? 'offer';
+
+// Whether the buyer still has a wheel to spin: the store set a discount and they have none yet.
+export const canSpin = offer => unlockedStage(offer) === 'offer' && popupOptions(offer.content).postDownsell && Boolean(offer.downsellPrice);
+
+// The step the modal opens on by itself, or null to leave the buyer with the page. Who comes from
+// an email already said no to the full price: they go to the wheel.
+export function openingStage(offer, fromEmail = false) {
+  if (unlockedStage(offer) !== 'offer') return null;
+  if (!fromEmail) return 'offer';
+  return canSpin(offer) ? 'wheel' : null;
 }
 
-// The next step that was not declined yet, or null when every step was declined.
-export function nextStage(offer, funnel) {
-  return stagesFor(offer).find(stage => !funnel.declined.includes(stage)) ?? null;
-}
+// What a «No» on `stage` leads to, or null to close the modal.
+export const afterDecline = (offer, stage) => stage === 'offer' && canSpin(offer) ? 'wheel' : null;
 
-// What happens after "No" on `stage`: the stage the modal moves to, or null to close.
-// On the first opening the last discount is kept for a later opening.
-export function afterDecline(offer, funnel, stage, reopened) {
-  const declined = funnel.declined.includes(stage) ? funnel.declined : [...funnel.declined, stage];
-  const next = nextStage(offer, { ...funnel, declined });
-  return { funnel: { ...funnel, declined }, stage: next && (reopened || next !== 'final') ? next : null };
-}
-
-// Whether a trigger may open the modal again, and the funnel with the use counted.
+// Whether a trigger may open the modal again, on the wheel, and the funnel with the use counted.
 export function claimReopen(offer, funnel, trigger) {
   const options = popupOptions(offer.content);
   if ((trigger === 'visibility' && !options.postOnReturn) || (trigger === 'mouse' && !options.postOnExit)) return null;
-  if (!nextStage(offer, funnel) || funnel.reopens[trigger] >= REOPEN_LIMITS[trigger]) return null;
+  if (!canSpin(offer) || funnel.reopens[trigger] >= REOPEN_LIMITS[trigger]) return null;
   return { ...funnel, reopens: { ...funnel.reopens, [trigger]: funnel.reopens[trigger] + 1 } };
 }
 
-// Each page load starts at the initial offer. Only the tab-return and mouse
-// reopen counts carry across loads for this purchase, including from older records.
+// The tab-return and mouse reopen counts carry across loads of this purchase's page.
 const memory = new Map();
 export const funnelStore = {
   read(sessionId) {
@@ -70,4 +70,12 @@ export function postPurchaseStage(offer, stage) {
   if (stage === 'final') return { price: offer.finalPrice, percent: offer.finalPercent };
   if (stage === 'downsell') return { price: offer.downsellPrice, percent: offer.downsellPercent };
   return { price: offer.price, percent: 0 };
+}
+
+// How far the wheel turns, in degrees, for the pointer at the top to end on slice `index`.
+// `random` (0 to 1) moves the stop inside the slice, never past its edges.
+export const WHEEL_TURNS = 6;
+export function wheelRotation(index, count, random = Math.random()) {
+  const slice = 360 / count;
+  return WHEEL_TURNS * 360 - (index * slice + slice / 2) + (random * 2 - 1) * slice * .2;
 }

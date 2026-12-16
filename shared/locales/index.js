@@ -7,7 +7,7 @@
 //                   translationNote (how the translation prompt names the language and a rule
 //                   of its own), noticeRegion (names and cities of the example purchase notices).
 //   storefront      loading and unavailable pages, and texts no seller edits.
-//   post            /gracias, the purchase email and the support form.
+//   post            /post-purchase, the purchase email and the support form.
 //   spamNotice, supportChat, supportReply, recovery, finalDiscount
 //                   fixed texts of the pages and emails after a purchase.
 //   quiz            fixed texts of the public quiz; `errors` follows the order of en.js.
@@ -17,6 +17,8 @@
 //   checkout, backPopup
 //                   fixed texts of the checkout (its exit pop-up included), of the discount
 //                   pop-ups and of /oferta.
+//   wheel           the discount wheel of the post-purchase offer.
+//   offerEmail      the two emails to who did not take that offer, and the page that stops them.
 //   sections        texts the checkout of an offer starts with and its seller may rewrite: the
 //                   headings of the post-purchase offer; and the label of the checkout's timer.
 import fr from './fr.js';

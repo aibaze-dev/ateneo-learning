@@ -1,10 +1,11 @@
-import { internalQuery, query } from './lib/functions';
+import { internalQuery, query, type Doc, type QueryCtx } from './lib/functions';
 import { v } from 'convex/values';
 import { requireAdmin } from './lib/permissions';
 import { liveDeliveries } from './lib/deliveries';
 import { emailKey } from './lib/buyer_email';
 import { marketName, offerName } from './lib/sale';
-import { buyerOrders } from './lib/buyer_orders';
+import { buyerOrders, hasBought } from './lib/buyer_orders';
+import { POST_OFFER_EMAIL_DELAYS_MS } from '../shared/post-purchase.js';
 
 // Whether the offer has a paid order whose buyer email matches (ignoring case and spaces), in
 // any of its stores. With `productId`, only an order that includes that product counts: an app
@@ -53,6 +54,21 @@ export const recentSales = query({
   },
 });
 
+// Each planned email and what happened to it; `status: null` until its time comes.
+async function postEmails(ctx: QueryCtx, order: Doc<'orders'>) {
+  const startedAt = order.postEmailsStartedAt;
+  if (startedAt === undefined) return null;
+  const rows = await ctx.db.query('postPurchaseEmails').withIndex('by_order', q => q.eq('orderId', order._id)).collect();
+  const children = await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', order._id)).collect();
+  return {
+    bought: hasBought(children),
+    emails: POST_OFFER_EMAIL_DELAYS_MS.map((delay: number, index: number) => {
+      const row = rows.find(row => row.step === index + 1);
+      return { dueAt: startedAt + delay, status: row?.delivery.status ?? null, error: row?.delivery.error ?? '', updatedAt: row?.delivery.updatedAt ?? null };
+    }),
+  };
+}
+
 // "Cobros y entregas" in the panel: the latest orders with their charge and links.
 export const list = query({
   args: { storeId: v.optional(v.id('stores')) },
@@ -83,6 +99,8 @@ export const list = query({
         deliveries: await liveDeliveries(ctx, order, transaction?.deliveries ?? []),
         charged: transaction?.charged ?? null,
         reviewReason: transaction?.reviewReason ?? null,
+        // The emails of the post-purchase offer, on the first purchase that started them.
+        postEmails: await postEmails(ctx, order),
         email: transaction?.email ? { status: transaction.email.status, error: transaction.email.error ?? '' } : null,
       };
     }));

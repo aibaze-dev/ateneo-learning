@@ -2,8 +2,8 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
 import { backend, signedIn, mockStripe, stripeEvent, sendWebhook, openStore, openCheckout, WEBHOOK_SECRET, ADMIN, rows, paidSession, startCheckout } from './helpers';
 import { watchBackIntent } from '../src/storefront/exit-intent.js';
-import { discountedPrice } from '../shared/post-purchase.js';
-import { afterDecline, claimReopen, initialFunnel, nextStage } from '../src/storefront/post-purchase-funnel.js';
+import { discountedPrice, WHEEL_WIN_INDEX, wheelSegments } from '../shared/post-purchase.js';
+import { afterDecline, canSpin, claimReopen, initialFunnel, openingStage, wheelRotation } from '../src/storefront/post-purchase-funnel.js';
 
 beforeEach(() => {
   vi.stubEnv('ADMIN_EMAILS', ADMIN);
@@ -28,6 +28,10 @@ async function campaign() {
 }
 
 const startPost = (t, extra = {}) => t.action(api.checkout.startPostPurchase, { parentSessionId: 'cs_test_1', attemptId: crypto.randomUUID(), via: 'path', ...extra });
+
+const spin = t => t.mutation(api.post_purchase.spin, { sessionId: 'cs_test_1' });
+// What the second email does (post_purchase_emails.ts), without waiting for it.
+const unlockFinal = t => t.run(async ctx => { const order = (await ctx.db.query('orders').collect()).find(row => !row.parentOrderId); await ctx.db.patch(order._id, { postFinalAt: Date.now() }); });
 
 describe('main product downsell', () => {
   it('publishes the discounted price only while the store has it on', async () => {
@@ -122,6 +126,9 @@ describe('post-purchase downsell', () => {
     expect((await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' })).postPurchaseOffer).toMatchObject({ price: 4700, downsellPercent: 30, downsellPrice: 3290 });
 
     await startPost(t);
+    // The browser cannot ask for a discount nobody unlocked.
+    await expect(startPost(t, { downsell: true })).rejects.toThrow(/todavía no está disponible/);
+    expect(await spin(t)).toEqual({ percent: 30 });
     await startPost(t, { downsell: true });
     expect(stripe.requests.slice(1).map(request => request.body['line_items[0][price_data][unit_amount]'])).toEqual(['4700', '3290']);
     const [, regular, discounted] = await rows(t, 'orders');
@@ -139,7 +146,62 @@ describe('post-purchase downsell', () => {
     const offer = (await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' })).postPurchaseOffer;
     expect(offer).toMatchObject({ price: 4700 });
     expect(offer.downsellPrice).toBeUndefined();
+    await expect(spin(t)).rejects.toThrow();
     await expect(startPost(t, { downsell: true })).rejects.toThrow();
+  });
+});
+
+describe('the wheel', () => {
+  it('keeps the discount on the purchase, once, for any device that opens it', async () => {
+    const { t } = await campaign();
+    mockStripe();
+    await startCheckout(t);
+    await expect(spin(t)).rejects.toThrow();
+    await sendWebhook(t, paidSession('cs_test_1', 2700));
+    const stage = async () => (await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' })).postPurchaseOffer.stage;
+    expect(await stage()).toBe('offer');
+    await spin(t);
+    expect(await stage()).toBe('downsell');
+    const { postSpunAt } = (await rows(t, 'orders'))[0];
+    await spin(t);
+    expect((await rows(t, 'orders'))[0].postSpunAt).toBe(postSpunAt);
+    await unlockFinal(t);
+    expect(await stage()).toBe('final');
+    await expect(t.mutation(api.post_purchase.spin, { sessionId: 'preview' })).rejects.toThrow();
+  });
+
+  it('cannot be spun while the checkout has it off, and a discount already won stays', async () => {
+    const { t, admin, offerId } = await campaign();
+    const publish = async on => {
+      await admin.mutation(api.offer_checkout.saveDraft, { offerId, content: { popupOptions: { postDownsell: on } } });
+      await admin.mutation(api.offer_checkout.publish, { offerId });
+    };
+    mockStripe();
+    await startCheckout(t);
+    await sendWebhook(t, paidSession('cs_test_1', 2700));
+    await publish(false);
+    await expect(spin(t)).rejects.toThrow();
+    await publish(true);
+    await spin(t);
+    await publish(false);
+    await expect(startPost(t, { downsell: true })).resolves.toBeTruthy();
+  });
+
+  it('never shows a number above the one it stops at', () => {
+    expect(wheelSegments(50)).toEqual([10, 25, 5, 50, 15, 30, 20, 40]);
+    for (let percent = 1; percent <= 90; percent++) {
+      const segments = wheelSegments(percent);
+      expect(segments[WHEEL_WIN_INDEX]).toBe(percent);
+      expect(segments.every(value => Number.isInteger(value) && value >= 1 && value <= percent)).toBe(true);
+    }
+  });
+
+  it('always stops inside the winning slice', () => {
+    for (const random of [0, .5, 1]) {
+      // The slice under the pointer once the wheel turned that far.
+      const at = ((-wheelRotation(WHEEL_WIN_INDEX, 8, random) % 360) + 360) % 360;
+      expect(Math.floor(at / 45)).toBe(WHEEL_WIN_INDEX);
+    }
   });
 });
 
@@ -209,7 +271,10 @@ describe('post-purchase last discount', () => {
     await sendWebhook(t, paidSession('cs_test_1', 2700));
     expect((await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' })).postPurchaseOffer).toMatchObject({ finalPercent: 40, finalPrice: 2820 });
 
+    await spin(t);
     await startPost(t, { downsell: true });
+    await expect(startPost(t, { downsell: true, finalDownsell: true })).rejects.toThrow();
+    await unlockFinal(t);
     await startPost(t, { downsell: true, finalDownsell: true });
     // Asking again for the same step reuses its pending order.
     await startPost(t, { downsell: true, finalDownsell: true });
@@ -225,6 +290,7 @@ describe('post-purchase last discount', () => {
     await startCheckout(t);
     await sendWebhook(t, paidSession('cs_test_1', 2700));
     expect((await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' })).postPurchaseOffer).toMatchObject({ finalPercent: 10, finalPrice: 4230 });
+    await unlockFinal(t);
     await startPost(t, { downsell: true, finalDownsell: true });
     expect((await rows(t, 'orders')).find(order => order.finalDownsell)).toMatchObject({ total: 4230 });
   });
@@ -239,44 +305,40 @@ describe('post-purchase last discount', () => {
   });
 });
 
-describe('post-purchase modal steps', () => {
-  const withDownsell = { price: 4700, downsellPrice: 3290, finalPrice: 2820 };
-  const withoutDownsell = { price: 4700, finalPrice: 4230 };
+describe('post-purchase page steps', () => {
+  const withWheel = { price: 4700, downsellPrice: 3290, downsellPercent: 30, finalPrice: 2820 };
+  const withoutWheel = { price: 4700, finalPrice: 4230 };
 
-  it('moves from the offer to the downsell, then closes and keeps the last discount for later', () => {
-    let funnel = initialFunnel();
-    expect(nextStage(withDownsell, funnel)).toBe('offer');
-    let result = afterDecline(withDownsell, funnel, 'offer', false);
-    expect(result.stage).toBe('downsell');
-    result = afterDecline(withDownsell, result.funnel, 'downsell', false);
-    expect(result.stage).toBeNull();
-    funnel = claimReopen(withDownsell, result.funnel, 'visibility');
-    expect(nextStage(withDownsell, funnel)).toBe('final');
-    result = afterDecline(withDownsell, funnel, 'final', true);
-    expect(result.stage).toBeNull();
-    expect(claimReopen(withDownsell, result.funnel, 'mouse')).toBeNull();
+  it('opens on the full price, and a «No» leads to the wheel', () => {
+    expect(openingStage(withWheel)).toBe('offer');
+    expect(afterDecline(withWheel, 'offer')).toBe('wheel');
+    expect(afterDecline(withWheel, 'wheel')).toBeNull();
+    expect(afterDecline({ ...withWheel, stage: 'downsell' }, 'downsell')).toBeNull();
   });
 
-  it('shows the last discount right after the downsell when the modal was reopened', () => {
-    const funnel = claimReopen(withDownsell, { ...initialFunnel(), declined: ['offer'] }, 'mouse');
-    expect(nextStage(withDownsell, funnel)).toBe('downsell');
-    expect(afterDecline(withDownsell, funnel, 'downsell', true).stage).toBe('final');
+  it('closes after a «No» when the store set no discount', () => {
+    expect(openingStage(withoutWheel)).toBe('offer');
+    expect(afterDecline(withoutWheel, 'offer')).toBeNull();
+    expect(claimReopen(withoutWheel, initialFunnel(), 'visibility')).toBeNull();
   });
 
-  it('goes straight to the last discount when the store set no downsell', () => {
-    const first = afterDecline(withoutDownsell, initialFunnel(), 'offer', false);
-    expect(first.stage).toBeNull();
-    expect(nextStage(withoutDownsell, claimReopen(withoutDownsell, first.funnel, 'visibility'))).toBe('final');
+  it('leaves who already has a discount with the page, and takes who comes from an email to the wheel', () => {
+    for (const stage of ['downsell', 'final']) {
+      expect(openingStage({ ...withWheel, stage })).toBeNull();
+      expect(canSpin({ ...withWheel, stage })).toBe(false);
+      expect(claimReopen({ ...withWheel, stage }, initialFunnel(), 'mouse')).toBeNull();
+    }
+    expect(openingStage(withWheel, true)).toBe('wheel');
+    expect(openingStage(withoutWheel, true)).toBeNull();
   });
 
   it('reopens once when the buyer comes back to the tab and twice when the mouse leaves', () => {
-    let funnel = { ...initialFunnel(), declined: ['offer'] };
-    funnel = claimReopen(withDownsell, funnel, 'visibility');
-    expect(claimReopen(withDownsell, funnel, 'visibility')).toBeNull();
-    funnel = claimReopen(withDownsell, funnel, 'mouse');
-    funnel = claimReopen(withDownsell, funnel, 'mouse');
+    let funnel = claimReopen(withWheel, initialFunnel(), 'visibility');
+    expect(claimReopen(withWheel, funnel, 'visibility')).toBeNull();
+    funnel = claimReopen(withWheel, funnel, 'mouse');
+    funnel = claimReopen(withWheel, funnel, 'mouse');
     expect(funnel.reopens).toEqual({ visibility: 1, mouse: 2 });
-    expect(claimReopen(withDownsell, funnel, 'mouse')).toBeNull();
+    expect(claimReopen(withWheel, funnel, 'mouse')).toBeNull();
   });
 });
 

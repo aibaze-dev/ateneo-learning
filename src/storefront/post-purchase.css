@@ -1,0 +1,101 @@
+/* The buyer's page while there is a post-purchase offer: the offer is the page, and the purchase
+   (accesses, receipt, support) sits beside it. Also the wheel of its modal. The palette is the
+   checkout's: shared/purchase-theme.js. */
+
+/* Top: payment confirmed, in as little height as possible. */
+.thanks-strip { padding: 20px 0; color: var(--purchase-cta-text); background: linear-gradient(125deg, var(--purchase-banner-start), var(--purchase-banner-mid) 52%, var(--purchase-cta-end)); }
+.thanks-strip-inner { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 20px; }
+.purchase-pages.purchase-landing .thanks-strip h1 { color: inherit; font-size: clamp(20px, 2.4vw, 26px); line-height: 1.2; text-align: left; }
+.purchase-pages.purchase-landing .thanks-strip p { margin-top: 4px; color: inherit; font-size: 14px; line-height: 1.5; opacity: .95; }
+.thanks-strip .thanks-hero-secondary { min-height: 46px; padding: 0 18px; font-size: 14px; }
+.thanks-strip-cover { position: relative; }
+.thanks-strip-cover i { position: absolute; right: -8px; bottom: -6px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: white; color: var(--purchase-action); box-shadow: 0 4px 10px color-mix(in srgb, var(--purchase-ink) 25%, transparent); }
+.thanks-strip-cover i svg { width: 14px; height: 14px; stroke-width: 3.4; }
+
+.purchase-pages.purchase-landing .offer-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; align-items: start; gap: 28px; width: min(calc(100% - 48px), 1180px); max-width: 1180px; padding-block: 36px 72px; }
+.offer-layout-side { display: grid; gap: 20px; min-width: 0; }
+
+/* The same cards of the page without an offer, in a narrow column. */
+.offer-layout-side .thanks-library { padding: 22px; scroll-margin-top: 16px; }
+.purchase-pages.purchase-landing .offer-layout-side .thanks-card-head h2 { font-size: 22px; }
+.offer-layout-side .thanks-group { margin-top: 18px; }
+.offer-layout-side .thanks-row, .offer-layout-side .thanks-row.is-main { grid-template-columns: 48px minmax(0, 1fr); gap: 12px; }
+.offer-layout-side .thanks-row.is-main { margin-inline: -10px; padding: 14px 10px; }
+.offer-layout-side .thanks-row.is-main .thanks-thumb { width: 48px; height: 48px; }
+.offer-layout-side .thanks-row.is-main .thanks-thumb.is-cover { height: 66px; }
+.offer-layout-side .thanks-row strong, .offer-layout-side .thanks-row.is-main strong { font-size: 15px; }
+.offer-layout-side .thanks-row .purchase-actions { grid-column: 1 / -1; }
+.offer-layout-side .thanks-row .purchase-actions > * { flex: 1 1 120px; }
+.offer-layout-side .thanks-receipt { position: relative; top: 0; }
+.offer-layout-side .support-band { display: grid; grid-template-columns: auto minmax(0, 1fr); margin-top: 0; }
+.offer-layout-side .support-band .purchase-open { grid-column: 1 / -1; justify-content: center; }
+.offer-layout-side .spam-notice { margin-top: 0; }
+
+/* The offer. */
+.offer-pitch { display: grid; gap: 26px; padding: clamp(22px, 3.6vw, 40px); }
+.purchase-pages.purchase-landing .offer-pitch h2 { margin: 12px 0 0; color: var(--page-ink); font-size: clamp(28px, 3.8vw, 42px); line-height: 1.08; text-align: left; text-wrap: balance; }
+.offer-pitch .purchase-video :is(iframe, video) { justify-self: center; aspect-ratio: var(--vsl-ratio, 16 / 9); width: min(100%, calc(70vh * var(--vsl-ratio, 1.7778))); }
+.offer-pitch-body { display: grid; grid-template-columns: minmax(0, 240px) minmax(0, 1fr); align-items: start; gap: 30px; }
+.offer-pitch-body.is-plain { grid-template-columns: minmax(0, 1fr); }
+.offer-pitch-cover { width: 100%; height: auto; border-radius: 4px 14px 14px 4px; box-shadow: 0 26px 44px -18px color-mix(in srgb, var(--purchase-ink) 45%, transparent); }
+.offer-pitch-buy { display: grid; gap: 16px; }
+.purchase-pages.purchase-landing .offer-pitch-text { color: var(--page-ink); font-size: 16px; line-height: 1.7; white-space: pre-line; }
+.purchase-pages.purchase-landing .offer-pitch-won { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--purchase-edge); border-radius: 16px; background: var(--purchase-cream); color: var(--page-ink); font-size: 14px; line-height: 1.5; }
+.offer-pitch-won svg { flex: none; width: 24px; height: 24px; color: var(--purchase-action); }
+.offer-pitch-won strong { display: block; color: var(--purchase-action); font-size: 20px; font-weight: 900; line-height: 1.2; }
+.purchase-pages.purchase-landing .offer-pitch-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; color: var(--page-ink); }
+.offer-pitch-price del { color: var(--page-muted); font-size: 20px; }
+.offer-pitch-price strong { font-size: clamp(38px, 5vw, 50px); font-weight: 900; line-height: 1; letter-spacing: -.03em; }
+.purchase-pages.purchase-landing .offer-pitch-trust { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; color: var(--page-muted); font-size: 13px; }
+.offer-pitch-trust span { display: inline-flex; align-items: center; gap: 5px; }
+.offer-pitch-trust svg { width: 14px; height: 14px; }
+.purchase-pages.purchase-landing .offer-pitch-note { color: var(--page-muted); font-size: 13px; text-align: center; }
+.offer-pitch-benefits { padding-top: 26px; border-top: 1px solid var(--page-border); }
+.purchase-pages.purchase-landing .offer-pitch-benefits h3 { color: var(--page-ink); font-size: 20px; text-align: left; }
+.purchase-pages.purchase-landing .offer-pitch-benefits > p { margin-top: 6px; color: var(--page-muted); }
+.offer-pitch-benefits ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px 24px; margin-top: 18px; }
+.offer-pitch-benefits li { display: flex; gap: 10px; color: var(--page-ink); font-size: 15px; line-height: 1.45; }
+.offer-pitch-benefits li svg { flex: none; width: 20px; height: 20px; margin-top: 1px; color: var(--purchase-action); stroke-width: 3; }
+.offer-pitch-benefits small { display: block; margin-top: 2px; color: var(--page-muted); font-size: 14px; }
+.offer-pitch-wheel { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 18px; padding: 20px; border: 1.5px dashed var(--purchase-edge); border-radius: 20px; background: var(--purchase-cream); }
+.purchase-pages.purchase-landing .offer-pitch-wheel h3 { color: var(--page-ink); text-align: left; }
+.purchase-pages.purchase-landing .offer-pitch-wheel p { margin-top: 2px; color: var(--page-muted); font-size: 14px; }
+
+/* Each step of the modal moves the focus to its title, for screen readers: it is not a control. */
+.offer-dialog [data-slot='dialog-title']:focus { outline: none; }
+
+/* The wheel: eight slices of 45°, in tones of the action color, so the numbers read on all. */
+.offer-wheel-disc, .offer-pitch-wheel-icon {
+  --slice-a: var(--purchase-action); --slice-b: color-mix(in srgb, var(--purchase-action) 74%, #0a0a0a);
+  background: repeating-conic-gradient(#ffffff59 0deg .8deg, transparent .8deg 45deg), repeating-conic-gradient(var(--slice-a) 0deg 45deg, var(--slice-b) 45deg 90deg);
+}
+.offer-pitch-wheel-icon { width: 56px; height: 56px; border: 3px solid white; border-radius: 50%; box-shadow: 0 0 0 2px var(--purchase-edge); }
+.offer-wheel { display: grid; gap: 20px; text-align: center; }
+.offer-wheel-hook { color: var(--purchase-action); font-size: 18px; font-weight: 850; line-height: 1.3; }
+.offer-wheel-frame { position: relative; width: min(300px, 74vw); aspect-ratio: 1; margin: 6px auto 4px; }
+.offer-wheel-disc { position: absolute; inset: 0; border: 7px solid white; border-radius: 50%; box-shadow: 0 0 0 3px var(--purchase-action), 0 18px 40px -12px color-mix(in srgb, var(--purchase-ink) 45%, transparent); transition: transform 5s cubic-bezier(.12, .72, .08, 1); }
+.offer-wheel-slice { position: absolute; inset: 0; display: flex; justify-content: center; padding-top: 9%; color: var(--purchase-on-action); font-size: 18px; line-height: 1; }
+.offer-wheel-slice b { font-weight: 900; }
+.offer-wheel-pointer { position: absolute; top: -12px; left: 50%; z-index: 2; width: 30px; height: 30px; background: var(--purchase-ink); clip-path: polygon(0 0, 100% 0, 50% 100%); transform: translateX(-50%); }
+.offer-wheel-hub { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; width: 60px; height: 60px; margin: auto; border-radius: 50%; background: white; color: var(--purchase-action); box-shadow: 0 0 0 3px var(--purchase-action); }
+.offer-wheel-hub svg { width: 26px; height: 26px; }
+.offer-dialog [data-slot='dialog-title'].offer-won-title { color: var(--purchase-action); font-size: clamp(42px, 11vw, 56px); font-weight: 900; line-height: 1.02; letter-spacing: -.03em; }
+
+.purchase-landing.is-entering .offer-pitch { animation: thanks-rise 650ms 150ms cubic-bezier(.2, 1.1, .4, 1) both; }
+.purchase-landing.is-entering .offer-layout-side > * { animation: thanks-rise 650ms 300ms cubic-bezier(.2, 1.1, .4, 1) both; }
+
+@media (max-width: 960px) {
+  .purchase-pages.purchase-landing .offer-layout { grid-template-columns: minmax(0, 1fr); gap: 22px; width: min(calc(100% - 32px), 720px); padding-block: 22px 56px; }
+}
+@media (max-width: 640px) {
+  .thanks-strip { padding: 16px 0; }
+  .thanks-strip-inner { grid-template-columns: auto minmax(0, 1fr); gap: 14px 18px; }
+  .thanks-strip .thanks-hero-secondary { grid-column: 1 / -1; width: 100%; }
+  .offer-pitch-body { grid-template-columns: minmax(0, 1fr); }
+  .offer-pitch-cover { justify-self: center; width: min(140px, 45%); }
+  .offer-pitch-wheel { grid-template-columns: auto minmax(0, 1fr); }
+  .offer-pitch-wheel > [data-slot='button'] { grid-column: 1 / -1; width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .offer-wheel-disc { transition-duration: .01ms; }
+}

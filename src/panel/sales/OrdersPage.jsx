@@ -6,6 +6,7 @@ import OrderStatusBadge from '@/components/OrderStatusBadge.jsx';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState, PageSkeleton } from '@/components/Field.jsx';
 import { usePanelContext } from '../PanelContext.jsx';
+import { EMAIL_STATES, emailState } from './recovery-status.js';
 import { PRODUCT_ROLE } from '../products/product-roles.js';
 
 const STATUS_FILTERS = { paid: 'Pagadas', pending: 'Pendientes', refunded: 'Reembolsadas', all: 'Todas' };
@@ -13,6 +14,16 @@ const REVIEW_REASONS = { amount: ' y no coincide con la orden', duplicate: ' por
 
 // Campaign and ad of the link that brought the buyer, when the order has them.
 const campaignLabel = attribution => attribution ? [attribution.campaign || attribution.campaignId, attribution.content || attribution.adId].filter(Boolean).join(' › ') || attribution.source || '' : '';
+
+// The two emails to who did not take the post-purchase offer (convex/post_purchase_emails.ts).
+const POST_EMAIL_NAMES = ['a las 24 h', 'a las 48 h'];
+function PostEmails({ data }) {
+  const [now] = useState(() => Date.now());
+  return <ul className="mt-2 space-y-0.5 text-xs text-muted-foreground" aria-label="Emails de la oferta post-compra">{data.emails.map((email, index) => {
+    const { id, detail } = emailState(email, data, now);
+    return <li key={index}>Post-compra {POST_EMAIL_NAMES[index]}: {EMAIL_STATES[id].label.toLowerCase()}{detail && ` (${detail})`}</li>;
+  })}</ul>;
+}
 
 export default function OrdersPage() {
   const { store } = usePanelContext();
@@ -46,7 +57,8 @@ export default function OrdersPage() {
           <TableCell className="min-w-44">{order.buyer?.email
             ? <>{order.buyer.name && <span className="block">{order.buyer.name}</span>}<span className="block text-xs break-all text-muted-foreground">{order.buyer.email}</span></>
             : <span className="text-muted-foreground">Sin datos todavía</span>}
-            {order.email && <span className="mt-1 block text-xs text-muted-foreground">{order.status === 'needs_review' ? 'Aviso a administradores' : EMAIL_LABELS[order.email.status]}{order.email.status !== 'sent' && order.email.status !== 'pending' && EMAIL_ERRORS[order.email.error] ? `: ${EMAIL_ERRORS[order.email.error]}` : ''}</span>}</TableCell>
+            {order.email && <span className="mt-1 block text-xs text-muted-foreground">{order.status === 'needs_review' ? 'Aviso a administradores' : EMAIL_LABELS[order.email.status]}{order.email.status !== 'sent' && order.email.status !== 'pending' && EMAIL_ERRORS[order.email.error] ? `: ${EMAIL_ERRORS[order.email.error]}` : ''}</span>}
+            {order.postEmails && <PostEmails data={order.postEmails} />}</TableCell>
           <TableCell className="min-w-64">
             <ul className="space-y-1">{order.items.map((item, index) => <li key={index}>{item.name} <span className="text-xs text-muted-foreground">· {PRODUCT_ROLE[item.role]?.short}{item.price > 0 && ` · ${formatMoney(item.price, order.currency)}`}</span></li>)}</ul>
             {order.deliveries.length > 0 && <details className="mt-2">

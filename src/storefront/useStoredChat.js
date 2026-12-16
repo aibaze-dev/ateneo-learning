@@ -3,7 +3,7 @@ import { useQuery } from 'convex/react';
 import { api } from '@/lib/api.js';
 import { readChat } from './support-chat.js';
 
-// The support conversation this browser has with the store, for /gracias: null without one
+// The support conversation this browser has with the store, for /post-purchase: null without one
 // (or while it loads), otherwise whether the store's message is the latest.
 export function useStoredChat(subdomain) {
   const [chat] = useState(() => (subdomain ? readChat(subdomain) : ''));

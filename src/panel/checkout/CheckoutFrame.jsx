@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 import { PostPurchasePreview } from './PostPurchasePreview.jsx';
 import { POST_PURCHASE_PREVIEW_STAGES } from '../../../shared/post-purchase.js';
 
-// The checkout's editor preview: /checkout, its popups, /gracias and the post-purchase offer.
+// The checkout's editor preview: /checkout, its popups and /post-purchase.
 // A separate viewport makes it use the exact public mobile/desktop styles.
 const DOCUMENT = '<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="preview-root"></div></body></html>';
 export default function CheckoutFrame({ view, mode, target = 'checkout', previewRevision = 0, checkoutState = 'ready', postState = 'offer', postAsModal = true, onPostStageChange, onPreviewExtras, onSelectSection }) {

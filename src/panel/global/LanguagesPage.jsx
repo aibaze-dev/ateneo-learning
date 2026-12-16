@@ -28,7 +28,7 @@ export function LanguagesView({ stores }) {
   return <div className="space-y-8">
     <header>
       <h1 className="text-3xl font-semibold tracking-tight">Idiomas</h1>
-      <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Cada mercado vende en un idioma. Los textos fijos del checkout, los pop-ups, /gracias, el quiz, el soporte y los emails ya están escritos en cada uno y siguen al idioma del mercado.</p>
+      <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Cada mercado vende en un idioma. Los textos fijos del checkout, los pop-ups, /post-purchase, el quiz, el soporte y los emails ya están escritos en cada uno y siguen al idioma del mercado.</p>
     </header>
 
     <section className="dashboard-card" aria-labelledby="languages-status">

@@ -29,7 +29,7 @@ Una **oferta** se arma una sola vez: productos (principal, bonos, extras, post-c
 Antes de escribir una constante, una validación o un helper, buscá si ya existe. Estos módulos son la única fuente de lo que nombran; lo nuevo del mismo tipo se suma ahí:
 
 - `shared/limits.js`: límites y formatos que valida el servidor y muestran los formularios (productos por rol, entregables, descuentos, largos, email, color).
-- `convex/lib/sold.ts`: qué vende un mercado. `convex/lib/buyer_orders.ts`: cuándo alguien «ya compró». `convex/lib/email_delivery.ts`: reintentos de email. Los enums los exporta `convex/schema.ts`.
+- `convex/lib/sold.ts`: qué vende un mercado. `convex/lib/buyer_orders.ts`: cuándo alguien «ya compró». `convex/lib/post_purchase.ts`: qué precio de la post-compra desbloqueó un comprador. `convex/lib/opt_outs.ts`: quién se dio de baja de las promociones. `convex/lib/email_origin.ts`: si una venta la trajo un email automático. `convex/lib/email_delivery.ts`: reintentos de email. Los enums los exporta `convex/schema.ts`.
 - `convex/lib/email_templates.ts`: el HTML de todos los emails, con un solo armazón, pie y paleta.
 - `src/lib/panel-routes.js`: todas las direcciones del panel (rutas, menú y links salen de ahí). `src/lib/format.js`: números, fechas e importes del panel, en un solo locale; nadie más llama a `Intl`.
 - `src/panel/products/product-roles.js`: nombres e íconos de los roles de producto. `src/panel/offer/market-status.js`: si un mercado vende y qué le falta; el texto de cada problema es el del servidor.
@@ -39,7 +39,7 @@ Antes de escribir una constante, una validación o un helper, buscá si ya exist
 ## Reglas que no se rompen
 
 - **Textos del comprador**: todo texto que lee un comprador vive en `shared/locales/` (un archivo por idioma) y se muestra en el idioma del mercado. Nada escrito en el JSX ni en un solo idioma. Para sumar un texto o un idioma, seguí «Agregar un idioma de tienda» del README.
-- **Colores de las páginas de compra**: checkout, `/oferta`, `/gracias`, sus pop-ups y los mails salen de la paleta que arma `shared/purchase-theme.js` a partir del color del checkout de la oferta. Ningún color de marca va fijo en CSS; el color por defecto es `checkoutColor` de `brandData.json`. Solo quedan fijos el verde (incluido) y el rojo (avisos).
+- **Colores de las páginas de compra**: checkout, `/oferta`, `/post-purchase`, sus pop-ups y los mails salen de la paleta que arma `shared/purchase-theme.js` a partir del color del checkout de la oferta. Ningún color de marca va fijo en CSS; el color por defecto es `checkoutColor` de `brandData.json`. Solo quedan fijos el verde (incluido) y el rojo (avisos).
 - **Precios**: se cargan en la moneda base (`BASE_CURRENCY`) y al visitante se le muestra y se le cobra en la suya. La regla está en `shared/local-prices.js` y en el navegador se usa por `src/storefront/visitor-prices.js`. No calcules precios locales en otro lado. El navegador dice qué quiere comprar; el importe lo decide el servidor.
 - **Acceso**: el registro está cerrado y registrarse nunca otorga administración. El panel depende de la lista `ADMIN_EMAILS`. Toda función privada llama `requireAdmin` (`convex/lib/permissions.ts`) o `requireUser` (`convex/auth.ts`) y valida en el servidor. En React, esperá `useConvexAuth().isAuthenticated` antes de consultar datos privados.
 - **Métricas del panel**: personas únicas, no visitas ni sesiones.

@@ -95,7 +95,7 @@ describe('checkout', () => {
       mode: 'payment', ui_mode: 'embedded_page', client_reference_id: order._id,
       'line_items[0][price_data][unit_amount]': '2700', 'line_items[0][price_data][currency]': 'usd',
       'line_items[1][price_data][unit_amount]': '500',
-      return_url: 'https://auth-test.convex.site/l/inversion/gracias?session_id={CHECKOUT_SESSION_ID}',
+      return_url: 'https://auth-test.convex.site/l/inversion/post-purchase?session_id={CHECKOUT_SESSION_ID}',
     });
     expect(body['line_items[2][quantity]']).toBeUndefined();
     expect(headers['Idempotency-Key']).toBe(`order-${order._id}`);
@@ -134,7 +134,7 @@ describe('checkout', () => {
     const { t } = await campaign();
     const stripe = mockStripe();
     await t.action(api.checkout.start, { subdomain: 'inversion', upsellProductIds: [], attemptId: attempt(), via: 'subdomain' });
-    expect(stripe.requests[0].body.return_url).toBe('https://inversion.auth-test.convex.site/gracias?session_id={CHECKOUT_SESSION_ID}');
+    expect(stripe.requests[0].body.return_url).toBe('https://inversion.auth-test.convex.site/post-purchase?session_id={CHECKOUT_SESSION_ID}');
   });
 
   it('rejects extras that are not part of the offer, repeated extras and unknown arguments', async () => {

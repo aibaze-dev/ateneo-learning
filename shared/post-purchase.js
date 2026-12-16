@@ -11,7 +11,7 @@ export const POST_PURCHASE_CONTENT = withDefaultTexts({
     downsellTitle: '',
     downsellText: '',
     downsellCtaText: '',
-    // Last step: the lowest price of the whole offer. After a "No" the modal never comes back.
+    // The lowest price of the whole offer, unlocked with the second email.
     finalTitle: '',
     finalText: '',
     finalCtaText: '',
@@ -37,8 +37,32 @@ export function finalPostPurchasePercent(postPurchase = {}) {
   return finalDiscountPercent(postPurchase.downsellPercent ?? 0);
 }
 
+// The page a buyer lands on after paying: their delivery and the post-purchase offer. It was
+// /gracias, which still redirects here (Storefront.jsx).
+export const POST_PURCHASE_PATH = 'post-purchase';
+// What the links of the emails add to that address: the page skips the celebration, and the order
+// paid from there is marked as brought by the email.
+export const FROM_EMAIL = { from: 'email' };
+export const openedFromEmail = params => params.get('from') === FROM_EMAIL.from;
+// The page that stops the promotional emails.
+export const UNSUBSCRIBE_PATH = 'baja';
+
+// The two emails to whoever did not take the offer, counted from the first payment. The second
+// one brings the last discount (finalPostPurchasePercent).
+export const POST_OFFER_EMAIL_DELAYS_MS = [24 * 3_600_000, 48 * 3_600_000];
+
+// The wheel shown after a «No». It always stops at the store's post-purchase discount, which is
+// the highest number on it: the others are fractions of it, so nobody sees a better prize go by.
+export const WHEEL_WIN_INDEX = 3;
+const WHEEL_FRACTIONS = [.2, .5, .1, 1, .3, .6, .4, .8];
+export function wheelSegments(percent) {
+  const step = percent >= 50 ? 5 : 1;
+  return WHEEL_FRACTIONS.map((fraction, index) => index === WHEEL_WIN_INDEX ? percent
+    : Math.max(1, Math.min(percent - 1, Math.round(percent * fraction / step) * step)));
+}
+
 // Pages of the post-purchase preview and the modal step each one shows.
-export const POST_PURCHASE_PREVIEW_STAGES = { post: 'offer', 'post-downsell': 'downsell', 'post-final': 'final' };
+export const POST_PURCHASE_PREVIEW_STAGES = { post: 'offer', 'post-wheel': 'wheel', 'post-downsell': 'downsell', 'post-final': 'final' };
 
 // Product-specific benefits and media remain offer content. The actions and discount messages
 // are fixed, and the card reads its title and description from the translated product.

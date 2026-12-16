@@ -3,7 +3,10 @@ import { emailFileUrl, emailImageUrl } from './email_media';
 import { escapeHtml, safeUrl, type EmailMessage } from './resend';
 import type { RecoveryCopy } from './recovery_ai';
 import { purchaseTheme, DEFAULT_ACCENT } from '../../shared/purchase-theme.js';
-import { postLabels, purchaseText, recoveryCopy, RECOVERY_COPY, supportReplyCopy, SUPPORT_REPLY_COPY } from '../../shared/purchase-copy.js';
+import { attributionMetadata } from '../../shared/attribution.js';
+import { RECOVERY_CAMPAIGN } from '../../shared/recovery.js';
+import { FROM_EMAIL, POST_PURCHASE_PATH, UNSUBSCRIBE_PATH } from '../../shared/post-purchase.js';
+import { offerEmailCopy, wheelCopy, postLabels, purchaseText, recoveryCopy, RECOVERY_COPY, supportReplyCopy, SUPPORT_REPLY_COPY } from '../../shared/purchase-copy.js';
 import { groupDeliveries } from '../../shared/delivery-groups.js';
 import { isDownloadable } from '../../shared/download.js';
 import { formatMoney, paidTotal, buyerAmount } from '../../shared/currencies.js';
@@ -15,6 +18,8 @@ import { isHexColor } from '../../shared/limits.js';
 // - deliveryEmail: the buyer receives their delivery links after a verified payment.
 // - supportReplyEmail: what an admin answered in the panel's inbox.
 // - recoveryEmail: sent to someone who typed their email in the checkout and did not buy.
+// - postPurchaseEmail: sent to a buyer who did not take the post-purchase offer. Promotional, so
+//   it is the only one with an unsubscribe link.
 // - reviewEmail: the admins learn that Stripe charged something the order does not explain.
 // Tables and inline styles only, so they also work when mail clients strip CSS; gradients and
 // rounded corners degrade to solid colors in Outlook.
@@ -47,7 +52,24 @@ export function supportUrl(subdomain: string, siteUrl = process.env.SITE_URL) {
 // The store's public checkout, tagged so the visit shows up as coming from the recovery email.
 export function checkoutUrl(subdomain: string, siteUrl = process.env.SITE_URL) {
   if (!subdomain || !siteUrl) return '';
-  try { return `${new URL(siteUrl).origin}/l/${encodeURIComponent(subdomain)}/checkout?utm_source=email&utm_medium=recovery`; } catch { return ''; }
+  try { return `${new URL(siteUrl).origin}/l/${encodeURIComponent(subdomain)}/checkout?${new URLSearchParams(attributionMetadata(RECOVERY_CAMPAIGN))}`; } catch { return ''; }
+}
+
+// The buyer's page of one purchase.
+export function postPurchaseUrl(subdomain: string, sessionId: string, siteUrl = process.env.SITE_URL) {
+  if (!subdomain || !sessionId || !siteUrl) return '';
+  try { return `${new URL(siteUrl).origin}/l/${encodeURIComponent(subdomain)}/${POST_PURCHASE_PATH}?${new URLSearchParams({ session_id: sessionId, ...FROM_EMAIL })}`; } catch { return ''; }
+}
+
+// Where a promotional email is stopped: the store's page, for the person, and the address the
+// mail client's own button posts to.
+export const UNSUBSCRIBE_API_PATH = '/api/email/unsubscribe';
+export function unsubscribeUrls(subdomain: string, id: string, siteUrl = process.env.SITE_URL) {
+  if (!siteUrl) return { page: '', post: '' };
+  try {
+    const { origin } = new URL(siteUrl), query = `?id=${encodeURIComponent(id)}`;
+    return { page: subdomain ? `${origin}/l/${encodeURIComponent(subdomain)}/${UNSUBSCRIBE_PATH}${query}` : '', post: `${origin}${UNSUBSCRIBE_API_PATH}${query}` };
+  } catch { return { page: '', post: '' }; }
 }
 
 // ---------------------------------------------------------------------------------------
@@ -258,8 +280,9 @@ export function deliveryEmail(data: EmailContext): Message {
   const look = dress(data);
   const { presentation, labels, c, store } = look;
   const name = data.buyer?.name?.trim() ?? '';
-  // Without a name the greeting drops it: "Hi {nombre}," becomes "Hi,".
-  const greeting = purchaseText(labels, 'emailGreeting', { nombre: name }).replace(/\s+([,!.])/g, '$1').trim();
+  // Without a name the greeting drops it, and the comma some languages write before it:
+  // "Hi {nombre}," becomes "Hi,"; "Здравствуйте, {nombre}!" becomes "Здравствуйте!".
+  const greeting = purchaseText(labels, 'emailGreeting', { nombre: name }).replace(/[\s,]+([,!.։])/g, '$1').trim();
   const intro = purchaseText(labels, 'emailIntro', { tienda: store }).replace(/\s+([,!.])/g, '$1');
   const subject = purchaseText(labels, 'emailSubject', { tienda: store }).replace(/\s+$/, '');
   const preheader = purchaseText(labels, 'emailPreheader', { tienda: store });
@@ -416,6 +439,52 @@ ${ps ? `<p style="margin:30px 0 0;padding-top:20px;border-top:1px solid ${c.line
     copy.note,
   ].join('\n');
   return { to: data.to ? [data.to] : [], subject, html, text };
+}
+
+// ---------------------------------------------------------------------------------------
+// Post-purchase offer: one day after paying, the discount the wheel left (`won`), the invitation
+// to spin it (`spin`) or the plain offer when the store set no discount (`offer`); at two days, the
+// last discount (`final`). It names the percentage and not the amount: the buyer pays in the
+// currency of their purchase, at the rate of the day they open the page.
+
+export type PostPurchaseOffer = {
+  to: string; name: string; storeName: string; language?: string; presentation?: Presentation;
+  product: { name: string; description: string; coverUrl?: string };
+  kind: 'spin' | 'won' | 'offer' | 'final'; percent: number; url: string; unsubscribe: { page: string; post: string };
+};
+
+export function postPurchaseEmail(data: PostPurchaseOffer): Message {
+  const look = dress(data);
+  const { c, store } = look;
+  const lang = data.language && Object.hasOwn(RECOVERY_COPY, data.language) ? data.language : 'en';
+  const copy = offerEmailCopy(lang) as Labels;
+  const { product, kind, percent } = data;
+  const values = { producto: product.name, porcentaje: percent, tienda: store };
+  const subject = purchaseText(copy, `${kind}Subject`, values).trim();
+  const intro = purchaseText(copy, `${kind}Text`, values);
+  const name = data.name.trim();
+  const greeting = name ? purchaseText(recoveryCopy(lang) as Labels, 'greeting', { nombre: name }).trim() : '';
+  const label = kind === 'spin' ? (wheelCopy(lang) as Labels).spin : copy.button;
+  const url = safeUrl(data.url), stopUrl = safeUrl(data.unsubscribe.page);
+  const reason = purchaseText(copy, 'reason', values);
+  const action = (variant: 'solid' | 'white') => (url ? button(url, `${escapeHtml(label)} &nbsp;&#8594;`, c, variant, 'lg') : '');
+  const badge = kind === 'won' || kind === 'final' ? purchaseText(wheelCopy(lang) as Labels, 'off', values) : '';
+  const pill = badge ? `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto;border-collapse:separate"><tr><td bgcolor="${c.pill}" style="padding:8px 16px;border:1px solid ${c.pillLine};border-radius:99px;font-family:${FONT};font-size:14px;line-height:1;font-weight:900;color:${c.heroText}">${escapeHtml(badge)}</td></tr></table>` : '';
+  const html = buyerShell(look, {
+    lang, subject, preheader: intro, hero: true,
+    note: `${footerNote(reason)}${stopUrl ? `<p style="margin:0 0 14px"><a href="${escapeHtml(stopUrl)}" style="color:${c.muted};text-decoration:underline">${escapeHtml(copy.unsubscribe)}</a></p>` : ''}`,
+    rows: `${hero(c, { book: cover({ productName: product.name, title: '', url: '', coverUrl: product.coverUrl }, product.name, c, 150), pill, title: subject, greeting, intro, action: action('white') })}
+<tr><td class="email-pad" bgcolor="${c.paper}" style="padding:34px 36px;border:1px solid ${c.line};border-top:0;border-radius:0 0 24px 24px;overflow-wrap:anywhere;word-wrap:break-word">
+<p style="margin:0;font-family:${FONT};font-size:20px;line-height:1.3;font-weight:850;color:${c.ink}">${escapeHtml(product.name)}</p>
+${product.description ? `<p style="margin:10px 0 0;font-family:${FONT};font-size:16px;line-height:1.7;color:${c.ink}">${escapeHtml(product.description).replace(/\r?\n/g, '<br>')}</p>` : ''}
+${url ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:24px"><tr><td>${action('solid')}</td></tr></table>` : ''}
+</td></tr>`,
+  });
+  const text = [subject, '', ...(greeting ? [greeting] : []), intro, '', product.name, ...(product.description ? [product.description] : []), '', ...(url ? [`${label}: ${url}`, ''] : []), reason, ...(stopUrl ? [`${copy.unsubscribe}: ${stopUrl}`] : [])].join('\n');
+  return {
+    to: data.to ? [data.to] : [], subject, html, text,
+    ...(data.unsubscribe.post ? { headers: { 'List-Unsubscribe': `<${data.unsubscribe.post}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } } : {}),
+  };
 }
 
 // ---------------------------------------------------------------------------------------
