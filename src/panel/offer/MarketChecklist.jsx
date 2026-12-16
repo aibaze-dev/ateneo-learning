@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { ArrowUpRight, ChevronDown, CircleCheck, CircleDashed, Languages, Tag } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, CircleCheck, CircleDashed, ListTodo, Tag } from 'lucide-react';
 import { storeSwitchPath } from '@/lib/panel-routes.js';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -24,7 +24,7 @@ export function MarketChecklist({ tasks, onNavigate, compact = false }) {
   return <div className={cn('space-y-3 leading-5', compact ? 'text-xs' : 'text-sm')}>
     {tasks.selling && <p className="flex items-center gap-2 px-2 font-medium"><CircleCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />El mercado ya puede vender.</p>}
     <TaskGroup title="Para vender" icon={CircleDashed} tasks={tasks.required} onNavigate={onNavigate} />
-    <TaskGroup title="Sin bloquear la venta" icon={Languages} tasks={tasks.pending} onNavigate={onNavigate} />
+    <TaskGroup title="Sin bloquear la venta" icon={ListTodo} tasks={tasks.pending} onNavigate={onNavigate} />
     <TaskGroup title="Opcionales sin precio" icon={Tag} tasks={tasks.optional} onNavigate={onNavigate} />
   </div>;
 }

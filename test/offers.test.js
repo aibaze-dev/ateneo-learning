@@ -237,7 +237,8 @@ describe('an offer and its stores', () => {
     expect(all).toBe(written);
     expect((await status('en')).pending).toBe(all + 2);
     const markets = await checklist();
-    expect(markets.map(({ issues, unpriced, pendingProducts, ...summary }) => summary)).toEqual([
+    for (const market of markets) expect(market.changes).toEqual({ checkout: false, custom: false, quiz: false });
+    expect(markets.map(({ issues, unpriced, pendingProducts, changes, ...summary }) => summary)).toEqual([
       { storeId, language: 'es', status: 'active', subdomain: 'peso-us', source: true, priced: true, published: true, problems: [], pendingTexts: 0 },
       { storeId: br, language: 'pt', status: 'active', subdomain: 'peso-br', source: false, priced: true, published: true, problems: [], pendingTexts: all },
       { storeId: en, language: 'en', status: 'active', subdomain: '', source: false, priced: false, published: false, pendingTexts: all + 2,

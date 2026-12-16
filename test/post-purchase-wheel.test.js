@@ -61,9 +61,9 @@ describe('first post-purchase dialog', () => {
 
   it('confirms the purchase and presents a separate full-price offer with an immediate opt-out', () => {
     const html = render();
-    expect(html).toContain('Compra confirmada');
+    expect(html).toContain('>1</span>Compra confirmada');
     expect(html).toContain('aria-current="step"');
-    expect(html).toContain('Oferta especial');
+    expect(html).toContain('>2</span>Oferta especial');
     expect(html).toContain('¡Llévate también «<span>Recetas</span>»!');
     expect(html).toContain(money.named(offer.price));
     expect(html).not.toContain('<del');
@@ -82,6 +82,20 @@ describe('first post-purchase dialog', () => {
       expect(text).toContain(post.introTitle.replace('{producto}', offer.name));
       expect(text).toContain(post.introCta);
     }
+  });
+
+  it('pairs the description with the product cover below either a photo or a video', () => {
+    const product = { ...offer, coverUrl: '/cover.webp', description: 'Cocina en casa' };
+    const video = { enabled: true, url: 'https://example.com/reel.mp4' };
+    for (const postPurchaseVideo of [undefined, video]) {
+      const content = { ...offer.content, postPurchaseVideo };
+      const html = render({}, { offer: { ...product, content } });
+      expect(html).toMatch(/class="offer-intro-summary"><img [^>]*src="\/cover.webp"[^>]*><p [^>]*>Cocina en casa/);
+      const hidden = render({}, { offer: { ...product, content: { ...content, postOptions: { showCover: false } } } });
+      expect(hidden).toContain('Cocina en casa');
+      expect(hidden).not.toContain('/cover.webp');
+    }
+    expect(render().match(/<img /g)).toHaveLength(1);
   });
 
   it('uses a large cover unless a video takes its place, and respects hidden covers', () => {

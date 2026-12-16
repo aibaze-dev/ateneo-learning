@@ -99,7 +99,9 @@ describe('editing the products of an offer with an active store', () => {
     await admin.mutation(api.products.remove, { id: ids.main });
     expect(await get(t, ids.main)).toBeNull();
     expect(await get(t, storeId)).toMatchObject({ status: 'active', prices: [] });
-    expect((await admin.query(api.stores.get, { id: storeId })).problems).toEqual(['Agregá el producto principal de la oferta.']);
+    expect((await admin.query(api.stores.get, { id: storeId })).problems).toEqual([
+      'Agregá el producto principal de la oferta.', '«Recetario» no tiene archivo en Inglés.', '«Lista de compras» no tiene archivo en Inglés.',
+    ]);
   });
 
   it('turns the post-purchase offer off when its product is removed', async () => {

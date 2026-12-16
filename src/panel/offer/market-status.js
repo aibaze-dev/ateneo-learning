@@ -1,4 +1,4 @@
-import { STORE_SECTIONS, directCheckoutPath, newProductPath, offerLanguagesPath, productPath, storePath, storeSectionPath } from '@/lib/panel-routes.js';
+import { STORE_SECTIONS, directCheckoutPath, newProductPath, offerCheckoutPath, offerLanguagesPath, productPath, storePath, storeSectionPath } from '@/lib/panel-routes.js';
 import { PRODUCT_ROLE } from '../products/product-roles.js';
 
 // Where the seller fixes what the server says a market lacks before it can sell (`issues` of
@@ -35,6 +35,9 @@ export function marketStatus(market, offerId) {
   }));
   const texts = market.pendingTexts - market.pendingProducts.length;
   if (texts) pending.push({ label: `Traducir ${texts} ${texts === 1 ? 'texto' : 'textos'} de la oferta`, to: languages });
+  if (market.changes?.checkout) pending.push({ label: 'Revisar cambios sin publicar del checkout de la oferta', to: offerCheckoutPath(offerId, market.storeId) });
+  if (market.changes?.custom) pending.push({ label: 'Revisar cambios sin publicar de la landing custom', to: storeSectionPath(market.storeId, STORE_SECTIONS.custom) });
+  if (market.changes?.quiz) pending.push({ label: 'Revisar cambios sin publicar del quiz', to: storeSectionPath(market.storeId, STORE_SECTIONS.quiz) });
   const optional = market.unpriced.map(item => ({ label: `Poner precio a ${PRODUCT_ROLE[item.role].withArticle} · ${item.name}`, to: prices }));
   return { required, pending, optional, count: required.length + pending.length, selling: required.length === 0 };
 }

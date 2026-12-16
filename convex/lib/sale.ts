@@ -115,10 +115,10 @@ export async function storeProblems(ctx: QueryCtx, store: StoreSetup, newBonus?:
 
 export function saleIssues(store: StoreSetup, products: Product[], offer: Doc<'offers'> | null, newBonus?: Id<'products'>): SaleIssue[] {
   const main = withRole(products, 'main')[0];
-  if (!main) return [{ kind: 'main', message: 'Agregá el producto principal de la oferta.' }];
   const priced = pricedIds(store);
   const problems: SaleIssue[] = [];
-  if (!priced.has(main._id)) problems.push({ kind: 'price', message: 'Cargá el precio del producto principal en este mercado.' });
+  if (!main) problems.push({ kind: 'main', message: 'Agregá el producto principal de la oferta.' });
+  else if (!priced.has(main._id)) problems.push({ kind: 'price', message: 'Cargá el precio del producto principal en este mercado.' });
   const language = findLanguage(store.language)?.name ?? store.language;
   // Everything a buyer of this store can receive, as resolveSale sells it (lib/sold.ts).
   for (const product of products) {
