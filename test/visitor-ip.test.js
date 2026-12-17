@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
-import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, openStore, openCheckout, WEBHOOK_SECRET, ADMIN, startCheckout } from './helpers';
+import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, openStore, openCheckout, WEBHOOK_SECRET, ADMIN, startCheckout, paidSession } from './helpers';
 import { clientIp } from '../convex/lib/request_ip';
+import { formatCountry } from '../src/lib/format.js';
 
 // convex-test does not implement the native getRequestMetadata syscall; only the transport
 // metadata is replaced, everything else runs.
@@ -68,4 +69,26 @@ it('keeps the original checkout device through payment and records the post-purc
   const [initial, offer] = await orders(t);
   expect(initial).toMatchObject({ status: 'paid', deviceType: 'mobile' });
   expect(offer).toMatchObject({ parentOrderId: initial._id, deviceType: 'tablet' });
+});
+
+describe('country on orders', () => {
+  it('keeps the country the browser found, the post-purchase order repeats it and the panel reads it', async () => {
+    const { t, admin } = await campaign();
+    mockStripe(); mockResend(); mockDiscord();
+    const { sessionId } = await startCheckout(t, { country: 'MX' });
+    await sendWebhook(t, paidSession(sessionId, 2700));
+    await t.action(api.checkout.startPostPurchase, { parentSessionId: sessionId, attemptId: crypto.randomUUID(), via: 'path' });
+    expect((await orders(t)).map(order => order.country)).toEqual(['MX', 'MX']);
+    expect((await admin.query(api.orders.list, {})).map(order => order.country)).toEqual(['MX', 'MX']);
+    expect((await admin.query(api.orders.recentSales, {})).map(sale => sale.country)).toEqual(['MX']);
+    expect(formatCountry('MX')).toBe('México');
+  });
+
+  it('sells the same without a country, and leaves out what is no country', async () => {
+    const { t, admin } = await campaign();
+    mockStripe();
+    for (const country of [undefined, 'ZZ', '<script>', '']) await startCheckout(t, country === undefined ? {} : { country });
+    expect((await orders(t)).map(order => order.country)).toEqual([undefined, undefined, undefined, undefined]);
+    expect((await admin.query(api.orders.list, {}))[0].country).toBeNull();
+  });
 });

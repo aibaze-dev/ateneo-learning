@@ -367,6 +367,8 @@ Antes de subir, el panel reduce las fotos JPG y PNG y las convierte a WebP (`src
 
 **Una vista por navegador, tienda, página y día** (`src/storefront/visit-tracking.js`): `localStorage` guarda un UUID del navegador y una marca por tienda y página con `{ day, eventId, confirmed }`. El `eventId` es un SHA-256 determinista de navegador, tienda, página y fecha; el UUID no se envía al backend. Ante una respuesta perdida, el frontend reenvía el mismo evento y el índice `by_store_event` evita la segunda escritura. Web Locks coordina pestañas del mismo origen. Borrar el almacenamiento o cambiar de navegador reinicia esa identidad: no es una protección contra manipulación. El editor y las vistas previas no registran visitas.
 
+**País de la compra.** `orders.country` guarda el código ISO del país del comprador (`MX`), el mismo que el navegador averigua para elegir la moneda (`src/storefront/visitor-country.js`). El servidor solo acepta códigos de países que existen y nunca frena una venta por esto; la post-compra repite el de la primera compra. Se ve en «Cobros y entregas» y en «Últimas ventas». Falta si no se pudo averiguar y en las compras anteriores a este dato.
+
 **IP para ubicación.** `pageViews.ip`, `quizSessions.ip` y `orders.ip` guardan la IP normalizada tal como la vio Convex, para obtener ciudad o estado más adelante con un servicio todavía no elegido. No sale del servidor. Es un dato personal: conviene mencionarlo en la política de privacidad y definir cuánto se conserva.
 
 **Dispositivos.** Visitas y órdenes guardan `deviceType` (`desktop`, `tablet` o `mobile`). «Personas y compras por dispositivo» muestra los conteos y su porcentaje; los registros sin categoría figuran como «Sin identificar».

@@ -55,6 +55,7 @@ const formats = {
   date: dateFormat({ dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23', timeZone: business.timeZone }),
   clock: dateFormat({ timeZone: business.timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),
   day: dateFormat({ day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }),
+  country: lazy(() => new Intl.DisplayNames(PANEL_LOCALE, { type: 'region' })),
   weekday: dateFormat({ weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }),
 };
 
@@ -82,6 +83,9 @@ const dayDate = day => new Date(`${day}T12:00:00Z`);
 export const formatDay = day => formats.day().format(dayDate(day));
 // The same day without the year and with its weekday, for the tooltip of a daily chart.
 export const formatWeekday = day => formats.weekday().format(dayDate(day));
+
+// The name of a country from its ISO code: MX is México.
+export const formatCountry = code => formats.country().of(code);
 
 // Server validation messages are written for people; anything else gets the fallback.
 export function errorText(error, fallback = 'No se pudo completar la acción. Volvé a intentar.') {

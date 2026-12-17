@@ -126,7 +126,7 @@ describe('store workspace', () => {
     ]);
     expect(sales[1]).toMatchObject({ _id: order._id, amount: 3600, currency: 'USD', isPostPurchase: false, buyer: { email: 'buyer@example.com', name: 'Compradora' } });
     expect(sales[1].items.map(item => item.name)).toEqual(expect.arrayContaining(['Ebook principal', 'Audiolibro']));
-    expect(Object.keys(sales[1]).sort()).toEqual(['_id', 'amount', 'buyer', 'currency', 'isPostPurchase', 'items', 'paidAt', 'storeId', 'storeName']);
+    expect(Object.keys(sales[1]).sort()).toEqual(['_id', 'amount', 'buyer', 'country', 'currency', 'isPostPurchase', 'items', 'paidAt', 'storeId', 'storeName']);
   });
 
   it('publishes the checkout separately from the live store offer', async () => {
