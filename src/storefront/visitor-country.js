@@ -3,9 +3,9 @@ import { browserStorage, safeStorage, storageKeys } from './storage.js';
 
 // The country the visitor is in, asked once per tab to country.is (their IP to its ISO code).
 // It is asked from the browser, not from the server: the service limits requests per IP, and
-// from the server every visitor would count as the same one. It only chooses the currency the
-// visitor reads and pays in, so when nobody can tell (a blocker, a timeout, an odd answer) it is
-// «unknown»: the store's own prices.
+// from the server every visitor would count as the same one. It chooses the currency the visitor
+// reads and pays in, and is kept on their order for the panel. When nobody can tell (a blocker,
+// a timeout, an odd answer) it is «unknown»: the store's own prices, an order without a country.
 const SOURCE = { url: 'https://api.country.is/', country: body => body?.country };
 // Asked only when country.is fails, which it does behind some VPNs, or is slow to answer. Never
 // first: its free limit (1,000 a day) is shared by all the visitors of the domain.
@@ -74,6 +74,9 @@ const nothing = () => undefined;
 
 // Asks ahead of the page that needs it, so the answer is there when the landing arrives.
 export const startCountryLookup = () => { if (typeof window !== 'undefined') lookup.start(); };
+
+// The country as the checkout sends it with a new order: nothing while it is not known.
+export const countryArgs = () => { const country = lookup.read(); return country ? { country } : {}; };
 
 export function useVisitorCountry(enabled = true) {
   const country = useSyncExternalStore(lookup.subscribe, enabled ? () => lookup.read() : nothing, nothing);

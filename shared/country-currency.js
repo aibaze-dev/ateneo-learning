@@ -28,5 +28,8 @@ export const COUNTRY_CURRENCIES = Object.keys(BY_CURRENCY);
 // The currency of a visitor's country, or undefined for a code that is no country's.
 export const countryCurrency = country => (typeof country === 'string' && Object.hasOwn(CURRENCY_OF, country.toUpperCase()) ? CURRENCY_OF[country.toUpperCase()] : undefined);
 
+// A country's code as it is kept on an order, or undefined for anything that is no country's.
+export const countryCode = country => (countryCurrency(country) ? country.toUpperCase() : undefined);
+
 // Exchange rates older than this price nothing: everyone then pays in the store's currency.
 export const RATES_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;

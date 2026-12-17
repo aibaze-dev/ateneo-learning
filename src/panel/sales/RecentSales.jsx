@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery } from 'convex/react';
 import { Receipt } from 'lucide-react';
 import { api } from '@/lib/api.js';
-import { formatDate, formatMoney } from '@/lib/format.js';
+import { formatCountry, formatDate, formatMoney } from '@/lib/format.js';
 import { STORE_SECTIONS, storeSectionPath } from '@/lib/panel-routes.js';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -44,7 +44,8 @@ export default function RecentSales() {
                 </TableCell>
                 <TableCell className="hidden min-w-40 md:table-cell">{sale.buyer?.email
                   ? <>{sale.buyer.name && <span className="block">{sale.buyer.name}</span>}<span className="block text-xs break-all text-muted-foreground">{sale.buyer.email}</span></>
-                  : <span className="text-muted-foreground">Sin datos</span>}</TableCell>
+                  : <span className="text-muted-foreground">Sin datos</span>}
+                  {sale.country && <span className="block text-xs text-muted-foreground">{formatCountry(sale.country)}</span>}</TableCell>
                 <TableCell className="hidden min-w-48 text-muted-foreground lg:table-cell">{sale.items.filter(item => item.role !== 'bonus').map(item => item.name).join(' · ') || '—'}</TableCell>
                 <TableCell className="text-right font-semibold whitespace-nowrap tabular-nums">{formatMoney(sale.amount, sale.currency)}</TableCell>
               </TableRow>)}</TableBody>

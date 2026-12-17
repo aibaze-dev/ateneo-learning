@@ -18,6 +18,7 @@ import { buyerFields } from './lib/buyer_email';
 import { hasBought } from './lib/buyer_orders';
 import { clientIp } from './lib/request_ip';
 import { BASE_CURRENCY, fromStripeAmount, stripeAmount } from '../shared/currencies.js';
+import { countryCode } from '../shared/country-currency.js';
 import { localCurrency, localOrder } from '../shared/local-prices.js';
 import { currentRates } from './fx';
 import { stripeLanguage } from '../shared/languages.js';
@@ -48,6 +49,9 @@ const attribution = v.optional(attributionArg);
 // for: the server charges in it when it can (a currency Stripe charges in, with a rate of the
 // day) and works out every amount itself.
 const currency = v.optional(v.string());
+// The country the browser found the visitor in. Only kept on the order for the panel: it decides
+// nothing, and one that is no country's code is left out without stopping the sale.
+const country = v.optional(v.string());
 
 type OpenOrder = { paymentLocale: NonNullable<Doc<'transactions'>['paymentLocale']>; orderId: Id<'orders'>; transactionId: Id<'transactions'>; currency: string; total: number; subdomain: string; lineItems: LineItem[]; idempotencyKey: string; expiresAt: number; customerEmail?: string; attribution?: Doc<'orders'>['attribution'] };
 // `currency` and `total` are what the session charges, for the page to check against what it shows.
@@ -94,7 +98,7 @@ async function loadProducts(ctx: MutationCtx, ids: Id<'products'>[]) {
 // Creates the order and its pending transaction once per attempt. A retry of the same
 // attempt returns the order already created, so it can never produce a second one.
 async function openOrder(ctx: MutationCtx, input: {
-  store: Sale; attemptId: string; currency?: string; deviceType?: Doc<'orders'>['deviceType']; ip?: string; parentOrderId?: Id<'orders'>; downsell?: boolean; finalDownsell?: boolean; origin?: Doc<'orders'>['origin']; quizSessionId?: Id<'quizSessions'>; attribution?: Doc<'orders'>['attribution']; retry?: boolean; build: () => Promise<Snapshot>;
+  store: Sale; attemptId: string; currency?: string; deviceType?: Doc<'orders'>['deviceType']; ip?: string; country?: string; parentOrderId?: Id<'orders'>; downsell?: boolean; finalDownsell?: boolean; origin?: Doc<'orders'>['origin']; quizSessionId?: Id<'quizSessions'>; attribution?: Doc<'orders'>['attribution']; retry?: boolean; build: () => Promise<Snapshot>;
 }): Promise<OpenOrder> {
   checkAttempt(input.attemptId);
   const existing = await ctx.db.query('orders').withIndex('by_attempt', q => q.eq('attemptId', input.attemptId)).first();
@@ -114,6 +118,7 @@ async function openOrder(ctx: MutationCtx, input: {
     ? { currency: local.currency, ...converted, base: { amount: listed.total, currency: BASE_CURRENCY, rate: local.rate } }
     : { currency: BASE_CURRENCY, items: listed.items, total: listed.total };
   const snapshot = { ...listed, items: charged.items, total: charged.total };
+  const country = countryCode(input.country);
   const orderId = await ctx.db.insert('orders', {
     storeId: input.store._id,
     offerId: input.store.offerId,
@@ -122,6 +127,7 @@ async function openOrder(ctx: MutationCtx, input: {
     attemptId: input.attemptId,
     deviceType: input.deviceType,
     ...(input.ip ? { ip: input.ip } : {}),
+    ...(country ? { country } : {}),
     origin: input.origin ?? 'direct',
     quizSessionId: input.quizSessionId,
     ...(input.attribution ? { attribution: input.attribution } : {}),
@@ -152,7 +158,7 @@ function checkAttempt(attemptId: string) {
 }
 
 export const createOrder = internalMutation({
-  args: { subdomain: v.string(), upsellProductIds: v.array(v.id('products')), attemptId, downsell, finalDownsell, origin, quizToken, retry, attribution, deviceType, ip, currency },
+  args: { subdomain: v.string(), upsellProductIds: v.array(v.id('products')), attemptId, downsell, finalDownsell, origin, quizToken, retry, attribution, deviceType, ip, country, currency },
   handler: async (ctx, args): Promise<OpenOrder> => {
     if (args.finalDownsell && !args.downsell) fail('La última oferta requiere un descuento activo.');
     if (args.downsell && args.upsellProductIds.length > 0) fail('La oferta con descuento no incluye extras.');
@@ -166,7 +172,7 @@ export const createOrder = internalMutation({
     // keeps buying after the seller takes it down, while the store still sells some other way.
     if(session) await ctx.db.patch(session._id,{checkoutAt:session.checkoutAt ?? Date.now()});
     return await openOrder(ctx, {
-      store, attemptId: args.attemptId, currency: args.currency, deviceType: args.deviceType, ip: args.ip, downsell: args.downsell, finalDownsell: args.finalDownsell, origin:args.origin ?? 'direct', quizSessionId:session?._id, retry: args.retry,
+      store, attemptId: args.attemptId, currency: args.currency, deviceType: args.deviceType, ip: args.ip, country: args.country, downsell: args.downsell, finalDownsell: args.finalDownsell, origin:args.origin ?? 'direct', quizSessionId:session?._id, retry: args.retry,
       // A quiz buyer whose browser lost the campaign keeps the one their quiz started with.
       attribution: cleanAttribution(args.attribution) ?? session?.attribution,
       build: async () => {
@@ -208,7 +214,7 @@ export const createPostPurchaseOrder = internalMutation({
     }
     const order = open ? await reopen(ctx, open, store.subdomain ?? '', args.retry) : await openOrder(ctx, {
       // The offer is charged in the currency the buyer just paid in.
-      store, attemptId: args.attemptId, currency: parent.currency, deviceType: args.deviceType, ip: parent.ip, parentOrderId: parent._id, downsell: stage !== 'offer', finalDownsell: stage === 'final', origin:parent.origin, quizSessionId:parent.quizSessionId, attribution: parent.attribution, retry: args.retry,
+      store, attemptId: args.attemptId, currency: parent.currency, deviceType: args.deviceType, ip: parent.ip, country: parent.country, parentOrderId: parent._id, downsell: stage !== 'offer', finalDownsell: stage === 'final', origin:parent.origin, quizSessionId:parent.quizSessionId, attribution: parent.attribution, retry: args.retry,
       build: async () => buildPostPurchaseOrder(store, await loadProducts(ctx, store.postPurchase.productId ? [store.postPurchase.productId] : []), stage),
     });
     if (args.fromEmail) await ctx.db.patch(order.orderId, { fromEmail: true });
@@ -266,11 +272,11 @@ async function openSession(ctx: { runMutation: (ref: any, args: any) => Promise<
 }
 
 export const start = action({
-  args: { subdomain: v.string(), upsellProductIds: v.array(v.id('products')), attemptId, via, downsell, finalDownsell, origin, quizToken, retry, attribution, deviceType, currency, elements: v.optional(v.boolean()) },
+  args: { subdomain: v.string(), upsellProductIds: v.array(v.id('products')), attemptId, via, downsell, finalDownsell, origin, quizToken, retry, attribution, deviceType, country, currency, elements: v.optional(v.boolean()) },
   handler: async (ctx, args): Promise<StartedSession> => {
     stripeSettings();
     const order: OpenOrder = await ctx.runMutation(internal.checkout.createOrder, {
-      subdomain: args.subdomain, upsellProductIds: args.upsellProductIds, attemptId: args.attemptId, downsell: args.downsell, finalDownsell: args.finalDownsell, origin:args.origin, quizToken:args.quizToken, retry: args.retry, attribution: args.attribution, deviceType: args.deviceType, currency: args.currency,
+      subdomain: args.subdomain, upsellProductIds: args.upsellProductIds, attemptId: args.attemptId, downsell: args.downsell, finalDownsell: args.finalDownsell, origin:args.origin, quizToken:args.quizToken, retry: args.retry, attribution: args.attribution, deviceType: args.deviceType, country: args.country, currency: args.currency,
       // Best effort: not knowing where the buyer is never blocks a sale.
       ip: normalizeIp(await clientIp(ctx).catch(() => null)) ?? undefined,
     });

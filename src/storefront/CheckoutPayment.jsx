@@ -16,6 +16,7 @@ import { EMAIL_MAX, EMAIL_PATTERN, NAME_MAX } from '../../shared/limits.js';
 import { confirmCheckout } from './confirm-checkout.js';
 import { attributionArgs } from './attribution.js';
 import { detectDeviceType } from './device-type.js';
+import { countryArgs } from './visitor-country.js';
 import { StepNumber } from './CheckoutBoosters.jsx';
 import { purchaseTheme } from '../../shared/purchase-theme.js';
 
@@ -177,7 +178,7 @@ export default function CheckoutPayment({ view, via, selected, total, currency, 
       if (!attempt) { attempt = { id: crypto.randomUUID() }; attempts.current.set(key, attempt); }
       // Reuse the pending request/session for this selection, including retries and Strict Mode.
       // After a failure the retry asks for a fresh Stripe key: Stripe replays cached errors.
-      attempt.promise ||= start({ subdomain: view.subdomain, via, upsellProductIds: JSON.parse(selection), attemptId: attempt.id, elements: true, origin, currency, deviceType: detectDeviceType(), ...attributionArgs(view.subdomain), ...(quizToken?{quizToken}:{}), ...(attempt.failed ? { retry: true } : {}) }).catch(failure => { attempt.promise = null; attempt.failed = true; throw failure; });
+      attempt.promise ||= start({ subdomain: view.subdomain, via, upsellProductIds: JSON.parse(selection), attemptId: attempt.id, elements: true, origin, currency, deviceType: detectDeviceType(), ...countryArgs(), ...attributionArgs(view.subdomain), ...(quizToken?{quizToken}:{}), ...(attempt.failed ? { retry: true } : {}) }).catch(failure => { attempt.promise = null; attempt.failed = true; throw failure; });
       attempt.promise.then(result => { attempt.expiresAt = result.expiresAt; if (!ignore) setSession({ key, clientSecret: result.clientSecret, sessionId: result.sessionId, expiresAt: result.expiresAt }); }, () => { if (!ignore) setError(copy.sessionError); });
     }, 250);
     return () => { ignore = true; clearTimeout(timer); };

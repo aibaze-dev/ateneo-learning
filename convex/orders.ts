@@ -47,6 +47,7 @@ export const recentSales = query({
         currency: transaction.currency,
         isPostPurchase: Boolean(order.parentOrderId),
         buyer: order.buyer ?? null,
+        country: order.country ?? null,
         items: order.items.map(item => ({ name: item.name, role: item.role })),
       };
     }));
@@ -89,6 +90,7 @@ export const list = query({
         downsell: Boolean(order.downsell),
         finalDownsell: Boolean(order.finalDownsell),
         buyer: order.buyer ?? null,
+        country: order.country ?? null,
         attribution: order.attribution ?? null,
         status: order.status,
         currency: order.currency,

@@ -38,6 +38,7 @@ import { useViewTracking } from './useViewTracking.js';
 import { useQuizContact } from './useQuizContact.js';
 import { attributionArgs } from './attribution.js';
 import { detectDeviceType } from './device-type.js';
+import { countryArgs } from './visitor-country.js';
 import { backPath } from './store-paths.js';
 import { useStoreDocument } from './useStoreDocument.js';
 import { local as localStore, session as tabStore, storageKeys } from './storage.js';
@@ -278,7 +279,7 @@ export function DownsellOffer({ view, via }) {
     const attempt = attemptFor(final ? 'final' : 'downsell', fresh);
     try {
       const charged = charge(final ? downsell.finalPrice : downsell.price);
-      const result = await start({ subdomain: view.subdomain, upsellProductIds: [], ...attemptArgs(attempt), via, downsell: true, finalDownsell: final, elements: true, origin, currency: charged.currency, deviceType: detectDeviceType(), ...attributionArgs(view.subdomain), ...(origin==='quiz'?{quizToken:readQuizToken(view.subdomain)}:{}) });
+      const result = await start({ subdomain: view.subdomain, upsellProductIds: [], ...attemptArgs(attempt), via, downsell: true, finalDownsell: final, elements: true, origin, currency: charged.currency, deviceType: detectDeviceType(), ...countryArgs(), ...attributionArgs(view.subdomain), ...(origin==='quiz'?{quizToken:readQuizToken(view.subdomain)}:{}) });
       trackPixel(store.metaPixelIds, 'InitiateCheckout', { value: majorAmount(charged.total, charged.currency), currency: charged.currency });
       setPayment(result);
     } catch (failure) { attempt.failed = true; setError(postLabels(view.content, view.store?.language).startError); }

@@ -262,6 +262,10 @@ export default defineSchema({
     // Address of the browser that opened the checkout, kept to look up city/region later.
     // A post-purchase order repeats its parent's.
     ip: v.optional(v.string()),
+    // Country the buyer was in (ISO 3166-1 alpha-2), as their browser found it out to choose the
+    // currency (src/storefront/visitor-country.js). Absent when nobody could tell, and on orders
+    // from before it was kept. A post-purchase order repeats its parent's.
+    country: v.optional(v.string()),
     // When this failed checkout started the person's automatic recovery emails (recovery.ts).
     recoveryStartedAt: v.optional(v.number()),
     // How many emails were planned then. Absent: two, from before the third one existed.

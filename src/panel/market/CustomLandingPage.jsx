@@ -32,17 +32,17 @@ export default function CustomLandingPage() {
 // The preview frame keeps the public widths (390 or 1040 px) and is scaled to fit, like CheckoutFrame.
 function CustomPreview({ mode, ...frame }) {
   const viewport = useRef(null);
-  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [availableWidth, setAvailableWidth] = useState(0);
   useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => setSize({ width: entry.contentRect.width, height: entry.contentRect.height }));
+    const observer = new ResizeObserver(([entry]) => setAvailableWidth(entry.contentRect.width));
     observer.observe(viewport.current);
     return () => observer.disconnect();
   }, []);
-  const width = mode === 'mobile' ? 390 : 1040;
-  const scale = size.width ? Math.min(1, size.width / width) : 1;
+  const [width, height] = mode === 'mobile' ? [390, 844] : [1040, 832];
+  const scale = availableWidth ? Math.min(1, availableWidth / width) : 1;
   return <div ref={viewport} className="editor-preview-viewport">
-    <div className="editor-preview-canvas" style={{ width: width * scale }}>
-      <CustomFrame {...frame} style={{ width, height: size.height ? size.height / scale : '100%', transform: `scale(${scale})`, transformOrigin: 'top left' }} />
+    <div className="editor-preview-canvas" style={{ width: width * scale, height: height * scale }}>
+      <CustomFrame {...frame} style={{ width, height, transform: `scale(${scale})`, transformOrigin: 'top left' }} />
     </div>
   </div>;
 }
