@@ -5,6 +5,11 @@ import { PAYMENT_LOCALES, STORE_LANGUAGE_CODES } from '../shared/languages.js';
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 
+export const metaBrowser = v.object({ fbp: v.optional(v.string()), fbc: v.optional(v.string()) });
+export const metaContext = v.object({
+  userAgent: v.string(), ip: v.optional(v.string()), url: v.string(), browser: metaBrowser,
+});
+
 export const deviceType = v.optional(v.union(v.literal('desktop'), v.literal('tablet'), v.literal('mobile')));
 
 // Where a visit or a sale started: the quiz, the custom landing or the checkout alone.
@@ -300,9 +305,16 @@ export default defineSchema({
     stripeSessionExpiresAt: v.optional(v.number()),
     stripePaymentIntentId: v.optional(v.string()),
     paidAt: v.optional(v.number()),
-    // When a browser took the Purchase event of this payment: the page is opened again from the
-    // emails, in other browsers, and the sale counts once.
+    // Recipients at checkout. A later edit can remove a destination but never add one.
+    checkoutPixels: v.optional(v.array(v.string())),
+    checkoutCapiPixels: v.optional(v.array(v.string())),
+    // Browser dispatch is reserved briefly, then confirmed separately for each pixel.
+    pixelReservation: v.optional(v.object({ id: v.string(), until: v.number(), ids: v.array(v.string()) })),
+    pixelSentTo: v.optional(v.array(v.string())),
     pixelClaimedAt: v.optional(v.number()),
+    // Present only on checkouts with an explicitly configured server connection.
+    metaContext: v.optional(metaContext),
+    metaSentTo: v.optional(v.array(v.string())),
     // What Stripe actually charged when it did not match the order (status needs_review).
     charged: v.optional(v.object({ amount: v.number(), currency: v.string() })),
     // Why the charge is held: wrong amount, a second purchase of the same post-purchase

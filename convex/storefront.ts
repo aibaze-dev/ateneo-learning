@@ -1,6 +1,7 @@
 import { homeOf, liveStore, offerRows, checkoutRecord } from './lib/landing_records';
 import { publicStore } from './lib/address';
 import { purchaseContent } from './lib/purchase';
+import { purchaseEventId, purchasePixels } from './lib/meta';
 import { pixelIds } from '../shared/pixels.js';
 import { BASE_CURRENCY } from '../shared/currencies.js';
 import { v } from 'convex/values';
@@ -126,6 +127,10 @@ export const getDelivery = query({
       storeName: await publicStoreName(ctx, sale ?? store, content?.footer?.brandName, order.items),
       subdomain: store?.subdomain ?? '',
       metaPixelIds: pixelIds(offer?.tracking),
+      ...(paid ? {
+        purchaseEventId: await purchaseEventId(transaction._id),
+        purchasePixelIds: purchasePixels(pixelIds(offer?.tracking), transaction),
+      } : {}),
       currency: order.currency,
       total: order.total,
       items: order.items.map(item => ({ name: item.name, role: item.role, price: item.price })),

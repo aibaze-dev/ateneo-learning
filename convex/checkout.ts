@@ -16,7 +16,10 @@ import { fail } from './lib/validation';
 import { liveSale, type Sale } from './lib/sale';
 import { buyerFields } from './lib/buyer_email';
 import { hasBought } from './lib/buyer_orders';
-import { clientIp } from './lib/request_ip';
+import { queueMetaPurchase } from './meta';
+import { pixelIds } from '../shared/pixels.js';
+import { activeCapiPixels, capiPixels, checkoutContext } from './lib/meta';
+import { clientIp, clientRequest } from './lib/request_ip';
 import { BASE_CURRENCY, fromStripeAmount, stripeAmount } from '../shared/currencies.js';
 import { countryCode } from '../shared/country-currency.js';
 import { localCurrency, localOrder } from '../shared/local-prices.js';
@@ -24,10 +27,11 @@ import { currentRates } from './fx';
 import { stripeLanguage } from '../shared/languages.js';
 import { normalizeIp } from './lib/analytics_ip';
 import { attributionMetadata, cleanAttribution } from '../shared/attribution.js';
-import { attribution as attributionArg, deviceType, saleOrigin } from './schema';
+import { attribution as attributionArg, deviceType, saleOrigin, metaBrowser, metaContext } from './schema';
 import { sessionExpiresAt } from '../shared/checkout-session.js';
 import { EMAIL_MAX, EMAIL_PATTERN, NAME_MAX } from '../shared/limits.js';
 
+const meta = v.optional(metaBrowser);
 const via = v.union(v.literal('subdomain'), v.literal('path'));
 const attemptId = v.string();
 // Asks for the store's downsell price. The discount itself always comes from the store.
@@ -141,7 +145,10 @@ async function openOrder(ctx: MutationCtx, input: {
   });
   const paymentLocale = stripeLanguage(input.store.language);
   const expiresAt = sessionExpiresAt();
+  const checkoutPixels = pixelIds(input.store.tracking);
   const transactionId = await ctx.db.insert('transactions', {
+    checkoutPixels,
+    checkoutCapiPixels: capiPixels(checkoutPixels),
     paymentLocale,
     stripeSessionExpiresAt: expiresAt * 1000,
     orderId,
@@ -224,14 +231,19 @@ export const createPostPurchaseOrder = internalMutation({
 });
 
 export const attachSession = internalMutation({
-  args: { transactionId: v.id('transactions'), sessionId: v.string(), expiresAt: v.number() },
+  args: { transactionId: v.id('transactions'), sessionId: v.string(), expiresAt: v.number(), context: v.optional(metaContext) },
   // Never replaces a session already linked: the first one may still be paid (delayed
   // methods take days), and losing its link would hide that charge.
-  handler: async (ctx, { transactionId, sessionId, expiresAt }): Promise<boolean> => {
+  handler: async (ctx, { transactionId, sessionId, expiresAt, context }): Promise<boolean> => {
     const transaction = await ctx.db.get(transactionId);
     if (!transaction) return false;
     if (transaction.stripeCheckoutSessionId) return transaction.stripeCheckoutSessionId === sessionId;
-    await ctx.db.patch(transactionId, { stripeCheckoutSessionId: sessionId, stripeSessionExpiresAt: expiresAt });
+    if (context) {
+      const order = await ctx.db.get(transaction.orderId);
+      const offer = order && await ctx.db.get(order.offerId);
+      if (!activeCapiPixels(pixelIds(offer?.tracking), transaction).length) context = undefined;
+    }
+    await ctx.db.patch(transactionId, { stripeCheckoutSessionId: sessionId, stripeSessionExpiresAt: expiresAt, metaContext: context });
     return true;
   },
 });
@@ -243,7 +255,7 @@ function stripeSettings() {
   return { secretKey, site: new URL(siteUrl) };
 }
 
-async function openSession(ctx: { runMutation: (ref: any, args: any) => Promise<any> }, order: OpenOrder, route: 'subdomain' | 'path', elements = false): Promise<StartedSession> {
+async function openSession(ctx: { runMutation: (ref: any, args: any) => Promise<any> }, order: OpenOrder, route: 'subdomain' | 'path', elements = false, browser?: NonNullable<Doc<'transactions'>['metaContext']>['browser']): Promise<StartedSession> {
   const { secretKey, site } = stripeSettings();
   // The return address is built on the server from SITE_URL, never from a browser value.
   const base = route === 'subdomain' ? `${site.protocol}//${order.subdomain}.${site.host}` : `${site.origin}/l/${order.subdomain}`;
@@ -264,7 +276,9 @@ async function openSession(ctx: { runMutation: (ref: any, args: any) => Promise<
   if (!session) throw new ConvexError('No se pudo iniciar el pago. Volvé a intentar en unos minutos.');
   // Stripe forgets idempotency keys after about a day; a late retry then gets a different
   // session. It is never handed out, so it expires unpaid.
-  if (!(await ctx.runMutation(internal.checkout.attachSession, { transactionId: order.transactionId, sessionId: session.id, expiresAt: session.expiresAt }))) {
+  const request = browser && process.env.META_CAPI_TOKENS ? await clientRequest(ctx).catch(() => null) : null;
+  const context = request && browser ? checkoutContext(browser, base + '/' + POST_PURCHASE_PATH, request) : undefined;
+  if (!(await ctx.runMutation(internal.checkout.attachSession, { transactionId: order.transactionId, sessionId: session.id, expiresAt: session.expiresAt, context }))) {
     console.error('Stripe returned a different session for an order that already has one', order.orderId);
     throw new ConvexError('Este pago ya se inició en otra ventana. Recargá la página para continuar.');
   }
@@ -272,7 +286,7 @@ async function openSession(ctx: { runMutation: (ref: any, args: any) => Promise<
 }
 
 export const start = action({
-  args: { subdomain: v.string(), upsellProductIds: v.array(v.id('products')), attemptId, via, downsell, finalDownsell, origin, quizToken, retry, attribution, deviceType, country, currency, elements: v.optional(v.boolean()) },
+  args: { subdomain: v.string(), upsellProductIds: v.array(v.id('products')), attemptId, via, downsell, finalDownsell, origin, quizToken, retry, attribution, deviceType, country, currency, meta, elements: v.optional(v.boolean()) },
   handler: async (ctx, args): Promise<StartedSession> => {
     stripeSettings();
     const order: OpenOrder = await ctx.runMutation(internal.checkout.createOrder, {
@@ -280,18 +294,18 @@ export const start = action({
       // Best effort: not knowing where the buyer is never blocks a sale.
       ip: normalizeIp(await clientIp(ctx).catch(() => null)) ?? undefined,
     });
-    return await openSession(ctx, order, args.via, args.elements);
+    return await openSession(ctx, order, args.via, args.elements, args.meta);
   },
 });
 
 export const startPostPurchase = action({
-  args: { parentSessionId: v.string(), attemptId, via, downsell, finalDownsell, fromEmail, retry, deviceType, elements: v.optional(v.boolean()) },
+  args: { parentSessionId: v.string(), attemptId, via, downsell, finalDownsell, fromEmail, retry, deviceType, meta, elements: v.optional(v.boolean()) },
   handler: async (ctx, args): Promise<StartedSession> => {
     stripeSettings();
     const order: OpenOrder = await ctx.runMutation(internal.checkout.createPostPurchaseOrder, {
       parentSessionId: args.parentSessionId, deviceType: args.deviceType, attemptId: args.attemptId, downsell: args.downsell, finalDownsell: args.finalDownsell, fromEmail: args.fromEmail, retry: args.retry,
     });
-    return await openSession(ctx, order, args.via, args.elements);
+    return await openSession(ctx, order, args.via, args.elements, args.meta);
   },
 });
 
@@ -328,7 +342,7 @@ export const sessionStatus = query({
 });
 
 async function setStatus(ctx: MutationCtx, transaction: Doc<'transactions'>, status: Doc<'transactions'>['status'], extra: Partial<Doc<'transactions'>> = {}) {
-  await ctx.db.patch(transaction._id, { status, ...extra });
+  await ctx.db.patch(transaction._id, { status, metaContext: undefined, ...extra });
   await ctx.db.patch(transaction.orderId, { status });
 }
 
@@ -388,6 +402,7 @@ async function applyPayment(ctx: MutationCtx, transaction: Doc<'transactions'>, 
   // Links go to the buyer only when paid; a held charge alerts the admins instead.
   if (status !== 'refunded') await queueEmail(ctx, transaction._id);
   if (status === 'paid') {
+    if (order) await queueMetaPurchase(ctx, transaction, order);
     await queueSaleAlert(ctx, transaction._id);
     await queuePushoverAlert(ctx, transaction._id);
     await schedulePostPurchaseEmails(ctx, transaction.orderId);

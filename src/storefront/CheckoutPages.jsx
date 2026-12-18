@@ -16,9 +16,9 @@ import { useAction, useConvexAuth, useMutation, useQuery } from 'convex/react';
 import { Check, ChevronDown, Gift, LoaderCircle, LockKeyhole, Plus, ShieldCheck, Zap } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { sessionExpiresAt } from '../../shared/checkout-session.js';
-import { majorAmount } from '../../shared/currencies.js';
+import { pixelAmount } from '../../shared/pixels.js';
 import { useVisitorPrices } from './visitor-prices.js';
-import { pixelTracked, trackPixel, trackPixelOnce } from '@/lib/pixel.js';
+import { metaArgs, reportPurchase, trackInitiateCheckout, trackPageView, trackViewContent } from '@/lib/pixel.js';
 import { useStoredChat } from './useStoredChat.js';
 import { checkoutTotals, productDiscount } from './offer-totals.js';
 import { normalizeCheckout } from '../../shared/checkout-content.js';
@@ -39,7 +39,7 @@ import { useQuizContact } from './useQuizContact.js';
 import { attributionArgs } from './attribution.js';
 import { detectDeviceType } from './device-type.js';
 import { countryArgs } from './visitor-country.js';
-import { backPath } from './store-paths.js';
+import { backPath, purchaseReturn } from './store-paths.js';
 import { useStoreDocument } from './useStoreDocument.js';
 import { local as localStore, session as tabStore, storageKeys } from './storage.js';
 
@@ -141,6 +141,11 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, onPrevi
   // What the order is charged: each of its prices in the buyer's currency, added up.
   const lines = [offer.main.price, ...chosen.map(upsell => upsell.price)];
   const charged = charge(lines);
+  useEffect(() => {
+    if (preview) return;
+    trackPageView(view.store.metaPixelIds, 'checkout');
+    if (settled) trackInitiateCheckout(view.store.metaPixelIds, view.store.id, pixelAmount(charged.total, charged.currency));
+  }, [preview, view.store.metaPixelIds, view.store.id, settled, charged.total, charged.currency]);
   const discountLabel = percent => t('discount', { porcentaje: percent });
   const locked = busy || (preview && previewState === 'processing');
   const guarantee = copy.showGuarantee && content.guarantee.enabled && content.guarantee.text ? (content.guarantee.days ? t('guarantee', { dias: content.guarantee.days }) : copy.guaranteeFallback) : '';
@@ -269,6 +274,10 @@ export function DownsellOffer({ view, via }) {
   const [error, setError] = useState('');
   const { offer, store, downsell } = view;
   const { charge } = useVisitorPrices(view);
+  useEffect(() => {
+    trackPageView(store.metaPixelIds, 'discount');
+    trackViewContent(store.metaPixelIds, 'discount');
+  }, [store.metaPixelIds]);
   const productName = offerProductText(offer.main, view.content).name;
   useStoreDocument({ title: productName });
 
@@ -279,8 +288,8 @@ export function DownsellOffer({ view, via }) {
     const attempt = attemptFor(final ? 'final' : 'downsell', fresh);
     try {
       const charged = charge(final ? downsell.finalPrice : downsell.price);
-      const result = await start({ subdomain: view.subdomain, upsellProductIds: [], ...attemptArgs(attempt), via, downsell: true, finalDownsell: final, elements: true, origin, currency: charged.currency, deviceType: detectDeviceType(), ...countryArgs(), ...attributionArgs(view.subdomain), ...(origin==='quiz'?{quizToken:readQuizToken(view.subdomain)}:{}) });
-      trackPixel(store.metaPixelIds, 'InitiateCheckout', { value: majorAmount(charged.total, charged.currency), currency: charged.currency });
+      const result = await start({ subdomain: view.subdomain, upsellProductIds: [], ...attemptArgs(attempt), via, downsell: true, finalDownsell: final, elements: true, origin, currency: charged.currency, deviceType: detectDeviceType(), ...countryArgs(), ...metaArgs(view.store), ...attributionArgs(view.subdomain), ...(origin==='quiz'?{quizToken:readQuizToken(view.subdomain)}:{}) });
+      trackInitiateCheckout(store.metaPixelIds, store.id, pixelAmount(result.total, result.currency));
       setPayment(result);
     } catch (failure) { attempt.failed = true; setError(postLabels(view.content, view.store?.language).startError); }
     finally { setBusy(false); }
@@ -368,7 +377,7 @@ export function DownsellOfferView({ view, origin = 'direct', payment, busy = fal
           </dl>
         </div>
       </section>
-      {preview && accepted ? <CheckoutPaymentPreview copy={checkout} session totalLabel={totalLabel(price)} onPay={onPreviewPay && (() => onPreviewPay(price))} /> : payment ? <SessionPayment copy={checkout} accentColor={view.content?.style?.accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={() => onPay(useFinal, true)} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} askContact initialBuyer={initialBuyer} /> : <div className="space-y-3">
+      {preview && accepted ? <CheckoutPaymentPreview copy={checkout} session totalLabel={totalLabel(price)} onPay={onPreviewPay && (() => onPreviewPay(price))} /> : payment ? <SessionPayment metaCapi={store.metaCapi} pixelIds={store.metaPixelIds} flow={store.id} copy={checkout} accentColor={view.content?.style?.accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={() => onPay(useFinal, true)} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} askContact initialBuyer={initialBuyer} /> : <div className="space-y-3">
         {!preview && !stripeKey && <Alert><AlertDescription>{checkout.unavailable}</AlertDescription></Alert>}
         <ErrorAlert>{error}</ErrorAlert>
         <Button size="lg" className="h-auto min-h-14 w-full whitespace-normal py-3 text-base" onClick={() => accept(useFinal)} disabled={busy || (!preview && !stripeKey)}>
@@ -393,11 +402,10 @@ const readCelebrated = sessionId => Boolean(sessionId) && celebratedIn.some(stor
 export function ThankYou({ via, subdomain }) {
   useStorePresence(subdomain, 'thanks');
   const [params] = useSearchParams();
-  const sessionId = params.get('session_id') || '';
-  // The bare address: the last purchase of this browser. Only a shortcut to its address, where the
-  // server answers as always.
-  const last = sessionId ? null : localStore.get(storageKeys.lastPurchase(subdomain));
-  if (last) return <Navigate to={{ search: `?${new URLSearchParams({ session_id: last })}` }} replace />;
+  const location = useLocation();
+  const redirect = purchaseReturn(params);
+  if (redirect) return <Navigate replace to={{ pathname: location.pathname, search: redirect.search }} state={redirect.state} />;
+  const sessionId = params.get('session_id') || location.state?.purchaseSession || localStore.get(storageKeys.lastPurchase(subdomain)) || '';
   // The emails of the offer open the page days later, maybe on another device.
   return <PurchaseThankYou key={sessionId} sessionId={sessionId} via={via} subdomain={subdomain} fromEmail={openedFromEmail(params)} />;
 }
@@ -413,6 +421,7 @@ function PurchaseThankYou({ sessionId, via, subdomain, fromEmail }) {
   const sample = useQuery(api.storefront.previewDelivery, preview && isAuthenticated ? { subdomain } : 'skip');
   const delivery = !preview ? purchase : isLoading || isAuthenticated ? sample : null;
   const claimPurchaseEvent = useMutation(api.postPurchase.claimPurchaseEvent);
+  const finishPurchaseEvent = useMutation(api.postPurchase.finishPurchaseEvent);
   // A support conversation already open in this browser: the support card leads back to it.
   const supportChat = useStoredChat(subdomain);
   // The store's look is only needed while the purchase loads or cannot be found.
@@ -424,15 +433,15 @@ function PurchaseThankYou({ sessionId, via, subdomain, fromEmail }) {
   useEffect(() => {
     // A test purchase sends no Purchase event.
     if (preview) return;
-    if (delivery?.status !== 'paid') return;
+    if (!delivery) return;
+    trackPageView(delivery.metaPixelIds, 'delivery');
+    if (delivery.status !== 'paid') return;
     localStore.set(storageKeys.lastPurchase(subdomain), sessionId);
-    const key = `purchase-${sessionId}`;
-    if (!delivery.metaPixelIds.length || pixelTracked(key)) return;
-    const track = () => trackPixelOnce(key, delivery.metaPixelIds, 'Purchase', { value: majorAmount(delivery.total, delivery.currency), currency: delivery.currency });
-    // One sale, one event, on whichever device opens the page first. If the server cannot tell,
-    // this browser's own mark decides.
-    claimPurchaseEvent({ sessionId }).then(mine => { if (mine) track(); }, track);
-  }, [delivery, sessionId, preview, subdomain, claimPurchaseEvent]);
+    reportPurchase(sessionId, delivery, claimPurchaseEvent, finishPurchaseEvent);
+  }, [delivery, sessionId, preview, subdomain, claimPurchaseEvent, finishPurchaseEvent]);
+  useEffect(() => {
+    if (!preview && phase === 'done' && delivery?.postPurchaseOffer) trackViewContent(delivery.metaPixelIds, 'upsell');
+  }, [preview, phase, delivery]);
   function finishCelebration() {
     // The celebration plays every time a test purchase is opened; in a private mode it may play again.
     for (const storage of preview ? [] : celebratedIn) storage.set(storageKeys.purchaseCelebrated(sessionId), '1');
@@ -447,7 +456,7 @@ function PurchaseThankYou({ sessionId, via, subdomain, fromEmail }) {
   const celebrating = paid && phase === 'celebrating';
   const entrance = !paid || celebrating ? '' : `is-entering${handoff ? ' is-handoff' : ''}`;
   return <PurchaseResult status={sessionId && delivery === undefined ? 'loading' : delivery?.status ?? 'missing'} presentation={presentation} storeName={delivery?.storeName ?? context?.store?.name} emailed={delivery?.emailed} deliveries={deliveries} order={paid ? { items: delivery.items, total: delivery.total, currency: delivery.currency } : null} entrance={entrance} supportChat={supportChat}
-    offer={paid && delivery.postPurchaseOffer && <PostPurchaseOffer key={delivery.postPurchaseOffer.currency} offer={delivery.postPurchaseOffer} sessionId={sessionId} via={via} paid={delivery.currency} accentColor={presentation.accentColor} ready={phase === 'done'} fromEmail={fromEmail} test={preview} />}>
+    offer={paid && delivery.postPurchaseOffer && <PostPurchaseOffer pixelIds={delivery.metaPixelIds} flow={delivery.purchaseEventId} key={delivery.postPurchaseOffer.currency} offer={delivery.postPurchaseOffer} sessionId={sessionId} via={via} paid={delivery.currency} accentColor={presentation.accentColor} ready={phase === 'done'} fromEmail={fromEmail} test={preview} />}>
     {paid && phase !== 'done' && <PurchaseCelebration productName={product?.name ?? ''} coverUrl={cover} presentation={presentation} onExitStart={() => { setHandoff(true); setPhase('leaving'); }} onDone={finishCelebration} />}
   </PurchaseResult>;
 }

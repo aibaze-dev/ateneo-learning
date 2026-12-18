@@ -87,7 +87,7 @@ Por pedido explícito del dueño, la barra de actividad y los avisos de compra d
 
 ### Seguimiento
 
-- **Meta Pixel por oferta**, con `PageView`, `InitiateCheckout` y `Purchase` desde el navegador.
+- **Meta Pixel por oferta** mide las páginas, las ofertas vistas, la entrada al checkout, los datos de pago completos y cada pago confirmado. La compra principal y la post-compra cuentan por separado. El envío de compras por Conversions API es opcional por píxel y comparte el ID del navegador para evitar contar dos veces un mismo pago.
 - **Atribución por parámetros UTM** guardada en visitas, sesiones de quiz y pedidos.
 
 ## Fuera del alcance
