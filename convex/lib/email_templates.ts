@@ -1,3 +1,4 @@
+import type { Doc } from './functions';
 import { adminEmails } from './admin_emails';
 import { emailFileUrl, emailImageUrl } from './email_media';
 import { escapeHtml, safeUrl, type EmailMessage } from './resend';
@@ -34,7 +35,7 @@ export type EmailContext = {
   status: string; email: { status: string; attempts: number } | null; storeName: string; buyer: { email: string; name: string } | null;
   presentation?: Presentation; supportUrl?: string;
   currency: string; total: number; items: { name: string; role?: string; price: number }[]; deliveries: Delivery[];
-  charged: { amount: number; currency: string } | null; reviewReason: 'amount' | 'duplicate' | 'late'; paymentIntentId: string;
+  charged: { amount: number; currency: string } | null; reviewReason: NonNullable<Doc<'transactions'>['reviewReason']>; paymentIntentId: string;
 };
 export type SupportReply = { to: string; reply: string; question: string; storeName: string; language?: string; presentation?: Presentation; supportUrl?: string };
 export type Recovery = { to: string; name: string; storeName: string; language?: string; presentation?: Presentation; checkoutUrl: string; items: { name: string; role?: string; coverUrl?: string }[]; copy?: RecoveryCopy };
@@ -498,6 +499,7 @@ export function reviewEmail(data: EmailContext): Message {
   const expected = formatMoney(data.total, data.currency);
   const buyer = data.buyer?.email || 'sin email';
   const reason = {
+    cart: `Stripe cobró ${charged} por una versión del carrito distinta a la registrada. Verificá qué productos se pagaron.`,
     amount: `Stripe cobró ${charged}, pero la orden era de ${expected}.`,
     duplicate: `Stripe cobró ${charged} por una oferta post-compra que este comprador ya había pagado en otra orden.`,
     late: `Stripe cobró ${charged} por una orden que ya figuraba vencida o rechazada.`,

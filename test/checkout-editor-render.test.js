@@ -133,6 +133,16 @@ const previewOf = props => renderToStaticMarkup(createElement(MemoryRouter, null
   createElement(PreviewEditing, { onSelectSection: () => {} }, createElement(PostPurchasePreview, { view, ...props }))));
 const sectionsOf = html => [...html.matchAll(/data-editor-section="([^"]+)"/g)].map(match => match[1]);
 
+it('puts checkout extras between the card and pay button, outside the summary', async () => {
+  const { CheckoutView } = await import('../src/storefront/CheckoutPages.jsx');
+  const renderCheckout = offer => renderToStaticMarkup(createElement(MemoryRouter, null,
+    createElement(CheckoutView, { preview: true, view: { ...view, offer } })));
+  const html = renderCheckout(view.offer);
+  expect(html).toMatch(/<\/aside>.*1234 1234 1234 1234.*id="checkout-extras".*checkout-pay/);
+  expect(html.match(/id="checkout-extras"/g)).toHaveLength(1);
+  expect(renderCheckout({ ...view.offer, upsells: [] })).not.toContain('checkout-extras');
+});
+
 describe('the simulated post-purchase journey', () => {
   it('keeps the first offer, the confirmation and the wheel separate', () => {
     const celebration = previewOf({ state: 'celebration' });

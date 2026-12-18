@@ -173,10 +173,11 @@ Los textos fijos de las páginas de compra (botones, avisos, errores, etiquetas 
 
 ### La página de pago
 
-Formulario propio con Stripe Payment Element y Checkout Sessions (`ui_mode: elements`) en el checkout principal, el downsell y la post-compra. Dos columnas: datos personales y pago a la izquierda, extras y resumen a la derecha; en móvil se apilan. Solo se piden email y nombre; el resto es el Payment Element, sin el recuadro de Link (`wallets.link: 'never'`) y con dirección de facturación solo si el medio de pago la requiere (`address: 'if_required'`). Los datos de tarjeta nunca pasan por la app.
+Formulario propio con Stripe Payment Element y Checkout Sessions (`ui_mode: elements`) en el checkout principal, el downsell y la post-compra. En escritorio, el formulario está a la izquierda y el resumen a la derecha. En móvil, el resumen aparece primero. Al escribir el email se sugieren hasta tres dominios debajo del campo. El comprador puede elegir uno o seguir escribiendo. Además del email se pide el nombre. El resto es el Payment Element, sin el recuadro de Link (`wallets.link: 'never'`) y con dirección de facturación solo si el medio de pago la requiere (`address: 'if_required'`). Los datos de tarjeta nunca pasan por la app.
 
-- Los extras siguen editables hasta confirmar; cambiar la selección conserva los datos personales y prepara una sesión para el importe nuevo. Los reintentos de una misma selección reutilizan la orden y la sesión.
-- Se crea una orden pendiente al cargar la selección; no es una venta hasta que llega el webhook válido. El servidor calcula los importes desde la tabla de precios del mercado.
+- «Agrega a tu pedido» aparece entre el formulario de Stripe y el botón de pago. Al cambiar los extras, el navegador usa `runServerUpdate` para que el servidor recalcule los productos, las entregas y el total. Si la sesión sigue vigente y se mantiene la moneda, el servidor actualiza esa misma sesión de Stripe. Así se conservan los campos de tarjeta. El pago queda bloqueado durante la actualización y, si falla, se puede reintentar.
+- Cada cambio lleva una versión del carrito en los metadatos de Stripe. El webhook comprueba esa versión junto con el importe y la moneda antes de habilitar la entrega, incluso si dos selecciones cuestan lo mismo. Una diferencia de versión deja el pago en revisión y bloquea la entrega automática.
+- Al abrir el checkout se crea una orden pendiente que se reutiliza al editar los extras. La venta se registra cuando llega el webhook válido. El servidor calcula los importes desde la tabla de precios del mercado.
 - El formulario de Stripe usa el idioma del mercado, o inglés si Stripe no lo admite (`stripeLanguage`, `shared/languages.js`). Los reintentos conservan el idioma de la transacción.
 - El contador de `/checkout` es la vida real de la sesión de Stripe (`useSessionClock`). El de `/oferta` es simulado: arranca entre 14:00 y 15:59, no depende de una fecha y no cambia precios ni bloquea pagos (`checkout-signals.js`).
 - La barra «N personas están comprando» usa datos simulados entre 2 y 15 que cambian cada 15 segundos. Los avisos de compra (`DemoPurchaseToasts`) son de ejemplo, con nombres y ciudades del idioma del mercado: el primero aparece a los 5–12 segundos y los siguientes cada 12–30. No escriben compras ni eventos.
@@ -500,7 +501,7 @@ Un idioma de tienda es el que lee el comprador en el quiz, el checkout, `/oferta
 
 ## Verificación y pendientes
 
-`pnpm test` corre con `convex-test` y servicios simulados: las rutas HTTP de Better Auth, permisos del panel, cálculo de importes, idempotencia, webhook, emails, traducción, quiz, landing custom y checkout. `test/api.js` es un proxy exclusivo de pruebas. `pnpm build` compila el frontend. `convex-test` no implementa el syscall de metadatos del pedido: esa fuente de IP se sustituye en las pruebas.
+`pnpm test` corre con `convex-test` y servicios simulados: las rutas HTTP de Better Auth, permisos del panel, cálculo de importes, idempotencia, webhook, emails, traducción, quiz, landing custom y checkout. `test/checkout-interaction.test.js` monta el formulario en React con `happy-dom` y simula Stripe para probar cambios rápidos, reintentos y dobles envíos. `test/checkout-extras.test.js` verifica la orden y las entregas en Convex. `test/api.js` es un proxy exclusivo de pruebas. `pnpm build` compila el frontend. `convex-test` no implementa el syscall de metadatos del pedido: esa fuente de IP se sustituye en las pruebas.
 
 Estas pruebas no certifican un despliegue ni servicios reales. Pendiente:
 

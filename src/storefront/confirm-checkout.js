@@ -1,10 +1,15 @@
 import { stripeAmount } from '../../shared/currencies.js';
 import { CHECKOUT_DEFAULTS } from '../../shared/checkout-copy.js';
 
+export function matchesCheckout(session, expected) {
+  return session?.currency?.toUpperCase() === expected.currency.toUpperCase() &&
+    session.total?.total?.minorUnitsAmount === stripeAmount(expected.total, expected.currency);
+}
+
 // Payment data stays inside Stripe Elements; only contact details reach this helper.
 // Without `buyer` (post-purchase) the session already knows who pays; only a missing email is sent.
 export async function confirmCheckout(checkout, buyer, expected, email = '', copy = CHECKOUT_DEFAULTS) {
-  if (checkout.total.total.minorUnitsAmount !== stripeAmount(expected.total, expected.currency) || checkout.currency.toUpperCase() !== expected.currency.toUpperCase()) {
+  if (!matchesCheckout(checkout, expected)) {
     return { type: 'error', error: { message: copy.changedError } };
   }
   if (!buyer) {
@@ -16,5 +21,7 @@ export async function confirmCheckout(checkout, buyer, expected, email = '', cop
   if (!buyer.email.trim()) return { type: 'error', error: { message: copy.emailError } };
   const named = await checkout.updateIndividualName(name);
   if (named.type === 'error') return named;
+  // The async name update returns Stripe's latest session, which can differ from the render.
+  if (!matchesCheckout(named.session, expected)) return { type: 'error', error: { message: copy.changedError } };
   return checkout.confirm({ email: buyer.email.trim() });
 }
