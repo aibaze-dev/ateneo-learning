@@ -21,7 +21,7 @@ export const api = {
   orders: { list: ref('orders:list'), recentSales: ref('orders:recentSales') },
   recovery: { automation: ref('recovery:automation'), errorsByStore: ref('recovery:errorsByStore') },
   storefront: {getLanguage: ref('storefront:getLanguage'), previewDelivery: ref('storefront:previewDelivery'), getCheckout:ref('storefront:getCheckout'), getHome: ref('storefront:getHome'), getDelivery: ref('storefront:getDelivery'), heartbeat: ref('storefront:heartbeat') },
-  checkout: { start: ref('checkout:start'), startPostPurchase: ref('checkout:startPostPurchase'), sessionStatus: ref('checkout:sessionStatus'), saveBuyerDraft: ref('checkout:saveBuyerDraft') },
+  checkout: { start: ref('checkout:start'), updateExtras: ref('checkout:updateExtras'), startPostPurchase: ref('checkout:startPostPurchase'), sessionStatus: ref('checkout:sessionStatus'), saveBuyerDraft: ref('checkout:saveBuyerDraft') },
   meta: { updateBrowser: ref('meta:updateBrowser') },
   postPurchase: { finishPurchaseEvent: ref('post_purchase:finishPurchaseEvent'), spin: ref('post_purchase:spin'), claimPurchaseEvent: ref('post_purchase:claimPurchaseEvent') },
   postPurchaseEmails: { unsubscribePage: ref('post_purchase_emails:unsubscribePage'), unsubscribe: ref('post_purchase_emails:unsubscribe') },

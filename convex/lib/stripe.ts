@@ -9,6 +9,51 @@ const API_VERSION = '2026-10-28.endive';
 
 export type LineItem = { name: string; amount: number };
 
+function setLineItems(body: URLSearchParams, items: LineItem[], currency: string) {
+  items.forEach((item, index) => {
+    body.set(`line_items[${index}][quantity]`, '1');
+    body.set(`line_items[${index}][price_data][currency]`, currency.toLowerCase());
+    body.set(`line_items[${index}][price_data][unit_amount]`, String(stripeAmount(item.amount, currency)));
+    body.set(`line_items[${index}][price_data][product_data][name]`, item.name);
+  });
+}
+
+type SessionCart = { sessionId: string; revision: string; currency: string; total: number };
+const sessionUrl = (id: string) => `${API}/checkout/sessions/${encodeURIComponent(id)}`;
+
+async function verifiedCart(response: Response, cart: SessionCart) {
+  const session = await response.json().catch(() => null);
+  if (!response.ok || session?.id !== cart.sessionId || session.status !== 'open' ||
+      session.metadata?.cartRevision !== cart.revision || session.currency !== cart.currency.toLowerCase() ||
+      session.amount_total !== stripeAmount(cart.total, cart.currency)) return null;
+  return session;
+}
+
+// An edited session must be retrieved: reusing its creation key with new prices is invalid.
+export async function readCheckoutCart(secretKey: string, cart: SessionCart) {
+  const response = await fetch(sessionUrl(cart.sessionId), {
+    method: 'GET', headers: { Authorization: `Bearer ${secretKey}`, 'Stripe-Version': API_VERSION },
+  });
+  return verifiedCart(response, cart);
+}
+
+// Replace the entire cart on the open Elements session, keeping its Payment Element mounted.
+export async function updateCheckoutItems(secretKey: string, cart: SessionCart, items: LineItem[]) {
+  const body = new URLSearchParams({ 'metadata[cartRevision]': cart.revision });
+  setLineItems(body, items, cart.currency);
+  const response = await fetch(sessionUrl(cart.sessionId), {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${secretKey}`, 'Stripe-Version': API_VERSION,
+      'Content-Type': 'application/x-www-form-urlencoded', 'Idempotency-Key': `extras-${cart.revision}`,
+    },
+    body,
+  }).catch(() => null);
+  // A lost response does not mean the update was lost. Only trust the exact revision.
+  if (!response || response.status >= 500) return Boolean(await readCheckoutCart(secretKey, cart));
+  return Boolean(await verifiedCart(response, cart));
+}
+
 export async function createEmbeddedCheckoutSession(secretKey: string, input: {
   orderId: string; currency: string; lineItems: LineItem[]; returnUrl: string; elements?: boolean;
   // Defaults to one key per order; a retry after a cached Stripe failure passes a new one.
@@ -41,12 +86,7 @@ export async function createEmbeddedCheckoutSession(secretKey: string, input: {
     // The Payments list and its exports read the payment's own metadata.
     body.set(`payment_intent_data[metadata][${name}]`, value);
   }
-  input.lineItems.forEach((item, index) => {
-    body.set(`line_items[${index}][quantity]`, '1');
-    body.set(`line_items[${index}][price_data][currency]`, input.currency.toLowerCase());
-    body.set(`line_items[${index}][price_data][unit_amount]`, String(stripeAmount(item.amount, input.currency)));
-    body.set(`line_items[${index}][price_data][product_data][name]`, item.name);
-  });
+  setLineItems(body, input.lineItems, input.currency);
   const response = await fetch(`${API}/checkout/sessions`, {
     method: 'POST',
     headers: {

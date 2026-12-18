@@ -160,6 +160,31 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, onPrevi
   const guaranteeOn = Boolean(copy.showGuarantee && content.guarantee.enabled && content.guarantee.text);
   const mainName = offerProductText(offer.main, view.content).name;
 
+  const offerTimer = <CheckoutOfferTimer timeLeft={copy.showTimer && !copy.showUrgencyBar ? timeLeft : null} label={defaultTexts('promotion', view.store.language).timerLabel} />;
+  const extras = offer.upsells.length > 0 && <section className="checkout-extras space-y-2 rounded-xl border bg-card p-3" aria-labelledby="checkout-extras">
+    <h2 id="checkout-extras" className="flex items-center gap-2 text-sm font-semibold"><Zap className="size-4 shrink-0 text-primary" aria-hidden="true" />{copy.upsellTitle}</h2>
+    {offerTimer}
+    {offer.upsells.map(upsell => {
+      const on = selected.includes(upsell.productId);
+      return <article key={upsell.productId} className={`relative flex items-start gap-2.5 rounded-lg border p-2.5 transition-colors ${on ? 'checkout-extra-selected' : 'border-border'}`}>
+        <Thumb src={upsell.coverUrl} name={upsell.name} className="size-10" />
+        <div className="min-w-0 flex-1 space-y-1">
+          <h3 className="text-sm leading-snug font-semibold">{upsell.name}</h3>
+          <LinePrices price={upsell.price} reference={upsell.compareAtPrice} money={money} discountLabel={discountLabel} prefix="+ " />
+          {upsell.description && <p className="line-clamp-2 text-xs leading-4 text-muted-foreground">{upsell.description}</p>}
+          <button type="button" className="checkout-extra-button inline-flex items-center gap-1 text-left text-xs font-semibold" aria-label={`${on ? copy.added : copy.add} · ${upsell.name}`} aria-pressed={on} disabled={locked}
+            onClick={() => {
+              const next = on ? selected.filter(id => id !== upsell.productId) : [...selected, upsell.productId];
+              setSelected(next);
+              if (preview) onPreviewExtras?.(next);
+            }}>
+            {on ? <Check className="size-4" aria-hidden="true" /> : <Plus className="size-4" aria-hidden="true" />}{on ? copy.added : copy.add}
+          </button>
+        </div>
+      </article>;
+    })}
+  </section>;
+
   return <div className="checkout-page min-h-screen bg-muted/40" style={purchaseTheme(content.style?.accentColor)}>
     {copy.showUrgencyBar && <CheckoutUrgencyBar copy={copy} timeLeft={urgencyLeft} />}
     <header className="border-b bg-card"><div className="mx-auto flex max-w-6xl items-center gap-2 px-5 py-4 text-sm font-semibold sm:px-6">
@@ -218,33 +243,10 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, onPrevi
           </div>
           <div className={`border-t bg-muted/40 p-4 ${folded ? 'max-lg:hidden' : ''}`}>{trust}</div>
         </section>
-
-        {offer.upsells.length > 0 ? <section className="space-y-2 rounded-xl border bg-card p-3" aria-labelledby="checkout-extras">
-          <h2 id="checkout-extras" className="flex items-center gap-2 text-sm font-semibold"><Zap className="size-4 shrink-0 text-primary" aria-hidden="true" />{copy.upsellTitle}</h2>
-          <CheckoutOfferTimer timeLeft={copy.showTimer && !copy.showUrgencyBar ? timeLeft : null} label={defaultTexts('promotion', view.store.language).timerLabel} />
-          {offer.upsells.map(upsell => {
-            const on = selected.includes(upsell.productId);
-            return <article key={upsell.productId} className={`relative flex items-start gap-2.5 rounded-lg border p-2.5 transition-colors ${on ? 'checkout-extra-selected' : 'border-border'}`}>
-              <Thumb src={upsell.coverUrl} name={upsell.name} className="size-10" />
-              <div className="min-w-0 flex-1 space-y-1">
-                <h3 className="text-sm leading-snug font-semibold">{upsell.name}</h3>
-                <LinePrices price={upsell.price} reference={upsell.compareAtPrice} money={money} discountLabel={discountLabel} prefix="+ " />
-                {upsell.description && <p className="line-clamp-2 text-xs leading-4 text-muted-foreground">{upsell.description}</p>}
-                <button type="button" className="checkout-extra-button inline-flex items-center gap-1 text-left text-xs font-semibold" aria-label={`${on ? copy.added : copy.add} · ${upsell.name}`} aria-pressed={on} disabled={locked}
-                  onClick={() => {
-                    const next = on ? selected.filter(id => id !== upsell.productId) : [...selected, upsell.productId];
-                    setSelected(next);
-                    if (preview) onPreviewExtras?.(next);
-                  }}>
-                  {on ? <Check className="size-4" aria-hidden="true" /> : <Plus className="size-4" aria-hidden="true" />}{on ? copy.added : copy.add}
-                </button>
-              </div>
-            </article>;
-          })}
-        </section> : <CheckoutOfferTimer timeLeft={copy.showTimer && !copy.showUrgencyBar ? timeLeft : null} label={defaultTexts('promotion', view.store.language).timerLabel} />}
+        {!extras && offerTimer}
       </aside>
       <section className={`min-w-0 space-y-8 lg:col-start-1 ${copy.showProductHeader ? 'lg:row-start-2' : 'lg:row-start-1'}`}>
-        {preview ? <CheckoutPaymentPreview copy={copy} totalLabel={totalLabel(lines)} state={previewState} onPay={onPreviewPay} /> : <CheckoutPayment origin={origin} quizToken={origin==='quiz'?readQuizToken(view.subdomain):undefined} initialBuyer={initialBuyer} view={view} via={via} selected={selected} total={charged.total} currency={charged.currency} ready={settled} totalLabel={totalLabel(lines)} onPayingChange={setBusy} payRef={payRef} onSession={setSession} />}
+        {preview ? <CheckoutPaymentPreview extras={extras} copy={copy} totalLabel={totalLabel(lines)} state={previewState} onPay={onPreviewPay} /> : <CheckoutPayment extras={extras} origin={origin} quizToken={origin==='quiz'?readQuizToken(view.subdomain):undefined} initialBuyer={initialBuyer} view={view} via={via} selected={selected} total={charged.total} currency={charged.currency} ready={settled} totalLabel={totalLabel(lines)} onPayingChange={setBusy} payRef={payRef} onSession={setSession} />}
         {spotsOn || sealsOn ? <div className="checkout-reassurance">
           {spotsOn && <CheckoutSpots copy={copy} spots={spots} />}
           {sealsOn ? <CheckoutTrustGrid copy={copy} guarantee={guaranteeOn} guaranteeDays={content.guarantee.days} /> : trust}

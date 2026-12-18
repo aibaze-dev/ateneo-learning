@@ -2,10 +2,12 @@ import { CHECKOUT_DEFAULTS, checkoutConfig, checkoutText } from '../shared/check
 import { normalizeCheckout } from '../shared/checkout-content.js';
 import { describe, expect, it, vi } from 'vitest';
 import { confirmCheckout } from '../src/storefront/confirm-checkout.js';
+import { emailSuggestions } from '../src/storefront/CheckoutEmail.jsx';
+import { EMAIL_MAX } from '../shared/limits.js';
 import { buyerAmount } from '../shared/currencies.js';
 
 const buyer = { name: ' Ana   Pérez ', email: ' ana@example.com ' };
-const checkout = () => ({ currency: 'ars', total: { total: { minorUnitsAmount: 1699000 } }, updateIndividualName: vi.fn().mockResolvedValue({ type: 'success' }), confirm: vi.fn().mockResolvedValue({ type: 'success' }) });
+const checkout = () => ({ currency: 'ars', total: { total: { minorUnitsAmount: 1699000 } }, updateIndividualName: vi.fn(async function () { return { type: 'success', session: this }; }), confirm: vi.fn().mockResolvedValue({ type: 'success' }) });
 describe('Checkout confirmation', () => {
   it('passes contact details to Stripe and confirms only after the name is accepted', async () => {
     const stripe = checkout();
@@ -33,6 +35,12 @@ describe('Checkout confirmation', () => {
       expect((await confirmCheckout(stripe, buyer, expected)).type).toBe('error');
       expect(stripe.confirm).not.toHaveBeenCalled();
     }
+  });
+  it('checks the latest session again after Stripe accepts the name', async () => {
+    const stripe = checkout();
+    stripe.updateIndividualName.mockResolvedValueOnce({ type: 'success', session: { ...stripe, currency: 'usd' } });
+    expect((await confirmCheckout(stripe, buyer, { total: 1699000, currency: 'ARS' })).error.message).toBe(CHECKOUT_DEFAULTS.changedError);
+    expect(stripe.confirm).not.toHaveBeenCalled();
   });
   it('preserves Stripe validation errors and never confirms invalid personal details', async () => {
     const stripe = checkout();
@@ -91,5 +99,20 @@ describe('fixed checkout copy', () => {
     expect((await confirmCheckout(stripe, { ...buyer, name: '' }, { total: 1699000, currency: 'ARS' }, '', copy)).error.message).toBe(copy.nameError);
     expect((await confirmCheckout(stripe, { ...buyer, email: '' }, { total: 1699000, currency: 'ARS' }, '', copy)).error.message).toBe(copy.emailError);
     expect(stripe.confirm).not.toHaveBeenCalled();
+  });
+});
+
+describe('checkout email suggestions', () => {
+  it('offers three shortcuts and completes only the domain being typed', () => {
+    expect(emailSuggestions('Ana+compras').map(item => item.email)).toEqual([
+      'Ana+compras@gmail.com', 'Ana+compras@hotmail.com', 'Ana+compras@outlook.com',
+    ]);
+    expect(emailSuggestions('Ana+compras@HOT')).toEqual([{ domain: 'hotmail.com', email: 'Ana+compras@hotmail.com' }]);
+    expect(emailSuggestions('ana@i')[0].email).toBe('ana@icloud.com');
+  });
+  it('stays out of the way for empty, complete, malformed or unrelated addresses', () => {
+    for (const value of ['', '@', 'ana@gmail.com', 'ana@miempresa', 'ana@@g', 'a b', 'x'.repeat(EMAIL_MAX - 2)]) {
+      expect(emailSuggestions(value)).toEqual([]);
+    }
   });
 });

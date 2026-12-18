@@ -124,6 +124,9 @@ export const itemRole = v.union(
   v.literal('main'), v.literal('bonus'), v.literal('upsell'), v.literal('post_purchase'),
 );
 
+const orderItems = v.array(v.object({ productId: v.id('products'), name: v.string(), role: itemRole, price: v.number() }));
+const orderDeliveries = v.array(v.object({ productName: v.string(), title: v.string(), url: v.string() }));
+const orderBase = v.optional(v.object({ amount: v.number(), currency: v.string(), rate: v.number() }));
 export default defineSchema({
   // The day's exchange rates from the base currency to every other (Frankfurter, middle rates),
   // in one row a daily cron replaces: a visitor elsewhere is shown and charged the store's prices
@@ -287,9 +290,9 @@ export default defineSchema({
     currency: v.string(),
     // For an order in the buyer's currency: what it comes to in the store's, and the rate of the
     // day it was priced at. Rates are not kept, so only this tells it later.
-    base: v.optional(v.object({ amount: v.number(), currency: v.string(), rate: v.number() })),
+    base: orderBase,
     total: v.number(),
-    items: v.array(v.object({ productId: v.id('products'), name: v.string(), role: itemRole, price: v.number() })),
+    items: orderItems,
   }).index('by_attempt', ['attemptId']).index('by_parent', ['parentOrderId']).index('by_store', ['storeId']).index('by_quiz', ['quizSessionId'])
     .index('by_store_status_email', ['storeId', 'status', 'buyerEmailKey']).index('by_store_recovery', ['storeId', 'recoveryStartedAt'])
     .index('by_offer_status_email', ['offerId', 'status', 'buyerEmailKey']),
@@ -317,15 +320,21 @@ export default defineSchema({
     metaSentTo: v.optional(v.array(v.string())),
     // What Stripe actually charged when it did not match the order (status needs_review).
     charged: v.optional(v.object({ amount: v.number(), currency: v.string() })),
-    // Why the charge is held: wrong amount, a second purchase of the same post-purchase
+    // Why the charge is held: wrong cart or amount, a second purchase of the same post-purchase
     // offer, or a payment reported for an order that had already expired or failed.
-    reviewReason: v.optional(v.union(v.literal('amount'), v.literal('duplicate'), v.literal('late'))),
+    reviewReason: v.optional(v.union(v.literal('cart'), v.literal('amount'), v.literal('duplicate'), v.literal('late'))),
     // Bumped when a retry needs a new Stripe idempotency key (Stripe caches failures too).
     sessionAttempt: v.optional(v.number()),
     paymentLocale: v.optional(paymentLocale),
     // Delivery email to the buyer, or the review alert to the admins, sent through Resend.
     email: v.optional(emailDelivery),
-    deliveries: v.array(v.object({ productName: v.string(), title: v.string(), url: v.string() })),
+    deliveries: orderDeliveries,
+    // A confirmed revision identifies the products even when different extras cost the same.
+    cartRevision: v.optional(v.string()),
+    pendingCart: v.optional(v.object({
+      revision: v.string(), until: v.number(), total: v.number(), base: orderBase,
+      items: orderItems, deliveries: orderDeliveries,
+    })),
   }).index('by_order', ['orderId'])
     .index('by_status_paid_at', ['status', 'paidAt'])
     .index('by_session', ['stripeCheckoutSessionId'])

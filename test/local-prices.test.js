@@ -472,13 +472,21 @@ describe('an order of a buyer elsewhere', () => {
       expect(order.base).toBeUndefined();
     }
     expect(stripe.requests.at(-1).body).toMatchObject({ 'line_items[0][price_data][currency]': 'usd', 'line_items[0][price_data][unit_amount]': '1900' });
-    // Rates of more than a week, and no rates at all.
-    for (const fixture of [{ fetchedAt: Date.now() - 8 * DAY }, { rates: null }]) {
-      const old = await store(fixture);
-      expect(await start(old.t, { currency: 'MXN' })).toMatchObject({ currency: 'USD', total: 1900 });
-    }
     // The page only names a currency: an amount of its own is not an argument of the checkout.
     await expect(start(t, { currency: 'MXN', total: 1 })).rejects.toThrow();
+  });
+
+  // Independent test databases can generate the same order ID. Each needs its own Stripe key cache.
+  it.each([
+    ['stale', { fetchedAt: Date.now() - 8 * DAY }],
+    ['missing', { rates: null }],
+  ])('charges the base price in USD when exchange rates are %s', async (_, fixture) => {
+    const { t } = await store(fixture);
+    const stripe = mockStripe();
+    expect(await start(t, { currency: 'MXN' })).toMatchObject({ currency: 'USD', total: 1900 });
+    expect(stripe.requests[0].body).toMatchObject({
+      'line_items[0][price_data][currency]': 'usd', 'line_items[0][price_data][unit_amount]': '1900',
+    });
   });
 
   it('applies a discount to the store\'s price, and then converts it', async () => {

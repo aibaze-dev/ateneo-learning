@@ -166,6 +166,7 @@ http.route({
       type: event.type,
       sessionId: text(session?.id),
       orderId: text(session?.client_reference_id),
+      cartRevision: text(session?.metadata?.cartRevision),
       paymentStatus: text(session?.payment_status),
       paymentIntentId: text(session?.payment_intent ?? charge?.payment_intent),
       amountTotal: typeof session?.amount_total === 'number' ? session.amount_total : undefined,

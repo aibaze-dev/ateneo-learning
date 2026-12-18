@@ -36,22 +36,43 @@ export function mockStripe({ fail = false, failFirst = 0 } = {}) {
   const realFetch = globalThis.fetch;
   const requests = [];
   const sessions = new Map();
+  const responses = new Map();
   let created = 0;
   vi.stubGlobal('fetch', async (url, init) => {
     if (!String(url).startsWith('https://api.stripe.com/')) return realFetch(url, init);
     const body = Object.fromEntries(new URLSearchParams(init.body));
     const key = init.headers['Idempotency-Key'];
-    requests.push({ url: String(url), headers: init.headers, body });
-    const error = new Response(JSON.stringify({ error: { type: 'api_error' } }), { status: 500 });
-    if (fail) return error;
-    if (!sessions.has(key)) {
-      if (failFirst > 0) { failFirst -= 1; sessions.set(key, 'failed'); }
-      else { created += 1; sessions.set(key, { id: `cs_test_${created}`, client_secret: `secret_${created}` }); }
+    const method = init.method ?? 'GET';
+    requests.push({ url: String(url), method, headers: init.headers, body });
+    const error = () => Response.json({ error: { type: 'api_error' } }, { status: 500 });
+    if (fail) return error();
+    const id = String(url).match(/\/checkout\/sessions\/(cs_test_\d+)$/)?.[1];
+    if (id && !sessions.has(id)) return Response.json({}, { status: 404 });
+    if (id && method === 'GET') return Response.json(sessions.get(id));
+    const params = JSON.stringify([url, body]);
+    const previous = responses.get(key);
+    if (previous) {
+      if (params !== previous.params) return Response.json({ error: { type: 'idempotency_error' } }, { status: 400 });
+      return previous.session ? Response.json(previous.session) : error();
     }
-    if (sessions.get(key) === 'failed') return error;
-    return new Response(JSON.stringify(sessions.get(key)), { status: 200 });
+    if (failFirst > 0) {
+      failFirst -= 1;
+      responses.set(key, { params });
+      return error();
+    }
+    const session = id ? { ...sessions.get(id) } : {
+      id: `cs_test_${++created}`, client_secret: `secret_${created}`, status: 'open',
+      expires_at: Number(body.expires_at), client_reference_id: body.client_reference_id,
+    };
+    session.amount_total = Object.entries(body).filter(([field]) => field.endsWith('[unit_amount]'))
+      .reduce((sum, [field, price]) => sum + Number(price) * Number(body[field.replace('[price_data][unit_amount]', '[quantity]')]), 0);
+    session.currency = body['line_items[0][price_data][currency]'];
+    session.metadata = { cartRevision: body['metadata[cartRevision]'] };
+    sessions.set(session.id, session);
+    responses.set(key, { params, session });
+    return Response.json(session);
   });
-  return { requests, forget: () => sessions.clear() };
+  return { requests, forget: () => responses.clear() };
 }
 
 // Replaces only the Resend API on top of whatever fetch is installed (for example mockStripe).
