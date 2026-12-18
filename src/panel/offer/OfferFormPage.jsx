@@ -146,7 +146,7 @@ export default function OfferFormPage({ section = 'settings' }) {
     </Card>}
 
     {offerId && section === 'settings' && <Card>
-      <CardHeader><CardTitle>Seguimiento</CardTitle><CardDescription>Con un ID de Meta Pixel se envían los eventos PageView, InitiateCheckout y Purchase desde el navegador del visitante, en todos los mercados de la oferta. Si varios portafolios comerciales la anuncian, cargá el pixel de cada uno: todos reciben los mismos eventos y Meta atribuye cada venta a la cuenta publicitaria que la generó.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>Seguimiento</CardTitle><CardDescription>Cada píxel recibe PageView, ViewContent, InitiateCheckout, AddPaymentInfo y Purchase en todos los mercados de la oferta. Si varios portafolios comerciales la anuncian, cargá el píxel de cada uno.</CardDescription></CardHeader>
       <CardContent className="space-y-4">
         {form.metaPixelIds.length === 0 && <p className="text-sm text-muted-foreground">Esta oferta no usa pixel.</p>}
         {form.metaPixelIds.map((pixelId, index) => <div key={index} className="grid grid-cols-[1fr_auto] items-end gap-3">

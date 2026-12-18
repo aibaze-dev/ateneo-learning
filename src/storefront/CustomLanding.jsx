@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { trackPageView } from '@/lib/pixel.js';
+import { trackPageView, trackViewContent } from '@/lib/pixel.js';
 import { CUSTOM_CHECKOUT_MESSAGE, CUSTOM_SANDBOX, customDocument, customPriceValues } from '../../shared/custom-landing.js';
 import { useStorePresence } from './useStorePresence.js';
 import { useViewTracking } from './useViewTracking.js';
@@ -50,7 +50,10 @@ export default function CustomPage({ view, waiting = null }) {
   useStorePresence(view.subdomain, 'landing');
   useViewTracking(view.subdomain, 'landing', view.store.id, 'custom');
   useStoreDocument({ title: view.productName || view.store.name });
-  useEffect(() => { trackPageView(view.store.metaPixelIds); }, [view.store.metaPixelIds]);
+  useEffect(() => {
+    trackPageView(view.store.metaPixelIds, 'landing');
+    if (prices) trackViewContent(view.store.metaPixelIds, 'landing');
+  }, [view.store.metaPixelIds, prices]);
   if (!prices) return waiting;
   return <div style={{ position: 'fixed', inset: 0 }}>
     <CustomFrame html={view.html} language={view.store.language} price={view.price} compareAtPrice={view.compareAtPrice} currency={view.store.currency} money={prices.money}

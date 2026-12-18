@@ -11,6 +11,8 @@ import { SessionPayment } from './CheckoutPayment.jsx';
 import { sessionEnded } from '../../shared/checkout-session.js';
 import { detectDeviceType } from './device-type.js';
 import { useVisitorPrices } from './visitor-prices.js';
+import { trackInitiateCheckout, metaArgs } from '@/lib/pixel.js';
+import { pixelAmount } from '../../shared/pixels.js';
 import { claimExitIntent, leftDocument } from './exit-intent.js';
 import { claimReopen, funnelStore, postOfferDeadline, postPurchaseStage } from './post-purchase-funnel.js';
 
@@ -20,7 +22,7 @@ import { claimReopen, funnelStore, postOfferDeadline, postPurchaseStage } from '
 // open, its step and, with `pay`, that the buyer already accepted; and `spinning`, the turn of
 // either wheel. `onClosed` comes once it is off the screen. `paid` is the currency the buyer paid
 // the purchase in: the offer is written, and charged, in it.
-export default function PostPurchaseModal({ offer, sessionId, via, accentColor, videoPosition, paid, fromEmail = false, canPurchase, modal, onModal, onClosed, spinning, onSpin, onBusyChange }) {
+export default function PostPurchaseModal({ offer, pixelIds, flow, sessionId, via, accentColor, videoPosition, paid, fromEmail = false, canPurchase, modal, onModal, onClosed, spinning, onSpin, onBusyChange }) {
   // The receipt can predate a change of currency. The new offer carries its own.
   const { currency } = offer;
   const { open, stage } = modal;
@@ -84,12 +86,13 @@ export default function PostPurchaseModal({ offer, sessionId, via, accentColor, 
     if (!attempt) { attempt = { id: crypto.randomUUID(), failed: false }; attempts.current.set(stage, attempt); }
     try {
       const result = await start({
-        parentSessionId: sessionId, attemptId: attempt.id, deviceType: detectDeviceType(), via, elements: true,
+        parentSessionId: sessionId, ...metaArgs(offer), attemptId: attempt.id, deviceType: detectDeviceType(), via, elements: true,
         ...(stage !== 'offer' ? { downsell: true } : {}), ...(stage === 'final' ? { finalDownsell: true } : {}),
         ...(fromEmail ? { fromEmail: true } : {}), ...(attempt.failed ? { retry: true } : {}),
       });
       attempt.expiresAt = result.expiresAt;
       setPayment({ stage, ...result });
+      trackInitiateCheckout(pixelIds, flow, pixelAmount(result.total, result.currency, true));
     } catch (failure) { attempt.failed = true; setError(labels.startError); }
     finally { setBusy(false); }
   }
@@ -106,7 +109,7 @@ export default function PostPurchaseModal({ offer, sessionId, via, accentColor, 
       {stage === 'wheel' ? <PostPurchaseWheel offer={offer} onSpin={onSpin} onBusyChange={onBusyChange} onWon={() => { setWon(true); show({ open: true, stage: 'downsell', pay: false }); }} onDecline={dismiss} Title={DialogTitle} Description={DialogDescription} />
       : <PostPurchaseOfferCard offer={offer} currency={currency} money={money} stage={stage} won={won} deadline={deadline} videoPosition={videoPosition} showVideo={!modal.pay} busy={busy} error={error} canPurchase={canPurchase}
         onAccept={accept} onDecline={dismiss} Title={DialogTitle} Description={DialogDescription}
-        payment={payment?.stage === stage ? <SessionPayment copy={checkoutConfig({ content: offer.content, store: { language: offer.content?.language || undefined } })} accentColor={accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={renew} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} onPayingChange={setPaying} /> : null} />}
+        payment={payment?.stage === stage ? <SessionPayment metaCapi={offer.metaCapi} pixelIds={pixelIds} flow={flow} copy={checkoutConfig({ content: offer.content, store: { language: offer.content?.language || undefined } })} accentColor={accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={renew} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} onPayingChange={setPaying} /> : null} />}
     </DialogContent>
   </Dialog>;
 }

@@ -404,11 +404,35 @@ Los anuncios de Meta usan esta plantilla de parámetros de URL:
 - **Stripe**: la campaña viaja como metadata de la sesión y del pago, armada siempre desde el pedido guardado.
 - **Panel**: «Campañas y anuncios» abre agrupado por anuncio y permite agrupar por campaña, conjunto, ubicación o fuente, filtrar por campaña y ordenar por columna (`groupSources`, `filterByCampaign`, `sortSources`, `topSource`). Los anuncios se distinguen por ID y se muestran por nombre. «Sin campaña» reúne accesos directos. Un informe admite hasta 5000 enlaces distintos; los siguientes se suman en «Otros enlaces».
 
-No implementado: enviar compras por Conversions API e importar el gasto de Meta.
+Queda pendiente importar el gasto de Meta.
 
 ### Meta Pixel
 
-Una oferta admite hasta 5 pixeles (`MAX_PIXELS`, `shared/pixels.js`), cargados en su Configuración; valen para todos sus mercados (`offers.tracking.metaPixelIds`; el servidor descarta vacíos y repetidos y rechaza IDs no numéricos). PageView, InitiateCheckout y Purchase salen a cada pixel con `trackSingle` (`src/lib/pixel.js`), con el mismo `eventID` en la compra. Purchase sale una sola vez por pago, en el primer dispositivo que abre la página (`post_purchase.claimPurchaseEvent`): los emails la vuelven a abrir días después. PageView sale al abrir la landing custom o el quiz, una vez por carga de página. Es solo desde el navegador, sin Conversions API.
+Una oferta admite hasta 5 píxeles (`MAX_PIXELS`, `shared/pixels.js`) para todos sus mercados. Se cargan en Configuración (`offers.tracking.metaPixelIds`). El servidor descarta vacíos y repetidos y rechaza IDs no numéricos.
+
+El navegador envía cada evento con `trackSingle` y el mismo `eventID` para todos los píxeles de la oferta (`src/lib/pixel.js`).
+
+- `PageView` se envía una vez por pantalla en la misma carga, incluida la entrada directa al checkout, la oferta con descuento y la entrega. El quiz cuenta como una sola pantalla.
+- `ViewContent` corresponde a la landing, el resultado del quiz, la oferta con descuento o la oferta post-compra. Los eventos no incluyen las respuestas ni el perfil del comprador.
+- `InitiateCheckout` se envía al abrir el checkout principal cuando se conoce la moneda. Aceptar un descuento, reintentar o cambiar extras en la misma página continúa el recorrido. Si se entra directamente al descuento, se registra al abrir el formulario. La post-compra tiene su propio inicio al aceptar la oferta.
+- `AddPaymentInfo` se envía una vez por recorrido cuando Stripe marca el formulario de pago como completo y con datos. Eso no acredita un cobro. El píxel no recibe datos de tarjeta.
+- `Purchase` solo se envía con el pago confirmado. El navegador reserva el envío por 60 segundos para evitar que dos pestañas lo hagan a la vez. Registra por separado los píxeles que aceptaron el evento. Si falla la carga del SDK o la llamada al píxel, reintenta una vez con el mismo ID. Al volver a abrir la entrega se pueden recuperar los envíos pendientes. La aceptación local del SDK no garantiza la recepción en Meta. El ID es un SHA-256 derivado de la transacción. La página retira `session_id` de la dirección antes de iniciar el píxel y lo conserva en el estado del historial para recargas. Los enlaces de Stripe y de email siguen funcionando.
+
+Cada pedido nuevo guarda los píxeles de la oferta al abrir el checkout y cuáles tenían Conversions API habilitada. Para enviar `Purchase`, cada canal usa solo los píxeles que tenía al inicio y siguen configurados al momento del envío. Los pedidos anteriores a este cambio conservan el seguimiento del navegador y quedan fuera de Conversions API.
+
+Los tres eventos de checkout incluyen el importe en unidades de la moneda del comprador y `purchase_type`. El valor `main` incluye los extras del primer pago y `upsell` identifica solo el segundo cobro. Para analizar adquisición, separá ambos tipos. Una compra principal no implica necesariamente un cliente nuevo.
+
+### Conversions API de Meta
+
+Por defecto solo funciona el píxel. La integración directa de Ateneo cubre `Purchase`. Antes de habilitarla, revisá qué otras conexiones envían eventos al mismo conjunto de datos y cómo gestionás el consentimiento. Otra conexión con IDs distintos puede duplicar las compras.
+
+1. En desarrollo, usá un píxel de prueba y configurá en los secretos de Convex `META_CAPI_TOKENS` como objeto JSON que asocia cada ID de píxel con su token. No uses variables `VITE_`. Solo reciben compras los píxeles configurados tanto en la oferta como en ese objeto.
+2. Para comprobar el envío en «Probar eventos», configurá `META_CAPI_TEST_CODE` en desarrollo. Abrí un checkout nuevo, pagá en modo de prueba y comprobá en Meta que navegador y servidor comparten `Purchase`, ID, importe y moneda. Repetí con una post-compra. El código de prueba no sustituye al uso de un conjunto de datos aislado.
+3. En producción, dejá sin definir el código de prueba. Para desactivar el servidor, quitá el token del píxel. El navegador sigue funcionando.
+
+El servidor usa la IP y el agente de usuario de la solicitud de checkout, las cookies `_fbp` y `_fbc` existentes si están disponibles y la URL de confirmación sin parámetros. Si las cookies aparecen después de crear la sesión de Stripe, el formulario vuelve a buscarlas durante los primeros segundos y al pagar. Solo completa valores faltantes mientras el pago está pendiente, sin demorar la confirmación en Stripe. El servidor omite el envío si falta el agente de usuario o no hay ningún identificador utilizable. No envía nombres, emails, respuestas, claves de entrega ni datos de tarjeta. El contexto de medición se quita de la transacción al salir de pendiente.
+
+El webhook verificado de Stripe encola un envío por píxel al confirmar la compra, incluso si el visitante no vuelve. El envío se hace fuera del cobro. Los errores transitorios se reintentan tras 1, 5 y 30 minutos con el mismo ID. Para los píxeles que Meta ya confirmó, se omite la copia del navegador al reabrir la entrega después de 47 horas, con margen para la [ventana de deduplicación de 48 horas](https://developers.facebook.com/documentation/ads-commerce/conversions-api/deduplicate-pixel-and-server-events).
 
 ### Microsoft Clarity
 

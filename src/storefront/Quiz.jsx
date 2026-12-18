@@ -14,7 +14,7 @@ import './quiz.css';
 import { ensureQuizToken, readQuizToken } from './quiz-session.js';
 import { attributionArgs } from './attribution.js';
 import { detectDeviceType } from './device-type.js';
-import { trackPageView } from '@/lib/pixel.js';
+import { trackPageView, trackViewContent } from '@/lib/pixel.js';
 import { primeVsl } from './vsl-player.js';
 import { VisitorMoneyProvider, useVisitorPrices } from './visitor-prices.js';
 
@@ -111,7 +111,9 @@ export default function Quiz({ subdomain, view }) {
   const { money } = useVisitorPrices(view);
   useStorePresence(config ? subdomain : null, 'landing');
   // The pixel starts when the quiz opens, while the ad's click id is still in the address.
-  useEffect(() => { trackPageView(view?.store.metaPixelIds); }, [view?.store.metaPixelIds]);
+  useEffect(() => {
+    if (config) trackPageView(view?.store.metaPixelIds, 'quiz');
+  }, [config, view?.store.metaPixelIds]);
   const start = useMutation(api.quizzes.start), save = useMutation(api.quizzes.saveAnswer), arrival = useMutation(api.quizzes.checkoutArrival), recordView = useMutation(api.analytics.recordView);
   const [data, setData] = useState(null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [retry, setRetry] = useState(0);
   const recordResult = useMutation(api.quizzes.resultArrival);
@@ -142,6 +144,9 @@ export default function Quiz({ subdomain, view }) {
     if (location.pathname !== expected) navigate(expected, { replace: true });
   }, [data, base, location.pathname, navigate]);
   const showingResult = Boolean(config !== null && data?.session.resultId && data.session.currentStep === null);
+  useEffect(() => {
+    if (showingResult) trackViewContent(view?.store.metaPixelIds, 'result');
+  }, [showingResult, view?.store.metaPixelIds]);
   useEffect(() => {
     const token = showingResult && readQuizToken(subdomain);
     if (token) recordResult({ token }).catch(() => {});
