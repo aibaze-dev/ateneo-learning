@@ -1,37 +1,33 @@
-import { storeProductCover, storeProductDescription, storeProductName } from '../shared/product-copy.js';
+import { storeProductCover } from '../shared/product-copy.js';
 import { v } from 'convex/values';
 import { BOUGHT_STATUSES, buyerOrders } from './lib/buyer_orders';
-import { isSelling, marketName } from './lib/sale';
+import { marketName, type Sale } from './lib/sale';
+import { checkoutRecord } from './lib/landing_records';
+import { emailTimeline } from './lib/email_timeline';
+import { newEmailReturn } from './lib/email_returns';
+import { commercialFingerprint } from './lib/commercial_text';
+import { buildInitialOrder, saleProducts } from './lib/pricing';
 import { internal } from './_generated/api';
 import { internalAction, internalMutation, internalQuery, query } from './lib/functions';
 import type { Doc, Id, MutationCtx, QueryCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { emailKey } from './lib/buyer_email';
-import { optedOut } from './lib/opt_outs';
+import { optedOut, promotionsPaused } from './lib/opt_outs';
 import { purchaseContent } from './lib/purchase';
 import { resendSettings, sendEmail } from './lib/resend';
 import { nextDelivery } from './lib/email_delivery';
-import { checkoutUrl, recoveryEmail, type Recovery } from './lib/email_templates';
-import { emailStatus, recoveryCopy, recoveryStep } from './schema';
-import { plain, quizProfile, type RecoveryProfile } from './lib/recovery_profile';
-import { personalizeRecovery, type RecoveryCopy, type RecoveryInput } from './lib/recovery_ai';
-import { isRecoveryError, RECOVERY_DELAYS_MS, RECOVERY_PAUSE_MS } from '../shared/recovery.js';
+import { checkoutUrl, commercialUrl, unsubscribeUrls, recoveryEmail, type Recovery } from './lib/email_templates';
+import { emailStatus, copiesByStep, recoveryStep } from './schema';
+import { recoveryInput } from './lib/recovery_profile';
+import { generateRecoveryCopies, type GeneratedCopies, type RecoveryInput } from './lib/recovery_ai';
+import { deliveryState, RECOVERY_PAUSE_MS, SKIPPED_WITH_ERROR } from '../shared/recovery.js';
 import { purchasePresentation } from '../shared/checkout-content.js';
-import { NAME_MAX } from '../shared/limits.js';
+import { CART_EMAIL_GAP_MS, CART_STEPS, emailSchedule, legacyCartStep, plannedEmails } from '../shared/email-calendar.js';
 
-// "Checkouts fallidos" in the panel: people who typed their email in the checkout and never
-// bought, and the recovery emails they get on their own. The panel only watches. One person
-// per email (ignoring case and spaces) with an expired or rejected order in the store and no
-// paid, held or refunded one in any store of its offer. Post-purchase offers are left out: whoever saw one had paid.
 const FAILED_STATUSES = ['expired', 'failed'] as const;
 const LIST_LIMIT = 300;
 // The panel shows "100+" past this many.
 const COUNT_LIMIT = 100;
-// An automatic email is left out when another one went out this recently.
-const AUTOMATIC_GAP_MS = 12 * 3_600_000;
-// Emails planned for the orders that started theirs before `recoverySteps` was saved.
-const LEGACY_STEPS = 2;
-
 // Someone who bought the offer in any of its stores already has it: a checkout they left in
 // another market is not chased.
 async function boughtOffer(ctx: QueryCtx, storeId: Id<'stores'>, key: string) {
@@ -43,13 +39,9 @@ async function boughtOffer(ctx: QueryCtx, storeId: Id<'stores'>, key: string) {
 async function failedOrders(ctx: QueryCtx, storeId: Id<'stores'>, key?: string) {
   const orders = await Promise.all(FAILED_STATUSES.map(status => ctx.db.query('orders')
     .withIndex('by_store_status_email', q => key ? q.eq('storeId', storeId).eq('status', status).eq('buyerEmailKey', key) : q.eq('storeId', storeId).eq('status', status).gt('buyerEmailKey', ''))
-    .take(2000)));
+    .order('desc').take(2000)));
   return orders.flat().filter(order => !order.parentOrderId && order.buyer?.email).sort((a, b) => b._creationTime - a._creationTime);
 }
-
-// When the last email that went out (or is going out) to this person was, 0 if none. `emails`: newest first.
-const lastEmailAt = (emails: Doc<'recoveryEmails'>[]) =>
-  emails.find(email => email.delivery.status === 'sent' || email.delivery.status === 'pending')?._creationTime ?? 0;
 
 const recoveriesOf = (ctx: QueryCtx, storeId: Id<'stores'>, key: string) => ctx.db.query('recoveryEmails')
   .withIndex('by_store_email', q => q.eq('storeId', storeId).eq('emailKey', key)).order('desc').take(50);
@@ -65,41 +57,25 @@ async function failedByEmail(ctx: QueryCtx, storeId: Id<'stores'>) {
   return byEmail;
 }
 
-// "Checkouts fallidos": every person whose automatic emails started, newest first, with what
-// happened to each one. An email without a row yet has `status: null`; the panel tells from
-// `dueAt` whether it is still to come or should have gone out. One that was never planned (the
-// checkout failed when there were fewer emails) comes as left out, with `not_planned`.
+// Compatibility for older open tabs. Only the paginated recovery_report
+// queries feed the current dashboard. Never derive totals from this list.
 export const automation = query({
   args: { storeId: v.id('stores') },
   handler: async (ctx, { storeId }) => {
     await requireAdmin(ctx);
     const orders = await ctx.db.query('orders').withIndex('by_store_recovery', q => q.eq('storeId', storeId).gt('recoveryStartedAt', 0)).order('desc').take(LIST_LIMIT);
     const rows = await Promise.all(orders.map(async order => {
-      const startedAt = order.recoveryStartedAt!;
-      const key = order.buyerEmailKey!;
-      const recoveries = await recoveriesOf(ctx, storeId, key);
       return {
         _id: order._id,
         email: order.buyer?.email ?? '',
         name: order.buyer?.name ?? '',
-        startedAt,
+        startedAt: order.recoveryStartedAt!,
         status: order.status,
-        bought: await boughtOffer(ctx, storeId, key),
         currency: order.currency,
         total: order.total,
         items: order.items.map(item => ({ name: item.name, role: item.role })),
         attribution: order.attribution ?? null,
-        emails: RECOVERY_DELAYS_MS.map((delay, index) => {
-          const sent = recoveries.find(row => row.sequence?.orderId === order._id && row.sequence.step === index + 1);
-          const planned = index < (order.recoverySteps ?? LEGACY_STEPS);
-          return {
-            dueAt: startedAt + delay,
-            status: sent?.delivery.status ?? (planned ? null : 'skipped'),
-            error: sent?.delivery.error ?? (planned ? '' : 'not_planned'),
-            updatedAt: sent?.delivery.updatedAt ?? null,
-            personalized: Boolean(sent?.copy && sent.copy !== 'fixed'),
-          };
-        }),
+        ...await emailTimeline(ctx, order, 'cart'),
       };
     }));
     // Failed before the emails were automatic: they get none, and the panel says how many.
@@ -123,202 +99,259 @@ export const errorsByStore = query({
     const since = Date.now() - ERROR_WINDOW_MS;
     const stores = await ctx.db.query('stores').order('desc').collect();
     const rows = await Promise.all(stores.map(async store => {
-      const found = await Promise.all((['failed', 'skipped'] as const).map(status => ctx.db.query('recoveryEmails')
-        .withIndex('by_store_delivery', q => q.eq('storeId', store._id).eq('delivery.status', status).gt('_creationTime', since)).order('desc').take(500)));
-      const failed = found.flat().some(row => row.sequence && isRecoveryError(row.delivery.status, row.delivery.error));
-      return failed ? { storeId: store._id, name: await marketName(ctx, store) } : null;
+      const flows = [];
+      for (const table of ['recoveryEmails', 'postPurchaseEmails'] as const) {
+        // A large campaign can legitimately skip thousands of messages after
+        // purchases. Inspect just actionable skips, never the entire history.
+        const skipped = await Promise.all(SKIPPED_WITH_ERROR.map(reason => ctx.db.query(table)
+          .withIndex('by_skip_reason', q => q.eq('storeId', store._id).eq('delivery.status', 'skipped')
+            .eq('delivery.error', reason).gt('delivery.updatedAt', since)).first()));
+        let failed = skipped.some(row => row && ('step' in row || row.sequence));
+        for (const status of ['failed', 'pending'] as const) {
+          if (failed) break;
+          const rows = ctx.db.query(table).withIndex('by_store_delivery',
+            q => q.eq('storeId', store._id).eq('delivery.status', status).gt('_creationTime', since)).order('desc');
+          for await (const row of rows) {
+            if (!('step' in row) && !row.sequence) continue;
+            if (deliveryState({ ...row.delivery, dueAt: row.dueAt }, false, Date.now()).id === 'error') {
+              failed = true;
+              break;
+            }
+          }
+        }
+        if (failed) flows.push(table === 'recoveryEmails' ? 'cart' : 'post');
+      }
+      return flows.length ? { storeId: store._id, name: await marketName(ctx, store), flows } : null;
     }));
     return { stores: rows.filter(row => row !== null) };
   },
 });
 
-// Called by the Stripe webhook, in the same mutation that marks the order as expired or rejected:
-// plans the automatic emails for whoever left their email. Each one checks again before going out.
-export async function scheduleRecovery(ctx: MutationCtx, orderId: Id<'orders'>) {
-  const order = await ctx.db.get(orderId);
-  const key = order?.buyerEmailKey;
-  if (!order || !key || order.parentOrderId) return;
-  const now = Date.now();
-  // One sequence per person and offer: a checkout left in another of its markets within the
-  // pause does not start a second one.
-  const started = (await buyerOrders(ctx, order.offerId, key, [...FAILED_STATUSES])).some(other => other.recoveryStartedAt !== undefined && now - other.recoveryStartedAt < RECOVERY_PAUSE_MS);
-  if (started || await boughtOffer(ctx, order.storeId, key)) return;
-  await ctx.db.patch(orderId, { recoveryStartedAt: now, recoverySteps: RECOVERY_DELAYS_MS.length });
-  for (const [index, delay] of RECOVERY_DELAYS_MS.entries()) await ctx.scheduler.runAfter(delay, internal.recovery.sendAutomatic, { orderId, step: (index + 1) as RecoveryStep });
+type CartStep = typeof CART_STEPS[number]['step'];
+const failed = (order: Doc<'orders'>) => FAILED_STATUSES.some(status => status === order.status);
+
+// Emails advertise the initial discount only. The return resolver still
+// honours a better price previously accepted when a payment was started.
+function promotionFor(sale: Sale | null, step: CartStep) {
+  if (!sale?.downsell?.enabled || !CART_STEPS.find(item => item.step === step)?.promotion) return undefined;
+  return sale.downsell.percent;
 }
 
-// One automatic email. Left out when the person bought meanwhile, just got another email, or the
-// store cannot send it; the reason is saved so the panel accounts for every email.
+async function activeCheckout(ctx: QueryCtx, order: Doc<'orders'>, key: string) {
+  for (const candidate of await buyerOrders(ctx, order.offerId, key, ['pending'])) {
+    if (candidate.parentOrderId) continue;
+    if (candidate.checkoutStartedAt !== undefined) return true;
+    // Older orders only have the session on the transaction. An order reserved
+    // before Stripe failed to start never had a payment in progress.
+    const tx = await ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', candidate._id)).first();
+    if (tx?.stripeCheckoutSessionId) return true;
+  }
+  return false;
+}
+
+// Keep the pause between sequences separate from the absolute times of the steps.
+// A late webhook only schedules the latest overdue step, and records the rest.
+export async function scheduleRecovery(ctx: MutationCtx, order: Doc<'orders'>) {
+  const key = order.buyerEmailKey;
+  if (!failed(order) || order.parentOrderId || !key || !order.buyer?.email || order.recoveryStartedAt !== undefined) return;
+  const now = Date.now();
+  const attempts = await buyerOrders(ctx, order.offerId, key, [...FAILED_STATUSES]);
+  if (attempts.some(other => other.recoveryStartedAt !== undefined && now - other.recoveryStartedAt < RECOVERY_PAUSE_MS)
+      || await boughtOffer(ctx, order.storeId, key)) return;
+  const schedule = emailSchedule('cart', order.checkoutStartedAt ?? Math.floor(order._creationTime));
+  // Never start a brand new marketing sequence for a checkout older than its last step.
+  const ended = schedule[schedule.length - 1].dueAt < now;
+  await ctx.db.patch(order._id, { recoveryStartedAt: ended ? order.checkoutStartedAt ?? order._creationTime : now, recoverySchedule: schedule });
+  for (const [index, { step, dueAt }] of schedule.entries()) {
+    if (ended || schedule[index + 1]?.dueAt <= now) {
+      await reserve(ctx, order, order, step, dueAt, 'superseded');
+    } else {
+      await ctx.scheduler.runAfter(Math.max(0, dueAt - now), internal.recovery.sendAutomatic, { orderId: order._id, step });
+    }
+  }
+}
+
+async function reserve(ctx: MutationCtx, initial: Doc<'orders'>, about: Doc<'orders'>, step: CartStep, dueAt?: number, error?: string, destination: 'offer' | 'checkout' = 'checkout') {
+  const existing = await ctx.db.query('recoveryEmails').withIndex('by_sequence',
+    q => q.eq('sequence.orderId', initial._id).eq('sequence.step', step)).first();
+  if (existing) return null;
+  const recoveryId = await ctx.db.insert('recoveryEmails', {
+    storeId: initial.storeId, emailKey: initial.buyerEmailKey!, to: about.buyer?.email ?? '',
+    orderId: about._id, sequence: { orderId: initial._id, step }, dueAt,
+    ...(!error ? newEmailReturn(destination) : {}),
+    delivery: { status: error ? 'skipped' : 'pending', attempts: 0, updatedAt: Date.now(), error },
+  });
+  if (!error) await ctx.scheduler.runAfter(0, internal.recovery.deliver, { recoveryId });
+  return recoveryId;
+}
+
+async function availableSale(ctx: QueryCtx, order: Doc<'orders'>) {
+  const store = await ctx.db.get(order.storeId);
+  const sale = store?.subdomain && (await checkoutRecord(ctx, store.subdomain))?.store;
+  return sale && sale._id === order.storeId && sale.offerId === order.offerId &&
+    order.items.some(item => item.role === 'main' && item.productId === sale.offer.mainProductId) ? sale : null;
+}
+
+// Run on reservation, after inference, and on every retry. A pending deferred
+// payment is still pending even when the checkout session's deadline has passed.
+async function inspect(ctx: QueryCtx, initial: Doc<'orders'>, step: CartStep) {
+  const key = initial.buyerEmailKey!;
+  const attempts = await failedOrders(ctx, initial.storeId, key);
+  const order = attempts[0] ?? initial;
+  const sale = await availableSale(ctx, order);
+  const schedule = initial.recoverySchedule;
+  const dueAt = plannedEmails('cart', initial).find(job => job.step === step)?.dueAt;
+  const now = Date.now();
+  const error = !failed(initial) || await boughtOffer(ctx, initial.storeId, key) ? 'status_changed'
+    : !sale ? 'store_inactive'
+    : !order.buyer?.email || emailKey(order.buyer.email) !== key ? 'no_recipient'
+    : promotionsPaused('cart') ? 'promotions_paused'
+    : await optedOut(ctx, key) ? 'opted_out'
+    : !resendSettings() || !checkoutUrl(sale.subdomain!) ? 'not_configured'
+    : await activeCheckout(ctx, initial, key) ? 'active_checkout'
+    : schedule?.some(job => job.dueAt > dueAt! && job.dueAt <= now) ? 'superseded'
+    : undefined;
+  const promotion = promotionFor(sale, step);
+  const destination = promotion ? 'offer' as const : 'checkout' as const;
+  return { order, sale, attempts: attempts.length, dueAt, destination, error };
+}
+
 export const sendAutomatic = internalMutation({
   args: { orderId: v.id('orders'), step: v.optional(recoveryStep) },
   handler: async (ctx, { orderId, ...args }) => {
-    const order = await ctx.db.get(orderId);
-    const key = order?.buyerEmailKey;
-    if (!order || !key) return null;
-    const { storeId } = order;
-    // Sends scheduled before `step` existed only carry the order.
-    const step = args.step ?? (Date.now() - (order.recoveryStartedAt ?? 0) < AUTOMATIC_GAP_MS ? 1 : 2);
-    const previous = await recoveriesOf(ctx, storeId, key);
-    if (previous.some(row => row.sequence?.orderId === orderId && row.sequence.step === step)) return null;
-    const [last] = await failedOrders(ctx, storeId, key);
-    const store = await ctx.db.get(storeId);
-    const reason = !last || await boughtOffer(ctx, storeId, key) ? 'status_changed'
-      : !(await isSelling(ctx, store)) ? 'store_inactive'
-      : await optedOut(ctx, key) ? 'opted_out'
-      : !resendSettings() ? 'not_configured'
-      : Date.now() - lastEmailAt(previous) < AUTOMATIC_GAP_MS ? 'recent_email' : undefined;
-    // The email is about the person's latest attempt, which may not be the one that started these.
-    const about = last ?? order;
-    const recoveryId = await ctx.db.insert('recoveryEmails', {
-      storeId, emailKey: key, to: about.buyer!.email, orderId: about._id, sequence: { orderId, step },
-      delivery: { status: reason ? 'skipped' : 'pending', attempts: 0, updatedAt: Date.now(), ...(reason ? { error: reason } : {}) },
-    });
-    if (!reason) await ctx.scheduler.runAfter(0, internal.recovery.deliver, { recoveryId });
-    return recoveryId;
+    const initial = await ctx.db.get(orderId);
+    if (!initial?.buyerEmailKey || initial.parentOrderId) return null;
+    const step = args.step ?? legacyCartStep(initial, Date.now());
+    if (!step) return null;
+    const { order, dueAt, destination, error } = await inspect(ctx, initial, step);
+    if (initial.recoveryStartedAt !== undefined && dueAt === undefined) return null;
+    if (initial.recoverySchedule && Date.now() < dueAt!) return null;
+    // Even if the latest overdue job runs moments before the next one, never
+    // send them together. The ordinary six-hour step is well outside this gap.
+    const recent = (await recoveriesOf(ctx, initial.storeId, initial.buyerEmailKey)).some(row =>
+      (row.delivery.status === 'sent' || row.delivery.status === 'pending') &&
+      Date.now() - (row.sentAt ?? row._creationTime) < CART_EMAIL_GAP_MS);
+    return reserve(ctx, initial, order, step, dueAt, error ?? (recent ? 'recent_email' : undefined), destination);
   },
 });
 
-type RecoveryStep = 1 | 2 | 3;
-type RecoveryCopies = (RecoveryCopy | null)[];
-// `copySaved`: this email already has its text (a retry). `copies`: the texts Claude wrote for
-// every email about this order, when an earlier one asked for them.
-type RecoveryContext = Recovery & { delivery: { status: string; attempts: number }; bought: boolean; personal: RecoveryInput; step: number; copySaved?: boolean; copies?: RecoveryCopies };
-
-// What the email needs about one failed order: the template's data and, for Claude, what the
-// person told us (their quiz answers).
-async function buildContext(ctx: QueryCtx, storeId: Id<'stores'>, key: string, order: Doc<'orders'>): Promise<Omit<RecoveryContext, 'delivery' | 'step'> | null> {
-  const store = await ctx.db.get(storeId);
-  if (!store) return null;
-  // The same color, brand and legal links as the purchase email.
-  const content = await purchaseContent(ctx, store);
-  const language = store.language ?? '';
-  const products = await Promise.all(order.items.map(item => ctx.db.get(item.productId)));
-  const items = order.items.map((item, index) => {
-    const product = products[index], coverUrl = product && storeProductCover(product, language);
-    return { name: item.name, role: item.role, ...(coverUrl ? { coverUrl } : {}) };
+type Context = { personal: RecoveryInput; contentKey: string; data: Recovery };
+async function buildContext(ctx: QueryCtx, sale: Sale, order: Doc<'orders'>, attempts: number, step: CartStep): Promise<Context> {
+  const language = sale.language;
+  const content = await purchaseContent(ctx, sale);
+  const products = await saleProducts(ctx, sale);
+  const selected = sale.offer.upsells.filter(extra => order.items.some(item => item.role === 'upsell' && item.productId === extra.productId));
+  const current = buildInitialOrder(sale, products, selected.map(extra => extra.productId));
+  const items = current.items.map(({ productId, name, role }) => {
+    const coverUrl = storeProductCover(products.get(productId), language);
+    return { name, role, ...(coverUrl ? { coverUrl } : {}) };
   });
-  const mainIndex = Math.max(0, order.items.findIndex(item => item.role === 'main'));
-  const main = products[mainIndex];
-  const description = plain(storeProductDescription(main, language), 600);
-  return {
-    // Bought in the meantime: the email is not sent.
-    bought: await boughtOffer(ctx, storeId, key),
+  const personal = await recoveryInput(ctx, { ...order, items: current.items }, { language, attempts });
+  const presentation = purchasePresentation(content, language);
+  // Keep sensitive input out of the stored cache key. Promotion variants are
+  // generated together, so switching the promotion need not regenerate them.
+  const contentKey = await commercialFingerprint(JSON.stringify([order._id, personal, items, presentation, sale.subdomain]));
+  const percent = promotionFor(sale, step);
+  return { personal, contentKey, data: {
+    step, percent, items, language, presentation,
     to: order.buyer?.email ?? '', name: order.buyer?.name ?? '',
-    storeName: content?.footer?.brandName || storeProductName(main, language) || items[mainIndex]?.name || '', language,
-    checkoutUrl: checkoutUrl(store.subdomain || ''),
-    items,
-    presentation: purchasePresentation(content, language),
-    personal: {
-      language, name: (order.buyer?.name ?? '').trim().slice(0, NAME_MAX),
-      status: order.status === 'failed' ? 'failed' : 'expired',
-      attempts: (await failedOrders(ctx, storeId, key)).length,
-      product: { name: order.items[mainIndex]?.name ?? '', description },
-      extras: order.items.filter((_, index) => index !== mainIndex).map(item => item.name),
-      profile: await personalProfile(ctx, order),
-    },
-  };
+    storeName: content?.footer?.brandName || sale.mainProductName,
+    checkoutUrl: checkoutUrl(sale.subdomain!),
+  } };
 }
 
-async function personalProfile(ctx: QueryCtx, order: Doc<'orders'>): Promise<RecoveryProfile> {
-  if (order.origin === 'quiz' && order.quizSessionId) {
-    // The session may have been deleted from the panel; then only the product is known.
-    const session = await ctx.db.get(order.quizSessionId);
-    const publication = session && await ctx.db.get(session.publicationId);
-    const profile = session && publication ? quizProfile(publication.content, session) : null;
-    if (profile) return profile;
-  }
-  return { kind: 'product' };
+function chooseCopy(batch: GeneratedCopies | null, step: CartStep, percent?: number) {
+  return (percent ? batch?.promoCopiesByStep : batch?.copiesByStep)?.[step] ?? undefined;
 }
 
-export const context = internalQuery({
-  args: { recoveryId: v.id('recoveryEmails') },
-  handler: async (ctx, { recoveryId }): Promise<RecoveryContext | null> => {
+type Prepared = { personal: RecoveryInput; key: string } | { data: Recovery; attempts: number } | null;
+// Before calling Resend, atomically recheck the order and freeze the selected
+// text. A retry sends the same message or is omitted if its terms changed.
+export const prepare = internalMutation({
+  args: { recoveryId: v.id('recoveryEmails'), key: v.optional(v.string()),
+    generated: v.optional(v.object({ copiesByStep, promoCopiesByStep: v.optional(copiesByStep) })) },
+  handler: async (ctx, { recoveryId, key, generated }): Promise<Prepared> => {
     const row = await ctx.db.get(recoveryId);
-    const order = row && await ctx.db.get(row.orderId);
-    if (!row || !order) return null;
-    const data = await buildContext(ctx, row.storeId, row.emailKey, order);
-    if (!data) return null;
-    const step = row.sequence?.step ?? 1;
-    if (row.copy) return { ...data, to: row.to, delivery: row.delivery, step, copySaved: true, ...(row.copy !== 'fixed' ? { copy: row.copy } : {}) };
-    // The texts are written once per failed order: an earlier email about it may have them all.
-    const written = (await recoveriesOf(ctx, row.storeId, row.emailKey)).find(other => other.copies && other.orderId === row.orderId);
-    return { ...data, to: row.to, delivery: row.delivery, step, ...(written ? { copies: written.copies } : {}) };
+    if (!row || row.delivery.status !== 'pending' || (row.dueAt ?? 0) > Date.now()) return null;
+    const skip = async (error: string) => {
+      await ctx.db.patch(recoveryId, { delivery: { ...row.delivery, status: 'skipped', updatedAt: Date.now(), error } });
+      return null;
+    };
+    const initial = row.sequence && await ctx.db.get(row.sequence.orderId);
+    if (!row.sequence || !initial || initial.buyerEmailKey !== row.emailKey || initial.parentOrderId) return skip('content_changed');
+    const { step } = row.sequence;
+    const { order, sale, attempts, destination, error } = await inspect(ctx, initial, step);
+    if (error || !sale) return skip(error ?? 'store_inactive');
+    if (row.orderId !== order._id || row.to !== order.buyer?.email) return skip('content_changed');
+    const { personal, contentKey, data } = await buildContext(ctx, sale, order, attempts, step);
+    const signature = contentKey + ':' + (data.percent ?? '');
+    if ((key && key !== contentKey) || (row.contentKey && row.contentKey !== signature)) return skip('content_changed');
+    const cached = (await recoveriesOf(ctx, row.storeId, row.emailKey)).find(previous =>
+      previous.orderId === row.orderId && previous.contentKey?.startsWith(contentKey + ':') && previous.copiesByStep);
+    if (!row.copy && !cached && !key) return { personal, key: contentKey };
+    const batch = cached?.copiesByStep ? { copiesByStep: cached.copiesByStep, promoCopiesByStep: cached.promoCopiesByStep } : generated;
+    const copy = row.copy ?? chooseCopy(batch ?? null, step, data.percent) ?? 'fixed';
+    const link = row.returnToken ? { returnToken: row.returnToken, destination } : newEmailReturn(destination);
+    await ctx.db.patch(recoveryId, { ...link, copy, advertisedPercent: data.percent, contentKey: signature, ...generated });
+    data.checkoutUrl = commercialUrl(sale.subdomain!, link);
+    data.unsubscribe = unsubscribeUrls(sale.subdomain!, row._id);
+    if (copy !== 'fixed') data.copy = copy;
+    return { data, attempts: row.delivery.attempts + 1 };
   },
 });
-
-// Saves this email's text once, before the first attempt: a retry finds it and sends the same.
-// `copies`: the texts of every email, when this one asked Claude for them.
-export const saveCopy = internalMutation({
-  args: { recoveryId: v.id('recoveryEmails'), copy: v.union(v.literal('fixed'), recoveryCopy), copies: v.optional(v.array(v.union(recoveryCopy, v.null()))) },
-  handler: async (ctx, { recoveryId, copy, copies }) => {
-    const row = await ctx.db.get(recoveryId);
-    if (row && row.copy === undefined) await ctx.db.patch(recoveryId, { copy, ...(copies ? { copies } : {}) });
-  },
-});
-
-// Claude's texts for every email of the sequence, in one call; null when there is no key, the
-// provider failed or nothing it wrote passed validation, and the fixed texts go out.
-async function writeCopies(personal: RecoveryInput): Promise<RecoveryCopies | null> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  return apiKey ? await personalizeRecovery(apiKey, personal, RECOVERY_DELAYS_MS.length) : null;
-}
 
 export const record = internalMutation({
-  args: { recoveryId: v.id('recoveryEmails'), status: emailStatus, attempts: v.number(), error: v.optional(v.string()), retryInMs: v.optional(v.number()) },
-  handler: async (ctx, { recoveryId, status, attempts, error, retryInMs }) => {
-    await ctx.db.patch(recoveryId, { delivery: { status, attempts, updatedAt: Date.now(), ...(error ? { error } : {}) } });
+  args: { recoveryId: v.id('recoveryEmails'), status: emailStatus, attempts: v.number(), error: v.optional(v.string()), retryInMs: v.optional(v.number()), messageId: v.optional(v.string()) },
+  handler: async (ctx, { recoveryId, status, attempts, error, retryInMs, messageId }) => {
+    const row = await ctx.db.get(recoveryId);
+    if (row?.delivery.status !== 'pending' || row.delivery.attempts + 1 !== attempts) return;
+    const now = Date.now();
+    await ctx.db.patch(recoveryId, {
+      delivery: { status, attempts, updatedAt: now, error },
+      ...(retryInMs !== undefined ? { dueAt: now + retryInMs } : {}),
+      ...(status === 'sent' ? { sentAt: now, messageId } : {}),
+    });
     if (retryInMs !== undefined) await ctx.scheduler.runAfter(retryInMs, internal.recovery.deliver, { recoveryId });
   },
 });
 
-// Same delivery rules as the purchase email: one idempotency key per send, temporary failures
-// (429/5xx/network) retried with a growing wait, permanent ones shown in the list.
 export const deliver = internalAction({
   args: { recoveryId: v.id('recoveryEmails') },
   handler: async (ctx, { recoveryId }) => {
-    const data: RecoveryContext | null = await ctx.runQuery(internal.recovery.context, { recoveryId });
-    if (!data || data.delivery.status !== 'pending') return;
-    const attempts = data.delivery.attempts + 1;
-    const done = (status: 'skipped', error: string) =>
-      ctx.runMutation(internal.recovery.record, { recoveryId, status, attempts, error });
-    const settings = resendSettings();
-    if (!settings) return await done('skipped', 'not_configured');
-    if (data.bought) return await done('skipped', 'status_changed');
-    if (!data.to) return await done('skipped', 'no_recipient');
-    let copy = data.copy;
-    if (!data.copySaved) {
-      // Only the first email about this order asks Claude; the rest take the text it left them.
-      const written = data.copies ? null : await writeCopies(data.personal);
-      copy = (data.copies ?? written)?.[data.step - 1] ?? undefined;
-      await ctx.runMutation(internal.recovery.saveCopy, { recoveryId, copy: copy ?? 'fixed', ...(written ? { copies: written } : {}) });
+    let prepared: Prepared = await ctx.runMutation(internal.recovery.prepare, { recoveryId });
+    if (prepared && 'personal' in prepared) {
+      const generated = await generateRecoveryCopies(prepared.personal);
+      prepared = await ctx.runMutation(internal.recovery.prepare, { recoveryId, key: prepared.key, generated: generated ?? undefined });
     }
-    const message = recoveryEmail({ ...data, copy });
-    const result = await sendEmail(settings.apiKey, { ...message, from: settings.from, replyTo: settings.replyTo }, `recovery-${recoveryId}`);
+    const settings = resendSettings();
+    if (!settings || !prepared || !('data' in prepared)) return;
+    const { data, attempts } = prepared;
+    const result = await sendEmail(settings.apiKey, { ...recoveryEmail(data), from: settings.from, replyTo: settings.replyTo }, `recovery-${recoveryId}`);
     if (result.ok === false) console.error('Resend recovery email failed', result.error, attempts);
-    return await ctx.runMutation(internal.recovery.record, { recoveryId, attempts, ...nextDelivery(result, attempts) });
+    await ctx.runMutation(internal.recovery.record, { recoveryId, attempts, ...nextDelivery(result, attempts), ...(result.ok && { messageId: result.id }) });
   },
 });
 
-// The email one person of the list would get, without sending it or saving anything: for trying
-// the personal texts on real data (`npx convex run recovery:preview '{"storeId":…,"email":…}'`).
-// `step` picks the first (default), second or third email. Each run asks Claude again, so the
-// texts can change between runs.
+// Preview the current offer without creating a return token or sending an email.
 export const previewContext = internalQuery({
-  args: { storeId: v.id('stores'), email: v.string() },
-  handler: async (ctx, { storeId, email }) => {
+  args: { storeId: v.id('stores'), email: v.string(), step: recoveryStep },
+  handler: async (ctx, { storeId, email, step }) => {
     const key = emailKey(email);
-    const [last] = key ? await failedOrders(ctx, storeId, key) : [];
-    return last ? await buildContext(ctx, storeId, key!, last) : null;
+    const attempts = key ? await failedOrders(ctx, storeId, key) : [];
+    const sale = attempts.length && await availableSale(ctx, attempts[0]);
+    return sale ? await buildContext(ctx, sale, attempts[0], attempts.length, step) : null;
   },
 });
 
 export const preview = internalAction({
   args: { storeId: v.id('stores'), email: v.string(), step: v.optional(recoveryStep) },
-  handler: async (ctx, { step = 1, ...args }) => {
-    const data: Omit<RecoveryContext, 'delivery' | 'step'> | null = await ctx.runQuery(internal.recovery.previewContext, args);
-    if (!data) return { error: 'Esta persona no tiene un checkout fallido en este mercado.' };
-    const copy = (await writeCopies(data.personal))?.[step - 1];
-    const message = recoveryEmail({ ...data, ...(copy ? { copy } : {}) });
-    return { step, personalized: Boolean(copy), sentToClaude: data.personal, subject: message.subject, text: message.text, html: message.html };
+  handler: async (ctx, { step = 1, ...args }): Promise<
+    { error: string } | { step: CartStep; personalized: boolean; sentToClaude: RecoveryInput; subject: string; text: string; html: string }
+  > => {
+    const context: Context | null = await ctx.runQuery(internal.recovery.previewContext, { ...args, step });
+    if (!context) return { error: 'Esta persona no tiene un checkout fallido disponible en este mercado.' };
+    const copy = chooseCopy(await generateRecoveryCopies(context.personal), step, context.data.percent);
+    const message = recoveryEmail({ ...context.data, copy });
+    return { step, personalized: Boolean(copy), sentToClaude: context.personal, subject: message.subject, text: message.text, html: message.html };
   },
 });

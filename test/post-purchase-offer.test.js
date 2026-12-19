@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { api } from './api';
 import { normalizeCheckout } from '../shared/checkout-content.js';
 import { mockStripe, stripeEvent, sendWebhook, content, rows } from './helpers';
-import { campaign, campaignEnv, attempt, start, paidSession } from './campaign-fixture';
+import { campaign, campaignEnv, attempt, start, paidSession, repriced } from './campaign-fixture';
 
 campaignEnv();
 
@@ -71,6 +71,37 @@ describe('post-purchase offer', () => {
     expect(await startPost(t, 'cs_test_1')).toEqual(first);
     expect((await rows(t, 'orders')).filter(order => order.parentOrderId)).toHaveLength(1);
     expect(new Set(stripe.requests.slice(1).map(request => request.headers['Idempotency-Key'])).size).toBe(1);
+  });
+
+  it('rechecks the current price and availability before reusing an open post checkout', async () => {
+    const { t, admin, storeId, ids, prices, offerId } = await campaign();
+    mockStripe();
+    await start(t);
+    await sendWebhook(t, paidSession('cs_test_1', 2700));
+    const id = attempt();
+    await startPost(t, 'cs_test_1', id);
+    await t.run(ctx => ctx.db.patch(storeId, { prices: repriced(prices, ids.post, { price: 3100 }) }));
+    await expect(startPost(t, 'cs_test_1', id)).rejects.toThrow();
+    expect((await startPost(t, 'cs_test_1')).total).toBe(3100);
+    await admin.mutation(api.offers.update, { id: offerId, postPurchase: { enabled: false } });
+    await expect(startPost(t, 'cs_test_1')).rejects.toThrow();
+  });
+
+  it('holds overlapping purchases of the same additional product from two different receipts', async () => {
+    const { t } = await campaign();
+    mockStripe();
+    for (const id of ['cs_test_1', 'cs_test_2']) {
+      await start(t);
+      await sendWebhook(t, paidSession(id, 2700));
+    }
+    await startPost(t, 'cs_test_1');
+    await startPost(t, 'cs_test_2');
+    await sendWebhook(t, paidSession('cs_test_3', 4700));
+    await sendWebhook(t, paidSession('cs_test_4', 4700));
+    expect(await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_4' })).toMatchObject({ status: 'needs_review', deliveries: [] });
+    const original = await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_2' });
+    expect(original.status).toBe('paid');
+    expect(original.deliveries).toHaveLength(2);
   });
 
   it('holds for review a second paid order of the same offer instead of delivering it again', async () => {

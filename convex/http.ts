@@ -161,19 +161,22 @@ http.route({
     const text = (value: unknown) => (typeof value === 'string' ? value : undefined);
     const session = event.type.startsWith('checkout.session.') ? event.data.object as Stripe.Checkout.Session : undefined;
     const charge = event.type === 'charge.refunded' ? event.data.object : undefined;
+    const intent = session?.payment_intent ?? charge?.payment_intent;
     await ctx.runMutation(internal.checkout.handleStripeEvent, {
       eventId: event.id,
       type: event.type,
+      livemode: typeof event.livemode === 'boolean' ? event.livemode : undefined,
       sessionId: text(session?.id),
       orderId: text(session?.client_reference_id),
       cartRevision: text(session?.metadata?.cartRevision),
       paymentStatus: text(session?.payment_status),
-      paymentIntentId: text(session?.payment_intent ?? charge?.payment_intent),
+      paymentIntentId: typeof intent === 'string' ? intent : text(intent?.id),
       amountTotal: typeof session?.amount_total === 'number' ? session.amount_total : undefined,
       currency: text(session?.currency ?? charge?.currency),
       email: text(session?.customer_details?.email),
       name: text(session?.customer_details?.name),
       refunded: charge ? charge.refunded === true : undefined,
+      refundedAmount: typeof charge?.amount_refunded === 'number' ? charge.amount_refunded : undefined,
     });
     return new Response(null, { status: 200 });
   }),

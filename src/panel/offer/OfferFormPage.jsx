@@ -14,6 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
 import { MarketFields, marketArgs } from './MarketFields.jsx';
 import { usePanelContext } from '../PanelContext.jsx';
+import { POST_EMAIL_DESCRIPTION, POST_FINAL_DELAY } from '../../../shared/purchase-copy.js';
 import { MAX_DISCOUNT_PERCENT } from '../../../shared/limits.js';
 
 const TITLES = { settings: 'Configuración de la oferta', post: 'Oferta post-compra', downsell: 'Downsell' };
@@ -200,7 +201,7 @@ export default function OfferFormPage({ section = 'settings' }) {
         </CardContent>
       </Card>
       <Card>
-        <CardHeader><CardTitle>Ruleta y descuentos de la oferta post-compra</CardTitle><CardDescription>Si el comprador responde «No, gracias», la página le muestra una ruleta que siempre cae en este descuento, el más alto de la rueda. El precio queda guardado en su compra. Si no compra, un email se lo recuerda a las 24 h y otro le lleva, a las 48 h, 10 puntos más de descuento (o 10% si no hay descuento configurado).</CardDescription></CardHeader>
+        <CardHeader><CardTitle>Ruleta y descuentos de la oferta post-compra</CardTitle><CardDescription>Si el comprador responde «No, gracias», la página le muestra una ruleta que siempre cae en este descuento, el más alto de la rueda. El precio queda guardado en su compra. {POST_EMAIL_DESCRIPTION} Con los emails y el último descuento activos, a las {POST_FINAL_DELAY} se suman 10 puntos de descuento (10% si no había descuento).</CardDescription></CardHeader>
         <CardContent className="space-y-5">
           {form.postEnabled
             ? <Field label="Descuento % (opcional)" hint={`${PERCENT_RANGE}, sobre el precio de la oferta post-compra de cada mercado. Vacío: sin ruleta.`}>{props => percentInput(props, form.postDownPercent, postDownPercent => set({ postDownPercent }))}</Field>

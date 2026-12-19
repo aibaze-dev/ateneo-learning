@@ -140,9 +140,29 @@ describe('stripe webhook and delivery', () => {
     await start(t);
     await sendWebhook(t, paidSession('cs_test_1', 2700, { payment_status: 'unpaid' }));
     await sendWebhook(t, stripeEvent('checkout.session.async_payment_failed', { id: 'cs_test_1', payment_status: 'unpaid', payment_intent: 'pi_cs_test_1', amount_total: 2700, currency: 'usd' }));
-    await sendWebhook(t, stripeEvent('checkout.session.async_payment_succeeded', paidSession('cs_test_1', 2700).data.object));
     expect(await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' })).toMatchObject({ status: 'failed', deliveries: [] });
     expect((await admin.query(api.orders.list, {}))[0].status).toBe('failed');
+  });
+
+  it.each([false, true])('holds a late success on the same failed payment intent and reconciles an earlier refund (%s)', async refunded => {
+    const { t, admin, storeId } = await campaign();
+    mockStripe();
+    const { sessionId } = await start(t);
+    await t.mutation(api.checkout.saveBuyerDraft, { sessionId, email: 'buyer@example.com', name: 'Ana' });
+    const paid = paidSession(sessionId, 2700).data.object;
+    const payment_intent = paid.payment_intent;
+    await sendWebhook(t, stripeEvent('checkout.session.async_payment_failed', { id: sessionId, payment_intent }));
+    if (refunded) await sendWebhook(t, stripeEvent('charge.refunded', { payment_intent, refunded, currency: 'usd', amount_refunded: 2700 }));
+    await sendWebhook(t, stripeEvent('checkout.session.async_payment_succeeded', paid));
+    await sendWebhook(t, stripeEvent('checkout.session.completed', paid));
+    const status = refunded ? 'refunded' : 'needs_review';
+    expect(await t.query(api.storefront.getDelivery, { sessionId })).toMatchObject({ status, deliveries: [] });
+    const [tx] = await rows(t, 'transactions');
+    expect(tx).toMatchObject({ status, reviewReason: 'late', charged: { amount: 2700, currency: 'USD' } });
+    expect(tx.emailCredit).toBeUndefined();
+    const timeline = await admin.query(api.recovery_report.detail, { storeId, flow: 'cart', orderId: tx.orderId });
+    expect(timeline.bought).toBe(true);
+    expect((await rows(t, 'webhookEvents')).at(-1).status).toBe('ignored');
   });
 
   it('holds charges that differ from the order for review until they are refunded', async () => {
@@ -195,7 +215,7 @@ describe('stripe events out of order', () => {
     expect((await rows(t, 'webhookEvents')).map(event => event.status)).toEqual(['processed', 'processed']);
   });
 
-  it('ignores partial refunds and refunds of other payments that arrive first', async () => {
+  it('ignores partial refunds without an amount and refunds of other payments that arrive first', async () => {
     const { t } = await campaign();
     mockStripe();
     await start(t);

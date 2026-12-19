@@ -1,128 +1,265 @@
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
-import { internalAction, internalMutation, internalQuery, mutation, query, type Doc, type MutationCtx, type QueryCtx } from './lib/functions';
-import { openPostPurchase, unlockedStage } from './lib/post_purchase';
+import { internalAction, internalMutation, mutation, query, type Doc, type MutationCtx, type QueryCtx } from './lib/functions';
+import { emailKey } from './lib/buyer_email';
+import { openPostPurchase, postAvailability, unlockedStage } from './lib/post_purchase';
 import { BOUGHT_STATUSES, buyerOrders } from './lib/buyer_orders';
-import { isSelling, publicStoreName, type Sale } from './lib/sale';
+import { publicStoreName } from './lib/sale';
 import { buildPostPurchaseView } from './lib/sale_view';
 import { purchaseContent } from './lib/purchase';
 import { resendSettings, sendEmail } from './lib/resend';
 import { nextDelivery } from './lib/email_delivery';
-import { postPurchaseEmail, postPurchaseUrl, unsubscribeUrls, type PostPurchaseOffer } from './lib/email_templates';
-import { optOut, optedOut } from './lib/opt_outs';
-import { emailStatus, postPurchaseStep } from './schema';
+import { commercialUrl, postPurchaseEmail, unsubscribeUrls, type PostPurchaseOffer } from './lib/email_templates';
+import { newEmailReturn } from './lib/email_returns';
+import { recoveryInput, type RecoveryInput } from './lib/recovery_profile';
+import { commercialFingerprint } from './lib/commercial_text';
+import { generateRecoveryCopies } from './lib/recovery_ai';
+import { optOut, optedOut, promotionsPaused } from './lib/opt_outs';
+import { copiesByStep, emailStatus, postPurchaseStep } from './schema';
 import { popupOptions } from '../shared/purchase-copy.js';
 import { purchasePresentation } from '../shared/checkout-content.js';
-import { POST_OFFER_EMAIL_DELAYS_MS } from '../shared/post-purchase.js';
+import { deliveryState } from '../shared/recovery.js';
+import { emailSchedule, plannedEmails, POST_EMAIL_GAP_MS, POST_HELP_STEP, POST_STEPS } from '../shared/email-calendar.js';
 
-// The two emails to whoever paid and did not take the post-purchase offer. The first one reminds
-// them of the discount the wheel left them, or invites them to spin it; the second one brings the
-// last discount. Both lead to the buyer's page (/post-purchase) of that purchase.
+type Order = Doc<'orders'>;
+type Email = Doc<'postPurchaseEmails'>;
+const HELP = POST_HELP_STEP.step;
+const schedule = (order: Order): NonNullable<Order['postSchedule']> => plannedEmails('post', order);
+const emails = (ctx: QueryCtx, order: Order) => ctx.db.query('postPurchaseEmails').withIndex('by_order', q => q.eq('orderId', order._id)).collect();
+const children = (ctx: QueryCtx, order: Order) => ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', order._id)).collect();
+const payment = (ctx: QueryCtx, order: Order) => ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', order._id)).first();
+const started = (order: Order) => order.checkoutStartedAt ?? order._creationTime;
+const failed = (child: Order) => child.status === 'expired' || child.status === 'failed';
 
-// Someone who took the offer in any purchase of it already has the product.
-async function tookOffer(ctx: QueryCtx, order: Doc<'orders'>) {
-  return Boolean(order.buyerEmailKey) && (await buyerOrders(ctx, order.offerId, order.buyerEmailKey!, [...BOUGHT_STATUSES])).some(other => other.parentOrderId);
+async function active(ctx: QueryCtx, attempts: Order[]) {
+  for (const child of attempts) {
+    if (child.status === 'pending' && (child.checkoutStartedAt !== undefined || (await payment(ctx, child))?.stripeCheckoutSessionId)) return true;
+  }
+  return false;
 }
 
-// Why an email about this purchase no longer makes sense, if it does not. Asked when its time comes
-// and again right before each try.
-async function closedReason(ctx: QueryCtx, order: Doc<'orders'>, sale: Sale | null) {
-  if (order.status !== 'paid') return 'refunded';
-  if (await tookOffer(ctx, order)) return 'status_changed';
-  if (!(await isSelling(ctx, await ctx.db.get(order.storeId)))) return 'store_inactive';
-  if (!sale || !popupOptions(await purchaseContent(ctx, sale)).postEmails) return 'offer_inactive';
-  return undefined;
+async function promotion(ctx: QueryCtx, order: Order, attempts: Order[]) {
+  const { sale, reason } = await postAvailability(ctx, order, attempts);
+  if (!sale) return { reason };
+  const content = await purchaseContent(ctx, sale);
+  const options = popupOptions(content);
+  if (!options.postEmails) return { reason: 'offer_inactive' };
+  return { sale, content, options };
 }
 
-// Called by the Stripe webhook, in the same mutation that marks the first purchase as paid. One
-// sequence per person and offer.
-export async function schedulePostPurchaseEmails(ctx: MutationCtx, orderId: Doc<'orders'>['_id']) {
+// A paid child also resolves a previously deferred reminder.
+export async function schedulePostPurchaseEmails(ctx: MutationCtx, orderId: Order['_id']) {
   const order = await ctx.db.get(orderId);
+  if (order?.parentOrderId) {
+    const parent = await ctx.db.get(order.parentOrderId);
+    if (parent?.postSchedule?.some(job => job.step === HELP && job.dueAt <= Date.now())) {
+      await ctx.scheduler.runAfter(0, internal.post_purchase_emails.sendStep, { orderId: parent._id, step: HELP });
+    }
+    return;
+  }
   const key = order?.buyerEmailKey;
+  if (!order || !key || order.postEmailsStartedAt !== undefined) return;
   const sale = await openPostPurchase(ctx, order);
-  if (!order || !key || !sale || !popupOptions(await purchaseContent(ctx, sale)).postEmails) return;
+  if (!sale || !popupOptions(await purchaseContent(ctx, sale)).postEmails) return;
   const earlier = await buyerOrders(ctx, order.offerId, key, [...BOUGHT_STATUSES]);
-  if (earlier.some(other => other.postEmailsStartedAt !== undefined) || await tookOffer(ctx, order)) return;
-  await ctx.db.patch(orderId, { postEmailsStartedAt: Date.now() });
-  for (const [index, delay] of POST_OFFER_EMAIL_DELAYS_MS.entries()) await ctx.scheduler.runAfter(delay, internal.post_purchase_emails.sendStep, { orderId, step: (index + 1) as 1 | 2 });
+  if (earlier.some(other => other.postEmailsStartedAt !== undefined)) return;
+  const paidAt = (await payment(ctx, order))?.paidAt;
+  if (paidAt === undefined) return;
+  const postSchedule = emailSchedule('post', paidAt);
+  await ctx.db.patch(orderId, { postEmailsStartedAt: paidAt, postSchedule });
+  for (const { step, dueAt } of postSchedule) await ctx.scheduler.runAt(dueAt, internal.post_purchase_emails.sendStep, { orderId, step });
 }
 
-// One of the two emails. Everything is checked again: the buyer may have taken the offer or been
-// refunded, and the store may have stopped selling it. The reason is saved for the panel.
+// A single conditional slot, independent of the number of failed children. A second
+// failure wakes an earlier job that found an active checkout. It never advances the clock.
+export async function schedulePostPaymentHelp(ctx: MutationCtx, childOrderId: Order['_id']) {
+  const child = await ctx.db.get(childOrderId);
+  if (!child?.parentOrderId || !failed(child)) return;
+  const parent = await ctx.db.get(child.parentOrderId);
+  if (!parent?.buyerEmailKey || parent.status !== 'paid' || parent.postEmailsStartedAt === undefined) return;
+  if ((await emails(ctx, parent)).some(row => row.step === HELP || row.includesHelp)) return;
+  const dueAt = Math.max(...(await children(ctx, parent)).filter(failed).map(started)) + POST_HELP_STEP.delayMs;
+  await planHelp(ctx, parent, dueAt);
+}
+
+async function planHelp(ctx: MutationCtx, parent: Order, dueAt: number, combined = false) {
+  const postSchedule = [...schedule(parent).filter(job => job.step !== HELP), { step: HELP, dueAt }];
+  await ctx.db.patch(parent._id, { postSchedule });
+  if (!combined) await ctx.scheduler.runAt(Math.max(Date.now(), dueAt), internal.post_purchase_emails.sendStep, { orderId: parent._id, step: HELP });
+}
+
+function inProgress(row: Email, now: number) {
+  return row.delivery.status === 'pending' && deliveryState({ ...row.delivery, dueAt: row.dueAt }, false, now).id !== 'error';
+}
+
+// If a commercial send owns this time slot it consumes the help job atomically.
+// Otherwise measure spacing from acceptance, even if a retry delayed that acceptance.
+async function waitForCommercial(ctx: MutationCtx, order: Order, rows: Email[]) {
+  const now = Date.now();
+  const upcoming = schedule(order).find(job => job.step !== HELP && job.dueAt >= now && job.dueAt < now + POST_EMAIL_GAP_MS &&
+    !rows.some(row => row.step === job.step));
+  if (upcoming) {
+    await planHelp(ctx, order, upcoming.dueAt, true);
+    return true;
+  }
+  const next = Math.max(0, ...rows.map(row => row.delivery.status === 'sent' ? (row.sentAt ?? row.delivery.updatedAt) + POST_EMAIL_GAP_MS
+    : inProgress(row, now) ? now + POST_EMAIL_GAP_MS : 0));
+  if (next <= now) return false;
+  await planHelp(ctx, order, next);
+  return true;
+}
+
 export const sendStep = internalMutation({
   args: { orderId: v.id('orders'), step: postPurchaseStep },
   handler: async (ctx, { orderId, step }) => {
     const order = await ctx.db.get(orderId);
-    if (!order?.buyerEmailKey) return null;
-    if (await ctx.db.query('postPurchaseEmails').withIndex('by_order', q => q.eq('orderId', orderId).eq('step', step)).first()) return null;
-    const sale = await openPostPurchase(ctx, order);
-    const closed = await closedReason(ctx, order, sale);
-    // The last discount is the buyer's even if this email cannot go out: their page shows it.
-    if (!closed && sale && step === 2 && popupOptions(await purchaseContent(ctx, sale)).postFinal) await ctx.db.patch(orderId, { postFinalAt: Date.now() });
-    const reason = closed ?? (await optedOut(ctx, order.buyerEmailKey) ? 'opted_out' : !resendSettings() ? 'not_configured' : undefined);
+    if (!order || order.parentOrderId) return null;
+    const planned = schedule(order);
+    const job = planned.find(item => item.step === step);
+    if (!job || job.dueAt > Date.now()) return null;
+    const rows = await emails(ctx, order);
+    if (rows.some(row => row.step === step)) return null;
+    const attempts = await children(ctx, order);
+    const promo = await promotion(ctx, order, attempts);
+    // This belongs to the buyer even if they opted out or delivery fails.
+    if (promo.options?.postFinal && POST_STEPS.find(item => item.step === step)?.unlockFinal) {
+      await ctx.db.patch(orderId, { postFinalAt: order.postFinalAt ?? Date.now() });
+    }
+    const busy = await active(ctx, attempts);
+    const validBuyer = order.buyerEmailKey && order.buyerEmailKey === emailKey(order.buyer?.email);
+    const reason = promo.reason ?? (promotionsPaused('post') ? 'promotions_paused' : await optedOut(ctx, order.buyerEmailKey) ? 'opted_out' : !validBuyer || !resendSettings() ? 'not_configured' : undefined);
+    // A retry can push acceptance of a standalone reminder close to the next
+    // commercial email. Defer that email without moving the price unlock.
+    const reminder = rows.find(item => item.step === HELP);
+    const reminderAt = reminder && inProgress(reminder, Date.now()) ? Date.now() : reminder?.sentAt;
+    if (!reason && reminderAt !== undefined && reminderAt + POST_EMAIL_GAP_MS > Date.now()) {
+      const dueAt = reminderAt + POST_EMAIL_GAP_MS;
+      await ctx.db.patch(orderId, { postSchedule: planned.map(item => item.step === step ? { step, dueAt } : item) });
+      await ctx.scheduler.runAt(dueAt, internal.post_purchase_emails.sendStep, { orderId, step });
+      return null;
+    }
+    if (step === HELP && !reason) {
+      if (busy) {
+        await planHelp(ctx, order, Date.now() + POST_EMAIL_GAP_MS);
+        return null;
+      }
+      if (await waitForCommercial(ctx, order, rows)) return null;
+    }
+    const helpDue = planned.some(item => item.step === HELP && item.dueAt <= Date.now());
+    const helpPending = step !== HELP && helpDue && !rows.some(row => row.step === HELP || row.includesHelp);
+    const combine = helpPending && !busy;
+    const attempt = (combine || step === HELP) ? attempts.filter(failed).sort((a, b) => started(b) - started(a))[0] : null;
+    if (helpPending && busy) {
+      await planHelp(ctx, order, Date.now() + POST_EMAIL_GAP_MS);
+    }
+    if (combine) await ctx.db.patch(orderId, { postSchedule: planned.filter(item => item.step !== HELP) });
+    const error = reason ?? (busy ? 'active_checkout' : step === HELP && !attempt ? 'status_changed' : undefined);
     const emailId = await ctx.db.insert('postPurchaseEmails', {
-      storeId: order.storeId, orderId, step, to: order.buyer!.email,
-      delivery: { status: reason ? 'skipped' : 'pending', attempts: 0, updatedAt: Date.now(), ...(reason ? { error: reason } : {}) },
+      storeId: order.storeId, orderId, step, dueAt: job.dueAt, to: order.buyer?.email ?? '', emailKey: order.buyerEmailKey,
+      ...(combine ? { includesHelp: true } : {}), attemptOrderId: attempt?._id,
+      ...(!error ? newEmailReturn('post') : {}),
+      delivery: { status: error ? 'skipped' : 'pending', attempts: 0, updatedAt: Date.now(), ...(error ? { error } : {}) },
     });
-    if (!reason) await ctx.scheduler.runAfter(0, internal.post_purchase_emails.deliver, { emailId });
+    if (!error) await ctx.scheduler.runAfter(0, internal.post_purchase_emails.deliver, { emailId });
     return emailId;
   },
 });
 
-// `closed`: why it must not go out after all.
-type Context = PostPurchaseOffer & { delivery: { status: string; attempts: number }; closed?: string };
+type Preparation = { personal: RecoveryInput; contentKey: string } | { message: PostPurchaseOffer; attempts: number } | null;
 
-export const context = internalQuery({
-  args: { emailId: v.id('postPurchaseEmails') },
-  handler: async (ctx, { emailId }): Promise<Context | null> => {
+// Run again after Claude, and on every retry. Only the model's arguments are cached;
+// the price, wheel and link come from the offer and paid purchase right now.
+export const prepare = internalMutation({
+  args: { emailId: v.id('postPurchaseEmails'), generated: v.optional(v.object({ contentKey: v.string(), copiesByStep: v.optional(copiesByStep) })) },
+  handler: async (ctx, { emailId, generated }): Promise<Preparation> => {
     const row = await ctx.db.get(emailId);
-    const order = row && await ctx.db.get(row.orderId);
-    const store = order && await ctx.db.get(order.storeId);
-    if (!row || !order || !store) return null;
-    const content = await purchaseContent(ctx, store);
-    const sale = await openPostPurchase(ctx, order);
-    const view = sale && await buildPostPurchaseView(ctx, sale, content);
-    const transaction = await ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', order._id)).first();
-    const sessionId = transaction?.stripeCheckoutSessionId ?? '';
-    const stage = sale ? unlockedStage(order, sale.postPurchase) : 'offer';
-    return {
-      to: row.to, delivery: row.delivery,
-      closed: await closedReason(ctx, order, sale) ?? (await optedOut(ctx, order.buyerEmailKey) ? 'opted_out' : undefined),
-      name: order.buyer?.name ?? '', language: store.language,
-      storeName: await publicStoreName(ctx, sale ?? store, content.footer?.brandName, order.items),
-      presentation: purchasePresentation(content, store.language),
-      product: { name: view?.name ?? '', description: view?.description ?? '', coverUrl: view?.coverUrl ?? '' },
-      percent: stage === 'final' ? view?.finalPercent ?? 0 : view?.downsellPercent ?? 0,
-      kind: stage === 'final' ? 'final' : stage === 'downsell' ? 'won' : view?.downsellPercent && popupOptions(content).postDownsell ? 'spin' : 'offer',
-      url: postPurchaseUrl(store.subdomain ?? '', sessionId),
-      unsubscribe: unsubscribeUrls(store.subdomain ?? '', emailId),
+    if (!row || row.delivery.status !== 'pending' || (row.dueAt ?? 0) > Date.now()) return null;
+    const skip = async (error: string) => {
+      await ctx.db.patch(emailId, { delivery: { status: 'skipped', attempts: row.delivery.attempts, updatedAt: Date.now(), error } });
+      return null;
     };
+    const order = await ctx.db.get(row.orderId);
+    if (!order?.buyerEmailKey || order.storeId !== row.storeId || order.buyerEmailKey !== emailKey(row.to) || order.buyerEmailKey !== emailKey(order.buyer?.email)) return skip('status_changed');
+    const attempts = await children(ctx, order);
+    const promo = await promotion(ctx, order, attempts);
+    const { sale, content } = promo;
+    if (!sale || !content) return skip(promo.reason ?? 'offer_inactive');
+    if (promotionsPaused('post')) return skip('promotions_paused');
+    if (await optedOut(ctx, order.buyerEmailKey)) return skip('opted_out');
+    if (!resendSettings()) return skip('not_configured');
+    if (await active(ctx, attempts)) {
+      if (row.step !== HELP && !row.includesHelp) return skip('active_checkout');
+      const dueAt = Date.now() + POST_EMAIL_GAP_MS;
+      await ctx.db.patch(emailId, { dueAt, delivery: { ...row.delivery, updatedAt: Date.now() } });
+      await ctx.scheduler.runAt(dueAt, internal.post_purchase_emails.deliver, { emailId });
+      return null;
+    }
+    const view = await buildPostPurchaseView(ctx, sale, content);
+    if (!view) return skip('offer_inactive');
+    const sessionId = (await payment(ctx, order))?.stripeCheckoutSessionId;
+    if (!sessionId || !sale.subdomain) return skip('not_configured');
+    const benefits = view.content.postPurchaseBenefits;
+    const personal = await recoveryInput(ctx, order, {
+      language: sale.language, attempts: attempts.length,
+      post: { name: view.name, description: view.description,
+        benefits: benefits.enabled ? benefits.items.map((item: { title: string; description: string }) => [item.title, item.description].filter(Boolean).join(' ')) : [] },
+    });
+    const contentKey = await commercialFingerprint(JSON.stringify(personal));
+    const batch = generated?.contentKey === contentKey ? generated.copiesByStep
+      : (await emails(ctx, order)).find(item => item.contentKey?.startsWith(contentKey + ':') && item.copiesByStep)?.copiesByStep;
+    if (!row.copy && !batch && !generated) return { personal, contentKey };
+    const copy = row.copy ?? batch?.[row.step] ?? 'fixed';
+    const link = row.returnToken ? undefined : newEmailReturn('post');
+    const url = commercialUrl(sale.subdomain, link ?? row, sessionId);
+    if (!url) return skip('not_configured');
+    const stage = unlockedStage(order, sale.postPurchase);
+    const message: PostPurchaseOffer = {
+      to: row.to, name: order.buyer?.name ?? '', language: sale.language, step: row.step, includesHelp: row.includesHelp,
+      copy: copy === 'fixed' ? undefined : copy,
+      storeName: await publicStoreName(ctx, sale, content.footer?.brandName, order.items),
+      presentation: purchasePresentation(content, sale.language),
+      product: { name: view.name, description: view.description, coverUrl: view.coverUrl ?? '' },
+      percent: stage === 'final' ? view.finalPercent : view.downsellPercent ?? 0,
+      kind: stage === 'final' ? 'final' : stage === 'downsell' ? 'won'
+        : !order.postPaymentStartedAt && view.downsellPercent && popupOptions(content).postDownsell ? 'spin' : 'offer',
+      url, unsubscribe: unsubscribeUrls(sale.subdomain, emailId),
+    };
+    // Resend requires an identical payload for the same idempotency key.
+    const signature = contentKey + ':' + await commercialFingerprint(JSON.stringify(message));
+    if (row.contentKey && row.contentKey !== signature) return skip('content_changed');
+    await ctx.db.patch(emailId, { copy, contentKey: signature, emailKey: order.buyerEmailKey, ...link,
+      ...(generated?.copiesByStep && generated.contentKey === contentKey ? { copiesByStep: generated.copiesByStep } : {}) });
+    return { attempts: row.delivery.attempts + 1, message };
   },
 });
 
 export const record = internalMutation({
-  args: { emailId: v.id('postPurchaseEmails'), status: emailStatus, attempts: v.number(), error: v.optional(v.string()), retryInMs: v.optional(v.number()) },
-  handler: async (ctx, { emailId, status, attempts, error, retryInMs }) => {
-    await ctx.db.patch(emailId, { delivery: { status, attempts, updatedAt: Date.now(), ...(error ? { error } : {}) } });
+  args: { emailId: v.id('postPurchaseEmails'), status: emailStatus, attempts: v.number(), error: v.optional(v.string()), retryInMs: v.optional(v.number()), messageId: v.optional(v.string()) },
+  handler: async (ctx, { emailId, status, attempts, error, retryInMs, messageId }) => {
+    const row = await ctx.db.get(emailId);
+    if (!row || row.delivery.status !== 'pending' || row.delivery.attempts + 1 !== attempts) return;
+    const now = Date.now();
+    await ctx.db.patch(emailId, { delivery: { status, attempts, updatedAt: now, ...(error ? { error } : {}) },
+      ...(retryInMs !== undefined ? { dueAt: now + retryInMs } : {}),
+      ...(status === 'sent' ? { sentAt: now, messageId } : {}) });
     if (retryInMs !== undefined) await ctx.scheduler.runAfter(retryInMs, internal.post_purchase_emails.deliver, { emailId });
   },
 });
 
-// Same delivery rules as every other email (lib/email_delivery.ts).
 export const deliver = internalAction({
   args: { emailId: v.id('postPurchaseEmails') },
   handler: async (ctx, { emailId }) => {
-    const data: Context | null = await ctx.runQuery(internal.post_purchase_emails.context, { emailId });
-    if (!data || data.delivery.status !== 'pending') return;
-    const attempts = data.delivery.attempts + 1;
-    const done = (error: string) => ctx.runMutation(internal.post_purchase_emails.record, { emailId, status: 'skipped', attempts, error });
+    let data: Preparation = await ctx.runMutation(internal.post_purchase_emails.prepare, { emailId });
+    if (data && 'personal' in data) {
+      const generated = await generateRecoveryCopies(data.personal);
+      data = await ctx.runMutation(internal.post_purchase_emails.prepare, { emailId, generated: { contentKey: data.contentKey, ...generated } });
+    }
     const settings = resendSettings();
-    if (!settings) return await done('not_configured');
-    if (data.closed) return await done(data.closed);
-    if (!data.url) return await done('not_configured');
-    const result = await sendEmail(settings.apiKey, { ...postPurchaseEmail(data), from: settings.from, replyTo: settings.replyTo }, `post-purchase-${emailId}`);
+    if (!settings || !data || !('message' in data)) return;
+    const { attempts, message } = data;
+    const result = await sendEmail(settings.apiKey, { ...postPurchaseEmail(message), from: settings.from, replyTo: settings.replyTo }, `post-purchase-${emailId}`);
     if (result.ok === false) console.error('Resend post-purchase email failed', result.error, attempts);
-    return await ctx.runMutation(internal.post_purchase_emails.record, { emailId, attempts, ...nextDelivery(result, attempts) });
+    await ctx.runMutation(internal.post_purchase_emails.record, { emailId, attempts, ...nextDelivery(result, attempts), ...(result.ok ? { messageId: result.id } : {}) });
   },
 });
 
@@ -130,9 +267,11 @@ export const deliver = internalAction({
 // Unsubscribing. The id of the email is the key: only whoever received it has it.
 
 async function emailOf(ctx: QueryCtx, id: string) {
-  const emailId = ctx.db.normalizeId('postPurchaseEmails', id);
+  const emailId = ctx.db.normalizeId('postPurchaseEmails', id) ?? ctx.db.normalizeId('recoveryEmails', id);
   const row = emailId && await ctx.db.get(emailId);
-  return row ? { row, key: (await ctx.db.get(row.orderId))?.buyerEmailKey } : null;
+  // An old post email may not have an indexed key. Use the address that
+  // received the message, even if the buyer later corrected their contact.
+  return row ? { row, key: row.emailKey ?? emailKey(row.to) } : null;
 }
 
 // What /baja shows, in the store's language and color. `stopped`: they already asked.

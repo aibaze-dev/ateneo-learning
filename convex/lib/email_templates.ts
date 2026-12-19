@@ -5,6 +5,7 @@ import { escapeHtml, safeUrl, type EmailMessage } from './resend';
 import type { RecoveryCopy } from './recovery_ai';
 import { purchaseTheme, DEFAULT_ACCENT } from '../../shared/purchase-theme.js';
 import { attributionMetadata } from '../../shared/attribution.js';
+import { emailStep, POST_HELP_STEP } from '../../shared/email-calendar.js';
 import { RECOVERY_CAMPAIGN } from '../../shared/recovery.js';
 import { FROM_EMAIL, POST_PURCHASE_PATH, UNSUBSCRIBE_PATH } from '../../shared/post-purchase.js';
 import { offerEmailCopy, wheelCopy, postLabels, purchaseText, recoveryCopy, RECOVERY_COPY, supportReplyCopy, SUPPORT_REPLY_COPY } from '../../shared/purchase-copy.js';
@@ -19,8 +20,8 @@ import { isHexColor } from '../../shared/limits.js';
 // - deliveryEmail: the buyer receives their delivery links after a verified payment.
 // - supportReplyEmail: what an admin answered in the panel's inbox.
 // - recoveryEmail: sent to someone who typed their email in the checkout and did not buy.
-// - postPurchaseEmail: sent to a buyer who did not take the post-purchase offer. Promotional, so
-//   it is the only one with an unsubscribe link.
+// - postPurchaseEmail: sent to a buyer who did not take the post-purchase offer.
+// Both commercial flows include a page and a one-click link for unsubscribing.
 // - reviewEmail: the admins learn that Stripe charged something the order does not explain.
 // Tables and inline styles only, so they also work when mail clients strip CSS; gradients and
 // rounded corners degrade to solid colors in Outlook.
@@ -38,7 +39,12 @@ export type EmailContext = {
   charged: { amount: number; currency: string } | null; reviewReason: NonNullable<Doc<'transactions'>['reviewReason']>; paymentIntentId: string;
 };
 export type SupportReply = { to: string; reply: string; question: string; storeName: string; language?: string; presentation?: Presentation; supportUrl?: string };
-export type Recovery = { to: string; name: string; storeName: string; language?: string; presentation?: Presentation; checkoutUrl: string; items: { name: string; role?: string; coverUrl?: string }[]; copy?: RecoveryCopy };
+type Unsubscribe = { page: string; post: string };
+export type Recovery = {
+  step?: number; percent?: number; unsubscribe?: Unsubscribe;
+  to: string; name: string; storeName: string; language?: string; presentation?: Presentation;
+  checkoutUrl: string; items: { name: string; role?: string; coverUrl?: string }[]; copy?: RecoveryCopy;
+};
 
 // ---------------------------------------------------------------------------------------
 // Addresses the emails link to. Built from SITE_URL on the server; the /l/<subdomain> address
@@ -60,6 +66,20 @@ export function checkoutUrl(subdomain: string, siteUrl = process.env.SITE_URL) {
 export function postPurchaseUrl(subdomain: string, sessionId: string, siteUrl = process.env.SITE_URL) {
   if (!subdomain || !sessionId || !siteUrl) return '';
   try { return `${new URL(siteUrl).origin}/l/${encodeURIComponent(subdomain)}/${POST_PURCHASE_PATH}?${new URLSearchParams({ session_id: sessionId, ...FROM_EMAIL })}`; } catch { return ''; }
+}
+
+// Separate the reference to a send from the existing post-purchase credential.
+// Only the browser sees the fragment, which it clears before mounting analytics.
+export function commercialUrl(subdomain: string, email: Pick<Doc<'recoveryEmails'>, 'returnToken' | 'destination'>, sessionId?: string, siteUrl = process.env.SITE_URL) {
+  const { returnToken, destination } = email;
+  if (!returnToken || !destination || !subdomain || !siteUrl) return '';
+  const post = destination === 'post';
+  if (post && !sessionId?.startsWith('cs_')) return '';
+  const path = post ? POST_PURCHASE_PATH : destination === 'offer' ? 'oferta' : 'checkout';
+  const search = new URLSearchParams(post ? FROM_EMAIL : attributionMetadata(RECOVERY_CAMPAIGN));
+  const hash = new URLSearchParams({ return: returnToken });
+  if (post && sessionId) hash.set('session_id', sessionId);
+  try { return `${new URL(siteUrl).origin}/l/${encodeURIComponent(subdomain)}/${path}?${search}#${hash}`; } catch { return ''; }
 }
 
 // Where a promotional email is stopped: the store's page, for the person, and the address the
@@ -374,6 +394,43 @@ ${help ? `<tr><td>${support(help, { supportTitle: copy.title, supportText: copy.
 }
 
 // ---------------------------------------------------------------------------------------
+function promotionalFooter(c: Palette, lang: string, urls?: Unsubscribe) {
+  const label = (offerEmailCopy(lang) as Labels).unsubscribe;
+  const page = safeUrl(urls?.page ?? ''), post = safeUrl(urls?.post ?? '');
+  return {
+    html: page ? `<p style="margin:0 0 14px"><a href="${escapeHtml(page)}" style="color:${c.muted};text-decoration:underline">${escapeHtml(label)}</a></p>` : '',
+    text: page ? [`${label}: ${page}`] : [],
+    headers: post ? { 'List-Unsubscribe': `<${post}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } : undefined,
+  };
+}
+
+// The personal letter is independent of the current offer, price and checkout state.
+// The server always supplies those, even when Claude wrote the rest of the email.
+function personalLetter(c: Palette, name: string, personal?: RecoveryCopy) {
+  const letter = personal ? personal.intro.split('\n').map(line => line.trim()).filter(Boolean) : [];
+  // A short first line that names the person is the greeting ("Cześć Eżbieta,"): shown in bold.
+  const greets = letter.length > 1 && letter[0].length <= 60 && Boolean(name) && letter[0].includes(name);
+  const focus = personal?.focusTitle && personal.focus.length ? { title: personal.focusTitle, items: personal.focus } : null;
+  const ps = personal?.ps || '';
+  const kicker = (text: string, margin: string, color = c.muted) => `<div style="margin:${margin};font-family:${FONT};font-size:12px;line-height:1.3;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:${color}">${escapeHtml(text)}</div>`;
+  const letterHtml = letter.map((line, index) => index === 0 && greets
+    ? `<p style="margin:0 0 12px;font-family:${FONT};font-size:18px;line-height:1.4;font-weight:800;color:${c.ink}">${escapeHtml(line)}</p>`
+    : `<p style="margin:0 0 14px;font-family:${FONT};font-size:16px;line-height:1.7;color:${c.ink}">${escapeHtml(line)}</p>`).join('');
+  const focusHtml = focus ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;margin:${letter.length ? '14px' : '0'} 0 30px;border-collapse:separate"><tr><td bgcolor="${c.peach}" style="padding:20px 22px 14px;border:1px solid ${c.peachLine};border-radius:18px">
+${kicker(focus.title, '0 0 8px', c.action)}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed">${focus.items.map(item => `<tr><td width="32" valign="top" style="width:32px;padding:6px 0"><table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:separate"><tr><td width="22" height="22" align="center" valign="middle" bgcolor="${c.action}" style="width:22px;height:22px;border-radius:99px;font-family:${FONT};font-size:12px;line-height:22px;font-weight:900;color:${c.onAction}">&#10003;</td></tr></table></td><td valign="top" style="padding:6px 0;font-family:${FONT};font-size:15px;line-height:22px;font-weight:700;color:${c.ink};overflow-wrap:anywhere;word-wrap:break-word">${escapeHtml(item)}</td></tr>`).join('')}</table>
+</td></tr></table>` : '';
+  return {
+    kicker, html: letterHtml + focusHtml, summaryMargin: letter.length && !focus ? '16px 0 4px' : '0 0 4px',
+    after: ps ? `<p style="margin:30px 0 0;padding-top:20px;border-top:1px solid ${c.line};font-family:${FONT};font-size:14px;line-height:1.65;font-style:italic;color:${c.muted}">${escapeHtml(ps)}</p>` : '',
+    text: [
+      ...letter.flatMap(line => [line, '']),
+      ...(focus ? [focus.title.toUpperCase(), ...focus.items.map(item => `- ${item}`), ''] : []),
+    ],
+    ps: ps ? [ps, ''] : [],
+  };
+}
+
 // Recovery email: sent on its own (recovery.ts) to someone who typed their email in the checkout
 // and did not buy. What they were getting (no prices: the checkout shows the current ones) and a
 // button back to the store's checkout. Texts follow the store's language.
@@ -389,20 +446,19 @@ export function recoveryEmail(data: Recovery): Message {
   const personal = data.copy;
   const greeting = name && !personal ? purchaseText(copy, 'greeting', { nombre: name }).trim() : '';
   const intro = personal ? '' : purchaseText(copy, 'intro', { tienda: store });
-  const letter = personal ? personal.intro.split('\n').map(line => line.trim()).filter(Boolean) : [];
-  // A short first line that names the person is the greeting ("Cześć Eżbieta,"): shown in bold.
-  const greets = letter.length > 1 && letter[0].length <= 60 && Boolean(name) && letter[0].includes(name);
-  const subject = personal?.subject || purchaseText(copy, 'subject', { tienda: store }).trim();
-  const title = personal?.title || copy.title;
-  const flat = letter.join(' ');
-  const preheader = personal ? (flat.length > 140 ? `${flat.slice(0, 139).trimEnd()}…` : flat) : copy.preheader;
-  const focus = personal?.focusTitle && personal.focus.length ? { title: personal.focusTitle, items: personal.focus } : null;
-  const ps = personal?.ps || '';
+  const letter = personalLetter(c, name, personal);
+  const { kicker } = letter;
+  const stop = promotionalFooter(c, lang, data.unsubscribe);
+  const fallback = emailStep('cart', data.step)?.fallback ?? 'subject';
+  const subject = personal?.subject || purchaseText(copy, fallback, { tienda: store }).trim();
+  const title = personal?.title || (fallback === 'subject' ? copy.title : subject);
+  const discount = data.percent ? purchaseText(copy, 'discount', { porcentaje: data.percent }) : '';
+  const flat = personal?.intro.replace(/\s+/g, ' ').trim();
+  const preheader = discount || (flat ? (flat.length > 140 ? `${flat.slice(0, 139).trimEnd()}…` : flat) : copy.preheader);
   const url = safeUrl(data.checkoutUrl);
-  const items = byRole(data.items);
+  const items = byRole(discount ? data.items.filter(item => item.role !== 'upsell') : data.items);
   const main = items[0];
   const back = (variant: 'solid' | 'white') => (url ? button(url, `${escapeHtml(copy.button)} &nbsp;&#8594;`, c, variant, 'lg') : '');
-  const kicker = (text: string, margin: string, color = c.muted) => `<div style="margin:${margin};font-family:${FONT};font-size:12px;line-height:1.3;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:${color}">${escapeHtml(text)}</div>`;
   // Each item with its cover as a small book, or a tinted tile with the role's glyph.
   const thumb = (item: (typeof items)[number]) => item.coverUrl && safeUrl(item.coverUrl)
     ? `<img src="${imageSrc(item.coverUrl)}" width="40" alt="" style="display:block;width:40px;max-width:40px;height:auto;border:0;border-radius:2px 5px 5px 2px;box-shadow:3px 4px 10px rgba(42,18,5,.22)">`
@@ -410,49 +466,38 @@ export function recoveryEmail(data: Recovery): Message {
   // «Gratis» sits under the bonus name, so long names keep the row's width on a phone.
   const rows = items.map((item, index) => `<tr><td width="56" valign="middle" style="width:56px;padding:12px 0;${index ? `border-top:1px solid ${c.line};` : ''}">${thumb(item)}</td>
 <td valign="middle" style="padding:12px 0;${index ? `border-top:1px solid ${c.line};` : ''}font-family:${FONT};font-size:15px;line-height:1.4;font-weight:${item.role === 'main' ? 800 : 600};color:${c.ink};overflow-wrap:anywhere;word-wrap:break-word">${escapeHtml(item.name)}${item.role === 'bonus' ? `<div style="margin-top:3px;font-size:11px;line-height:1.3;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:${c.action}">${escapeHtml(copy.free)}</div>` : ''}</td></tr>`).join('');
-  const letterHtml = letter.map((line, index) => index === 0 && greets
-    ? `<p style="margin:0 0 12px;font-family:${FONT};font-size:18px;line-height:1.4;font-weight:800;color:${c.ink}">${escapeHtml(line)}</p>`
-    : `<p style="margin:0 0 14px;font-family:${FONT};font-size:16px;line-height:1.7;color:${c.ink}">${escapeHtml(line)}</p>`).join('');
-  const focusHtml = focus ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;margin:${letter.length ? '14px' : '0'} 0 30px;border-collapse:separate"><tr><td bgcolor="${c.peach}" style="padding:20px 22px 14px;border:1px solid ${c.peachLine};border-radius:18px">
-${kicker(focus.title, '0 0 8px', c.action)}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed">${focus.items.map(item => `<tr><td width="32" valign="top" style="width:32px;padding:6px 0"><table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:separate"><tr><td width="22" height="22" align="center" valign="middle" bgcolor="${c.action}" style="width:22px;height:22px;border-radius:99px;font-family:${FONT};font-size:12px;line-height:22px;font-weight:900;color:${c.onAction}">&#10003;</td></tr></table></td><td valign="top" style="padding:6px 0;font-family:${FONT};font-size:15px;line-height:22px;font-weight:700;color:${c.ink};overflow-wrap:anywhere;word-wrap:break-word">${escapeHtml(item)}</td></tr>`).join('')}</table>
-</td></tr></table>` : '';
   const pill = `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto;border-collapse:separate"><tr><td bgcolor="${c.pill}" style="padding:6px 14px;border:1px solid ${c.pillLine};border-radius:99px;font-family:${FONT};font-size:11px;line-height:1;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:${c.heroText}">${escapeHtml(copy.eyebrow)}</td></tr></table>`;
 
   const html = buyerShell(look, {
-    lang, subject, preheader, hero: true, note: footerNote(copy.note),
-    rows: `${hero(c, { book: main ? cover(main.coverUrl ? { productName: main.name, title: '', url: '', coverUrl: main.coverUrl } : undefined, main.name, c, 150) : '', pill, title, greeting, intro, action: back('white') })}
+    lang, subject, preheader, hero: true, note: footerNote(copy.note) + stop.html,
+    rows: `${hero(c, { book: main ? cover(main.coverUrl ? { productName: main.name, title: '', url: '', coverUrl: main.coverUrl } : undefined, main.name, c, 150) : '', pill, title, greeting, intro: [intro, discount].filter(Boolean).join(' '), action: back('white') })}
 <tr><td class="email-pad" bgcolor="${c.paper}" style="padding:34px 36px 34px;border:1px solid ${c.line};border-top:0;border-radius:0 0 24px 24px;overflow-wrap:anywhere;word-wrap:break-word">
-${letterHtml}${focusHtml}${rows ? `${kicker(copy.summaryTitle, letter.length && !focus ? '16px 0 4px' : '0 0 4px')}
+${letter.html}${rows ? `${kicker(copy.summaryTitle, letter.summaryMargin)}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed"><col width="56"><col>${rows}</table>` : ''}
 ${url ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:26px"><tr><td>${back('solid')}</td></tr></table>` : ''}
-${ps ? `<p style="margin:30px 0 0;padding-top:20px;border-top:1px solid ${c.line};font-family:${FONT};font-size:14px;line-height:1.65;font-style:italic;color:${c.muted}">${escapeHtml(ps)}</p>` : ''}
+${letter.after}
 </td></tr>`,
   });
 
   const text = [
     title, '',
     ...(greeting ? [greeting] : []), ...(intro ? [intro, ''] : []),
-    ...letter.flatMap(line => [line, '']),
-    ...(focus ? [focus.title.toUpperCase(), ...focus.items.map(item => `- ${item}`), ''] : []),
+    ...(discount ? [discount, ''] : []), ...letter.text,
     ...(items.length ? [copy.summaryTitle.toUpperCase(), ...items.map(item => `- ${item.name}${item.role === 'bonus' ? ` (${copy.free})` : ''}`), ''] : []),
     ...(url ? [`${copy.button}: ${url}`, ''] : []),
-    ...(ps ? [ps, ''] : []),
-    copy.note,
+    ...letter.ps, copy.note, ...stop.text,
   ].join('\n');
-  return { to: data.to ? [data.to] : [], subject, html, text };
+  return { to: data.to ? [data.to] : [], subject, html, text, headers: stop.headers };
 }
 
 // ---------------------------------------------------------------------------------------
-// Post-purchase offer: one day after paying, the discount the wheel left (`won`), the invitation
-// to spin it (`spin`) or the plain offer when the store set no discount (`offer`); at two days, the
-// last discount (`final`). It names the percentage and not the amount: the buyer pays in the
-// currency of their purchase, at the rate of the day they open the page.
-
+// The post-purchase page computes today's price in the buyer's currency. The
+// commercial email describes the unlocked percentage and any payment help.
 export type PostPurchaseOffer = {
   to: string; name: string; storeName: string; language?: string; presentation?: Presentation;
   product: { name: string; description: string; coverUrl?: string };
-  kind: 'spin' | 'won' | 'offer' | 'final'; percent: number; url: string; unsubscribe: { page: string; post: string };
+  kind: 'spin' | 'won' | 'offer' | 'final'; percent: number; url: string; unsubscribe: Unsubscribe;
+  step?: number; includesHelp?: boolean; copy?: RecoveryCopy;
 };
 
 export function postPurchaseEmail(data: PostPurchaseOffer): Message {
@@ -460,33 +505,45 @@ export function postPurchaseEmail(data: PostPurchaseOffer): Message {
   const { c, store } = look;
   const lang = data.language && Object.hasOwn(RECOVERY_COPY, data.language) ? data.language : 'en';
   const copy = offerEmailCopy(lang) as Labels;
-  const { product, kind, percent } = data;
+  const { product, percent } = data;
   const values = { producto: product.name, porcentaje: percent, tienda: store };
-  const subject = purchaseText(copy, `${kind}Subject`, values).trim();
-  const intro = purchaseText(copy, `${kind}Text`, values);
+  const help = data.includesHelp || data.step === POST_HELP_STEP.step;
+  const kind = help && data.kind === 'spin' ? 'offer' : data.kind;
+  const step = emailStep('post', data.step);
+  const fallback = step?.fallback;
+  // When the final discount is off, use a distinct subject from the reminder.
+  const reminder = step && 'unlockFinal' in step && step.unlockFinal && kind !== 'final';
+  const subject = data.copy?.subject || (reminder ? (postLabels({}, lang) as Labels).offerDescription
+    : purchaseText(copy, fallback ?? `${kind}Subject`, values).trim());
+  const title = data.copy?.title || (fallback === 'help' ? product.name : subject);
+  const intro = [help && copy.help, purchaseText(copy, `${kind}Text`, values)].filter(Boolean).join(' ');
   const name = data.name.trim();
-  const greeting = name ? purchaseText(recoveryCopy(lang) as Labels, 'greeting', { nombre: name }).trim() : '';
-  const label = kind === 'spin' ? (wheelCopy(lang) as Labels).spin : copy.button;
-  const url = safeUrl(data.url), stopUrl = safeUrl(data.unsubscribe.page);
+  const greeting = name && !data.copy ? purchaseText(recoveryCopy(lang) as Labels, 'greeting', { nombre: name }).trim() : '';
+  const letter = personalLetter(c, name, data.copy);
+  const label = help ? (recoveryCopy(lang) as Labels).button : kind === 'spin' ? (wheelCopy(lang) as Labels).spin : copy.button;
+  const url = safeUrl(data.url);
+  const stop = promotionalFooter(c, lang, data.unsubscribe);
   const reason = purchaseText(copy, 'reason', values);
   const action = (variant: 'solid' | 'white') => (url ? button(url, `${escapeHtml(label)} &nbsp;&#8594;`, c, variant, 'lg') : '');
   const badge = kind === 'won' || kind === 'final' ? purchaseText(wheelCopy(lang) as Labels, 'off', values) : '';
   const pill = badge ? `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto;border-collapse:separate"><tr><td bgcolor="${c.pill}" style="padding:8px 16px;border:1px solid ${c.pillLine};border-radius:99px;font-family:${FONT};font-size:14px;line-height:1;font-weight:900;color:${c.heroText}">${escapeHtml(badge)}</td></tr></table>` : '';
   const html = buyerShell(look, {
     lang, subject, preheader: intro, hero: true,
-    note: `${footerNote(reason)}${stopUrl ? `<p style="margin:0 0 14px"><a href="${escapeHtml(stopUrl)}" style="color:${c.muted};text-decoration:underline">${escapeHtml(copy.unsubscribe)}</a></p>` : ''}`,
-    rows: `${hero(c, { book: cover({ productName: product.name, title: '', url: '', coverUrl: product.coverUrl }, product.name, c, 150), pill, title: subject, greeting, intro, action: action('white') })}
+    note: footerNote(reason) + stop.html,
+    rows: `${hero(c, { book: cover({ productName: product.name, title: '', url: '', coverUrl: product.coverUrl }, product.name, c, 150), pill, title, greeting, intro, action: action('white') })}
 <tr><td class="email-pad" bgcolor="${c.paper}" style="padding:34px 36px;border:1px solid ${c.line};border-top:0;border-radius:0 0 24px 24px;overflow-wrap:anywhere;word-wrap:break-word">
-<p style="margin:0;font-family:${FONT};font-size:20px;line-height:1.3;font-weight:850;color:${c.ink}">${escapeHtml(product.name)}</p>
+${letter.html}<p style="margin:0;font-family:${FONT};font-size:20px;line-height:1.3;font-weight:850;color:${c.ink}">${escapeHtml(product.name)}</p>
 ${product.description ? `<p style="margin:10px 0 0;font-family:${FONT};font-size:16px;line-height:1.7;color:${c.ink}">${escapeHtml(product.description).replace(/\r?\n/g, '<br>')}</p>` : ''}
 ${url ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:24px"><tr><td>${action('solid')}</td></tr></table>` : ''}
+${letter.after}
 </td></tr>`,
   });
-  const text = [subject, '', ...(greeting ? [greeting] : []), intro, '', product.name, ...(product.description ? [product.description] : []), '', ...(url ? [`${label}: ${url}`, ''] : []), reason, ...(stopUrl ? [`${copy.unsubscribe}: ${stopUrl}`] : [])].join('\n');
-  return {
-    to: data.to ? [data.to] : [], subject, html, text,
-    ...(data.unsubscribe.post ? { headers: { 'List-Unsubscribe': `<${data.unsubscribe.post}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } } : {}),
-  };
+  const text = [
+    title, '', ...(greeting ? [greeting] : []), intro, '', ...letter.text,
+    product.name, ...(product.description ? [product.description] : []), '',
+    ...(url ? [`${label}: ${url}`, ''] : []), ...letter.ps, reason, ...stop.text,
+  ].join('\n');
+  return { to: data.to ? [data.to] : [], subject, html, text, headers: stop.headers };
 }
 
 // ---------------------------------------------------------------------------------------

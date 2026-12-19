@@ -1,8 +1,26 @@
 import { discountedPrice as discounted, mainDiscountPrices } from '../../shared/post-purchase.js';
 import { storeProductName } from '../../shared/product-copy.js';
-import type { Doc } from './functions';
+import type { Sale } from './sale';
+import type { Doc, Id, QueryCtx } from './functions';
 import { fail } from './validation';
 import { productDeliverables } from './deliveries';
+
+export async function loadProducts(ctx: QueryCtx, ids: Id<'products'>[]) {
+  const products = new Map<string, Doc<'products'>>();
+  for (const id of ids) {
+    const product = await ctx.db.get(id);
+    if (product) products.set(id, product);
+  }
+  return products;
+}
+
+export function saleProducts(ctx: QueryCtx, store: Sale) {
+  return loadProducts(ctx, [
+    store.offer.mainProductId,
+    ...store.offer.bonuses.map(bonus => bonus.productId),
+    ...store.offer.upsells.map(upsell => upsell.productId),
+  ]);
+}
 
 type Product = Pick<Doc<'products'>, '_id' | 'name' | 'type' | 'texts' | 'files' | 'appUrl'>;
 type Store = {

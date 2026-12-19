@@ -1,6 +1,7 @@
 import { forStore, isLive, liveStore } from './lib/landing_records';
 import { ConvexError, v } from 'convex/values';
-import { makeFunctionReference, paginationOptsValidator } from 'convex/server';
+import { type FunctionReturnType, makeFunctionReference, paginationOptsValidator } from 'convex/server';
+import type { internal } from './_generated/api';
 import { action, internalQuery, mutation, query } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { hashIp, normalizeIp, requestIp } from './lib/analytics_ip';
@@ -98,14 +99,14 @@ export const report = action({
     const report = createReport(from, to);
     let cursor: string | null = null;
     for (;;) {
-      const result = await ctx.runQuery(makeFunctionReference<'query'>('analytics:readPage'), { ...args, before, paginationOpts: { cursor, numItems: 1000 } });
+      const result: FunctionReturnType<typeof internal.analytics.readPage> = await ctx.runQuery(makeFunctionReference<'query'>('analytics:readPage'), { ...args, before, paginationOpts: { cursor, numItems: 1000 } });
       report.add(result.page);
       if (result.isDone) break;
       cursor = result.continueCursor;
     }
     cursor = null;
     for (;;) {
-      const result = await ctx.runQuery(makeFunctionReference<'query'>('analytics:readPurchases'), { ...args, before, paginationOpts: { cursor, numItems: 100 } });
+      const result: FunctionReturnType<typeof internal.analytics.readPurchases> = await ctx.runQuery(makeFunctionReference<'query'>('analytics:readPurchases'), { ...args, before, paginationOpts: { cursor, numItems: 100 } });
       report.addPurchases(result.page);
       if (result.isDone) break;
       cursor = result.continueCursor;
@@ -164,7 +165,7 @@ export const rollingActivity = action({
       if (!starts.length) break;
       let cursor: string | null = null;
       for (;;) {
-        const result = await ctx.runQuery(read, { storeId, start, end, series, paginationOpts: { cursor, numItems: 250 } });
+        const result: FunctionReturnType<typeof internal.analytics.readActivityTimes> = await ctx.runQuery(read, { storeId, start, end, series, paginationOpts: { cursor, numItems: 250 } });
         if (series === 'visits') report.add(result.page);
         else report.addPurchases(result.page);
         if (result.isDone) break;
@@ -208,9 +209,9 @@ export const globalReport = action({
       if (start >= end) break;
       let cursor: string | null = null;
       for (;;) {
-        const result = await ctx.runQuery(read, { start, end, series, paginationOpts: { cursor, numItems: 250 } });
+        const result: FunctionReturnType<typeof internal.analytics.readActivityTimes> = await ctx.runQuery(read, { start, end, series, paginationOpts: { cursor, numItems: 250 } });
         for (const row of result.page) {
-          const dayKey = series === 'visits' ? row.day : dateKey(row.at, business.timeZone);
+          const dayKey = 'day' in row ? row.day : dateKey(row.at, business.timeZone);
           const day = days.get(dayKey);
           if (!day) continue;
           const device = row.deviceType ?? 'unknown';
@@ -221,14 +222,14 @@ export const globalReport = action({
           }
           daily.get(row.storeId)![series === 'visits' ? 'views' : 'purchases'][dayIndex.get(dayKey)!]++;
           // The hash is already scoped to its store; the prefix keeps that true for any hash.
-          const person = series === 'visits' && row.ipHash ? `${row.storeId}:${row.ipHash}` : null;
+          const person = 'ipHash' in row && row.ipHash ? `${row.storeId}:${row.ipHash}` : null;
           if (person) {
             // Like each store's own report: a person counts in the device of their first visit.
             if (!total.ips.has(person)) devices[device as keyof typeof devices].people++;
             daily.get(row.storeId)!.people[dayIndex.get(dayKey)!].add(person);
           }
           for (const target of [total, day, stores.get(row.storeId)!]) {
-            if (series === 'visits') {
+            if ('page' in row) {
               target.views++;
               if (row.page === 'landing') target.landingViews++;
               else target.checkoutViews++;

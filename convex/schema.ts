@@ -1,6 +1,7 @@
 import { POST_OPTION_FIELDS, POPUP_OPTION_FIELDS } from '../shared/purchase-copy.js';
 import { CHECKOUT_BOOST_COLORS, CHECKOUT_BOOST_FLAGS, CHECKOUT_BOOST_NUMBERS, CHECKOUT_FLAGS } from '../shared/checkout-copy.js';
 import { ATTRIBUTION_FIELDS } from '../shared/attribution.js';
+import { CART_STEPS, POST_STEPS, POST_HELP_STEP } from '../shared/email-calendar.js';
 import { PAYMENT_LOCALES, STORE_LANGUAGE_CODES } from '../shared/languages.js';
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
@@ -111,14 +112,46 @@ export const paymentStatus = v.union(
   v.literal('failed'), v.literal('needs_review'),
 );
 
-export const recoveryStep = v.union(v.literal(1), v.literal(2), v.literal(3));
-export const postPurchaseStep = v.union(v.literal(1), v.literal(2));
+export const emailFlow = v.union(v.literal('cart'), v.literal('post'));
+export const emailId = v.union(v.id('recoveryEmails'), v.id('postPurchaseEmails'));
+export const emailDestination = v.union(v.literal('checkout'), v.literal('offer'), v.literal('post'));
+export const recoveryStep = v.union(...CART_STEPS.map(({ step }) => v.literal(step)));
+export const postPurchaseStep = v.union(...[...POST_STEPS, POST_HELP_STEP].map(({ step }) => v.literal(step)));
+const emailStep = v.union(recoveryStep, postPurchaseStep);
+export const emailCredit = v.object({
+  kind: v.union(v.literal('attributed'), v.literal('assisted')),
+  flow: emailFlow, emailId, step: emailStep,
+  // The click (attributed) or accepted send (assisted) that explains the payment.
+  at: v.number(),
+});
+export const landingSummary = v.object({
+  audience: v.string(), goal: v.string(), problems: v.array(v.string()), benefits: v.array(v.string()),
+  differentiators: v.array(v.string()), objections: v.array(v.string()), tone: v.string(),
+});
 export const recoveryCopy = v.object({ subject: v.string(), title: v.string(), intro: v.string(), focusTitle: v.string(), focus: v.array(v.string()), ps: v.string() });
+export const copiesByStep = v.record(v.string(), v.union(recoveryCopy, v.null()));
 
 export const emailStatus = v.union(v.literal('pending'), v.literal('sent'), v.literal('failed'), v.literal('skipped'));
 // How the sending of one email stands, on the row it belongs to (lib/email_delivery.ts).
 // `error`: why it failed or was left out.
 export const emailDelivery = v.object({ status: emailStatus, attempts: v.number(), updatedAt: v.number(), error: v.optional(v.string()) });
+
+// Both existing email tables keep their own delivery record. A send is accepted once
+// Resend acknowledges it. The return token is private and separate from the reporting ID.
+const commercialEmail = {
+  delivery: emailDelivery,
+  dueAt: v.optional(v.number()),
+  sentAt: v.optional(v.number()),
+  messageId: v.optional(v.string()),
+  destination: v.optional(emailDestination),
+  returnToken: v.optional(v.string()),
+  expiresAt: v.optional(v.number()),
+  // The selected copy survives retries. A null entry in a batch uses the localized template.
+  copy: v.optional(v.union(v.literal('fixed'), recoveryCopy)),
+  copiesByStep: v.optional(copiesByStep),
+  promoCopiesByStep: v.optional(copiesByStep),
+  contentKey: v.optional(v.string()),
+};
 
 export const itemRole = v.union(
   v.literal('main'), v.literal('bonus'), v.literal('upsell'), v.literal('post_purchase'),
@@ -232,7 +265,21 @@ export default defineSchema({
     // never loads it. One document serves both while the draft is what is live.
     customDraftId: v.optional(v.id('customLandingHtml')),
     customPublicationId: v.optional(v.id('customLandingHtml')),
+    landingBriefId: v.optional(v.id('landingBriefs')),
   }).index('by_offer', ['offerId']),
+
+  // One immutable publication reference per market. The original HTML can disappear
+  // on republish. Keep only the extracted text while analysis is pending.
+  landingBriefs: defineTable({
+    storeId: v.id('stores'),
+    publicationId: v.id('customLandingHtml'),
+    language: storeLanguage,
+    fingerprint: v.string(),
+    status: v.union(v.literal('pending'), v.literal('ready'), v.literal('failed')),
+    text: v.optional(v.string()),
+    summary: v.optional(landingSummary),
+  }).index('by_store_publication', ['storeId', 'publicationId'])
+    .index('by_store_fingerprint', ['storeId', 'language', 'fingerprint']),
 
   // What an offer says in a language other than its own. Each entry replaces one text (or one
   // image, video or link) of the original, found by `key`, the hash of that original. A text
@@ -255,14 +302,19 @@ export default defineSchema({
     attemptId: v.string(),
     origin: v.optional(saleOrigin),
     quizSessionId: v.optional(v.id('quizSessions')),
+    landingBriefId: v.optional(v.id('landingBriefs')),
+    checkoutStartedAt: v.optional(v.number()),
+    // Which attempt and email brought the visitor back. The ad stays in attribution.
+    restoredFromOrderId: v.optional(v.id('orders')),
+    returnEmailId: v.optional(emailId),
     // Campaign that brought the buyer, copied when the order is created. A post-purchase
     // order repeats its parent's.
     attribution: v.optional(attribution),
     // Sold at the store's downsell discount; the items hold the price actually charged.
     downsell: v.optional(v.boolean()),
-    // Post-purchase only: the last, fixed extra discount offered after the downsell. Also has `downsell`.
+    // The final discount offered after the downsell. Also has `downsell`.
     finalDownsell: v.optional(v.boolean()),
-    // Post-purchase only: paid from the page as opened by one of its emails (lib/email_origin.ts).
+    // Legacy navigation hint only. Payment attribution is stored on the transaction.
     fromEmail: v.optional(v.boolean()),
     buyer: v.optional(v.object({ email: v.string(), name: v.string() })),
     // Normalized `buyer.email` (see lib/buyer_email.ts), always written together with `buyer`.
@@ -276,14 +328,16 @@ export default defineSchema({
     country: v.optional(v.string()),
     // When this failed checkout started the person's automatic recovery emails (recovery.ts).
     recoveryStartedAt: v.optional(v.number()),
-    // How many emails were planned then. Absent: two, from before the third one existed.
+    // Legacy count for carts without an explicit schedule. Absent meant two.
     recoverySteps: v.optional(v.number()),
-    // Only on the first purchase. What its buyer unlocked of the post-purchase offer
-    // (lib/post_purchase.ts): the wheel's discount, and the last one, which comes with the
-    // second email. `postEmailsStartedAt`: when those emails were planned.
+    recoverySchedule: v.optional(v.array(v.object({ step: recoveryStep, dueAt: v.number() }))),
+    // Progress and unlocked prices of the additional offer, kept on the paid parent.
+    postViewedAt: v.optional(v.number()),
+    postPaymentStartedAt: v.optional(v.number()),
     postSpunAt: v.optional(v.number()),
     postFinalAt: v.optional(v.number()),
     postEmailsStartedAt: v.optional(v.number()),
+    postSchedule: v.optional(v.array(v.object({ step: postPurchaseStep, dueAt: v.number() }))),
     status: paymentStatus,
     // The currency the buyer is charged in: the store's or, for a buyer elsewhere, their own
     // (shared/local-prices.js). `total` and the prices of `items` are in it.
@@ -295,11 +349,18 @@ export default defineSchema({
     items: orderItems,
   }).index('by_attempt', ['attemptId']).index('by_parent', ['parentOrderId']).index('by_store', ['storeId']).index('by_quiz', ['quizSessionId'])
     .index('by_store_status_email', ['storeId', 'status', 'buyerEmailKey']).index('by_store_recovery', ['storeId', 'recoveryStartedAt'])
+    .index('by_store_checkout', ['storeId', 'checkoutStartedAt'])
+    .index('by_store_post', ['storeId', 'postEmailsStartedAt'])
     .index('by_offer_status_email', ['offerId', 'status', 'buyerEmailKey']),
 
   // Shown in the panel as "Cobros y entregas". Deliveries are only exposed once paid.
   transactions: defineTable({
     orderId: v.id('orders'),
+    storeId: v.optional(v.id('stores')),
+    livemode: v.optional(v.boolean()),
+    emailCredit: v.optional(emailCredit),
+    // Cumulative amount in the original currency, in the same units as amount.
+    refundedAmount: v.optional(v.number()),
     status: paymentStatus,
     amount: v.number(),
     currency: v.string(),
@@ -336,6 +397,8 @@ export default defineSchema({
       items: orderItems, deliveries: orderDeliveries,
     })),
   }).index('by_order', ['orderId'])
+    .index('by_store_paid', ['storeId', 'paidAt'])
+    .index('by_email_credit', ['emailCredit.emailId'])
     .index('by_status_paid_at', ['status', 'paidAt'])
     .index('by_session', ['stripeCheckoutSessionId'])
     .index('by_payment_intent', ['stripePaymentIntentId']),
@@ -387,7 +450,7 @@ export default defineSchema({
     // manual retries, so each one gets its own idempotency key on Resend.
     email: v.optional(v.object({ ...emailDelivery.fields, round: v.optional(v.number()) })),
   }).index('by_request', ['requestId']),
-  // Recovery emails sent from "Checkouts fallidos" to someone who typed their email in the
+  // Recovery emails sent automatically to someone who typed their email in the
   // checkout and did not buy. `emailKey` is lib/buyer_email.ts's; `orderId` is the failed
   // order the email described. `round` gives each manual resend its own idempotency key.
   recoveryEmails: defineTable({
@@ -397,19 +460,18 @@ export default defineSchema({
     orderId: v.id('orders'),
     // Admin who sent it by hand, when the panel allowed it; absent on automatic emails.
     authorEmail: v.optional(v.string()),
-    // Automatic emails: the order that started them (`orders.recoveryStartedAt`) and whether this
-    // is the first, the second or the third. Also saved when it was left out, with the reason in `delivery`.
+    // The order that started the sequence can differ from the latest failed order above.
     sequence: v.optional(v.object({ orderId: v.id('orders'), step: recoveryStep })),
-    delivery: emailDelivery,
-    // Personal texts Claude wrote for this email (lib/recovery_ai.ts), saved before the first
-    // attempt so retries send the same email. `fixed`: Claude was not available or its text did
-    // not pass validation, and the store's fixed texts went out. Absent on emails sent before.
-    copy: v.optional(v.union(v.literal('fixed'), recoveryCopy)),
-    // Claude writes the texts of every email in one call. The email that asked keeps them here,
-    // in the order of the emails, and the later ones about the same order (`orderId`) take theirs
-    // instead of asking again. null: that text did not pass validation and the fixed one goes out.
+    ...commercialEmail,
+    advertisedPercent: v.optional(v.number()),
+    // Legacy, positional copies. New batches are keyed by step above.
     copies: v.optional(v.array(v.union(recoveryCopy, v.null()))),
-  }).index('by_store_email', ['storeId', 'emailKey']).index('by_store_delivery', ['storeId', 'delivery.status']),
+  }).index('by_store_email', ['storeId', 'emailKey']).index('by_store_delivery', ['storeId', 'delivery.status'])
+    .index('by_sequence', ['sequence.orderId', 'sequence.step'])
+    .index('by_token', ['returnToken'])
+    .index('by_store_updated', ['storeId', 'delivery.updatedAt'])
+    .index('by_skip_reason', ['storeId', 'delivery.status', 'delivery.error', 'delivery.updatedAt'])
+    .index('by_store_email_sent', ['storeId', 'emailKey', 'sentAt']),
   // The emails to a buyer who did not take the post-purchase offer (post_purchase_emails.ts).
   // Also saved when one was left out, with the reason in `delivery`. Its id is the key of the
   // unsubscribe link.
@@ -419,8 +481,24 @@ export default defineSchema({
     orderId: v.id('orders'),
     step: postPurchaseStep,
     to: v.string(),
-    delivery: emailDelivery,
-  }).index('by_order', ['orderId', 'step']),
+    emailKey: v.optional(v.string()),
+    // The abandoned child when helping with payment, including a combined send.
+    attemptOrderId: v.optional(v.id('orders')),
+    includesHelp: v.optional(v.boolean()),
+    ...commercialEmail,
+  }).index('by_order', ['orderId', 'step'])
+    .index('by_order_sent', ['orderId', 'sentAt'])
+    .index('by_store_delivery', ['storeId', 'delivery.status'])
+    .index('by_token', ['returnToken'])
+    .index('by_store_updated', ['storeId', 'delivery.updatedAt'])
+    .index('by_skip_reason', ['storeId', 'delivery.status', 'delivery.error', 'delivery.updatedAt']),
+  emailClicks: defineTable({
+    flow: emailFlow, storeId: v.id('stores'), emailId, emailKey: v.string(), step: emailStep,
+    parentOrderId: v.optional(v.id('orders')),
+    clickedAt: v.number(), navigationId: v.string(), destination: emailDestination,
+  }).index('by_email_navigation', ['emailId', 'navigationId'])
+    .index('by_store_clicked', ['storeId', 'flow', 'clickedAt'])
+    .index('by_recipient_clicked', ['storeId', 'flow', 'emailKey', 'parentOrderId', 'clickedAt']),
   // Who asked for no more promotional emails (`emailKey` is lib/buyer_email.ts's). It covers every
   // store: they all write from the same address. The purchase and support emails still go out.
   emailOptOuts: defineTable({ emailKey: v.string() }).index('by_email', ['emailKey']),
@@ -430,5 +508,6 @@ export default defineSchema({
     // deferred: a refund that arrived before its payment; it is applied when the payment does.
     status: v.union(v.literal('processed'), v.literal('ignored'), v.literal('rejected'), v.literal('deferred')),
     paymentIntentId: v.optional(v.string()),
+    refundedAmount: v.optional(v.number()),
   }).index('by_event', ['stripeEventId']).index('by_payment_intent', ['paymentIntentId']),
 });

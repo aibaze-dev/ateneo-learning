@@ -65,7 +65,7 @@ export const record = internalMutation({
 
 export const send = internalAction({
   args: { transactionId: v.id('transactions') },
-  handler: async (ctx, { transactionId }) => {
+  handler: async (ctx, { transactionId }): Promise<void | null> => {
     const data: EmailContext | null = await ctx.runQuery(internal.emails.context, { transactionId });
     if (!data || data.email?.status !== 'pending') return;
     const attempts = data.email.attempts + 1;

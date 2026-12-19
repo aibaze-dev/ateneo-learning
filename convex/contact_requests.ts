@@ -349,7 +349,7 @@ export const retryEmail = mutation({
 // failures (429/5xx/network) retried with a growing wait, permanent ones reported in the inbox.
 export const sendReply = internalAction({
   args: { replyId: v.id('contactReplies') },
-  handler: async (ctx, { replyId }) => {
+  handler: async (ctx, { replyId }): Promise<void | null> => {
     const data: ReplyContext | null = await ctx.runQuery(internal.contact_requests.replyContext, { replyId });
     if (!data || data.email.status !== 'pending') return;
     const attempts = data.email.attempts + 1;

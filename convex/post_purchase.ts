@@ -15,6 +15,19 @@ const paidTransaction = async (ctx: MutationCtx, sessionId: string) => {
   return transaction?.status === 'paid' ? transaction : null;
 };
 
+// The receipt can also be loaded by a preview or in a background tab. Only
+// the visible, live offer calls this, and multiple tabs share one timestamp.
+export const viewed = mutation({
+  args: { sessionId: v.string() },
+  handler: async (ctx, { sessionId }) => {
+    const transaction = await paidTransaction(ctx, sessionId);
+    const order = transaction && await ctx.db.get(transaction.orderId);
+    if (order && order.postViewedAt === undefined && await openPostPurchase(ctx, order)) {
+      await ctx.db.patch(order._id, { postViewedAt: Date.now() });
+    }
+  },
+});
+
 // The buyer spun the wheel: the store's post-purchase discount is theirs from now on. Spinning
 // again changes nothing.
 export const spin = mutation({

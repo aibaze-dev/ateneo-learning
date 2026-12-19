@@ -6,11 +6,11 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, matchPath, useLocation, useNavigate } from 'react-router-dom';
 import { useConvexAuth, useQuery } from 'convex/react';
 import { DropdownMenu } from 'radix-ui';
-import { ArrowUpRight, BadgePercent, Bell, CircleAlert, LifeBuoy, BarChart3, BookOpen, Check, ChevronDown, CreditCard, LayoutDashboard, Globe, Languages, LayoutGrid, LoaderCircle, LogOut, Menu, MailX, PanelTop, Plus, Settings2, ShoppingBag, ShoppingCart, Sparkles, Tag, X } from 'lucide-react';
+import { ArrowUpRight, BadgePercent, Bell, CircleAlert, LifeBuoy, BarChart3, BookOpen, Check, ChevronDown, CreditCard, LayoutDashboard, Globe, Languages, LayoutGrid, LoaderCircle, LogOut, Menu, MailCheck, PanelTop, Plus, Settings2, ShoppingBag, ShoppingCart, Sparkles, Tag, X } from 'lucide-react';
 import brand from '@/config/brandData.json';
 import { api } from '@/lib/api.js';
 import { authClient } from '@/lib/auth-client.js';
-import { OFFER_SECTIONS, STORE_SECTIONS, globalAnalyticsPath, globalPath, languagesPath, newOfferPath, newProductPath, offerPath, offerSectionPath, offersPath, panelRoute, productPath, storePath, storeSectionPath, storesPath } from '@/lib/panel-routes.js';
+import { OFFER_SECTIONS, STORE_SECTIONS, globalAnalyticsPath, globalPath, languagesPath, newOfferPath, newProductPath, offerPath, offerSectionPath, offersPath, panelRoute, productPath, recoveryErrorsPath, storePath, storeSectionPath, storesPath } from '@/lib/panel-routes.js';
 import { findLanguage } from '../../shared/languages.js';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -29,6 +29,7 @@ import OfferFormPage from './offer/OfferFormPage.jsx';
 import OfferDashboardPage from './offer/OfferDashboardPage.jsx';
 import StorePricesPage from './market/StorePricesPage.jsx';
 import StoreSettingsPage from './market/StoreSettingsPage.jsx';
+import { FLOW_NAMES } from './sales/recovery-status.js';
 import OrdersPage from './sales/OrdersPage.jsx';
 import StoreDashboardPage from './market/StoreDashboardPage.jsx';
 import OfferCheckoutPage from './checkout/OfferCheckoutPage.jsx';
@@ -36,7 +37,7 @@ import ChangePasswordDialog from './ChangePasswordDialog.jsx';
 import './panel.css';
 const StoreAnalyticsPage = lazy(() => import('./analytics/StoreAnalyticsPage.jsx'));
 const SupportInboxPage = lazy(() => import('./sales/SupportInboxPage.jsx'));
-const FailedCheckoutsPage = lazy(() => import('./sales/FailedCheckoutsPage.jsx'));
+const RecoveryPage = lazy(() => import('./sales/RecoveryPage.jsx'));
 
 const OFFER_NAV = { id: 'offer', label: 'Oferta', items: [
   { path: '', label: 'Inicio y mercados', icon: LayoutDashboard },
@@ -60,7 +61,7 @@ const NAV_GROUPS = [
   { id: 'management', label: 'Gestión', items: [
     { path: STORE_SECTIONS.contacts, label: 'Contactos y respuestas', icon: BookOpen },
     { path: STORE_SECTIONS.orders, label: 'Cobros y entregas', icon: ShoppingCart },
-    { path: STORE_SECTIONS.failed, label: 'Checkouts fallidos', icon: MailX },
+    { path: STORE_SECTIONS.failed, label: 'Recuperación de ventas', icon: MailCheck },
     { path: STORE_SECTIONS.support, label: 'Soporte', icon: LifeBuoy, badge: 'support' },
     { path: STORE_SECTIONS.settings, label: 'Configuración', icon: Settings2 },
   ] },
@@ -125,9 +126,12 @@ function NotificationsBell() {
       {failures.length > 0 && <DropdownMenu.Group>
         {rows.length > 0 && <DropdownMenu.Separator className="my-2 h-px bg-border" />}
         <DropdownMenu.Label className="px-3 py-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Emails que no salieron</DropdownMenu.Label>
-        {failures.map(row => <DropdownMenu.Item key={row.storeId} className="workspace-store-item" onSelect={() => navigate(storeSectionPath(row.storeId, STORE_SECTIONS.failed))}>
-          <CircleAlert className="size-4 shrink-0 text-destructive" aria-hidden="true" /><span className="min-w-0 flex-1 truncate">{row.name}</span>
-        </DropdownMenu.Item>)}
+        {failures.flatMap(row => (row.flows ?? ['cart']).map(flow =>
+          <DropdownMenu.Item key={row.storeId + flow} className="workspace-store-item" onSelect={() => navigate(recoveryErrorsPath(row.storeId, flow))}>
+            <CircleAlert className="size-4 shrink-0 text-destructive" aria-hidden="true" />
+            <span className="min-w-0 flex-1 truncate">{row.name}</span>
+            <span className="text-xs font-medium">{FLOW_NAMES[flow]}</span>
+          </DropdownMenu.Item>))}
       </DropdownMenu.Group>}
     </DropdownMenu.Content>
   </DropdownMenu.Root>;
@@ -292,7 +296,7 @@ function Workspace({ user }) {
         <Route path={storeRoute(STORE_SECTIONS.contacts)} element={<Suspense fallback={<PageSkeleton label="Cargando" />}><QuizContacts /></Suspense>} />
         <Route path={offerRoute(OFFER_SECTIONS.checkout)} element={<OfferCheckoutPage />} />
         <Route path={storeRoute(STORE_SECTIONS.orders)} element={<OrdersPage />} />
-        <Route path={storeRoute(STORE_SECTIONS.failed)} element={<Suspense fallback={<PageSkeleton label="Cargando" />}><FailedCheckoutsPage /></Suspense>} />
+        <Route path={storeRoute(STORE_SECTIONS.failed)} element={<Suspense fallback={<PageSkeleton label="Cargando" />}><RecoveryPage /></Suspense>} />
         <Route path={storeRoute(STORE_SECTIONS.support)} element={<Suspense fallback={<PageSkeleton label="Cargando" />}><SupportInboxPage /></Suspense>} />
         <Route path={panelRoute(languagesPath)} element={<LanguagesPage />} />
         <Route path="*" element={<Navigate to={selected ? storePath(selected._id) : offer ? offerPath(offer._id) : defaultPath} replace />} />

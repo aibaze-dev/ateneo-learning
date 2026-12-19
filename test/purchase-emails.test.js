@@ -1,8 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
-import { mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, content, startCheckout } from './helpers';
-import { checkoutUrl } from '../convex/lib/email_templates.ts';
-import { parseAttribution } from '../shared/attribution.js';
+import { mockStripe, mockResend, mockDiscord, stripeEvent, sendWebhook, content, startCheckout, rows } from './helpers';
+import { newEmailReturn } from '../convex/lib/email_returns';
 import { RECOVERY_CAMPAIGN } from '../shared/recovery.js';
 import { campaign, campaignEnv, attempt, start, paidSession } from './campaign-fixture';
 
@@ -48,6 +47,26 @@ describe('purchase emails through Resend', () => {
     expect(body.html).not.toContain('<b>Ana</b>');
     expect((await admin.query(api.orders.list, {}))[0].email).toEqual({ status: 'sent', error: '' });
     expect((await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' })).emailed).toBe(true);
+  });
+
+  it('retries an interrupted acknowledgment with the very same delivery key', async () => {
+    const { t, admin, offerId } = await campaign();
+    await onlyPurchase(admin, offerId);
+    mockStripe();
+    vi.useFakeTimers();
+    const previous = globalThis.fetch;
+    const keys = [];
+    vi.stubGlobal('fetch', async (url, init) => {
+      if (!String(url).startsWith('https://api.resend.com/')) return previous(url, init);
+      keys.push(init.headers['Idempotency-Key']);
+      return keys.length === 1 ? new Response('{"id":') : Response.json({ id: 'accepted' });
+    });
+    await start(t);
+    await sendWebhook(t, paidSession('cs_test_1', 2700));
+    await settle(t);
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]);
+    expect((await rows(t, 'transactions'))[0].email.status).toBe('sent');
   });
 
   it('retries temporary Resend failures and gives up on permanent ones', async () => {
@@ -158,29 +177,35 @@ describe('sale alerts on Discord and Pushover', () => {
     expect(pushes.map(push => push.message)).toEqual([expect.stringMatching(/^Horta em casa · 🇧🇷 Portugués · USD\s27[.,]00$/)]);
   });
 
-  it('says when an email brought the sale back, and which one', async () => {
+  it('labels the credited step on both channels and distinguishes assistance from a click', async () => {
     vi.stubEnv('DISCORD_SALE_BOT_URL', HOOK);
-    const { t } = await campaign();
+    const { t, storeId } = await campaign();
     mockStripe();
     vi.useFakeTimers();
-    const discord = mockDiscord(HOOK);
-    const said = async () => { await settle(t); return discord.messages.at(-1).content; };
-    // The campaign of the link in the emails of a failed checkout, as the browser reads it.
-    const attribution = parseAttribution(new URL(checkoutUrl('inversion', 'https://shop.example.com')).search);
-    await startCheckout(t, { attribution });
-    await sendWebhook(t, paidSession('cs_test_1', 2700));
-    expect(await said()).toMatch(/^♻️ VENTA RECUPERADA POR EMAIL \(checkout fallido\) ♻️ - Campaña inversión - 🇺🇸 Inglés - USD\s27\.00$/);
-
-    // The post-purchase order repeats that campaign: only its own email makes it a recovered one.
-    const startPost = extra => t.action(api.checkout.startPostPurchase, { parentSessionId: 'cs_test_1', attemptId: attempt(), via: 'path', ...extra });
-    await startPost();
-    // The same pending order, paid after coming back from the email.
-    await startPost({ fromEmail: true });
-    await sendWebhook(t, paidSession('cs_test_2', 4700));
-    expect(await said()).toMatch(/^♻️ VENTA RECUPERADA POR EMAIL \(post-compra\) ♻️ - /);
+    const discord = mockDiscord(HOOK), pushes = mockPushover();
+    await start(t);
+    const [{ _id: orderId }] = await rows(t, 'orders');
+    const email = 'buyer@example.com';
+    await t.mutation(api.checkout.saveBuyerDraft, { sessionId: 'cs_test_1', email, name: 'Ana' });
+    await sendWebhook(t, stripeEvent('checkout.session.expired', { id: 'cs_test_1' }));
+    const link = newEmailReturn('checkout');
+    const sent = { storeId, emailKey: email, to: email, sentAt: Date.now(), delivery: { status: 'sent', updatedAt: Date.now(), attempts: 1 } };
+    await t.run(ctx => ctx.db.insert('recoveryEmails', { ...sent, ...link, orderId, sequence: { orderId, step: 4 } }));
+    expect(await t.mutation(api.email_returns.click, { subdomain: 'inversion', destination: 'checkout', flow: 'cart',
+      token: link.returnToken, navigationId: crypto.randomUUID() })).toBe(true);
+    await startCheckout(t, { returnToken: link.returnToken });
+    await sendWebhook(t, { ...paidSession('cs_test_2', 2700), livemode: true });
+    const [, parent] = await rows(t, 'orders');
+    await t.run(ctx => ctx.db.insert('postPurchaseEmails', { ...sent, orderId: parent._id, step: 3 }));
+    await t.action(api.checkout.startPostPurchase, { parentSessionId: 'cs_test_2', attemptId: attempt(), via: 'path' });
+    await sendWebhook(t, { ...paidSession('cs_test_3', 4700), livemode: true });
+    await settle(t);
+    const titles = ['♻️ Venta atribuida por email (carrito · 6 h)', '♻️ Venta asistida por email (post-compra · 12 h)'];
+    expect(discord.messages.map(message => message.content.split(' - ')[0])).toEqual(titles);
+    expect(pushes.map(message => message.title)).toEqual(titles);
   });
 
-  it('does not call recovered a post-purchase sale taken right after the first one', async () => {
+  it('does not award credit based on the campaign or fromEmail alone', async () => {
     vi.stubEnv('DISCORD_SALE_BOT_URL', HOOK);
     const { t } = await campaign();
     mockStripe();
@@ -188,10 +213,23 @@ describe('sale alerts on Discord and Pushover', () => {
     const discord = mockDiscord(HOOK);
     await startCheckout(t, { attribution: RECOVERY_CAMPAIGN });
     await sendWebhook(t, paidSession('cs_test_1', 2700));
-    await t.action(api.checkout.startPostPurchase, { parentSessionId: 'cs_test_1', attemptId: attempt(), via: 'path' });
+    await t.action(api.checkout.startPostPurchase, { parentSessionId: 'cs_test_1', attemptId: attempt(), via: 'path', fromEmail: true });
     await sendWebhook(t, paidSession('cs_test_2', 4700));
     await settle(t);
-    expect(discord.messages.map(message => message.content.split(' - ')[0])).toEqual(['♻️ VENTA RECUPERADA POR EMAIL (checkout fallido) ♻️', '🔥 NUEVA VENTA 🔥']);
+    expect(discord.messages.map(message => message.content.split(' - ')[0])).toEqual(['🔥 NUEVA VENTA 🔥', '🔥 NUEVA VENTA 🔥']);
+  });
+
+  it('labels a test payment on both channels from the signed event mode', async () => {
+    vi.stubEnv('DISCORD_SALE_BOT_URL', HOOK);
+    const { t } = await campaign();
+    mockStripe();
+    vi.useFakeTimers();
+    const discord = mockDiscord(HOOK), pushes = mockPushover();
+    const { sessionId } = await start(t);
+    await sendWebhook(t, { ...paidSession(sessionId, 2700, { livemode: true }), livemode: false });
+    await settle(t);
+    expect(discord.messages[0].content).toMatch(/^🧪 Venta de prueba - /);
+    expect(pushes[0].title).toBe('🧪 Venta de prueba');
   });
 
   it('stays silent for held charges, failed alerts do not break the payment, and it is optional', async () => {

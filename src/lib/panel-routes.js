@@ -34,7 +34,7 @@ export const STORE_SECTIONS = {
   settings: 'configuracion',
 };
 // What a link carries besides its address.
-export const QUERY = { language: 'idioma', market: 'mercado', role: 'rol' };
+export const QUERY = { language: 'idioma', market: 'mercado', role: 'rol', recoveryErrors: 'errores' };
 // The switch on a market's home that opens its checkout without a landing or a quiz.
 export const DIRECT_CHECKOUT_ID = 'checkout-directo';
 
@@ -57,6 +57,7 @@ export const offerLanguagesPath = (offerId, language) => withQuery(offerSectionP
 
 export const storePath = storeId => `${storesPath}/${storeId}`;
 export const storeSectionPath = (storeId, section) => withSection(storePath(storeId), section);
+export const recoveryErrorsPath = (storeId, flow) => withQuery(storeSectionPath(storeId, STORE_SECTIONS.failed), QUERY.recoveryErrors, flow);
 export const directCheckoutPath = storeId => `${storePath(storeId)}#${DIRECT_CHECKOUT_ID}`;
 
 // A path as the panel's own <Routes> declares it: relative to where the panel is mounted.

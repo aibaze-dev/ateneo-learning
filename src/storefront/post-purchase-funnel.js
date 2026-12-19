@@ -5,7 +5,7 @@ import { session, storageKeys } from './storage.js';
 //
 // The page shows the offer at the best price the buyer unlocked (`offer.stage`, from the server):
 // `offer`, the full price; `downsell`, the wheel's discount; `final`, the last one, which comes
-// with the second email. Over it, a modal opens at the full price; a «No» closes it and the page
+// at 48 hours. Over it, a modal opens at the full price; a «No» closes it and the page
 // shows the wheel, which stays there resting on the prize. Until it is spun, the modal comes back
 // with the same wheel when the buyer returns to the tab or the mouse leaves the page. Once there
 // is a discount the modal only opens to pay.
@@ -34,6 +34,14 @@ export const canSpin = offer => unlockedStage(offer) === 'offer' && popupOptions
 // an email already said no to the full price: they find the wheel on the page.
 export const openingStage = (offer, fromEmail = false) => unlockedStage(offer) === 'offer' && !fromEmail ? 'offer' : null;
 
+// Recompute from this visit's delivery. An email sent before a spin, payment
+// attempt or final discount can be opened on another device after any of them.
+export function openingModal(offer, fromEmail = false) {
+  const pay = Boolean(fromEmail && offer.resumePayment);
+  const stage = openingStage(offer, fromEmail);
+  return { open: pay || Boolean(stage), stage: stage ?? unlockedStage(offer), pay };
+}
+
 // Whether a trigger may open the modal again, on the wheel, and the funnel with the use counted.
 export function claimReopen(offer, funnel, trigger) {
   const options = popupOptions(offer.content);
@@ -59,11 +67,7 @@ export const funnelStore = {
 };
 
 // Price, discount and title of each step of the post-purchase offer.
-export function postPurchaseStage(offer, stage) {
-  if (stage === 'final') return { price: offer.finalPrice, percent: offer.finalPercent };
-  if (stage === 'downsell') return { price: offer.downsellPrice, percent: offer.downsellPercent };
-  return { price: offer.price, percent: 0 };
-}
+export { postPurchaseStage } from '../../shared/post-purchase.js';
 
 // How far the wheel turns, in degrees, for the pointer at the top to end on slice `index`.
 // `random` (0 to 1) moves the stop inside the slice, never past its edges.

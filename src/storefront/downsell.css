@@ -1,0 +1,63 @@
+/* /oferta uses the post-purchase invitation's media, palette, two-column
+   layout and decision area, without the confirmed-order steps or timer. */
+.main-offer {
+  min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center;
+  align-content: center; gap: 16px; padding: 32px 20px; overflow-wrap: anywhere;
+  font-family: 'Nunito Sans Variable', sans-serif; color-scheme: light;
+  color: var(--purchase-ink); background: radial-gradient(ellipse at top, var(--purchase-peach), transparent 74%), var(--purchase-paper);
+}
+.main-offer > a { display: grid; place-items: center; min-height: 44px; color: var(--purchase-action); font-size: 14px; text-decoration: underline; text-underline-offset: 4px; }
+.main-offer > .main-invitation { width: 100%; overflow: clip; }
+.main-invitation .offer-intro header { padding-inline: 0; }
+.main-invitation h1 { font-weight: 950; font-size: clamp(26px, 7cqi, 40px); letter-spacing: -.035em; line-height: 1.07; }
+.main-discount { display: block; color: var(--wheel-light); font-size: clamp(20px, 5.5cqi, 28px); letter-spacing: -.02em; font-weight: 900; margin-bottom: 8px; }
+.main-invitation .offer-intro-details { gap: 16px; color: var(--purchase-on-night); line-height: 1.5; text-wrap: pretty; }
+.main-invitation .offer-intro-details:empty { display: none; }
+.main-invitation section { border-radius: 16px; border: 1px solid var(--wheel-glow); background: #0003; padding: 16px; text-align: left; }
+.main-invitation h2, .main-invitation li { display: flex; align-items: center; gap: 10px; }
+.main-invitation h2 { font-size: 16px; color: var(--wheel-light); font-weight: 850; }
+.main-invitation h2 svg, .main-invitation li svg { width: 18px; height: 18px; flex: none; }
+.main-invitation .offer-intro-details ul { padding: 0; border: 0; background: none; }
+.main-invitation li { margin-top: 10px; font-size: 14px; line-height: 1.4; }
+.main-invitation li span { flex: 1; }
+.main-invitation li del { max-width: 40%; }
+.main-invitation header [role='status'] { background: transparent; color: var(--purchase-on-night); padding: 0 0 14px; }
+.main-invitation .offer-intro-decision { gap: 16px; }
+.main-invitation .offer-actions { gap: 6px; }
+.main-invitation .offer-actions [role='alert'] { --muted-foreground: var(--purchase-ink); }
+.main-invitation .offer-actions, .main-upgrade .offer-actions { grid-template-columns: minmax(0, 1fr); }
+.main-trust, .main-trust span { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 14px; }
+.main-trust { color: var(--purchase-on-night); font-weight: 600; font-size: 13px; }
+.main-trust span { gap: 5px; }
+.main-trust svg { width: 15px; height: 15px; }
+:is(.main-invitation, .main-final) .offer-intro-price del { color: var(--purchase-on-night); font-size: 18px; }
+.main-saving { color: var(--wheel-light); font-size: 15px; font-weight: 850; padding: 4px 12px; border-radius: 99px; background: #0004; border: 1px solid var(--wheel-glow); }
+.main-final:has(.offer-intro) { max-width: 490px; overflow-wrap: anywhere; }
+.main-final .main-upgrade { gap: 18px; padding: 38px 24px 12px; max-height: none; grid-template-rows: auto; }
+.main-final .main-upgrade [data-slot="dialog-title"] { color: white; }
+.main-final .main-upgrade [data-slot="dialog-description"] { color: var(--purchase-on-night); line-height: 1.5; text-wrap: pretty; }
+.main-payment { width: min(100%, 540px); display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.main-payment .post-payment-summary > div { padding: 0; }
+.main-payment h1 { font-size: 21px; font-weight: 900; line-height: 1.2; }
+.main-payment .offer-intro-price { justify-content: start; gap: 4px 10px; margin-top: 6px; }
+.main-payment .offer-intro-price strong { font-size: 24px; }
+.main-payment .main-saving { color: var(--purchase-action); background: var(--purchase-cream); font-size: 14px; padding: 2px 8px; }
+.main-payment .checkout-pay { height: auto; min-height: 56px; white-space: normal; padding-block: 12px; }
+@media (max-width: 640px) {
+  .main-offer { padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom)); gap: 8px; }
+  .main-invitation .offer-intro-details { font-size: 15px; gap: 12px; }
+  .main-invitation section { padding: 12px; }
+  .main-invitation .offer-intro-decision { gap: 12px; }
+  .main-invitation [data-slot='button'].wheel-action, .main-final [data-slot='button'].wheel-action { font-size: 15px; letter-spacing: .015em; padding-inline: 12px; text-wrap: balance; }
+  .main-payment { padding-top: 12px; }
+  .main-payment .post-payment-summary { padding-inline: 8px; }
+}
+@media (max-width: 640px) and (min-height: 510px) {
+  .main-invitation .offer-intro {
+    max-height: calc(100dvh - 22px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; justify-content: start; overflow-y: auto;
+  }
+  .main-invitation .offer-intro-body { min-height: 160px; align-content: start; }
+  .main-invitation .offer-intro-body:focus-visible { outline: 2px solid var(--wheel-light); outline-offset: -5px; border-radius: 22px; }
+  .main-invitation .offer-intro-decision { flex: none; width: 100%; }
+}

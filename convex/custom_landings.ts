@@ -1,5 +1,8 @@
 import { v } from 'convex/values';
-import { internalMutation, internalQuery, mutation, query, type Doc, type Id, type MutationCtx, type QueryCtx } from './lib/functions';
+import { internalAction, internalMutation, internalQuery, mutation, query, type Doc, type Id, type MutationCtx, type QueryCtx } from './lib/functions';
+import { internal } from './_generated/api';
+import { landingSummary } from './schema';
+import { landingSource, summarizeLanding } from './lib/landing_ai';
 import { requireAdmin } from './lib/permissions';
 import { dropLiveHtml, forStore } from './lib/landing_records';
 import { mainOffer } from './lib/sale_view';
@@ -85,10 +88,9 @@ async function saveDraft(ctx: MutationCtx, storeId: Id<'stores'>, pasted: string
     // Back to what is live: nothing is left to publish.
     if (ownDraft) await ctx.db.delete(ownDraft._id);
     await ctx.db.patch(landingId, { customDraftId: live._id });
-  } else if (ownDraft) {
-    await ctx.db.patch(ownDraft._id, { html });
   } else {
-    // The live HTML is never edited in place: a new draft sits next to it until it is published.
+    // Even an unpublished draft may have been live: never reuse its publication id.
+    if (ownDraft) await ctx.db.delete(ownDraft._id);
     await ctx.db.patch(landingId, { customDraftId: await ctx.db.insert('customLandingHtml', { offerId: store.offerId, landingId, html }) });
   }
   return landingId;
@@ -159,7 +161,87 @@ export const publish = mutation({
     if (!landing || !draft) fail('Guardá el HTML antes de publicar.');
     checked(draft.html);
     await dropLiveHtml(ctx, landing);
-    await ctx.db.patch(landing._id, { customPublicationId: draft._id, publishedAt: Date.now() });
+    const landingBriefId = await prepareBrief(ctx, storeId, landing.language, draft);
+    await ctx.db.patch(landing._id, { customPublicationId: draft._id, landingBriefId, publishedAt: Date.now() });
     return landing._id;
+  },
+});
+
+// Snapshot the bounded commercial text in the publishing transaction. The action never has
+// to fetch HTML, which can already be gone by the time this transaction's job runs.
+type Brief = Doc<'landingBriefs'>;
+function sameText(ctx: QueryCtx, { storeId, language, fingerprint }: Pick<Brief, 'storeId' | 'language' | 'fingerprint'>) {
+  return ctx.db.query('landingBriefs').withIndex('by_store_fingerprint', q =>
+    q.eq('storeId', storeId).eq('language', language).eq('fingerprint', fingerprint));
+}
+
+async function prepareBrief(ctx: MutationCtx, storeId: Id<'stores'>, language: Brief['language'], page: Doc<'customLandingHtml'>) {
+  const existing = await ctx.db.query('landingBriefs').withIndex('by_store_publication', q =>
+    q.eq('storeId', storeId).eq('publicationId', page._id)).unique();
+  if (existing && existing.status !== 'failed') return existing._id;
+
+  const { text, fingerprint } = await landingSource(page.html);
+  const source = { storeId, publicationId: page._id, language, fingerprint };
+  const match = await sameText(ctx, source).filter(q => q.neq(q.field('status'), 'failed')).first();
+  // Identical text in two publications shares an analysis, never a publication id.
+  const schedule = !match && Boolean(text && process.env.ANTHROPIC_API_KEY?.trim());
+  const state = match ? { status: match.status, summary: match.summary }
+    : schedule ? { status: 'pending' as const, text } : { status: 'failed' as const };
+  const id = existing?._id ?? await ctx.db.insert('landingBriefs', { ...source, ...state });
+  if (existing) await ctx.db.patch(id, { fingerprint, ...state });
+  if (schedule) await ctx.scheduler.runAfter(0, internal.custom_landings.analyzeBrief, { id });
+  return id;
+}
+
+export const pendingBrief = internalQuery({
+  args: { id: v.id('landingBriefs') },
+  handler: async (ctx, { id }): Promise<Brief | null> => {
+    const row = await ctx.db.get(id);
+    return row?.status === 'pending' && row.text ? row : null;
+  },
+});
+
+export const analyzeBrief = internalAction({
+  args: { id: v.id('landingBriefs') },
+  handler: async (ctx, { id }): Promise<void> => {
+    const row = await ctx.runQuery(internal.custom_landings.pendingBrief, { id });
+    if (!row?.text) return;
+    const summary = await summarizeLanding(row.language, row.text).catch(() => null);
+    await ctx.runMutation(internal.custom_landings.finishBrief, { id, fingerprint: row.fingerprint, summary });
+  },
+});
+
+export const finishBrief = internalMutation({
+  args: { id: v.id('landingBriefs'), fingerprint: v.string(), summary: v.union(landingSummary, v.null()) },
+  handler: async (ctx, { id, fingerprint, summary }) => {
+    const source = await ctx.db.get(id);
+    if (!source?.text || source.status !== 'pending' || source.fingerprint !== fingerprint) return;
+    // Never patch the landing. Another language or a newer text cannot receive this result.
+    const waiting = sameText(ctx, source).filter(q => q.eq(q.field('status'), 'pending'));
+    for await (const row of waiting) {
+      await ctx.db.patch(row._id, { text: undefined, status: summary ? 'ready' : 'failed', summary: summary ?? undefined });
+    }
+  },
+});
+
+// Internal deployment task. Start with cursor:null and preview:true, sum count and resume at
+// continueCursor until isDone. Running again skips ready and already queued publications.
+export const backfillBriefs = internalMutation({
+  args: { cursor: v.union(v.string(), v.null()), preview: v.boolean() },
+  handler: async (ctx, { cursor, preview }) => {
+    const { page, isDone, continueCursor } = await ctx.db.query('landings').paginate({ cursor, numItems: 5 });
+    let count = 0;
+    for (const row of page) {
+      if (row.kind !== 'custom' || !row.customPublicationId) continue;
+      const brief = row.landingBriefId && await ctx.db.get(row.landingBriefId);
+      if (brief && brief.status !== 'failed') continue;
+      const store = await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', row.offerId))
+        .filter(q => q.eq(q.field('language'), row.language)).first();
+      const live = await ctx.db.get(row.customPublicationId);
+      if (!store || !live) continue;
+      count++;
+      if (!preview) await ctx.db.patch(row._id, { landingBriefId: await prepareBrief(ctx, store._id, row.language, live) });
+    }
+    return { count, isDone, continueCursor };
   },
 });

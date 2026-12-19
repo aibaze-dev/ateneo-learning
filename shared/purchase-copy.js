@@ -1,3 +1,4 @@
+import { POST_HELP_STEP, POST_STEPS } from './email-calendar.js';
 import { defaultTexts, section, formatText } from './locales/index.js';
 // Not editable: the note under the support band on /post-purchase. **text** is shown in bold.
 export const SPAM_NOTICE_COPY = section('spamNotice');
@@ -11,18 +12,21 @@ export const supportChatCopy = language => SUPPORT_CHAT_COPY[language] ?? SUPPOR
 // like every other default text.
 export const SUPPORT_REPLY_COPY = section('supportReply');
 export const supportReplyCopy = language => SUPPORT_REPLY_COPY[language] ?? SUPPORT_REPLY_COPY.en;
-// Recovery email an admin sends from "Checkouts fallidos" to someone who left their email in
+// Automatic recovery emails to someone who left their email in
 // the checkout and did not buy. Fixed texts in the store's language, like the support reply.
 export const RECOVERY_COPY = section('recovery');
 export const recoveryCopy = language => RECOVERY_COPY[language] ?? RECOVERY_COPY.en;
-// The wheel after a «No» to the post-purchase offer, and the two emails that bring the buyer back
+// The wheel after a «No» to the post-purchase offer, and the emails that bring the buyer back
 // to it, with the page that stops them.
 export const WHEEL_COPY = section('wheel');
 export const wheelCopy = language => WHEEL_COPY[language] ?? WHEEL_COPY.en;
 export const OFFER_EMAIL_COPY = section('offerEmail');
 export const offerEmailCopy = language => OFFER_EMAIL_COPY[language] ?? OFFER_EMAIL_COPY.en;
 export const POST_OPTION_FIELDS = { showCover: 'Mostrar portada de la oferta', showDiscount: 'Mostrar etiqueta de ahorro', showTrust: 'Mostrar sellos de confianza', showPaymentNote: 'Mostrar aclaración de cobro separado' };
-export const POPUP_OPTION_FIELDS = { backCheckout: 'Mostrar oferta al volver atrás en el checkout', postEnabled: 'Mostrar ofertas post-compra', postOnLoad: 'Abrir post-compra al confirmar la compra', postOnReturn: 'Abrir la ruleta en un modal al volver a la pestaña', postOnExit: 'Abrir la ruleta en un modal al salir con el mouse', postDownsell: 'Mostrar la ruleta con descuento', postEmails: 'Enviar emails a las 24 y 48 h a quien no la compró', postFinal: 'Último descuento a las 48 h (con el segundo email)' };
+const postDelays = POST_STEPS.map(step => step.label).join(', ');
+export const POST_FINAL_DELAY = POST_STEPS.find(step => step.unlockFinal).label;
+export const POST_EMAIL_DESCRIPTION = `Si no compra el adicional, puede recibir hasta cuatro emails desde el pago principal (${postDelays}). Si el pago del adicional vence o falla, se programa una ayuda a los ${POST_HELP_STEP.delayMs / 60_000} minutos de iniciarlo. Si coincide con otro email, se combinan.`;
+export const POPUP_OPTION_FIELDS = { backCheckout: 'Mostrar oferta al volver atrás en el checkout', postEnabled: 'Mostrar ofertas post-compra', postOnLoad: 'Abrir post-compra al confirmar la compra', postOnReturn: 'Abrir la ruleta en un modal al volver a la pestaña', postOnExit: 'Abrir la ruleta en un modal al salir con el mouse', postDownsell: 'Mostrar la ruleta con descuento', postEmails: 'Enviar hasta cuatro emails de post-compra y una ayuda de pago si corresponde', postFinal: `Desbloquear el último descuento a las ${POST_FINAL_DELAY}` };
 export const POST_OPTION_DEFAULTS = Object.fromEntries(Object.keys(POST_OPTION_FIELDS).map(key => [key, true]));
 export const POPUP_OPTION_DEFAULTS = Object.fromEntries(Object.keys(POPUP_OPTION_FIELDS).map(key => [key, true]));
 // Descriptive texts may be left empty; titles, actions and accessible names fall back to their default.
@@ -43,4 +47,11 @@ export function backPopupConfig(view = {}) {
 }
 export const RESULT_STATES = ['paid', 'saved', 'empty', 'loading', 'missing', 'pending', 'needs_review', 'failed', 'expired', 'refunded'];
 export const PURCHASE_PREVIEW_STATES = { offer: 'Oferta', celebration: 'Recorrido desde el pago confirmado', preparing: 'Preparando pago', error: 'Error al iniciar pago', payment: 'Formulario de pago', processing: 'Procesando pago', 'payment-error': 'Error al confirmar el pago', 'payment-loading': 'Cargando medios de pago', videoError: 'Error del video', paid: 'Compra confirmada con email', saved: 'Compra confirmada sin email', empty: 'Sin links cargados', loading: 'Buscando compra', missing: 'Compra no encontrada', pending: 'Pago pendiente', needs_review: 'Pago en revisión', failed: 'Pago rechazado', expired: 'Pago vencido', refunded: 'Compra reembolsada' };
-export const POPUP_PREVIEW_TARGETS = { 'popup-exit-checkout': 'Salida del checkout', 'popup-back-checkout': 'Ver oferta del checkout', 'popup-offer-final': 'Último descuento en /oferta', 'popup-back-page': 'Página de oferta con descuento' };
+export const POPUP_PREVIEW_TARGETS = {
+  'popup-exit-checkout': 'Salida del checkout',
+  'popup-back-checkout': 'Ver oferta del checkout',
+  'popup-back-page': 'Página de oferta con descuento',
+  'popup-offer-final': 'Último descuento en /oferta',
+  'popup-offer-return': 'Oferta retomada desde un email',
+  'popup-offer-unlocked': 'Oferta retomada con el descuento final',
+};

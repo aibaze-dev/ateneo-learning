@@ -14,6 +14,7 @@ import { sessionDeadline, sessionTimeLeft } from '../../shared/checkout-session.
 import { CheckoutEmail } from './CheckoutEmail.jsx';
 import { EMAIL_PATTERN, NAME_MAX } from '../../shared/limits.js';
 import { confirmCheckout, matchesCheckout } from './confirm-checkout.js';
+import { returnAttempt, startCart } from './return-attempt.js';
 import { attributionArgs } from './attribution.js';
 import { detectDeviceType } from './device-type.js';
 import { countryArgs } from './visitor-country.js';
@@ -212,7 +213,7 @@ function PaymentForm({ sessionId, cart, extras, metaCapi, buyer, total, currency
 
 // `total` and `currency` are what the order is charged, in the buyer's currency. `ready` holds
 // the order until that currency is known: an order opened in one is not charged in another.
-export default function CheckoutPayment({ view, via, selected, extras, total, currency, ready: pricesReady = true, totalLabel, onPayingChange, payRef, origin, quizToken, initialBuyer, onSession }) {
+export default function CheckoutPayment({ view, via, selected, extras, total, currency, ready: pricesReady = true, totalLabel, onPayingChange, payRef, origin, quizToken, landingBriefId, returnToken, initialBuyer, onSession }) {
   const copy = checkoutConfig(view);
   const start = useAction(api.checkout.start);
   // A quiz may hand over the name and email the visitor already typed; they stay editable.
@@ -224,21 +225,23 @@ export default function CheckoutPayment({ view, via, selected, extras, total, cu
   const currentAttempt = useRef(null);
   const selection = JSON.stringify([...selected].sort());
   // Cart edits sync in place. A new currency needs a distinct Stripe session.
-  const key = `${origin}:${quizToken||''}:${view.subdomain}:${via}:${currency}`;
+  const key = `${returnToken ?? ''}:${landingBriefId ?? ''}:${origin}:${quizToken||''}:${view.subdomain}:${via}:${currency}`;
   useEffect(() => {
     if (!stripeKey || !pricesReady || session?.key === key) return;
     let ignore = false;
     setError('');
-    const timer = setTimeout(() => {
+    const timer = setTimeout(async () => {
       const previous = currentAttempt.current;
       // Before a session exists, removing an unavailable extra must also drop the failed cart.
       if (previous?.key !== key || (previous.failed && previous.selection !== selection)) {
-        currentAttempt.current = { key, id: crypto.randomUUID(), selection };
+        const id = await returnAttempt(returnToken, view.subdomain, 'checkout', currency, Boolean(previous?.failed || previous?.renew));
+        if (ignore) return;
+        currentAttempt.current = { key, id, selection };
       }
       const attempt = currentAttempt.current;
       // Reuse the pending request/session for this checkout, including retries and Strict Mode.
       // After a failure the retry asks for a fresh Stripe key: Stripe replays cached errors.
-      attempt.promise ||= start({ subdomain: view.subdomain, via, upsellProductIds: JSON.parse(attempt.selection), attemptId: attempt.id, elements: true, origin, currency, deviceType: detectDeviceType(), ...countryArgs(), ...metaArgs(view.store), ...attributionArgs(view.subdomain), ...(quizToken?{quizToken}:{}), ...(attempt.failed ? { retry: true } : {}) }).catch(failure => { attempt.promise = null; attempt.failed = true; throw failure; });
+      attempt.promise ||= startCart(start, attempt, { subdomain: view.subdomain, via, upsellProductIds: JSON.parse(attempt.selection), attemptId: attempt.id, elements: true, origin, currency, deviceType: detectDeviceType(), ...countryArgs(), ...metaArgs(view.store), ...(returnToken ? { returnToken } : { ...attributionArgs(view.subdomain), quizToken, landingBriefId }), ...(attempt.failed ? { retry: true } : {}) }).catch(failure => { attempt.promise = null; attempt.failed = true; throw failure; });
       attempt.promise.then(result => {
         if (ignore) return;
         const initialSelection = result.upsellProductIds ? JSON.stringify([...result.upsellProductIds].sort()) : attempt.selection;
@@ -254,7 +257,7 @@ export default function CheckoutPayment({ view, via, selected, extras, total, cu
   // Share the deadline with the checkout countdown.
   useEffect(() => { onSession?.(live ? { sessionId: live.sessionId, expiresAt: live.expiresAt } : null); }, [live?.sessionId, live?.expiresAt]); // eslint-disable-line react-hooks/exhaustive-deps
   // A new attempt is a new order and a new Stripe session; the expired one stays expired.
-  function renew() { currentAttempt.current = null; setSession(null); setRetry(value => value + 1); }
+  function renew() { currentAttempt.current = { renew: true }; setSession(null); setRetry(value => value + 1); }
   const setProcessing = value => { setPaying(value); onPayingChange(value); };
   const stripe = stripeKey ? stripeFor(copy.paymentLocale) : null;
   return <div className="space-y-9">

@@ -11,7 +11,7 @@ export const POST_PURCHASE_CONTENT = withDefaultTexts({
     downsellTitle: '',
     downsellText: '',
     downsellCtaText: '',
-    // The lowest price of the whole offer, unlocked with the second email.
+    // The lowest price of the whole offer, unlocked after 48 hours.
     finalTitle: '',
     finalText: '',
     finalCtaText: '',
@@ -47,9 +47,12 @@ export const openedFromEmail = params => params.get('from') === FROM_EMAIL.from;
 // The page that stops the promotional emails.
 export const UNSUBSCRIBE_PATH = 'baja';
 
-// The two emails to whoever did not take the offer, counted from the first payment. The second
-// one brings the last discount (finalPostPurchasePercent).
-export const POST_OFFER_EMAIL_DELAYS_MS = [24 * 3_600_000, 48 * 3_600_000];
+// The amount the buyer sees and the market panel reports at an unlocked stage.
+export function postPurchaseStage(offer, stage) {
+  if (stage === 'final') return { price: offer.finalPrice, percent: offer.finalPercent };
+  if (stage === 'downsell') return { price: offer.downsellPrice, percent: offer.downsellPercent };
+  return { price: offer.price, percent: 0 };
+}
 
 // The wheel shown after a «No». It always stops at the store's post-purchase discount, which is
 // the highest number on it: the others are fractions of it, so nobody sees a better prize go by.

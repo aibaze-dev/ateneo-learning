@@ -56,8 +56,8 @@ export default function CustomPage({ view, waiting = null }) {
   }, [view.store.metaPixelIds, prices]);
   if (!prices) return waiting;
   return <div style={{ position: 'fixed', inset: 0 }}>
-    <CustomFrame html={view.html} language={view.store.language} price={view.price} compareAtPrice={view.compareAtPrice} currency={view.store.currency} money={prices.money}
+    <CustomFrame key={view.landingBriefId} html={view.html} language={view.store.language} price={view.price} compareAtPrice={view.compareAtPrice} currency={view.store.currency} money={prices.money}
       title={view.productName || view.store.name} style={{ height: '100dvh' }}
-      onCheckout={() => navigate(CHECKOUT_PATH, { state: { origin: 'custom' } })} />
+      onCheckout={() => navigate(CHECKOUT_PATH, { state: { origin: 'custom', landingBriefId: view.landingBriefId } })} />
   </div>;
 }

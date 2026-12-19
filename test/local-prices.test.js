@@ -511,9 +511,9 @@ describe('an order of a buyer elsewhere', () => {
     await sendWebhook(t, paid(offer.sessionId, 93400, 'mxn'));
     expect((await table(t, 'orders')).map(order => [order.currency, order.total, order.status])).toEqual([['MXN', 37700, 'paid'], ['MXN', 93400, 'paid']]);
 
-    // A buyer who paid in dollars is offered it in dollars.
+    // A different buyer who paid in dollars is offered it in dollars.
     const dollars = await start(t);
-    await sendWebhook(t, paid(dollars.sessionId, 1900, 'usd'));
+    await sendWebhook(t, paidSession(dollars.sessionId, 1900));
     expect(await t.action(api.checkout.startPostPurchase, { parentSessionId: dollars.sessionId, attemptId: crypto.randomUUID(), via: 'path', elements: true })).toMatchObject({ currency: 'USD', total: 4700 });
   });
 

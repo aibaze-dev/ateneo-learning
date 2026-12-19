@@ -7,6 +7,7 @@ import { browserLanguage, storeLocale } from '../../shared/languages.js';
 import { storefrontCopy } from '../../shared/storefront-copy.js';
 import ErrorBoundary from '@/components/ErrorBoundary.jsx';
 import { PageSkeleton } from '@/components/Field.jsx';
+import { emailRedirect, useEmailReturn } from './useEmailReturn.js';
 import { useEarlyLanding } from './early-landing.js';
 import { startCountryLookup } from './visitor-country.js';
 import { VisitorRatesProvider } from './visitor-prices.js';
@@ -71,14 +72,25 @@ function LandingRoutes({ subdomain, via }) {
   // Recordings of the funnel of a store that exists: landing, quiz, checkout and offer.
   const exists = Boolean(landing || view);
   useEffect(() => { if (exists) startClarity(clarityTags(subdomain, attributionArgs(subdomain).attribution)); }, [exists, subdomain]);
+  const cartReturn = useEmailReturn(subdomain, 'cart');
+  if (cartReturn) {
+    if (cartReturn.view === undefined || view === undefined) return loading;
+    if (!cartReturn.view || !view) return unavailable;
+    // A promotion may have ended since the email was sent. A restored checkout
+    // may also explicitly accept today's exit offer.
+    const offer = cartReturn.view.destination === 'offer' || (location.state.acceptOffer && view.downsell);
+    const path = offer ? 'oferta' : 'checkout';
+    const pathname = location.pathname.replace(/(checkout|oferta)\/?$/, path);
+    if (pathname !== location.pathname) return <Navigate to={{ pathname }} state={location.state} replace />;
+  }
   return <Suspense fallback={loading}><Routes>
     <Route index element={landing === undefined ? loading : landing ? <CustomLanding view={landing} waiting={loading} /> : ready(fallback)} />
     {/* The quiz starts on its own data; offer blocks appear once the store's view arrives. */}
     <Route path="quiz/*" element={<Suspense fallback={loading}><Quiz subdomain={subdomain} view={view}/></Suspense>} />
     {/* The custom landing's old address: links already shared keep working and land on the root. */}
     <Route path="custom" element={<Navigate to={oldCustomRedirect(location)} replace />} />
-    <Route path="checkout" element={ready(view ? <Checkout view={view} via={via} /> : unavailable)} />
-    <Route path="oferta" element={ready(view?.downsell ? <DownsellOffer view={view} via={via} /> : unavailable)} />
+    <Route path="checkout" element={ready(view ? <Checkout key={cartReturn?.token} view={view} via={via} cartReturn={cartReturn} /> : unavailable)} />
+    <Route path="oferta" element={ready(view?.downsell ? <DownsellOffer key={cartReturn?.token} view={view} via={via} cartReturn={cartReturn} /> : unavailable)} />
     <Route path="*" element={ready(unavailable)} />
   </Routes></Suspense>;
 }
@@ -87,6 +99,8 @@ function LandingRoutes({ subdomain, via }) {
 // so the server sends the buyer back to the same address after paying.
 export default function Storefront({ subdomain, via }) {
   const location = useLocation();
+  const redirect = emailRedirect(location);
+  if (redirect) return <Navigate {...redirect} replace />;
   // Read while rendering: the quiz and the checkout navigate to addresses without the
   // campaign parameters, and child effects run before this component's own.
   captureAttribution(subdomain);

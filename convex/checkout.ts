@@ -1,20 +1,22 @@
-import { checkoutRecord } from './lib/landing_records';
+import { resolveCartReturn } from './lib/email_returns';
+import { checkoutRecord, verifiedLandingBriefId } from './lib/landing_records';
 import { authorizedSession } from './quizzes';
 import { ConvexError, v } from 'convex/values';
 import { internal } from './_generated/api';
 import { action, internalMutation, mutation, query, type Doc, type Id, type MutationCtx } from './lib/functions';
-import { buildDownsellOrder, buildInitialOrder, buildPostPurchaseOrder } from './lib/pricing';
+import { buildDownsellOrder, buildInitialOrder, buildPostPurchaseOrder, loadProducts, saleProducts } from './lib/pricing';
 import { createEmbeddedCheckoutSession, readCheckoutCart, updateCheckoutItems, type LineItem } from './lib/stripe';
 import { queueEmail } from './emails';
-import { schedulePostPurchaseEmails } from './post_purchase_emails';
+import { schedulePostPaymentHelp, schedulePostPurchaseEmails } from './post_purchase_emails';
 import { POST_PURCHASE_PATH } from '../shared/post-purchase.js';
-import { stageUnlocked } from './lib/post_purchase';
+import { stageUnlocked, tookPostPurchase } from './lib/post_purchase';
 import { scheduleRecovery } from './recovery';
 import { queueSaleAlert } from './discord';
 import { queuePushoverAlert } from './pushover';
 import { fail } from './lib/validation';
 import { liveSale, type Sale } from './lib/sale';
 import { buyerFields } from './lib/buyer_email';
+import { emailOrigin } from './lib/email_origin';
 import { hasBought } from './lib/buyer_orders';
 import { queueMetaPurchase } from './meta';
 import { pixelIds } from '../shared/pixels.js';
@@ -28,7 +30,7 @@ import { stripeLanguage } from '../shared/languages.js';
 import { normalizeIp } from './lib/analytics_ip';
 import { attributionMetadata, cleanAttribution } from '../shared/attribution.js';
 import { attribution as attributionArg, deviceType, saleOrigin, metaBrowser, metaContext } from './schema';
-import { sessionExpiresAt } from '../shared/checkout-session.js';
+import { sessionEnded, sessionExpiresAt } from '../shared/checkout-session.js';
 import { EMAIL_MAX, EMAIL_PATTERN, NAME_MAX } from '../shared/limits.js';
 
 const meta = v.optional(metaBrowser);
@@ -42,6 +44,8 @@ const finalDownsell = v.optional(v.boolean());
 const fromEmail = v.optional(v.boolean());
 const origin = v.optional(saleOrigin);
 const quizToken = v.optional(v.string());
+const landingBriefId = v.optional(v.string());
+const returnToken = v.optional(v.string());
 // Address of the browser, read by the action from Convex's own request metadata (never from
 // the browser's arguments) and handed to the internal mutation.
 const ip = v.optional(v.string());
@@ -58,6 +62,7 @@ const currency = v.optional(v.string());
 const country = v.optional(v.string());
 
 type OpenOrder = {
+  upsellProductIds?: Id<'products'>[];
   edited?: { sessionId: string; revision: string; upsellProductIds: Id<'products'>[] };
   paymentLocale: NonNullable<Doc<'transactions'>['paymentLocale']>;
   orderId: Id<'orders'>; transactionId: Id<'transactions'>; subdomain: string;
@@ -89,56 +94,72 @@ async function idempotencyKey(ctx: MutationCtx, transaction: Doc<'transactions'>
 async function reopen(ctx: MutationCtx, order: Doc<'orders'>, subdomain: string, retry?: boolean): Promise<OpenOrder> {
   const transaction = await ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', order._id)).first();
   if (!transaction || order.status !== 'pending') fail('Esta compra ya fue procesada. Recargá la página para empezar otra.');
+  if (order.returnEmailId && sessionEnded(transaction.stripeSessionExpiresAt)) {
+    throw new ConvexError({ code: 'return_attempt_ended' });
+  }
   // Sessions opened before expiries were saved cannot be replayed with the same parameters.
   if (transaction.stripeCheckoutSessionId && transaction.stripeSessionExpiresAt === undefined) fail('Esta compra ya fue procesada. Recargá la página para empezar otra.');
   // Earlier transactions sent Spanish to Stripe. Retries must replay the same parameters.
   const session = await idempotencyKey(ctx, transaction, retry);
+  const selection = order.items.filter(item => item.role === 'upsell').map(item => item.productId);
   const edited = transaction.cartRevision && transaction.stripeCheckoutSessionId ? {
     sessionId: transaction.stripeCheckoutSessionId, revision: transaction.cartRevision,
-    upsellProductIds: order.items.filter(item => item.role === 'upsell').map(item => item.productId),
+    upsellProductIds: selection,
   } : undefined;
-  return { edited, paymentLocale: transaction.paymentLocale ?? stripeLanguage(order.storeLanguage), orderId: order._id, transactionId: transaction._id, currency: order.currency, total: order.total, subdomain, lineItems: lineItems(order.items), idempotencyKey: session.key, expiresAt: session.expiresAt, attribution: order.attribution };
+  const upsellProductIds = order.returnEmailId ? selection : undefined;
+  return { edited, upsellProductIds, paymentLocale: transaction.paymentLocale ?? stripeLanguage(order.storeLanguage), orderId: order._id, transactionId: transaction._id, currency: order.currency, total: order.total, subdomain, lineItems: lineItems(order.items), idempotencyKey: session.key, expiresAt: session.expiresAt, attribution: order.attribution };
 }
 
-async function loadProducts(ctx: MutationCtx, ids: Id<'products'>[]) {
-  const products = new Map<string, Doc<'products'>>();
-  for (const id of ids) {
-    const product = await ctx.db.get(id);
-    if (product) products.set(id, product);
-  }
-  return products;
+async function chargeFor(ctx: MutationCtx, listed: Snapshot, currency?: string) {
+  const local = localCurrency(currency, await currentRates(ctx));
+  const converted = local && localOrder(listed.items, local);
+  return local && converted
+    ? { currency: local.currency, ...converted, base: { amount: listed.total, currency: BASE_CURRENCY, rate: local.rate } }
+    : { currency: BASE_CURRENCY, items: listed.items, total: listed.total };
 }
 
-function saleProducts(ctx: MutationCtx, store: Sale) {
-  return loadProducts(ctx, [
-    store.offer.mainProductId,
-    ...store.offer.bonuses.map(bonus => bonus.productId),
-    ...store.offer.upsells.map(upsell => upsell.productId),
-  ]);
+function sameCharge(order: Doc<'orders'>, charge: Awaited<ReturnType<typeof chargeFor>>) {
+  return order.currency === charge.currency && order.total === charge.total && order.items.length === charge.items.length &&
+    order.items.every(({ productId, role, price }, i) => {
+      const item = charge.items[i];
+      return item.productId === productId && item.role === role && item.price === price;
+    });
 }
 
 // Creates the order and its pending transaction once per attempt. A retry of the same
 // attempt returns the order already created, so it can never produce a second one.
 async function openOrder(ctx: MutationCtx, input: {
+  landingBriefId?: Id<'landingBriefs'>; restoredFromOrderId?: Id<'orders'>; returnEmailId?: Id<'recoveryEmails'>; buyer?: Doc<'orders'>['buyer'];
   store: Sale; attemptId: string; currency?: string; deviceType?: Doc<'orders'>['deviceType']; ip?: string; country?: string; parentOrderId?: Id<'orders'>; downsell?: boolean; finalDownsell?: boolean; origin?: Doc<'orders'>['origin']; quizSessionId?: Id<'quizSessions'>; attribution?: Doc<'orders'>['attribution']; retry?: boolean; build: () => Promise<Snapshot>;
 }): Promise<OpenOrder> {
   checkAttempt(input.attemptId);
   const existing = await ctx.db.query('orders').withIndex('by_attempt', q => q.eq('attemptId', input.attemptId)).first();
   if (existing) {
-    if (Boolean(existing.finalDownsell) !== Boolean(input.finalDownsell) || Boolean(existing.downsell) !== Boolean(input.downsell) || existing.storeId !== input.store._id || existing.parentOrderId !== input.parentOrderId || existing.quizSessionId !== input.quizSessionId || (existing.origin ?? 'direct') !== (input.origin ?? 'direct')) {
+    if (existing.returnEmailId !== input.returnEmailId || Boolean(existing.finalDownsell) !== Boolean(input.finalDownsell) || Boolean(existing.downsell) !== Boolean(input.downsell) || existing.storeId !== input.store._id || existing.parentOrderId !== input.parentOrderId || existing.quizSessionId !== input.quizSessionId || (existing.origin ?? 'direct') !== (input.origin ?? 'direct')) {
       fail('Esta compra ya fue procesada. Recargá la página para empezar otra.');
+    }
+    if (input.returnEmailId && (existing.status === 'expired' || existing.status === 'failed')) {
+      throw new ConvexError({ code: 'return_attempt_ended' });
+    }
+    if (input.parentOrderId || input.returnEmailId) {
+      // A cart may have been edited in another tab. Validate its saved selection
+      // against today's catalog before letting the client sync further changes.
+      const saved = input.store.offer.upsells
+        .filter(extra => existing.items.some(item => item.role === 'upsell' && item.productId === extra.productId))
+        .map(extra => extra.productId);
+      const listed = input.returnEmailId && !input.downsell
+        ? buildInitialOrder(input.store, await saleProducts(ctx, input.store), saved)
+        : await input.build();
+      if (existing.status === 'pending' && !sameCharge(existing, await chargeFor(ctx, listed, input.currency))) {
+        if (input.returnEmailId) throw new ConvexError({ code: 'return_attempt_ended' });
+        fail('La oferta cambió. Recargá la página para actualizarla.');
+      }
     }
     return await reopen(ctx, existing, input.store.subdomain ?? '', input.retry);
   }
 
-  // Every amount comes from the store, in the base currency. A buyer elsewhere is charged them in
-  // their own, at the day's rate: each price rounded down to a whole amount, the total their sum.
   const listed = await input.build();
-  const local = localCurrency(input.currency, await currentRates(ctx));
-  const converted = local && localOrder(listed.items, local);
-  const charged = local && converted
-    ? { currency: local.currency, ...converted, base: { amount: listed.total, currency: BASE_CURRENCY, rate: local.rate } }
-    : { currency: BASE_CURRENCY, items: listed.items, total: listed.total };
+  const charged = await chargeFor(ctx, listed, input.currency);
   const snapshot = { ...listed, items: charged.items, total: charged.total };
   const country = countryCode(input.country);
   const orderId = await ctx.db.insert('orders', {
@@ -152,6 +173,10 @@ async function openOrder(ctx: MutationCtx, input: {
     ...(country ? { country } : {}),
     origin: input.origin ?? 'direct',
     quizSessionId: input.quizSessionId,
+    landingBriefId: input.landingBriefId,
+    restoredFromOrderId: input.restoredFromOrderId,
+    returnEmailId: input.returnEmailId,
+    ...(input.buyer ? buyerFields(input.buyer) : {}),
     ...(input.attribution ? { attribution: input.attribution } : {}),
     ...(input.downsell || input.finalDownsell ? { downsell: true } : {}),
     ...(input.finalDownsell ? { finalDownsell: true } : {}),
@@ -165,6 +190,7 @@ async function openOrder(ctx: MutationCtx, input: {
   const expiresAt = sessionExpiresAt();
   const checkoutPixels = pixelIds(input.store.tracking);
   const transactionId = await ctx.db.insert('transactions', {
+    storeId: input.store._id,
     checkoutPixels,
     checkoutCapiPixels: capiPixels(checkoutPixels),
     paymentLocale,
@@ -183,23 +209,34 @@ function checkAttempt(attemptId: string) {
 }
 
 export const createOrder = internalMutation({
-  args: { subdomain: v.string(), upsellProductIds: v.array(v.id('products')), attemptId, downsell, finalDownsell, origin, quizToken, retry, attribution, deviceType, ip, country, currency },
+  args: { subdomain: v.string(), upsellProductIds: v.array(v.id('products')), attemptId, downsell, finalDownsell, origin, quizToken, landingBriefId, returnToken, retry, attribution, deviceType, ip, country, currency },
   handler: async (ctx, args): Promise<OpenOrder> => {
     if (args.finalDownsell && !args.downsell) fail('La última oferta requiere un descuento activo.');
     if (args.downsell && args.upsellProductIds.length > 0) fail('La oferta con descuento no incluye extras.');
-    const record = await checkoutRecord(ctx,args.subdomain);
-    if(!record) fail('Esta oferta no está disponible.');
-    const {store}=record;
-    const session=args.quizToken ? await authorizedSession(ctx,args.quizToken) : null;
-    if(args.origin==='quiz' && (!session || session.storeId!==store._id || !session.completedAt))fail('Completá el quiz antes de iniciar esta compra.');
-    if(session && args.origin!=='quiz')fail('Origen de compra inválido.');
-    // `origin` says where the buyer came from. One who opened the checkout from the custom landing
-    // keeps buying after the seller takes it down, while the store still sells some other way.
-    if(session) await ctx.db.patch(session._id,{checkoutAt:session.checkoutAt ?? Date.now()});
-    return await openOrder(ctx, {
-      store, attemptId: args.attemptId, currency: args.currency, deviceType: args.deviceType, ip: args.ip, country: args.country, downsell: args.downsell, finalDownsell: args.finalDownsell, origin:args.origin ?? 'direct', quizSessionId:session?._id, retry: args.retry,
-      // A quiz buyer whose browser lost the campaign keeps the one their quiz started with.
+    // The token authorizes only the original cart. Never merge a different browser's
+    // quiz, campaign or landing into it. The buyer can still edit contact and extras.
+    const restored = args.returnToken !== undefined ? await resolveCartReturn(ctx, args.subdomain, args.returnToken) : null;
+    if (args.returnToken !== undefined && !restored) fail('Esta compra ya no está disponible.');
+    const store = restored?.sale ?? (await checkoutRecord(ctx, args.subdomain))?.store;
+    if (!store || (restored?.view.downsell && !args.downsell) || (restored?.view.finalDownsell && !args.finalDownsell)) {
+      fail('Esta oferta no está disponible.');
+    }
+    const session = !restored && args.quizToken ? await authorizedSession(ctx, args.quizToken) : null;
+    if (!restored && args.origin === 'quiz' && (!session || session.storeId !== store._id || !session.completedAt)) fail('Completá el quiz antes de iniciar esta compra.');
+    if (session && args.origin !== 'quiz') fail('Origen de compra inválido.');
+    if (session) await ctx.db.patch(session._id, { checkoutAt: session.checkoutAt ?? Date.now() });
+    const source = restored ? {
+      origin: restored.order.origin, quizSessionId: restored.order.quizSessionId,
+      attribution: restored.order.attribution, landingBriefId: restored.order.landingBriefId,
+      restoredFromOrderId: restored.order._id, returnEmailId: restored.email._id, buyer: restored.view.buyer,
+    } : {
+      origin: args.origin, quizSessionId: session?._id,
       attribution: cleanAttribution(args.attribution) ?? session?.attribution,
+      landingBriefId: args.origin === 'custom' ? await verifiedLandingBriefId(ctx, store, args.landingBriefId) : undefined,
+    };
+    return await openOrder(ctx, {
+      store, ...source, attemptId: args.attemptId, currency: args.currency, deviceType: args.deviceType, ip: args.ip, country: args.country,
+      downsell: args.downsell, finalDownsell: args.finalDownsell, retry: args.retry,
       build: async () => {
         const products = await saleProducts(ctx, store);
         return args.downsell ? buildDownsellOrder(store, products, args.finalDownsell) : buildInitialOrder(store, products, args.upsellProductIds);
@@ -220,23 +257,26 @@ export const createPostPurchaseOrder = internalMutation({
     const store = await liveSale(ctx, found);
     if (!store) fail('Esta oferta ya no está disponible.');
     const children = await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', parent._id)).collect();
-    if (hasBought(children)) fail('Ya compraste esta oferta.');
+    if (await tookPostPurchase(ctx, parent, children, store.postPurchase.productId)) fail('Ya compraste esta oferta.');
     // Another tab (or a reload) that already opened this offer shares its order, and with it
     // the same Stripe session, so the buyer can only pay it once.
     const stage = args.finalDownsell ? 'final' : args.downsell ? 'downsell' : 'offer';
     if (!stageUnlocked(parent, stage)) fail('Este descuento todavía no está disponible.');
+    const productId = store.postPurchase.productId;
+    const listed = buildPostPurchaseOrder(store, await loadProducts(ctx, productId ? [productId] : []), stage);
+    const charge = children.some(child => child.status === 'pending') ? await chargeFor(ctx, listed, parent.currency) : null;
     const stageOf = (child: Doc<'orders'>) => child.finalDownsell ? 'final' : child.downsell ? 'downsell' : 'offer';
     // A session that already ran out cannot be paid: that step starts a new order instead.
     let open: Doc<'orders'> | undefined;
     for (const child of children) {
-      if (child.status !== 'pending' || stageOf(child) !== stage) continue;
+      if (!charge || child.status !== 'pending' || stageOf(child) !== stage || !sameCharge(child, charge)) continue;
       const transaction = await ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', child._id)).first();
       if (transaction?.stripeSessionExpiresAt && transaction.stripeSessionExpiresAt > Date.now() + 2 * 60_000) { open = child; break; }
     }
     const order = open ? await reopen(ctx, open, store.subdomain ?? '', args.retry) : await openOrder(ctx, {
       // The offer is charged in the currency the buyer just paid in.
       store, attemptId: args.attemptId, currency: parent.currency, deviceType: args.deviceType, ip: parent.ip, country: parent.country, parentOrderId: parent._id, downsell: stage !== 'offer', finalDownsell: stage === 'final', origin:parent.origin, quizSessionId:parent.quizSessionId, attribution: parent.attribution, retry: args.retry,
-      build: async () => buildPostPurchaseOrder(store, await loadProducts(ctx, store.postPurchase.productId ? [store.postPurchase.productId] : []), stage),
+      build: async () => listed,
     });
     if (args.fromEmail) await ctx.db.patch(order.orderId, { fromEmail: true });
     // The buyer just paid the parent order: their email is reused instead of asked again.
@@ -252,8 +292,13 @@ export const attachSession = internalMutation({
     const transaction = await ctx.db.get(transactionId);
     if (!transaction) return false;
     if (transaction.stripeCheckoutSessionId) return transaction.stripeCheckoutSessionId === sessionId;
+    const order = await ctx.db.get(transaction.orderId);
+    if (order && order.checkoutStartedAt === undefined) await ctx.db.patch(order._id, { checkoutStartedAt: Date.now() });
+    if (order?.parentOrderId) {
+      const parent = await ctx.db.get(order.parentOrderId);
+      if (parent && parent.postPaymentStartedAt === undefined) await ctx.db.patch(parent._id, { postPaymentStartedAt: Date.now() });
+    }
     if (context) {
-      const order = await ctx.db.get(transaction.orderId);
       const offer = order && await ctx.db.get(order.offerId);
       if (!activeCapiPixels(pixelIds(offer?.tracking), transaction).length) context = undefined;
     }
@@ -303,15 +348,15 @@ async function openSession(ctx: { runMutation: (ref: any, args: any) => Promise<
     console.error('Stripe returned a different session for an order that already has one', order.orderId);
     throw new ConvexError('Este pago ya se inició en otra ventana. Recargá la página para continuar.');
   }
-  return { clientSecret: session.clientSecret, sessionId: session.id, expiresAt: session.expiresAt, currency: order.currency, total: order.total };
+  return { ...(order.upsellProductIds && { upsellProductIds: order.upsellProductIds }), clientSecret: session.clientSecret, sessionId: session.id, expiresAt: session.expiresAt, currency: order.currency, total: order.total };
 }
 
 export const start = action({
-  args: { subdomain: v.string(), upsellProductIds: v.array(v.id('products')), attemptId, via, downsell, finalDownsell, origin, quizToken, retry, attribution, deviceType, country, currency, meta, elements: v.optional(v.boolean()) },
+  args: { subdomain: v.string(), upsellProductIds: v.array(v.id('products')), attemptId, via, downsell, finalDownsell, origin, quizToken, landingBriefId, returnToken, retry, attribution, deviceType, country, currency, meta, elements: v.optional(v.boolean()) },
   handler: async (ctx, args): Promise<StartedSession> => {
     stripeSettings();
     const order: OpenOrder = await ctx.runMutation(internal.checkout.createOrder, {
-      subdomain: args.subdomain, upsellProductIds: args.upsellProductIds, attemptId: args.attemptId, downsell: args.downsell, finalDownsell: args.finalDownsell, origin:args.origin, quizToken:args.quizToken, retry: args.retry, attribution: args.attribution, deviceType: args.deviceType, country: args.country, currency: args.currency,
+      subdomain: args.subdomain, upsellProductIds: args.upsellProductIds, attemptId: args.attemptId, downsell: args.downsell, finalDownsell: args.finalDownsell, origin: args.origin, quizToken: args.quizToken, landingBriefId: args.landingBriefId, returnToken: args.returnToken, retry: args.retry, attribution: args.attribution, deviceType: args.deviceType, country: args.country, currency: args.currency,
       // Best effort: not knowing where the buyer is never blocks a sale.
       ip: normalizeIp(await clientIp(ctx).catch(() => null)) ?? undefined,
     });
@@ -433,14 +478,59 @@ async function setStatus(ctx: MutationCtx, transaction: Doc<'transactions'>, sta
 }
 
 type Outcome = 'processed' | 'ignored' | 'rejected' | 'deferred';
-type PaidEvent = { eventId: string; cartRevision?: string; sessionId?: string; paymentIntentId?: string; amountTotal?: number; currency?: string; email?: string; name?: string };
+type PaidEvent = { eventId: string; livemode?: boolean; cartRevision?: string; sessionId?: string; paymentIntentId?: string; amountTotal?: number; currency?: string; email?: string; name?: string };
+
+// Keep reporting failures independent of delivery. Alerts read the same classification
+// as the panel, so wait for the lookup (including a retry) before scheduling them.
+async function classifySale(ctx: MutationCtx, transactionId: Id<'transactions'>, attempt = 0): Promise<void> {
+  const payment = await ctx.db.get(transactionId);
+  if (!payment || payment.paidAt === undefined || payment.reviewReason || payment.emailCredit) return;
+  try {
+    const order = await ctx.db.get(payment.orderId);
+    const emailCredit = order && await emailOrigin(ctx, order, payment.paidAt);
+    if (emailCredit) await ctx.db.patch(transactionId, { emailCredit });
+  } catch {
+    console.error('Email attribution failed', transactionId, attempt);
+    if (attempt < 3) {
+      await ctx.scheduler.runAfter(60_000 * (attempt + 1), internal.checkout.retryEmailCredit, { transactionId, attempt: attempt + 1 });
+      return;
+    }
+  }
+  if (payment.status === 'paid') {
+    await queueSaleAlert(ctx, transactionId);
+    await queuePushoverAlert(ctx, transactionId);
+  }
+}
+
+export const retryEmailCredit = internalMutation({
+  args: { transactionId: v.id('transactions'), attempt: v.number() },
+  handler: async (ctx, { transactionId, attempt }): Promise<void> => classifySale(ctx, transactionId, attempt),
+});
+
+// Stripe sends cumulative snapshots, possibly out of order. Before partial refunds
+// were recorded, a deferred event with no amount always meant a full refund.
+async function deferredRefund(ctx: MutationCtx, paymentIntentId: string | undefined, charged: number) {
+  if (!paymentIntentId) return 0;
+  let refunded = 0;
+  const events = ctx.db.query('webhookEvents').withIndex('by_payment_intent', q => q.eq('paymentIntentId', paymentIntentId));
+  for await (const event of events) {
+    if (event.type !== 'charge.refunded' || event.status !== 'deferred') continue;
+    refunded = Math.max(refunded, event.refundedAmount ?? charged);
+    await ctx.db.patch(event._id, { status: 'processed' });
+  }
+  return Math.min(refunded, charged);
+}
 
 // A post-purchase offer can be bought once. Two tabs can still end up paying two separate
 // orders for it, so the second one is held for review (and refunded) instead of delivered.
 async function offerAlreadyBought(ctx: MutationCtx, order: Doc<'orders'> | null) {
   if (!order?.parentOrderId) return false;
   const siblings = await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', order.parentOrderId)).collect();
-  return hasBought(siblings.filter(sibling => sibling._id !== order._id));
+  const others = siblings.filter(sibling => sibling._id !== order._id);
+  const parent = await ctx.db.get(order.parentOrderId);
+  if (!parent) return hasBought(others);
+  const productId = order.items.find(item => item.role === 'post_purchase')?.productId;
+  return tookPostPurchase(ctx, parent, others, productId);
 }
 
 async function applyPayment(ctx: MutationCtx, transaction: Doc<'transactions'>, event: PaidEvent): Promise<Outcome> {
@@ -455,9 +545,10 @@ async function applyPayment(ctx: MutationCtx, transaction: Doc<'transactions'>, 
   let reviewReason: Doc<'transactions'>['reviewReason'];
 
   if (transaction.status !== 'pending') {
-    // The same charge reported again (for example completed + async_payment_succeeded).
-    if (transaction.stripePaymentIntentId && transaction.stripePaymentIntentId === event.paymentIntentId) return 'ignored';
+    // A declined delayed method already has an intent ID. Only a settled
+    // transaction can treat a subsequent success for that ID as a duplicate.
     if (transaction.status !== 'expired' && transaction.status !== 'failed') {
+      if (transaction.stripePaymentIntentId && transaction.stripePaymentIntentId === event.paymentIntentId) return 'ignored';
       // A second charge on a settled order. Sessions are never replaced, so this is not expected.
       console.error('Stripe reported another charge for an order that is already settled', event.eventId);
       return 'rejected';
@@ -473,33 +564,33 @@ async function applyPayment(ctx: MutationCtx, transaction: Doc<'transactions'>, 
     status = 'paid';
   }
 
-  // Stripe does not guarantee event order: a refund may have arrived before this payment.
-  const refund = event.paymentIntentId ? (await ctx.db.query('webhookEvents')
-    .withIndex('by_payment_intent', q => q.eq('paymentIntentId', event.paymentIntentId)).collect())
-    .find(row => row.type === 'charge.refunded' && row.status === 'deferred') : undefined;
-  if (refund) {
-    status = 'refunded'; reviewReason = undefined;
-    await ctx.db.patch(refund._id, { status: 'processed' });
-  }
+  const refundedAmount = await deferredRefund(ctx, event.paymentIntentId, charged.amount);
+  if (refundedAmount > 0 && refundedAmount === charged.amount) status = 'refunded';
 
   if (status === 'needs_review') console.error('Stripe charge held for review', reviewReason, event.eventId);
   await setStatus(ctx, transaction, status, {
     ...stripeIds,
-    ...(status === 'paid' ? { paidAt: Date.now() } : {}),
-    ...(status === 'needs_review' ? { charged, reviewReason } : {}),
+    paidAt: Date.now(), storeId: order?.storeId, livemode: event.livemode,
+    ...(refundedAmount ? { refundedAmount } : {}),
+    ...(reviewReason ? { charged, reviewReason } : {}),
   });
   // Post-purchase sessions do not ask for a name again: it is taken from the parent order.
-  const parent = !event.name && order?.parentOrderId ? await ctx.db.get(order.parentOrderId) : null;
-  await ctx.db.patch(transaction.orderId, buyerFields({ email: event.email ?? parent?.buyer?.email ?? '', name: event.name || parent?.buyer?.name || '' }));
+  const parent = (!event.name || !event.email) && order?.parentOrderId ? await ctx.db.get(order.parentOrderId) : null;
+  await ctx.db.patch(transaction.orderId, buyerFields({ email: event.email || parent?.buyer?.email || '', name: event.name || parent?.buyer?.name || '' }));
   // Links go to the buyer only when paid; a held charge alerts the admins instead.
   if (status !== 'refunded') await queueEmail(ctx, transaction._id);
+  if (!reviewReason) await classifySale(ctx, transaction._id);
   if (status === 'paid') {
     if (order) await queueMetaPurchase(ctx, transaction, order);
-    await queueSaleAlert(ctx, transaction._id);
-    await queuePushoverAlert(ctx, transaction._id);
     await schedulePostPurchaseEmails(ctx, transaction.orderId);
   }
   return status === 'needs_review' ? 'rejected' : 'processed';
+}
+
+async function scheduleAbandonedPayment(ctx: MutationCtx, orderId: Id<'orders'>) {
+  const order = await ctx.db.get(orderId);
+  if (order?.parentOrderId) await schedulePostPaymentHelp(ctx, orderId);
+  else if (order) await scheduleRecovery(ctx, order);
 }
 
 // Applies a verified Stripe event exactly once. Receiving an event is not proof of a new
@@ -508,6 +599,7 @@ export const handleStripeEvent = internalMutation({
   args: {
     eventId: v.string(),
     type: v.string(),
+    livemode: v.optional(v.boolean()),
     sessionId: v.optional(v.string()),
     orderId: v.optional(v.string()),
     cartRevision: v.optional(v.string()),
@@ -518,12 +610,14 @@ export const handleStripeEvent = internalMutation({
     email: v.optional(v.string()),
     name: v.optional(v.string()),
     refunded: v.optional(v.boolean()),
+    refundedAmount: v.optional(v.number()),
   },
   handler: async (ctx, event): Promise<'duplicate' | Outcome> => {
     const seen = await ctx.db.query('webhookEvents').withIndex('by_event', q => q.eq('stripeEventId', event.eventId)).first();
     if (seen) return 'duplicate';
 
     let outcome: Outcome = 'ignored';
+    const refundedAmount = fromStripeAmount(event.refundedAmount ?? 0, event.currency);
     if (event.type.startsWith('checkout.session.') && event.sessionId) {
       const paidEvent = event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded';
       let transaction = await ctx.db.query('transactions')
@@ -539,30 +633,38 @@ export const handleStripeEvent = internalMutation({
         outcome = await applyPayment(ctx, transaction, event);
       } else if (transaction && event.type === 'checkout.session.async_payment_failed' && transaction.status === 'pending') {
         // A delayed method (ACH, SEPA…) was declined. The session never expires after this.
-        await setStatus(ctx, transaction, 'failed', { stripeCheckoutSessionId: event.sessionId, stripePaymentIntentId: event.paymentIntentId });
-        await scheduleRecovery(ctx, transaction.orderId);
+        await setStatus(ctx, transaction, 'failed', {
+          stripeCheckoutSessionId: event.sessionId, stripePaymentIntentId: event.paymentIntentId, livemode: event.livemode,
+        });
+        await scheduleAbandonedPayment(ctx, transaction.orderId);
         outcome = 'processed';
       } else if (transaction && event.type === 'checkout.session.expired' && transaction.status === 'pending') {
-        await setStatus(ctx, transaction, 'expired');
-        await scheduleRecovery(ctx, transaction.orderId);
+        await setStatus(ctx, transaction, 'expired', { livemode: event.livemode });
+        await scheduleAbandonedPayment(ctx, transaction.orderId);
         outcome = 'processed';
       }
-    } else if (event.type === 'charge.refunded' && event.refunded && event.paymentIntentId) {
+    } else if (event.type === 'charge.refunded' && event.paymentIntentId && (event.refunded || refundedAmount > 0)) {
       const transaction = await ctx.db.query('transactions')
         .withIndex('by_payment_intent', q => q.eq('stripePaymentIntentId', event.paymentIntentId)).first();
-      // A charge under review can also be settled by refunding it in Stripe.
-      if (transaction && (transaction.status === 'paid' || transaction.status === 'needs_review')) {
-        await setStatus(ctx, transaction, 'refunded');
-        outcome = 'processed';
-      } else if (!transaction) {
-        // The payment is not confirmed yet: kept so it is applied when the payment arrives.
+      if (!transaction || transaction.status === 'pending' || transaction.status === 'failed' || transaction.status === 'expired') {
+        // The refund may precede a late success on a failed payment intent.
         outcome = 'deferred';
+      } else if (transaction.status === 'paid' || transaction.status === 'needs_review') {
+        const charged = transaction.charged?.amount ?? transaction.amount;
+        if (event.refunded || refundedAmount >= charged) {
+          await setStatus(ctx, transaction, 'refunded', { refundedAmount: charged });
+          outcome = 'processed';
+        } else if (refundedAmount > (transaction.refundedAmount ?? 0)) {
+          await ctx.db.patch(transaction._id, { refundedAmount });
+          outcome = 'processed';
+        }
       }
     }
 
     await ctx.db.insert('webhookEvents', {
       stripeEventId: event.eventId, type: event.type, status: outcome,
       ...(event.type === 'charge.refunded' && event.paymentIntentId ? { paymentIntentId: event.paymentIntentId } : {}),
+      ...(event.type === 'charge.refunded' && refundedAmount > 0 ? { refundedAmount } : {}),
     });
     return outcome;
   },
