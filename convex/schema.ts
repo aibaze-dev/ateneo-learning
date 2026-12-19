@@ -125,7 +125,15 @@ export const emailCredit = v.object({
   at: v.number(),
 });
 // Safe to show in the panel. Never persist provider messages or request data.
-export const briefFailure = v.union(v.literal('missingKey'), v.literal('authentication'), v.literal('noText'), v.literal('request'), v.literal('unusable'));
+export const briefFailure = v.union(
+  v.literal('missingKey'), v.literal('authentication'), v.literal('noText'), v.literal('request'),
+  v.literal('timeout'), v.literal('refusal'), v.literal('incomplete'), v.literal('invalidResponse'),
+  v.literal('wrongLanguage'), v.literal('noQuotes'), v.literal('rejectedQuotes'), v.literal('unexpected'),
+  v.literal('unusable'), // Legacy failures without a specific validation reason.
+);
+export const briefRejections = v.object({
+  tooLong: v.number(), notLiteral: v.number(), unsafe: v.number(), numbers: v.number(),
+});
 export const landingSummary = v.object({
   audience: v.string(), goal: v.string(), problems: v.array(v.string()), benefits: v.array(v.string()),
   differentiators: v.array(v.string()), objections: v.array(v.string()), tone: v.string(),
@@ -281,6 +289,10 @@ export default defineSchema({
     fingerprint: v.string(),
     status: v.union(v.literal('pending'), v.literal('ready'), v.literal('failed')),
     failure: v.optional(briefFailure),
+    diagnostic: v.optional(v.object({
+      at: v.number(), characters: v.number(), truncated: v.optional(v.boolean()),
+      httpStatus: v.optional(v.number()), rejected: v.optional(briefRejections),
+    })),
     text: v.optional(v.string()),
     summary: v.optional(landingSummary),
   }).index('by_store_publication', ['storeId', 'publicationId'])

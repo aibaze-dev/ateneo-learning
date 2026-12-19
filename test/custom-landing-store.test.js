@@ -324,6 +324,8 @@ describe('the published commercial brief', () => {
     const briefId = await publish(f, page('Respirar'));
     try {
       await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+      expect(error).toHaveBeenCalledWith('landingBrief.failed', expect.objectContaining({ briefId, httpStatus: 401, failure: 'authentication' }));
+      expect(JSON.stringify(error.mock.calls)).not.toMatch(/invalid x-api-key|Respirar|test-only/);
     } finally {
       error.mockRestore();
       vi.stubGlobal('fetch', success);
@@ -338,6 +340,46 @@ describe('the published commercial brief', () => {
     expect((await brief(f, briefId)).failure).toBeUndefined();
     await f.t.finishAllScheduledFunctions(vi.runAllTimers);
     expect((await editor(f)).landing.briefStatus).toBe('ready');
+    expect((await brief(f, briefId)).diagnostic).toBeUndefined();
+  });
+
+  it('records why every citation failed without persisting or logging the rejected content', async () => {
+    const f = await fixture();
+    mockAnalysis();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const tooLong = 'palabra '.repeat(26);
+    vi.stubGlobal('fetch', async () => claudeReply(JSON.stringify({
+      language: 'es', goal: 'Inventado', benefits: ['gratis', 'paso 2', tooLong],
+    })));
+    try {
+      const text = 'Respirar gratis paso 2 ' + 'contenido '.repeat(1700);
+      const first = await publish(f, page(text));
+      const second = await publish(f, page(text) + '<style>p{color:red}</style>');
+      await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+      const rejected = { notLiteral: 1, unsafe: 1, numbers: 1, tooLong: 1 };
+      for (const briefId of [first, second]) {
+        expect(error).toHaveBeenCalledWith('landingBrief.failed', expect.objectContaining({
+          briefId, storeId: f.storeId, failure: 'rejectedQuotes', rejected, characters: 16000, truncated: true,
+        }));
+        expect(JSON.stringify(await brief(f, briefId))).not.toMatch(/Respirar|gratis|Inventado|contenido/);
+      }
+      expect(JSON.stringify(error.mock.calls)).not.toMatch(/Respirar|gratis|Inventado|contenido/);
+      expect((await editor(f)).landing).toMatchObject({ briefFailure: 'rejectedQuotes', briefDiagnostic: { rejected } });
+      expect(JSON.stringify(await customHome(f))).not.toContain('notLiteral');
+    } finally { error.mockRestore(); }
+  });
+
+  it('persists a changed reason and creates a notice even when the retry fails before scheduling', async () => {
+    const f = await fixture();
+    mockAnalysis({ failFirst: true });
+    const briefId = await publish(f, page('Respirar'));
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await editor(f)).landing.briefFailure).toBe('noQuotes');
+    await acknowledge(f, (await notices(f))[0]);
+    vi.stubEnv('ANTHROPIC_API_KEY', '');
+    await f.admin.mutation(api.custom_landings.retryBrief, { storeId: f.storeId, briefId });
+    expect((await editor(f)).landing.briefFailure).toBe('missingKey');
+    expect(await notices(f)).toEqual([expect.objectContaining({ briefId, status: 'failed' })]);
   });
 
   it('notifies only for the current publication, including cached results, and keeps its status after reading', async () => {
@@ -397,7 +439,7 @@ describe('the published commercial brief', () => {
     const [row] = await f.admin.query(api.landings.list, { storeId: f.storeId });
     expect(row.briefStatus).toBe('failed');
     expect(row.briefFailure).toBe('missingKey');
-    await expect(f.admin.mutation(api.custom_landings.retryBrief, { storeId: f.storeId, briefId })).rejects.toThrow('Anthropic');
+    expect(row.briefDiagnostic.characters).toBeGreaterThan(0);
     expect(await customHtml(f)).toContain('Respirar');
   });
 

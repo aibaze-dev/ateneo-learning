@@ -12,6 +12,17 @@ const row = { _id: 'c', kind: 'custom', customDraftId: 'h1' };
 const listing = rows => inRouter(createElement(LandingsView, { storeId: 's', rows, quiz: null, address: 'guide', onPublish: async () => {}, onUnpublish: async () => {} }));
 
 describe('the custom landing in the panel', () => {
+  it('shows the rejection counts and a searchable Convex reference only on a failed brief', () => {
+    const live = { ...row, language: 'es', customPublicationId: 'h1', landingBriefId: 'ref-test',
+      briefFailure: 'rejectedQuotes', briefDiagnostic: { at: 1, characters: 16000, truncated: true, rejected: { notLiteral: 3, numbers: 1 } } };
+    const html = listing([{ ...live, briefStatus: 'failed' }]);
+    expect(html).toContain('Sin coincidencia literal en el texto analizado (3)');
+    expect(html).toContain('texto recortado');
+    expect(html).toContain('ref-test');
+    expect(html).toContain('landingBrief.failed');
+    expect(listing([{ ...live, briefStatus: 'ready' }])).not.toContain('Ver diagnóstico');
+  });
+
   it('shows how to fix rejected credentials only for a failed analysis', () => {
     const live = { ...row, customPublicationId: 'h1', briefFailure: 'authentication' };
     expect(listing([{ ...live, briefStatus: 'failed' }])).toContain('Anthropic rechazó la clave (401)');
