@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, internal } from './api';
-import { backend, signedIn, openStore, openCheckout, mockResend, claudeReply, sendWebhook, stripeEvent, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, openStore, openCheckout, rows, startCheckout, mockStripe, mockResend, claudeReply, sendWebhook, stripeEvent, WEBHOOK_SECRET } from './helpers';
 import { quizProfile } from '../convex/lib/recovery_profile';
 import { checkRecoveryCopy } from '../convex/lib/recovery_ai';
 
@@ -26,17 +26,20 @@ const send = (t, orderId, step = 1) => t.mutation(internal.recovery.sendAutomati
 const recoveryRow = (t, id) => t.run(ctx => ctx.db.get(id));
 const started = { recoveryStartedAt: 1 };
 
-// What Claude writes in its one call: the texts of the first, the second and the third email.
-const copy = { subject: 'Ana, tu plan te espera', title: 'Te falta un paso', intro: 'Hola Ana,\nNos contaste que querés bajar de 80 a 70 kg y tener más energía.', focusTitle: 'Lo que querés lograr', focus: ['Bajar de peso', 'Más energía'], ps: 'P.D.: volvé cuando quieras.' };
-const copies = [copy, { ...copy, subject: 'Lo que querías lograr', title: 'Tu objetivo sigue en pie' }, { ...copy, subject: 'Una última nota', title: 'Por si seguís con la idea', ps: '' }];
-const claudeEmails = emails => claudeReply(JSON.stringify({ emails }));
-function mockClaude(reply = () => claudeEmails(copies)) {
+// The historic step keys 1, 2 and 3 still identify the same three messages.
+const copy = { subject: 'Ana, tu plan te espera', title: 'Te falta un paso', intro: 'Hola Ana,\nNos contaste que querés bajar de peso.', focusTitle: 'Lo que querés lograr', focus: ['Bajar de peso'], ps: 'P.D.: volvé cuando quieras.' };
+const simple = { ...copy, intro: 'Hola Ana,\nTu pedido sigue disponible.', focus: [], focusTitle: '' };
+const copies = [simple, { ...simple, subject: 'Lo que querías lograr', title: 'Tu objetivo sigue en pie' }, { ...simple, subject: 'Una última nota', title: 'Por si seguís con la idea', ps: '' }];
+const claudeEmails = (emails, language = 'en') => claudeReply(JSON.stringify({
+  language, copiesByStep: Object.fromEntries(emails.map((entry, index) => [index + 1, entry])),
+}));
+function mockClaude(reply = data => data.language === 'es' ? claudeEmails([copy], 'es') : claudeEmails(copies)) {
   const realFetch = globalThis.fetch;
   const requests = [];
   vi.stubGlobal('fetch', async (url, init) => {
     if (!String(url).startsWith('https://api.anthropic.com/')) return realFetch(url, init);
     requests.push(JSON.parse(init.body));
-    return reply();
+    return reply(JSON.parse(requests.at(-1).messages[0].content));
   });
   return requests;
 }
@@ -145,10 +148,10 @@ describe('failed checkouts', () => {
       const { body } = resend.emails[0];
       expect(body.subject).toBe(copy.subject);
       expect(body.html).toContain('Te falta un paso');
-      expect(body.html).toContain('Nos contaste que querés bajar de 80 a 70 kg');
+      expect(body.html).toContain('Nos contaste que querés bajar de peso');
       expect(body.html).toMatch(/font-weight:800[^>]*>Hola Ana,<\/p>/);
       expect(body.text).toContain('Hola Ana,\n\nNos contaste');
-      expect(body.html).toContain('Más energía');
+      expect(body.html).toContain('Bajar de peso');
       expect(body.html).toContain('P.D.: volvé cuando quieras.');
       expect(body.html).toContain('https://shop.example.com/l/quizrecupero/checkout?utm_source=email&amp;utm_medium=recovery');
       expect(body.text).toContain('LO QUE QUERÉS LOGRAR');
@@ -183,7 +186,7 @@ describe('failed checkouts', () => {
       const saved = await t.run(ctx => ctx.db.query('recoveryEmails').collect());
       expect(saved.map(row => row.copy)).toEqual(['fixed', 'fixed']);
       // Nothing usable was written, so the next email of each person asks again.
-      expect(saved.map(row => row.copies)).toEqual([undefined, undefined]);
+      expect(saved.map(row => row.copiesByStep)).toEqual([undefined, undefined]);
     });
 
     it('asks Claude once: a Resend retry sends the same texts', async () => {
@@ -200,6 +203,7 @@ describe('failed checkouts', () => {
       expect(requests).toHaveLength(1);
       expect(resend.emails).toHaveLength(2);
       expect(resend.emails.map(email => email.body.subject)).toEqual([copy.subject, copy.subject]);
+      expect(resend.emails[1]).toEqual(resend.emails[0]);
       // The checkout on its own has no answers: only the product is known.
       expect(JSON.parse(requests[0].messages[0].content).profile).toEqual({ kind: 'product' });
     });
@@ -232,7 +236,7 @@ describe('automatic recovery emails', () => {
   });
   // An open checkout that Stripe then reports as ended.
   async function abandon(buyer = ana, { type = 'checkout.session.expired', extra } = {}) {
-    const orderId = await order(t, mine, 'pending', buyer, extra);
+    const orderId = await order(t, mine, 'pending', buyer, { checkoutStartedAt: Date.now(), ...extra });
     const id = `cs_test_auto${++sessions}`;
     await t.run(ctx => ctx.db.insert('transactions', { orderId, status: 'pending', amount: 1000, currency: 'USD', stripeCheckoutSessionId: id, deliveries: [] }));
     const event = stripeEvent(type, { id, payment_status: 'unpaid' });
@@ -247,52 +251,63 @@ describe('automatic recovery emails', () => {
   const planned = () => t.run(async ctx => (await ctx.db.system.query('_scheduled_functions').collect()).filter(job => job.name.includes('sendAutomatic')));
   const list = async () => (await admin.query(api.recovery.automation, { storeId: mine.storeId })).rows;
 
-  it('emails 40 minutes after the checkout expires, again at 24 hours and a last time at 7 days', async () => {
-    const { event } = await abandon();
-    // Stripe may deliver the same event twice.
+  const mail = () => t.run(ctx => ctx.db.query('recoveryEmails').collect());
+  it('sends five emails from the start of the checkout, only after a confirmed failure', async () => {
+    const checkoutStartedAt = Date.now() - 31 * MINUTE;
+    const { event, orderId } = await abandon(ana, { extra: { checkoutStartedAt } });
     await sendWebhook(t, event);
-    expect(await planned()).toHaveLength(3);
+    expect(await planned()).toHaveLength(5);
     const [waiting] = await list();
-    expect(waiting).toMatchObject({ email: 'ana@example.com', bought: false, emails: [{ status: null }, { status: null }, { status: null }] });
-    expect(waiting.emails.map(email => email.dueAt - waiting.startedAt)).toEqual([40 * MINUTE, 24 * HOUR, 7 * 24 * HOUR]);
-
-    await pass(39 * MINUTE);
-    expect(resend.emails).toHaveLength(0);
-    await pass(2 * MINUTE);
-    expect(resend.emails.map(email => email.body.to)).toEqual([['ana@example.com']]);
-    expect((await list())[0].emails).toMatchObject([{ status: 'sent' }, { status: null }, { status: null }]);
-
-    await pass(23 * HOUR);
-    expect(resend.emails).toHaveLength(1);
-    await pass(HOUR);
-    expect(resend.emails).toHaveLength(2);
-    expect((await list())[0].emails).toMatchObject([{ status: 'sent' }, { status: 'sent' }, { status: null }]);
-
-    await pass(6 * 24 * HOUR - HOUR);
-    expect(resend.emails).toHaveLength(2);
-    await pass(HOUR);
-    expect(resend.emails.map(email => email.body.to)).toEqual([['ana@example.com'], ['ana@example.com'], ['ana@example.com']]);
-    admin = await signedIn(t, ADMIN); // The session expires in that time.
-    expect((await list())[0].emails).toMatchObject([{ status: 'sent' }, { status: 'sent' }, { status: 'sent' }]);
+    expect(waiting).toMatchObject({ email: ana.email, bought: false });
+    const times = [40 * MINUTE, 6 * HOUR, 24 * HOUR, 72 * HOUR, 7 * 24 * HOUR];
+    expect(waiting.emails.map(email => email.dueAt - checkoutStartedAt)).toEqual(times);
+    expect(waiting.emails.every(email => email.status === null)).toBe(true);
+    for (const [index, delay] of times.entries()) {
+      await pass(checkoutStartedAt + delay - Date.now() - MINUTE);
+      expect(resend.emails).toHaveLength(index);
+      await pass(MINUTE);
+      expect(resend.emails).toHaveLength(index + 1);
+    }
+    expect(await send(t, orderId)).toBeNull();
+    const saved = await mail();
+    expect(saved.map(row => row.sequence.step)).toEqual([1, 4, 2, 5, 3]);
+    expect(new Set(saved.map(row => row.returnToken)).size).toBe(5);
+    expect(saved.every(row => row.sentAt && row.messageId && row.destination === 'checkout')).toBe(true);
+    expect(resend.emails.every(email => email.body.to[0] === ana.email && email.body.headers['List-Unsubscribe'])).toBe(true);
+    admin = await signedIn(t, ADMIN);
+    expect((await list())[0].emails.map(email => email.status)).toEqual(Array(5).fill('sent'));
   });
 
-  it('asks Claude once for the three emails and sends each its own text', async () => {
+  it('asks Claude once for five keyed emails and adapts to promotion changes before each send', async () => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'sk-ant-test-only');
-    // The second text breaks a rule of the template: only that email falls back to the fixed one.
-    const requests = mockClaude(() => claudeEmails([copies[0], { ...copies[1], intro: 'Ahora con 50% menos.' }, copies[2]]));
+    const motivation = { ...simple, subject: 'Tu motivación' };
+    const discount = { ...simple, subject: 'Tu oportunidad' };
+    const requests = mockClaude(() => claudeReply(JSON.stringify({
+      language: 'en', copiesByStep: { 1: copies[0], 4: motivation, 2: { ...copies[1], intro: 'Ahora con 50% menos.' }, 3: copies[2] },
+      promoCopiesByStep: { 5: discount },
+    })));
     await abandon();
     await pass(41 * MINUTE);
-    await pass(24 * HOUR);
-    await pass(7 * 24 * HOUR);
+    await pass(6 * HOUR);
+    await pass(18 * HOUR);
+    const promo = enabled => t.run(ctx => ctx.db.patch(mine.offerId, { downsell: { enabled, percent: 20 } }));
+    await promo(true);
+    await pass(48 * HOUR);
+    await promo(false);
+    await pass(96 * HOUR);
     expect(requests).toHaveLength(1);
-    expect(requests[0].system).toContain('3 emails');
-    expect(resend.emails.map(email => email.body.subject)).toEqual([copies[0].subject, 'Your order at Libro principal is still waiting', copies[2].subject]);
-    expect(resend.emails[2].body.html).toContain('Por si seguís con la idea');
-    const saved = await t.run(ctx => ctx.db.query('recoveryEmails').collect());
-    expect(saved.map(row => row.copy)).toEqual([copies[0], 'fixed', copies[2]]);
-    expect(saved.map(row => row.copies)).toEqual([[copies[0], null, copies[2]], undefined, undefined]);
+    expect(requests[0].system).toContain('5 emails');
+    expect(resend.emails.map(email => email.body.subject)).toEqual([copies[0].subject, motivation.subject, 'Any questions before you buy?', discount.subject, copies[2].subject]);
+    const saved = await mail();
+    expect(saved.map(row => row.copy)).toEqual([copies[0], motivation, 'fixed', discount, copies[2]]);
+    expect(saved.filter(row => row.copiesByStep)).toHaveLength(1);
+    expect(saved.map(row => row.destination)).toEqual(['checkout', 'checkout', 'checkout', 'offer', 'checkout']);
+    expect(resend.emails[3].body.text).toContain('/oferta?');
+    expect(resend.emails[3].body.text).toContain('20%');
+    expect(resend.emails[4].body.text).not.toContain('20%');
+    expect(await t.query(api.email_returns.resolve, { flow: 'cart', subdomain: 'automatica', token: saved[3].returnToken })).toMatchObject({ destination: 'checkout', ended: true });
     admin = await signedIn(t, ADMIN);
-    expect((await list())[0].emails.map(email => email.personalized)).toEqual([true, false, true]);
+    expect((await list())[0].emails.map(email => email.personalized)).toEqual([true, true, false, true, true]);
   });
 
   it('writes new texts when the person leaves another checkout meanwhile', async () => {
@@ -310,7 +325,7 @@ describe('automatic recovery emails', () => {
 
   it('does not expect a third email from a checkout that failed when there were two', async () => {
     await order(t, mine, 'expired', ana, started);
-    expect((await list())[0].emails).toMatchObject([{ status: null }, { status: null }, { status: 'skipped', error: 'not_planned' }]);
+    expect((await list())[0].emails.map(email => email.error)).toEqual(['', 'not_planned', '', 'not_planned', 'not_planned']);
   });
 
   it('stops as soon as the person buys', async () => {
@@ -320,7 +335,7 @@ describe('automatic recovery emails', () => {
     await order(t, mine, 'paid', { email: ' ANA@example.com', name: 'Ana' });
     await pass(25 * HOUR);
     expect(resend.emails).toHaveLength(1);
-    expect((await list())[0]).toMatchObject({ bought: true, emails: [{ status: 'sent' }, { status: 'skipped', error: 'status_changed' }, { status: null }] });
+    expect((await list())[0]).toMatchObject({ bought: true, emails: [{ status: 'sent' }, { status: 'skipped', error: 'status_changed' }, { status: 'skipped', error: 'status_changed' }, { status: null }, { status: null }] });
 
     await abandon({ email: 'eva@example.com', name: 'Eva' });
     await order(t, mine, 'paid', { email: 'eva@example.com', name: 'Eva' });
@@ -334,14 +349,14 @@ describe('automatic recovery emails', () => {
     await abandon({ email: 'post@example.com', name: '' }, { extra: { parentOrderId } });
     expect(await planned()).toHaveLength(0);
     await abandon(ana, { type: 'checkout.session.async_payment_failed' });
-    expect(await planned()).toHaveLength(3);
+    expect(await planned()).toHaveLength(5);
   });
 
   it('starts once per person in 14 days, however many checkouts they leave', async () => {
     await abandon();
     await pass(31 * MINUTE);
     await abandon();
-    expect(await planned()).toHaveLength(3);
+    expect(await planned()).toHaveLength(5);
     await pass(10 * MINUTE);
     await pass(25 * HOUR);
     await abandon();
@@ -351,52 +366,187 @@ describe('automatic recovery emails', () => {
     await pass(6 * 24 * HOUR);
     expect(resend.emails).toHaveLength(3);
     await abandon();
-    expect(await planned()).toHaveLength(3);
+    expect(await planned()).toHaveLength(5);
     await pass(6 * 24 * HOUR);
     await abandon();
-    expect(await planned()).toHaveLength(6);
+    expect(await planned()).toHaveLength(10);
   });
 
-  it('does not repeat an email when both run late together', async () => {
-    const { orderId } = await abandon();
-    await send(t, orderId, 1);
-    await send(t, orderId, 2);
+  it('only schedules the latest overdue step and future steps after a late webhook', async () => {
+    const checkoutStartedAt = Date.now() - 71 * HOUR - 55 * MINUTE;
+    const { orderId } = await abandon(ana, { extra: { checkoutStartedAt } });
+    expect(await planned()).toHaveLength(3);
     await pass(0);
     expect(resend.emails).toHaveLength(1);
-    expect((await list())[0].emails).toMatchObject([{ status: 'sent' }, { status: 'skipped', error: 'recent_email' }, { status: null }]);
+    await pass(6 * MINUTE);
+    expect(resend.emails).toHaveLength(1);
+    expect((await list())[0].emails.map(e => e.error)).toEqual(['superseded', 'superseded', '', 'recent_email', '']);
+    expect(await send(t, orderId, 4)).toBeNull();
+    expect(await t.mutation(internal.recovery.sendAutomatic, { orderId })).toBeNull();
   });
 
-  it('works out which email a send scheduled without a step is', async () => {
-    const { orderId } = await abandon();
+  it('works out which historic email a send scheduled without a step is', async () => {
+    const orderId = await order(t, mine, 'expired', ana, { recoveryStartedAt: Date.now() - HOUR });
     const id = await t.mutation(internal.recovery.sendAutomatic, { orderId });
     expect((await recoveryRow(t, id)).sequence.step).toBe(1);
   });
 
   it('saves why an email did not go out, and alerts only about the failed ones', async () => {
     const errors = async () => (await admin.query(api.recovery.errorsByStore, {})).stores.map(row => row.name);
-    const { orderId } = await abandon();
+    await abandon();
     await t.run(ctx => ctx.db.patch(mine.storeId, { status: 'draft' }));
-    await send(t, orderId, 1);
+    await pass(41 * MINUTE);
     expect((await list())[0].emails[0]).toMatchObject({ status: 'skipped', error: 'store_inactive' });
     expect(await errors()).toEqual([]);
-
     await t.run(ctx => ctx.db.patch(mine.storeId, { status: 'active' }));
     vi.stubEnv('RESEND_API_KEY', '');
-    await send(t, orderId, 2);
-    expect(await admin.query(api.recovery.automation, { storeId: mine.storeId })).toMatchObject({ configured: false, rows: [{ emails: [{}, { status: 'skipped', error: 'not_configured' }, {}] }] });
+    await pass(6 * HOUR);
+    expect((await list())[0].emails[1]).toMatchObject({ status: 'skipped', error: 'not_configured' });
+    expect((await admin.query(api.recovery.automation, { storeId: mine.storeId })).configured).toBe(false);
     expect(await errors()).toEqual(['automatica · EN']);
-
     vi.stubEnv('RESEND_API_KEY', 're_test_only');
     mockResend([422]);
-    const eva = await abandon({ email: 'eva@example.com', name: 'Eva' });
-    await send(t, eva.orderId, 1);
-    await pass(0);
+    await abandon({ email: 'eva@example.com', name: 'Eva' });
+    await pass(41 * MINUTE);
     expect((await list())[0].emails[0]).toMatchObject({ status: 'failed', error: 'application_error' });
     expect(await errors()).toEqual(['automatica · EN']);
-    // Nothing to do by hand about them: they leave the notifications on their own.
     vi.advanceTimersByTime(8 * 24 * HOUR);
-    admin = await signedIn(t, ADMIN); // The session expires in that time.
+    admin = await signedIn(t, ADMIN);
     expect(await errors()).toEqual([]);
+  });
+
+  it('rechecks purchases after generation', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-ant-test-only');
+    const requests = mockClaude(async () => {
+      await order(t, mine, 'paid', ana);
+      return claudeEmails(copies);
+    });
+    await abandon();
+    await pass(41 * MINUTE);
+    expect(requests).toHaveLength(1);
+    expect(resend.emails).toHaveLength(0);
+    expect((await mail())[0].delivery).toMatchObject({ status: 'skipped', error: 'status_changed' });
+  });
+
+  it.each(['opted_out', 'store_inactive', 'active_checkout', 'promotions_paused'])('stops after a temporary failure when %s', async error => {
+    resend = mockResend([500]);
+    await abandon();
+    await pass(41 * MINUTE);
+    expect(resend.emails).toHaveLength(1);
+    if (error === 'promotions_paused') vi.stubEnv('PROMOTIONAL_EMAILS_PAUSED', 'cart');
+    if (error === 'opted_out') await t.run(ctx => ctx.db.insert('emailOptOuts', { emailKey: ana.email }));
+    if (error === 'store_inactive') await t.run(ctx => ctx.db.patch(mine.storeId, { status: 'draft' }));
+    if (error === 'active_checkout') await order(t, mine, 'pending', ana, { checkoutStartedAt: Date.now() });
+    await pass(2 * MINUTE);
+    expect(resend.emails).toHaveLength(1);
+    expect((await mail())[0].delivery).toMatchObject({ status: 'skipped', attempts: 1, error });
+  });
+
+  it('suppresses a whole sequence if the first webhook arrives beyond its seven-day window', async () => {
+    await abandon(ana, { extra: { checkoutStartedAt: Date.now() - 8 * 24 * HOUR } });
+    await pass(0);
+    expect(await planned()).toHaveLength(0);
+    expect((await mail()).map(row => row.delivery.error)).toEqual(Array(5).fill('superseded'));
+    expect(resend.emails).toHaveLength(0);
+  });
+
+  it('recognizes an earlier pending Stripe transaction without checkoutStartedAt', async () => {
+    const orderId = await order(t, mine, 'pending', ana);
+    await t.run(ctx => ctx.db.insert('transactions', { orderId, stripeCheckoutSessionId: 'cs_test_legacy',
+      status: 'pending', amount: 1000, currency: 'USD', deliveries: [] }));
+    await abandon();
+    await pass(41 * MINUTE);
+    expect((await mail())[0].delivery.error).toBe('active_checkout');
+    expect(resend.emails).toHaveLength(0);
+  });
+
+  it('never retries a promotion that ended after the first Resend attempt', async () => {
+    resend = mockResend([500]);
+    await t.run(ctx => ctx.db.patch(mine.offerId, { downsell: { enabled: true, percent: 20 } }));
+    await abandon(ana, { extra: { checkoutStartedAt: Date.now() - 72 * HOUR } });
+    await pass(0);
+    await t.run(ctx => ctx.db.patch(mine.offerId, { downsell: { enabled: false, percent: 20 } }));
+    await pass(2 * MINUTE);
+    expect(resend.emails).toHaveLength(1);
+    expect((await mail()).at(-1).delivery).toMatchObject({ status: 'skipped', error: 'content_changed' });
+  });
+
+  it('restores an original quiz in another browser without a quiz token or the email UTM', async () => {
+    vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_only');
+    const stripe = mockStripe();
+    const attribution = { source: 'facebook', campaign: 'Norte', content: 'Aprender' };
+    const quizSessionId = await t.run(async ctx => {
+      const landingId = await ctx.db.insert('landings', { offerId: mine.offerId, language: 'en', kind: 'quiz' });
+      const publicationId = await ctx.db.insert('quizPublications', { offerId: mine.offerId, landingId, content: {} });
+      return ctx.db.insert('quizSessions', { storeId: mine.storeId, landingId, publicationId, tokenHash: 'hash',
+        revision: 1, lastCommand: 'c', currentStep: null, history: [], answers: {}, calculations: {}, completedAt: Date.now(), updatedAt: Date.now() });
+    });
+    const { orderId } = await abandon(ana, { extra: { origin: 'quiz', attribution, quizSessionId } });
+    await pass(41 * MINUTE);
+    const [sent] = await mail();
+    const args = { subdomain: 'automatica', attemptId: crypto.randomUUID(), elements: true, returnToken: sent.returnToken, attribution: { source: 'email' } };
+    await expect(startCheckout(t, { ...args, returnToken: 'wrong' })).rejects.toThrow();
+    await expect(startCheckout(t, { ...args, upsellProductIds: [mine.productId] })).rejects.toThrow();
+    await t.run(ctx => ctx.db.patch(mine.storeId, { prices: [{ productId: mine.productId, price: 1500 }] }));
+    expect(await t.query(api.email_returns.resolve, { subdomain: args.subdomain, flow: 'cart', token: sent.returnToken })).toMatchObject({ changed: true });
+    const payment = await startCheckout(t, args);
+    expect(payment.total).toBe(1500);
+    expect((await startCheckout(t, args)).sessionId).toBe(payment.sessionId);
+    expect(await rows(t, 'orders')).toMatchObject([{}, {
+      restoredFromOrderId: orderId, returnEmailId: sent._id, attribution, buyer: ana, quizSessionId, origin: 'quiz', checkoutStartedAt: expect.any(Number),
+    }]);
+    expect((await rows(t, 'transactions'))[1].storeId).toBe(mine.storeId);
+    expect(JSON.stringify(stripe.requests)).not.toContain(sent.returnToken);
+    await t.run(ctx => ctx.db.patch(mine.storeId, { prices: [{ productId: mine.productId, price: 1650 }] }));
+    await expect(startCheckout(t, args)).rejects.toThrow(/return_attempt_ended/);
+    expect((await startCheckout(t, { ...args, attemptId: crypto.randomUUID() })).total).toBe(1650);
+    await order(t, mine, 'paid', ana);
+    await expect(startCheckout(t, args)).rejects.toThrow();
+  });
+
+  it('warns when the initial discount advertised by an email has changed since acceptance', async () => {
+    const discount = percent => t.run(ctx => ctx.db.patch(mine.offerId, { downsell: { enabled: true, percent } }));
+    await discount(20);
+    await abandon();
+    await pass(72 * HOUR);
+    const promo = (await mail()).find(row => row.sequence.step === 5);
+    const resolve = () => t.query(api.email_returns.resolve, { subdomain: 'automatica', flow: 'cart', token: promo.returnToken });
+    expect((await resolve()).changed).toBeUndefined();
+    await discount(10);
+    expect(await resolve()).toMatchObject({ destination: 'offer', changed: true, finalDownsell: false });
+  });
+
+  it('advertises only the initial discount even when the link restores the best accepted price', async () => {
+    await t.run(ctx => ctx.db.patch(mine.offerId, { downsell: { enabled: true, percent: 20 } }));
+    await abandon(ana, { extra: { downsell: true, finalDownsell: true } });
+    await pass(72 * HOUR);
+    const promo = (await mail()).find(row => row.sequence.step === 5);
+    expect(resend.emails.at(-1).body.text).toContain('20%');
+    expect(resend.emails.at(-1).body.text).not.toContain('30%');
+    expect(await t.query(api.email_returns.resolve, { subdomain: 'automatica', flow: 'cart', token: promo.returnToken }))
+      .toMatchObject({ destination: 'offer', finalDownsell: true });
+  });
+
+  it('preserves the accepted discount and original published brief over a browser hint', async () => {
+    vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_only');
+    mockStripe();
+    const landingBriefId = await t.run(async ctx => {
+      await ctx.db.patch(mine.offerId, { downsell: { enabled: true, percent: 20 } });
+      const landingId = await ctx.db.insert('landings', { offerId: mine.offerId, language: 'en', kind: 'custom' });
+      const publicationId = await ctx.db.insert('customLandingHtml', { offerId: mine.offerId, landingId, html: 'published' });
+      return ctx.db.insert('landingBriefs', { storeId: mine.storeId, language: 'en', publicationId, status: 'pending', fingerprint: 'first' });
+    });
+    const subdomain = 'automatica';
+    const initial = await startCheckout(t, { subdomain, downsell: true, finalDownsell: true, origin: 'custom', landingBriefId });
+    await t.mutation(api.checkout.saveBuyerDraft, { sessionId: initial.sessionId, ...ana });
+    await sendWebhook(t, stripeEvent('checkout.session.expired', { id: initial.sessionId, payment_status: 'unpaid' }));
+    await pass(41 * MINUTE);
+    const [{ returnToken }] = await mail();
+    const args = { subdomain, returnToken, landingBriefId: 'foreign', downsell: true };
+    await expect(startCheckout(t, args)).rejects.toThrow();
+    await expect(startCheckout(t, { ...args, finalDownsell: true, upsellProductIds: [mine.productId] })).rejects.toThrow();
+    expect((await startCheckout(t, { ...args, finalDownsell: true })).total).toBe(700);
+    expect((await rows(t, 'orders'))[1]).toMatchObject({ landingBriefId, origin: 'custom', downsell: true, finalDownsell: true, buyer: ana });
   });
 
   it('counts apart the people who failed before the emails were automatic', async () => {

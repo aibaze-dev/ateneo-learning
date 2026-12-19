@@ -4,8 +4,8 @@ import { requireAdmin } from './lib/permissions';
 import { liveDeliveries } from './lib/deliveries';
 import { emailKey } from './lib/buyer_email';
 import { marketName, offerName } from './lib/sale';
-import { buyerOrders, hasBought } from './lib/buyer_orders';
-import { POST_OFFER_EMAIL_DELAYS_MS } from '../shared/post-purchase.js';
+import { buyerOrders } from './lib/buyer_orders';
+import { emailTimeline } from './lib/email_timeline';
 
 // Whether the offer has a paid order whose buyer email matches (ignoring case and spaces), in
 // any of its stores. With `productId`, only an order that includes that product counts: an app
@@ -57,17 +57,8 @@ export const recentSales = query({
 
 // Each planned email and what happened to it; `status: null` until its time comes.
 async function postEmails(ctx: QueryCtx, order: Doc<'orders'>) {
-  const startedAt = order.postEmailsStartedAt;
-  if (startedAt === undefined) return null;
-  const rows = await ctx.db.query('postPurchaseEmails').withIndex('by_order', q => q.eq('orderId', order._id)).collect();
-  const children = await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', order._id)).collect();
-  return {
-    bought: hasBought(children),
-    emails: POST_OFFER_EMAIL_DELAYS_MS.map((delay: number, index: number) => {
-      const row = rows.find(row => row.step === index + 1);
-      return { dueAt: startedAt + delay, status: row?.delivery.status ?? null, error: row?.delivery.error ?? '', updatedAt: row?.delivery.updatedAt ?? null };
-    }),
-  };
+  if (order.postEmailsStartedAt === undefined) return null;
+  return emailTimeline(ctx, order, 'post');
 }
 
 // "Cobros y entregas" in the panel: the latest orders with their charge and links.

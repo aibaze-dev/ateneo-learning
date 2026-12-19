@@ -5,8 +5,14 @@ import { CheckoutView, DownsellOfferView } from '@/storefront/CheckoutPages.jsx'
 export default function PopupPreview({ view, target, checkoutState, onTargetChange, onPreviewExtras, onPreviewPay }) {
   const checkout = useRef(null);
   const leave = () => onTargetChange('checkout');
-  if (target === 'popup-back-page' || target === 'popup-offer-final') {
-    return <DownsellOfferView key={target} view={view} preview previewFinal={target === 'popup-offer-final'} onPreviewPay={onPreviewPay} onPreviewLeave={leave} />;
+  const unlocked = target === 'popup-offer-unlocked';
+  const restored = target === 'popup-offer-return' || unlocked;
+  if (restored && !view.downsell) {
+    return <CheckoutView view={view} preview cartReturn={{ view: { ended: true } }} onPreviewPay={onPreviewPay} onPreviewExtras={onPreviewExtras} />;
+  }
+  if (restored || target === 'popup-back-page' || target === 'popup-offer-final') {
+    return <DownsellOfferView key={target} view={view} preview previewFinal={target === 'popup-offer-final'}
+      restored={restored} initialFinal={unlocked} onPreviewPay={onPreviewPay} onPreviewLeave={leave} />;
   }
   const discount = target === 'popup-back-checkout';
   const exit = target === 'popup-exit-checkout' || checkoutState === 'exit';

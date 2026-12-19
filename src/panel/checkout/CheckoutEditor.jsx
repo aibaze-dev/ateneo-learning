@@ -14,7 +14,7 @@ import { isDownloadable } from '../../../shared/download.js';
 import { storeProductCopy, storeProductCover, storeProductDeliverables } from '../../../shared/product-copy.js';
 import { localizeContent } from '../../../shared/localize.js';
 import { POST_PURCHASE_PREVIEW_STAGES, discountedPrice, finalPostPurchasePercent, mainDiscountPrices } from '../../../shared/post-purchase.js';
-import { RESULT_STATES, POST_OPTION_FIELDS, POPUP_OPTION_FIELDS, postOptions, popupOptions, PURCHASE_PREVIEW_STATES, POPUP_PREVIEW_TARGETS } from '../../../shared/purchase-copy.js';
+import { POST_EMAIL_DESCRIPTION, POST_FINAL_DELAY, RESULT_STATES, POST_OPTION_FIELDS, POPUP_OPTION_FIELDS, postOptions, popupOptions, PURCHASE_PREVIEW_STATES, POPUP_PREVIEW_TARGETS } from '../../../shared/purchase-copy.js';
 import { CHECKOUT_FLAGS, checkoutConfig } from '../../../shared/checkout-copy.js';
 import { checkoutColorPrompt, checkoutPending, cleanCheckoutColor, normalizeCheckout, shownCheckout } from '../../../shared/checkout-content.js';
 import { isHexColor } from '../../../shared/limits.js';
@@ -256,8 +256,8 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
           <Button type="button" variant="outline" disabled={!preview?.postPurchaseOffer?.downsellPrice} onClick={() => jump('post-downsell', true)}><Eye aria-hidden="true" />Ver oferta con descuento</Button>
         </div>
       </Section>
-      <Section id="postPurchaseFinal" description="El precio más bajo, con el email de las 48 h">
-        <p className="text-xs leading-6 text-muted-foreground">A quien no compró le llegan dos emails: a las 24 h, con el precio que ganó en la ruleta (o la invitación a girarla), y a las 48 h, con este último descuento, que queda en su página. El descuento es 10 puntos más que el de la oferta con descuento (10% si no hay) y se calcula automáticamente.</p>
+      <Section id="postPurchaseFinal" description={`El precio más bajo, a las ${POST_FINAL_DELAY}`}>
+        <p className="text-xs leading-6 text-muted-foreground">{POST_EMAIL_DESCRIPTION} Con los emails y el último descuento activos, el precio baja a las {POST_FINAL_DELAY} aunque falle el envío. El descuento es 10 puntos más que el de la oferta con descuento (10% si no hay) y se calcula automáticamente.</p>
         <Button type="button" variant="outline" disabled={!preview?.postPurchaseOffer} onClick={() => jump('post-final', true)}><Eye aria-hidden="true" />Ver último descuento</Button>
       </Section>
     </>,

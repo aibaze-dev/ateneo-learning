@@ -54,14 +54,25 @@ export const quizPublications = (ctx: QueryCtx, landingId: Id<'landings'>) =>
 // Deletes the live HTML of a custom landing unless it is also its draft: what is published is
 // replaced or taken down, and the draft stays.
 export async function dropLiveHtml(ctx: MutationCtx, row: Doc<'landings'>) {
+  if (row.landingBriefId) await ctx.db.patch(row._id, { landingBriefId: undefined });
   if (row.customPublicationId && row.customPublicationId !== row.customDraftId) await ctx.db.delete(row.customPublicationId);
 }
 // A market that is removed takes its quiz and its custom landing with it: the rows, the HTML
 // documents and the quiz publications.
-export async function removeMarketRows(ctx: MutationCtx, market: Market) {
+export async function removeMarketRows(ctx: MutationCtx, market: Market & Pick<Doc<'stores'>, '_id'>) {
+  const briefs = ctx.db.query('landingBriefs').withIndex('by_store_publication', q => q.eq('storeId', market._id));
+  for await (const brief of briefs) await ctx.db.delete(brief._id);
   for (const row of marketRows(await offerRows(ctx, market.offerId), market.language)) {
     for (const html of new Set([row.customDraftId, row.customPublicationId])) if (html) await ctx.db.delete(html);
     for (const publication of await quizPublications(ctx, row._id).collect()) await ctx.db.delete(publication._id);
     await ctx.db.delete(row._id);
   }
+}
+
+// The browser can still be on an earlier version. A missing, foreign or invalid reference
+// must never silently select the current publication.
+export async function verifiedLandingBriefId(ctx: QueryCtx, store: Pick<Doc<'stores'>, '_id' | 'language'>, value?: string) {
+  const id = value && ctx.db.normalizeId('landingBriefs', value);
+  const brief = id && await ctx.db.get(id);
+  return brief && brief.storeId === store._id && brief.language === store.language ? brief._id : undefined;
 }

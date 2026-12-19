@@ -443,10 +443,10 @@ describe('recovery emails and the other stores of the offer', () => {
     const second = await abandon(ana, 'checkout.session.expired', b);
     expect((await get(t, first)).recoveryStartedAt).toBeGreaterThan(0);
     expect((await get(t, second)).recoveryStartedAt).toBeUndefined();
-    expect(await planned()).toHaveLength(3);
+    expect(await planned()).toHaveLength(5);
     // Another offer is another thing to buy: it has its own.
     await abandon(ana, 'checkout.session.expired', other);
-    expect(await planned()).toHaveLength(6);
+    expect(await planned()).toHaveLength(10);
   });
 
   it('also counts a sibling order that is held for review or refunded as having bought', async () => {
@@ -461,20 +461,20 @@ describe('recovery emails and the other stores of the offer', () => {
     await order(t, other, 'paid', ana);
     const orderId = await abandon();
     expect((await get(t, orderId)).recoveryStartedAt).toBeGreaterThan(0);
-    expect(await planned()).toHaveLength(3);
+    expect(await planned()).toHaveLength(5);
     await pass(41 * MINUTE);
     expect(resend.emails.map(email => email.body.to)).toEqual([['ana@example.com']]);
     expect(resend.emails[0].body.html).toContain('https://shop.example.com/l/curso-a/checkout');
-    expect((await automation()).rows).toMatchObject([{ email: 'ana@example.com', bought: false, emails: [{ status: 'sent' }, { status: null }, { status: null }] }]);
+    expect((await automation()).rows).toMatchObject([{ email: 'ana@example.com', bought: false, emails: [{ status: 'sent' }, { status: null }, { status: null }, { status: null }, { status: null }] }]);
   });
 
   it('skips the emails already planned once the person pays in a sibling store', async () => {
     await abandon();
-    expect(await planned()).toHaveLength(3);
+    expect(await planned()).toHaveLength(5);
     await order(t, b, 'paid', ana);
     await pass(25 * 60 * MINUTE);
     expect(resend.emails).toHaveLength(0);
-    expect((await automation()).rows).toMatchObject([{ bought: true, emails: [{ status: 'skipped', error: 'status_changed' }, { status: 'skipped', error: 'status_changed' }, { status: null }] }]);
+    expect((await automation()).rows).toMatchObject([{ bought: true, emails: [{ status: 'skipped', error: 'status_changed' }, { status: 'skipped', error: 'status_changed' }, { status: 'skipped', error: 'status_changed' }, { status: null }, { status: null }] }]);
   });
 
   it('skips an email on its way when the person pays in a sibling store, not when they pay in another offer', async () => {

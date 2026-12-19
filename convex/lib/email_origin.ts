@@ -1,12 +1,38 @@
-import type { Doc } from './functions';
-import { isRecoveryCampaign } from '../../shared/recovery.js';
+import type { Doc, QueryCtx } from './functions';
+import { ATTRIBUTION_WINDOW_MS } from '../../shared/email-calendar.js';
 
-// Which of the automatic emails brought this sale back, if one did: the buyer opened its link and
-// paid from there. `checkout`: the emails of a failed checkout (recovery.ts), told by the campaign
-// of their link. `post_purchase`: the ones of the post-purchase offer (post_purchase_emails.ts);
-// that order repeats the campaign of the first purchase, so only its own mark counts.
-export type EmailOrigin = 'checkout' | 'post_purchase';
-export function emailOrigin(order: Pick<Doc<'orders'>, 'parentOrderId' | 'attribution' | 'fromEmail'>): EmailOrigin | null {
-  if (order.parentOrderId) return order.fromEmail ? 'post_purchase' : null;
-  return isRecoveryCampaign(order.attribution) ? 'checkout' : null;
+export type EmailCredit = NonNullable<Doc<'transactions'>['emailCredit']>;
+
+// Only commercial visits validated against a sent email by email_returns.click
+// reach this index. Neither the ad nor the URL of a checkout is evidence of a click.
+export async function emailOrigin(ctx: QueryCtx, order: Doc<'orders'>, paidAt: number): Promise<EmailCredit | undefined> {
+  const { storeId, buyerEmailKey, parentOrderId } = order;
+  if (!buyerEmailKey) return;
+  const flow = parentOrderId ? 'post' : 'cart';
+  const since = paidAt - ATTRIBUTION_WINDOW_MS;
+  const click = await ctx.db.query('emailClicks').withIndex('by_recipient_clicked', q =>
+    q.eq('storeId', storeId).eq('flow', flow).eq('emailKey', buyerEmailKey).eq('parentOrderId', parentOrderId)
+      .gte('clickedAt', since).lte('clickedAt', paidAt)).order('desc').first();
+  if (click) return { kind: 'attributed', flow, emailId: click.emailId, step: click.step, at: click.clickedAt };
+
+  // The latest accepted send helps explain the sale only when there was no click.
+  // A post-purchase email can assist only a child of its own paid order.
+  if (parentOrderId) {
+    const email = await ctx.db.query('postPurchaseEmails').withIndex('by_order_sent', q =>
+      q.eq('orderId', parentOrderId).gte('sentAt', since).lte('sentAt', paidAt))
+      .order('desc').filter(q => q.and(
+        q.eq(q.field('storeId'), storeId),
+        q.eq(q.field('emailKey'), buyerEmailKey),
+        q.eq(q.field('delivery.status'), 'sent'),
+      )).first();
+    if (email?.sentAt !== undefined) return { kind: 'assisted', flow, emailId: email._id, step: email.step, at: email.sentAt };
+  } else {
+    const email = await ctx.db.query('recoveryEmails').withIndex('by_store_email_sent', q =>
+      q.eq('storeId', storeId).eq('emailKey', buyerEmailKey).gte('sentAt', since).lte('sentAt', paidAt))
+      .order('desc').filter(q => q.and(
+        q.eq(q.field('delivery.status'), 'sent'),
+        q.neq(q.field('sequence'), undefined),
+      )).first();
+    if (email?.sequence && email.sentAt !== undefined) return { kind: 'assisted', flow, emailId: email._id, step: email.sequence.step, at: email.sentAt };
+  }
 }

@@ -37,6 +37,7 @@ export default function PostPurchaseModal({ offer, pixelIds, flow, sessionId, vi
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState('');
   const attempts = useRef(new Map());
+  const starting = useRef(false);
   // Always the latest values, for the window listeners.
   const live = useRef({});
   live.current = { funnel, open, offer, spinning };
@@ -77,7 +78,8 @@ export default function PostPurchaseModal({ offer, pixelIds, flow, sessionId, vi
   useEffect(() => { if (open && modal.pay) accept(); }, [modal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function accept() {
-    if (busy || !canPurchase) return;
+    if (starting.current || !canPurchase) return;
+    starting.current = true;
     setBusy(true); setError('');
     // One attempt per step: retrying the same step reuses its order and Stripe session.
     let attempt = attempts.current.get(stage);
@@ -94,7 +96,7 @@ export default function PostPurchaseModal({ offer, pixelIds, flow, sessionId, vi
       setPayment({ stage, ...result });
       trackInitiateCheckout(pixelIds, flow, pixelAmount(result.total, result.currency, true));
     } catch (failure) { attempt.failed = true; setError(labels.startError); }
-    finally { setBusy(false); }
+    finally { starting.current = false; setBusy(false); }
   }
 
   // An expired session cannot be paid: the same step starts again with a new order.
@@ -109,7 +111,10 @@ export default function PostPurchaseModal({ offer, pixelIds, flow, sessionId, vi
       {stage === 'wheel' ? <PostPurchaseWheel offer={offer} onSpin={onSpin} onBusyChange={onBusyChange} onWon={() => { setWon(true); show({ open: true, stage: 'downsell', pay: false }); }} onDecline={dismiss} Title={DialogTitle} Description={DialogDescription} />
       : <PostPurchaseOfferCard offer={offer} currency={currency} money={money} stage={stage} won={won} deadline={deadline} videoPosition={videoPosition} showVideo={!modal.pay} busy={busy} error={error} canPurchase={canPurchase}
         onAccept={accept} onDecline={dismiss} Title={DialogTitle} Description={DialogDescription}
-        payment={payment?.stage === stage ? <SessionPayment metaCapi={offer.metaCapi} pixelIds={pixelIds} flow={flow} copy={checkoutConfig({ content: offer.content, store: { language: offer.content?.language || undefined } })} accentColor={accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={renew} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} onPayingChange={setPaying} /> : null} />}
+        payment={payment?.stage === stage ? <>
+          {fromEmail && offer.buyer && <p className="text-sm break-words" data-clarity-mask="true">{[offer.buyer.name, offer.buyer.email].filter(Boolean).join(' · ')}</p>}
+          <SessionPayment metaCapi={offer.metaCapi} pixelIds={pixelIds} flow={flow} copy={checkoutConfig({ content: offer.content, store: { language: offer.content?.language || undefined } })} accentColor={accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={renew} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} onPayingChange={setPaying} />
+        </> : null} />}
     </DialogContent>
   </Dialog>;
 }

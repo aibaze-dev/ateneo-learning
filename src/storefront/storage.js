@@ -8,6 +8,7 @@ export const storageKeys = {
   // localStorage: lasts between visits.
   attribution: subdomain => `ebook_attribution_${subdomain}`,
   browserId: 'ebook_analytics_browser_id',
+  returnAttempt: (subdomain, stage) => `checkout-return:${subdomain}:${stage}`,
   visit: (storeId, page) => `ebook_analytics_visit_${storeId}_${page}`,
   // The Stripe session of the last paid purchase, for /post-purchase without one.
   lastPurchase: subdomain => `last-purchase:${String(subdomain).toLowerCase()}`,

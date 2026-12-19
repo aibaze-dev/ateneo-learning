@@ -9,8 +9,7 @@ import { presencePage } from './schema';
 import { mutation, query, type Doc, type QueryCtx } from './lib/functions';
 import { buildSaleView, buildPostPurchaseView, mainOffer } from './lib/sale_view';
 import { liveDeliveries, productDeliverables } from './lib/deliveries';
-import { unlockedStage } from './lib/post_purchase';
-import { hasBought } from './lib/buyer_orders';
+import { tookPostPurchase, unlockedStage } from './lib/post_purchase';
 import { liveSale, publicStoreName, resolveSale, type Sale } from './lib/sale';
 import { requireAdmin } from './lib/permissions';
 import { storeProductCover, storeProductName } from '../shared/product-copy.js';
@@ -36,6 +35,7 @@ async function customView(ctx: QueryCtx, store: Sale, landing: Doc<'landings'>) 
   return {
     subdomain: store.subdomain ?? '',
     html: live.html,
+    ...(landing.landingBriefId ? { landingBriefId: landing.landingBriefId } : {}),
     store: { id: store._id, name: store.mainProductName, currency: BASE_CURRENCY, language: store.language ?? 'en', metaPixelIds: pixelIds(store.tracking) },
     productName: store.mainProductName,
     price: offer.price,
@@ -114,9 +114,12 @@ export const getDelivery = query({
       const children = await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', order._id)).collect();
       // The emails and the browser lead back to the first purchase: it also hands over the second.
       for (const child of children) deliveries.push(...await paidDeliveries(ctx, child));
-      if (!hasBought(children) && sale?.postPurchase.enabled) {
+      if (sale?.postPurchase.enabled && !await tookPostPurchase(ctx, order, children, sale.postPurchase.productId)) {
         const view = await buildPostPurchaseView(ctx, sale, content ?? undefined);
-        postPurchaseOffer = view && { ...view, stage: unlockedStage(order, sale.postPurchase) };
+        const resumePayment = order.postPaymentStartedAt !== undefined || children.some(child =>
+          child.checkoutStartedAt !== undefined || child.status === 'failed' || child.status === 'expired');
+        postPurchaseOffer = view && { ...view, stage: unlockedStage(order, sale.postPurchase), resumePayment,
+          ...(resumePayment && order.buyer ? { buyer: order.buyer } : {}) };
       }
     }
 

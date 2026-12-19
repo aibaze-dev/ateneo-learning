@@ -238,3 +238,33 @@ it('hides email suggestions on Escape and uses the selected address without subm
   await act(async () => { submit(); });
   expect(checkout.confirm).toHaveBeenCalledWith({ email: 'ana@hotmail.com' });
 });
+
+it('opens a returned cart with the selected extras and shares the pending attempt across tabs', async () => {
+  const storage = new Map();
+  vi.stubGlobal('localStorage', { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) });
+  const cartReturn = { token: crypto.randomUUID(), view: { ended: true, upsellProductIds: ['extra'] } };
+  const buyer = { email: 'buyer@example.com', name: 'Ana' };
+  const tab = async (key, requests) => {
+    await act(async () => root.render(createElement(MemoryRouter, { key },
+      createElement(CheckoutView, { view, via: 'path', initialBuyer: buyer, cartReturn }))));
+    await act(async () => vi.advanceTimersByTimeAsync(300));
+    await act(async () => { await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(requests)); });
+  };
+  await tab('one', 1);
+  expect(find(extra).getAttribute('aria-pressed')).toBe('true');
+  expect(find('input[name="name"]').value).toBe('Ana');
+  expect(document.body.textContent).toContain('Esta promoción terminó.');
+  const firstCall = start.mock.calls[0][0];
+  expect(firstCall).toMatchObject({ returnToken: cartReturn.token, upsellProductIds: ['extra'] });
+  expect(firstCall).not.toHaveProperty('quizToken');
+  await tab('two', 2);
+  expect(start.mock.calls[1][0].attemptId).toBe(firstCall.attemptId);
+  await click(extra);
+  expect(find(extra).getAttribute('aria-pressed')).toBe('false');
+
+  // Even when it was rejected earlier than the normal deadline.
+  start.mockRejectedValueOnce({ data: { code: 'return_attempt_ended' } });
+  await tab('three', 4);
+  expect(start.mock.calls[2][0].attemptId).toBe(firstCall.attemptId);
+  expect(start.mock.calls[3][0].attemptId).not.toBe(firstCall.attemptId);
+});

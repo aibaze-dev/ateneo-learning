@@ -1,7 +1,8 @@
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
 import { internalAction, internalQuery, type Id, type MutationCtx } from './lib/functions';
-import { emailOrigin, type EmailOrigin } from './lib/email_origin';
+import type { EmailCredit } from './lib/email_origin';
+import { emailStep } from '../shared/email-calendar.js';
 import { formatMoney } from '../shared/currencies.js';
 import { findLanguage } from '../shared/languages.js';
 
@@ -14,9 +15,8 @@ export async function queueSaleAlert(ctx: MutationCtx, transactionId: Id<'transa
 
 // What the Discord and Pushover alerts say about a sale: the offer, the market it was sold in
 // (the store's language), what the buyer paid in their currency and, when that is not the
-// store's, what the order comes to in the store's. `recovered`: the automatic email that brought the
-// buyer back, when one did.
-export type Sale = { status: string; recovered?: EmailOrigin | null; offerName: string; language: string; currency: string; total: number; base?: { amount: number; currency: string } };
+// store's, what the order comes to in the store's. Never expose the email ID or contact.
+export type Sale = { status: string; test: boolean; credit?: Pick<EmailCredit, 'flow' | 'kind' | 'step'>; offerName: string; language: string; currency: string; total: number; base?: { amount: number; currency: string } };
 
 // Read from the order's own copy, so a store edited or removed later does not change the alert.
 export const sale = internalQuery({
@@ -25,9 +25,11 @@ export const sale = internalQuery({
     const transaction = await ctx.db.get(transactionId);
     const order = transaction && await ctx.db.get(transaction.orderId);
     if (!transaction || !order) return null;
+    const credit = transaction.emailCredit;
     return {
       status: transaction.status,
-      recovered: emailOrigin(order),
+      test: transaction.livemode === false,
+      ...(credit ? { credit: { flow: credit.flow, kind: credit.kind, step: credit.step } } : {}),
       offerName: (await ctx.db.get(order.offerId))?.name ?? '',
       language: order.storeLanguage ?? (await ctx.db.get(order.storeId))?.language ?? '',
       currency: order.currency,
@@ -51,13 +53,20 @@ export function saleLabel(sale: Omit<Sale, 'status'>, separator: string) {
   return [sale.offerName.trim(), marketLabel(sale.language), formatMoney(sale.total, sale.currency) + listed].filter(Boolean).join(separator);
 }
 
-const RECOVERED: Record<EmailOrigin, string> = { checkout: 'checkout fallido', post_purchase: 'post-compra' };
-const headline = ({ recovered }: Pick<Sale, 'recovered'>) => (recovered ? `♻️ VENTA RECUPERADA POR EMAIL (${RECOVERED[recovered]}) ♻️` : '🔥 NUEVA VENTA 🔥');
+export function saleTitle({ test, credit }: Pick<Sale, 'test' | 'credit'>) {
+  if (test) return '🧪 Venta de prueba';
+  if (!credit) return '💸 Nueva venta';
+  const flow = credit.flow === 'cart' ? 'carrito' : 'post-compra';
+  const label = emailStep(credit.flow, credit.step)?.label;
+  const kind = credit.kind === 'attributed' ? 'atribuida' : 'asistida';
+  return `♻️ Venta ${kind} por email (${flow}${label ? ` · ${label}` : ''})`;
+}
 
 // Only the offer, the market, the amounts and whether an email recovered it: no product or buyer
 // text reaches the channel.
 export function saleMessage(sale: Omit<Sale, 'status'>) {
-  return { content: `${headline(sale)} - ${saleLabel(sale, ' - ')}`, allowed_mentions: { parse: [] as string[] } };
+  const headline = sale.test || sale.credit ? saleTitle(sale) : '🔥 NUEVA VENTA 🔥';
+  return { content: `${headline} - ${saleLabel(sale, ' - ')}`, allowed_mentions: { parse: [] as string[] } };
 }
 
 // Best effort: a failed alert is logged and never affects the payment or the delivery email.

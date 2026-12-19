@@ -1,6 +1,6 @@
 import './checkout.css';
 import { defaultTexts } from '../../shared/locales/index.js';
-import { popupOptions, postLabels, backPopupConfig, offerProductText, purchaseText } from '../../shared/purchase-copy.js';
+import { recoveryCopy, popupOptions, postLabels, backPopupConfig, offerProductText, purchaseText } from '../../shared/purchase-copy.js';
 import { checkoutConfig, checkoutText } from '../../shared/checkout-copy.js';
 import { viewLanguage } from '../../shared/purchase-notices.js';
 import { readQuizToken } from './quiz-session.js';
@@ -13,7 +13,7 @@ import PurchaseCelebration from './PurchaseCelebration.jsx';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAction, useConvexAuth, useMutation, useQuery } from 'convex/react';
-import { Check, ChevronDown, Gift, LoaderCircle, LockKeyhole, Plus, ShieldCheck, Zap } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Gift, LoaderCircle, LockKeyhole, Plus, ShieldCheck, Zap } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { sessionExpiresAt } from '../../shared/checkout-session.js';
 import { pixelAmount } from '../../shared/pixels.js';
@@ -29,13 +29,16 @@ import { Badge } from '@/components/ui/badge';
 import { ErrorAlert } from '@/components/Field.jsx';
 import ExitIntentModal from './ExitIntentModal.jsx';
 import CheckoutPayment, { CheckoutPaymentPreview, SessionPayment, stripeKey, useSessionClock } from './CheckoutPayment.jsx';
-import PostPurchaseOfferCard from '@/storefront/PostPurchaseOfferCard.jsx';
+import './downsell.css';
+import { PlainTitle, PlainDescription } from '@/storefront/PostPurchaseOfferCard.jsx';
 import { Dialog, DialogContent, DialogTitle, DialogDescription, PreviewDialog } from '@/components/ui/dialog';
 import { CheckoutActivityBar, CheckoutOfferTimer, useSimulatedCheckoutSignals } from './CheckoutSignals.jsx';
 import { CheckoutProductHeader, CheckoutSpots, CheckoutTrustGrid, CheckoutUrgencyBar, useSpotsLeft, useUrgencyCountdown } from './CheckoutBoosters.jsx';
 import { useStorePresence } from './useStorePresence.js';
 import { useViewTracking } from './useViewTracking.js';
+import { useEmailClick } from './useEmailReturn.js';
 import { useQuizContact } from './useQuizContact.js';
+import { returnAttempt, startCart } from './return-attempt.js';
 import { attributionArgs } from './attribution.js';
 import { detectDeviceType } from './device-type.js';
 import { countryArgs } from './visitor-country.js';
@@ -51,12 +54,20 @@ import { local as localStore, session as tabStore, storageKeys } from './storage
 // `fresh` starts over after the session expired: that order can no longer be paid.
 function useAttempt() {
   const attempt = useRef({ key: null, id: '', failed: false });
-  return (key, fresh = false) => {
-    if (fresh || attempt.current.key !== key) attempt.current = { key, id: crypto.randomUUID(), failed: false };
+  return async (key, fresh, token, subdomain, currency) => {
+    if (fresh || attempt.current.key !== key) {
+      const id = await returnAttempt(token, subdomain, key, currency, fresh);
+      attempt.current = { key, id, failed: false };
+    }
     return attempt.current;
   };
 }
 const attemptArgs = attempt => ({ attemptId: attempt.id, ...(attempt.failed ? { retry: true } : {}) });
+
+function checkoutGuarantee(copy, guarantee) {
+  if (!copy.showGuarantee || !guarantee?.enabled || !guarantee.text) return '';
+  return guarantee.days ? checkoutText(copy, 'guarantee', { dias: guarantee.days }) : copy.guaranteeFallback;
+}
 
 function Thumb({ src, name, className = 'size-16' }) {
   const [failed, setFailed] = useState(false);
@@ -76,7 +87,8 @@ function LinePrices({ price, reference = 0, money, discountLabel, freeLabel, pre
   </p>;
 }
 
-export function Checkout({ view, via }) {
+export function Checkout({ view, via, cartReturn }) {
+  useEmailClick(view.subdomain, 'checkout', Boolean(cartReturn));
   const location = useLocation();
   const origin=location.state?.origin || 'direct';
   useStorePresence(view.subdomain, 'checkout');
@@ -85,11 +97,11 @@ export function Checkout({ view, via }) {
 
   // The quiz already asked for name and email: the navigation brings them, the server keeps them on reload.
   const quizContact = useQuizContact(view.subdomain);
-  return <CheckoutView view={view} via={via} initialBuyer={location.state?.buyer ?? quizContact ?? undefined} />;
+  return <CheckoutView view={view} via={via} cartReturn={cartReturn} initialBuyer={cartReturn?.view.buyer ?? location.state?.buyer ?? quizContact ?? undefined} />;
 }
 
 
-export function CheckoutView({ view, via, initialBuyer, preview = false, onPreviewExtras, onPreviewPay, previewState = 'ready' }) {
+export function CheckoutView({ view, via, cartReturn, initialBuyer, preview = false, onPreviewExtras, onPreviewPay, previewState = 'ready' }) {
   const location = useLocation();
   const origin = preview ? 'direct' : location.state?.origin || 'direct';
   const { shoppers } = useSimulatedCheckoutSignals(view.subdomain, { preview });
@@ -102,10 +114,10 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, onPrevi
   const urgencyLeft = useUrgencyCountdown(view.subdomain, copy.urgencyMinutes, { preview });
   const spots = useSpotsLeft(view.subdomain, copy.spotsLeft, { preview, minimum: copy.spotsMin, decrease: copy.spotsDecrease !== false });
   // Folded on phones when the seller asks for it; always open from the desktop layout up.
-  const [summaryOpen, setSummaryOpen] = useState(false);
+  const [summaryOpen, setSummaryOpen] = useState(Boolean(cartReturn));
   const folded = copy.compactSummary && !summaryOpen;
   // The editor's preview keeps the extras ticked in it.
-  const [selected, setSelected] = useState(() => offer.upsells.filter(upsell => (preview ? view.previewExtras : null)?.includes(upsell.productId)).map(upsell => upsell.productId));
+  const [selected, setSelected] = useState(() => offer.upsells.filter(upsell => (preview ? view.previewExtras : cartReturn?.view.upsellProductIds)?.includes(upsell.productId)).map(upsell => upsell.productId));
   const [busy, setBusy] = useState(false);
   const content = { ...view.content, ...normalizeCheckout(view.content, viewLanguage(view)) };
   // A buyer elsewhere reads and pays every price in their own currency (visitor-prices.js).
@@ -130,7 +142,7 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, onPrevi
     };
   }, [location.key, view.subdomain]);
   // Sends the visitor back to the step they were on; it never starts the payment.
-  const exitIntent = copy.showExit && <ExitIntentModal view={view} money={money} disabled={busy} onOffer={view.downsell && popupOptions(view.content).backCheckout ? () => navigate('../oferta', { state: { origin } }) : undefined} onCta={() => {
+  const exitIntent = copy.showExit && <ExitIntentModal view={view} money={money} disabled={busy} onOffer={view.downsell && popupOptions(view.content).backCheckout ? () => navigate('../oferta', { state: { ...location.state, origin, acceptOffer: true } }) : undefined} onCta={() => {
     const target = payRef.current && !payRef.current.disabled ? payRef.current : headingRef.current;
     target?.scrollIntoView({ block: 'center' });
     target?.focus();
@@ -148,7 +160,7 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, onPrevi
   }, [preview, view.store.metaPixelIds, view.store.id, settled, charged.total, charged.currency]);
   const discountLabel = percent => t('discount', { porcentaje: percent });
   const locked = busy || (preview && previewState === 'processing');
-  const guarantee = copy.showGuarantee && content.guarantee.enabled && content.guarantee.text ? (content.guarantee.days ? t('guarantee', { dias: content.guarantee.days }) : copy.guaranteeFallback) : '';
+  const guarantee = checkoutGuarantee(copy, content.guarantee);
   const trust = copy.showTrust && <p className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
     <span className="inline-flex items-center gap-1.5"><LockKeyhole className="size-3.5" aria-hidden="true" />{copy.secure}</span>
     {guarantee && <span className="inline-flex items-center gap-1.5"><ShieldCheck className="size-3.5" aria-hidden="true" />{guarantee}</span>}
@@ -157,10 +169,10 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, onPrevi
   // An empty text hides its piece: the seller clears it in the panel.
   const spotsOn = copy.showSpots && Boolean(copy.spotsText?.trim());
   const sealsOn = copy.showTrustGrid && copy.showTrust && ['trustPay', 'trustApproved', 'trustData', 'trustGuarantee'].some(seal => copy[`${seal}Label`]?.trim() || copy[`${seal}Text`]?.trim());
-  const guaranteeOn = Boolean(copy.showGuarantee && content.guarantee.enabled && content.guarantee.text);
+  const guaranteeOn = Boolean(guarantee);
   const mainName = offerProductText(offer.main, view.content).name;
 
-  const offerTimer = <CheckoutOfferTimer timeLeft={copy.showTimer && !copy.showUrgencyBar ? timeLeft : null} label={defaultTexts('promotion', view.store.language).timerLabel} />;
+  const offerTimer = <CheckoutOfferTimer timeLeft={!cartReturn?.view.ended && copy.showTimer && !copy.showUrgencyBar ? timeLeft : null} label={defaultTexts('promotion', view.store.language).timerLabel} />;
   const extras = offer.upsells.length > 0 && <section className="checkout-extras space-y-2 rounded-xl border bg-card p-3" aria-labelledby="checkout-extras">
     <h2 id="checkout-extras" className="flex items-center gap-2 text-sm font-semibold"><Zap className="size-4 shrink-0 text-primary" aria-hidden="true" />{copy.upsellTitle}</h2>
     {offerTimer}
@@ -186,11 +198,12 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, onPrevi
   </section>;
 
   return <div className="checkout-page min-h-screen bg-muted/40" style={purchaseTheme(content.style?.accentColor)}>
-    {copy.showUrgencyBar && <CheckoutUrgencyBar copy={copy} timeLeft={urgencyLeft} />}
+    {!cartReturn?.view.ended && copy.showUrgencyBar && <CheckoutUrgencyBar copy={copy} timeLeft={urgencyLeft} />}
     <header className="border-b bg-card"><div className="mx-auto flex max-w-6xl items-center gap-2 px-5 py-4 text-sm font-semibold sm:px-6">
       <LockKeyhole className="size-4 text-primary" aria-hidden="true" />{copy.secure}
       {backPath(view, origin) && <Link onClick={event => { if (preview) event.preventDefault(); }} to={backPath(view, origin)} className="ml-auto font-normal text-muted-foreground underline underline-offset-4 hover:text-foreground">{copy.back}</Link>}
     </div></header>
+    {cartReturn && <ReturnNotice language={view.store.language} ended={cartReturn.view.ended} changed={cartReturn.view.changed} />}
     {copy.showActivity && <CheckoutActivityBar shoppers={shoppers} copy={copy} />}
     <main className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-8 px-5 py-8 sm:px-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:items-start lg:gap-12">
       <h1 ref={headingRef} tabIndex={-1} className="sr-only">{copy.title}</h1>
@@ -246,7 +259,7 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, onPrevi
         {!extras && offerTimer}
       </aside>
       <section className={`min-w-0 space-y-8 lg:col-start-1 ${copy.showProductHeader ? 'lg:row-start-2' : 'lg:row-start-1'}`}>
-        {preview ? <CheckoutPaymentPreview extras={extras} copy={copy} totalLabel={totalLabel(lines)} state={previewState} onPay={onPreviewPay} /> : <CheckoutPayment extras={extras} origin={origin} quizToken={origin==='quiz'?readQuizToken(view.subdomain):undefined} initialBuyer={initialBuyer} view={view} via={via} selected={selected} total={charged.total} currency={charged.currency} ready={settled} totalLabel={totalLabel(lines)} onPayingChange={setBusy} payRef={payRef} onSession={setSession} />}
+        {preview ? <CheckoutPaymentPreview extras={extras} copy={copy} totalLabel={totalLabel(lines)} state={previewState} onPay={onPreviewPay} /> : <CheckoutPayment extras={extras} origin={origin} landingBriefId={location.state?.landingBriefId} returnToken={cartReturn?.token} quizToken={origin==='quiz'?readQuizToken(view.subdomain):undefined} initialBuyer={initialBuyer} view={view} via={via} selected={selected} total={charged.total} currency={charged.currency} ready={settled} totalLabel={totalLabel(lines)} onPayingChange={setBusy} payRef={payRef} onSession={setSession} />}
         {spotsOn || sealsOn ? <div className="checkout-reassurance">
           {spotsOn && <CheckoutSpots copy={copy} spots={spots} />}
           {sealsOn ? <CheckoutTrustGrid copy={copy} guarantee={guaranteeOn} guaranteeDays={content.guarantee.days} /> : trust}
@@ -264,9 +277,11 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, onPrevi
 
 // The downsell: the main product with its bonuses and without extras, at the store's
 // discount. The amounts shown come from the server, which charges the same ones.
-export function DownsellOffer({ view, via }) {
+export function DownsellOffer({ view, via, cartReturn }) {
+  useEmailClick(view.subdomain, 'offer', Boolean(cartReturn));
   useStorePresence(view.subdomain, 'offer');
-  const origin=useLocation().state?.origin || 'direct';
+  const { state } = useLocation();
+  const origin = state?.origin || 'direct';
   useViewTracking(view.subdomain, 'checkout', view.store.id, origin);
   const quizContact = useQuizContact(view.subdomain);
   const start = useAction(api.checkout.start);
@@ -287,112 +302,187 @@ export function DownsellOffer({ view, via }) {
     if (busy) return;
     setBusy(true); setError('');
     if (fresh) setPayment(null);
-    const attempt = attemptFor(final ? 'final' : 'downsell', fresh);
+    const charged = charge(final ? downsell.finalPrice : downsell.price);
+    const attempt = await attemptFor(final ? 'final' : 'downsell', fresh, cartReturn?.token, view.subdomain, charged.currency);
     try {
-      const charged = charge(final ? downsell.finalPrice : downsell.price);
-      const result = await start({ subdomain: view.subdomain, upsellProductIds: [], ...attemptArgs(attempt), via, downsell: true, finalDownsell: final, elements: true, origin, currency: charged.currency, deviceType: detectDeviceType(), ...countryArgs(), ...metaArgs(view.store), ...attributionArgs(view.subdomain), ...(origin==='quiz'?{quizToken:readQuizToken(view.subdomain)}:{}) });
+      const result = await startCart(start, attempt, { subdomain: view.subdomain, upsellProductIds: [], ...attemptArgs(attempt), via, downsell: true, finalDownsell: final, elements: true, origin, currency: charged.currency, deviceType: detectDeviceType(), ...countryArgs(), ...metaArgs(view.store), ...(cartReturn ? { returnToken: cartReturn.token } : {
+        landingBriefId: state?.landingBriefId, ...attributionArgs(view.subdomain),
+        ...(origin === 'quiz' ? { quizToken: readQuizToken(view.subdomain) } : {}),
+      }) });
       trackInitiateCheckout(store.metaPixelIds, store.id, pixelAmount(result.total, result.currency));
       setPayment(result);
     } catch (failure) { attempt.failed = true; setError(postLabels(view.content, view.store?.language).startError); }
     finally { setBusy(false); }
   }
 
-  return <DownsellOfferView view={view} origin={origin} payment={payment} busy={busy} error={error} onPay={pay} initialBuyer={quizContact ?? undefined} />;
+  return <DownsellOfferView view={view} origin={origin} payment={payment} busy={busy} error={error} onPay={pay} initialBuyer={cartReturn?.view.buyer ?? state?.buyer ?? quizContact ?? undefined} initialFinal={cartReturn?.view.finalDownsell} restored={Boolean(cartReturn)} changed={cartReturn?.view.changed} />;
 }
 
-export function DownsellOfferView({ view, origin = 'direct', payment, busy = false, error = '', onPay, initialBuyer, preview = false, previewFinal = false, onPreviewPay, onPreviewLeave }) {
+function ReturnNotice({ language, ended, changed }) {
+  const copy = recoveryCopy(language);
+  return <p role="status" className="bg-card px-5 py-3 text-center text-sm font-medium">{ended ? <>{copy.ended} </> : changed ? <>{copy.changed} </> : null}{copy.review}</p>;
+}
+
+// Two different base prices can round to the same payable amount in the visitor's currency.
+const lowersCharge = (before, after) => before.currency === after.currency && before.total > after.total;
+
+function OfferPrice({ original, price, checkout, prices }) {
+  const { money, totalLabel, charge } = prices;
+  const discounted = lowersCharge(charge(original), charge(price));
+  return <div className="offer-intro-price">
+    {discounted && <del>{money(original)}</del>}
+    <strong><span className="sr-only">{checkout.total} </span>{totalLabel(price)}</strong>
+    {discounted && <span className="main-saving">{checkoutText(checkout, 'savings', { importe: money.minus(original, price) })}</span>}
+  </div>;
+}
+
+export function DownsellOfferView({ view, initialFinal = false, restored = false, changed = false, origin = 'direct', payment, busy = false, error = '', onPay, initialBuyer, preview = false, previewFinal = false, onPreviewPay, onPreviewLeave }) {
   const { offer, store, downsell } = view;
   const copy = backPopupConfig(view);
   const checkout = checkoutConfig(view);
   const labels = postLabels(view.content, store.language);
-  const { money, totalLabel, charge } = useVisitorPrices(view, { enabled: !preview });
-  const { timeLeft } = useSimulatedCheckoutSignals(`${view.subdomain}:oferta`, { preview });
+  const prices = useVisitorPrices(view, { enabled: !preview });
+  const { money, totalLabel, charge, settled } = prices;
   const navigate = useNavigate();
-  const [accepted, setAccepted] = useState(false);
+  const [acceptedFinal, setAcceptedFinal] = useState(null);
   const [finalOpen, setFinalOpen] = useState(previewFinal);
-  const [useFinal, setUseFinal] = useState(false);
+  const [failedCover, setFailedCover] = useState(null);
+  const heading = useRef(null);
+  const decline = useRef(null);
+  const failure = useRef(null);
+  const paying = Boolean(payment || (preview && acceptedFinal !== null));
+  // A second tab may unlock the final price while this invitation is open.
+  // Once payment starts keep the tier that belongs to that specific session.
+  const useFinal = paying ? (acceptedFinal ?? initialFinal) : (initialFinal || acceptedFinal === true);
+
+  useLayoutEffect(() => {
+    const title = heading.current;
+    if (!title) return;
+    title.ownerDocument.defaultView.scrollTo({ top: 0, behavior: 'instant' });
+    if (paying) title.focus({ preventScroll: true });
+  }, [paying]);
+  useLayoutEffect(() => {
+    if (error) failure.current?.focus();
+  }, [error]);
+
   if (!downsell) return <p className="p-6">Activá el descuento del producto principal para ver esta oferta. No se inventa un precio en la vista previa.</p>;
   const price = useFinal ? downsell.finalPrice : downsell.price;
   const percent = useFinal ? downsell.finalPercent : downsell.percent;
-  const canImprove = downsell.finalPrice < downsell.price;
+  const current = charge(price);
+  const discounted = lowersCharge(charge(offer.main.price), current);
+  const canImprove = !useFinal && lowersCharge(current, charge(downsell.finalPrice));
+  const canPay = settled && !busy && (preview || Boolean(stripeKey));
+  const main = offerProductText(offer.main);
+  const cover = offer.main.coverUrl !== failedCover && offer.main.coverUrl;
+  const coverImage = cover && <img src={cover} alt="" onError={() => setFailedCover(cover)} />;
+  const bonuses = offer.bonuses.length;
+  const extrasNotice = (restored || offer.upsells.length > 0) && <p className="text-sm">{copy.pageSubtitle}</p>;
+  const bonusLabel = checkoutText(checkout, bonuses === 1 ? 'oneBonus' : 'manyBonuses', { cantidad: bonuses });
+  const guarantee = checkoutGuarantee(checkout, view.content?.guarantee);
+  const theme = purchaseTheme(view.content?.style?.accentColor);
+  const back = backPath(view, origin);
   const leave = () => {
     setFinalOpen(false);
     if (preview) onPreviewLeave?.();
-    else navigate(backPath(view, origin) ?? '../checkout');
+    else navigate(back ?? '../checkout');
   };
-  function accept(final) {
-    setUseFinal(final);
+  function dismiss() {
     setFinalOpen(false);
-    if (preview) setAccepted(true);
-    else onPay(final);
+    if (preview) decline.current?.focus({ preventScroll: true });
   }
-  const mainText = offerProductText(offer.main, view.content);
-  const finalCard = <PostPurchaseOfferCard
-    offer={{ ...offer.main, name: mainText.name, finalPrice: downsell.finalPrice, finalPercent: downsell.finalPercent,
-      content: { language: store.language, postLabels: labels, postOptions: { showPaymentNote: false }, postPurchase: {
-        finalTitle: copy.finalTitle, finalCtaText: copy.finalAccept, declineText: copy.finalDecline,
-        finalText: purchaseText(copy, 'finalDiscountText', {
-          porcentaje: downsell.percent, porcentajeFinal: downsell.finalPercent, producto: mainText.name,
-        }),
-      } } }}
-    currency={store.currency} money={money} stage="final" editorSection="popupBack" preview={preview} canPurchase={preview || Boolean(stripeKey)}
-    Title={preview ? undefined : DialogTitle} Description={preview ? undefined : DialogDescription}
-    onAccept={() => accept(true)} onDecline={leave} />;
-  const theme = purchaseTheme(view.content?.style?.accentColor);
-  return <div className="offer-page min-h-screen bg-muted/40 break-words" style={theme}>
-    <header className="border-b bg-card"><div className="mx-auto flex max-w-xl items-center gap-2 px-5 py-4 text-sm font-semibold sm:px-6">
-      <LockKeyhole className="size-4 text-primary" aria-hidden="true" />{checkout.secure}
-      {backPath(view, origin) && <Link onClick={event => { if (preview) event.preventDefault(); }} to={backPath(view, origin)} className="ml-auto font-normal text-muted-foreground underline underline-offset-4 hover:text-foreground">{checkout.back}</Link>}
-    </div></header>
-    <main className="mx-auto max-w-xl space-y-6 px-5 py-8 sm:px-6">
-      <div className="space-y-3 text-center">
-        <h1 className="text-3xl font-semibold tracking-tight">{copy.pageTitle}</h1>
-        <p className="leading-7 text-muted-foreground">{copy.pageSubtitle}</p>
-      </div>
-      {downsell.videoUrl && videoSource(downsell.videoUrl) && <Video key={downsell.videoUrl} video={{ enabled: true, url: downsell.videoUrl, title: '' }} autoPlay language={store.language} editKey="popupBack" labels={labels} preview={preview} />}
-      <CheckoutOfferTimer timeLeft={checkout.showTimer ? timeLeft : null} label={defaultTexts('promotion', view.store.language).timerLabel} />
-      <section className="overflow-hidden rounded-xl border bg-card" aria-label={copy.offerLabel}>
-        <div className="space-y-4 p-5">
-          <div className="flex gap-4">
-            <Thumb src={offer.main.coverUrl} name={mainText.name} className="h-24 w-20" />
-            <div className="min-w-0 flex-1 space-y-2">
-              <h2 className="leading-snug font-semibold">{mainText.name}</h2>
-              <p className="flex flex-wrap items-baseline gap-x-2">
-                <del className="text-sm text-muted-foreground">{money(offer.main.price)}</del>
-                <strong className="text-xl text-primary">{money(price)}</strong>
-                <span className="text-sm font-semibold text-primary">{purchaseText(copy, 'savings', { porcentaje: percent })}</span>
-              </p>
-              {mainText.description && <p className="line-clamp-3 text-sm leading-6 text-muted-foreground">{mainText.description}</p>}
-            </div>
-          </div>
-          {offer.bonuses.length > 0 && <div className="space-y-2">
-            <p className="flex items-center gap-2 text-sm font-semibold"><Gift className="size-4 text-primary" aria-hidden="true" />{copy.bonuses}</p>
-            <ul className="space-y-2">{offer.bonuses.map(bonus => <li key={bonus.productId} className="flex items-center gap-3 text-sm text-muted-foreground">
-              <span className="min-w-0 flex-1 truncate">{offerProductText(bonus, view.content).name}</span>{bonus.referenceValue > 0 && <del className="whitespace-nowrap">{money(bonus.referenceValue)}</del>}<Badge>{checkout.free}</Badge>
-            </li>)}</ul>
-          </div>}
-          {(payment || accepted) && <p role="status" className="text-sm font-semibold checkout-positive">{purchaseText(copy, 'promoApplied', { codigo: 'ATENEO_DISC' })}</p>}
-          <dl className="space-y-2 border-t pt-4 text-sm">
-            <div className="flex justify-between gap-4"><dt className="text-muted-foreground">{copy.subtotal}</dt><dd>{money(offer.main.price)}</dd></div>
-            <div className="flex justify-between gap-4"><dt className="text-muted-foreground">{copy.discount}</dt><dd className="font-semibold text-primary">-{money.minus(offer.main.price, price)}</dd></div>
-            <div className="flex items-end justify-between gap-4"><dt className="text-muted-foreground">{checkout.total}</dt><dd className="text-2xl font-semibold">{totalLabel(price)}</dd></div>
-          </dl>
+  function accept(atFinalPrice) {
+    setAcceptedFinal(atFinalPrice);
+    setFinalOpen(false);
+    if (!preview) onPay(atFinalPrice);
+  }
+
+  const priceProps = { original: offer.main.price, checkout, prices };
+  const Title = preview ? PlainTitle : DialogTitle;
+  const Description = preview ? PlainDescription : DialogDescription;
+  const finalCard = <div className="offer-intro main-upgrade">
+    <header>
+      <p className="main-discount">{purchaseText(labels, 'discount', { porcentaje: downsell.finalPercent })}</p>
+      <Title>{copy.finalTitle}</Title>
+    </header>
+    <Description>{purchaseText(copy, 'finalDiscountText', {
+      porcentaje: downsell.percent, porcentajeFinal: downsell.finalPercent, producto: main.name,
+    })}</Description>
+    <OfferPrice {...priceProps} price={downsell.finalPrice} />
+    <div className="offer-actions grid">
+      <Button type="button" className="wheel-action" onClick={() => accept(true)} disabled={!canPay}>{copy.finalAccept}<ArrowRight aria-hidden="true" /></Button>
+      <Button type="button" variant="ghost" className="h-auto min-h-11 whitespace-normal" onClick={leave}>{copy.finalDecline}</Button>
+    </div>
+  </div>;
+
+  return <div className="offer-page main-offer" style={theme}>
+    {paying ? <main className="main-payment">
+      <div className="post-payment-summary">
+        {coverImage}
+        <div>
+          <h1 ref={heading} tabIndex={-1}>{main.name}</h1>
+          {bonuses > 0 && <p className="text-sm">{bonusLabel}</p>}
+          {extrasNotice}
+          <OfferPrice {...priceProps} price={price} />
         </div>
-      </section>
-      {preview && accepted ? <CheckoutPaymentPreview copy={checkout} session totalLabel={totalLabel(price)} onPay={onPreviewPay && (() => onPreviewPay(price))} /> : payment ? <SessionPayment metaCapi={store.metaCapi} pixelIds={store.metaPixelIds} flow={store.id} copy={checkout} accentColor={view.content?.style?.accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={() => onPay(useFinal, true)} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} askContact initialBuyer={initialBuyer} /> : <div className="space-y-3">
-        {!preview && !stripeKey && <Alert><AlertDescription>{checkout.unavailable}</AlertDescription></Alert>}
-        <ErrorAlert>{error}</ErrorAlert>
-        <Button size="lg" className="h-auto min-h-14 w-full whitespace-normal py-3 text-base" onClick={() => accept(useFinal)} disabled={busy || (!preview && !stripeKey)}>
-          {busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}{busy ? labels.preparing : copy.cta}
-        </Button>
-        <Button type="button" variant="ghost" className="w-full" disabled={busy} onClick={canImprove && !useFinal ? () => setFinalOpen(true) : leave}>{copy.pageDecline}</Button>
-      </div>}
-      <p className="flex justify-center gap-1.5 text-xs text-muted-foreground"><LockKeyhole className="size-3.5" aria-hidden="true" />{checkout.secure}</p>
-    </main>
+      </div>
+      {restored && <ReturnNotice language={store.language} changed={changed} />}
+      {preview ? <CheckoutPaymentPreview copy={checkout} session totalLabel={totalLabel(price)} onPay={onPreviewPay && (() => onPreviewPay(price))} />
+        : <SessionPayment metaCapi={store.metaCapi} pixelIds={store.metaPixelIds} flow={store.id} copy={checkout}
+            accentColor={view.content?.style?.accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret}
+            sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={() => onPay(useFinal, true)}
+            total={current.total} currency={current.currency} totalLabel={totalLabel(price)} askContact initialBuyer={initialBuyer} />}
+    </main> : <main className="offer-dialog main-invitation" aria-label={copy.pageTitle}>
+      <div className="offer-intro">
+        <div className="offer-intro-body" tabIndex={0} role="region" aria-label={copy.offerLabel}>
+          <header>
+            {restored && <ReturnNotice language={store.language} changed={changed} />}
+            <h1 ref={heading}>
+              {discounted && <span className="main-discount">{purchaseText(labels, 'discount', { porcentaje: percent })}</span>}
+              {main.name}
+            </h1>
+          </header>
+          {downsell.videoUrl && videoSource(downsell.videoUrl)
+            ? <Video key={downsell.videoUrl} video={{ enabled: true, url: downsell.videoUrl, title: '' }} language={store.language} editKey="popupBack" labels={labels} preview={preview} />
+            : coverImage && <div className="offer-intro-cover">{coverImage}</div>}
+          <div className="offer-intro-details">
+            {main.description && <p>{main.description}</p>}
+            {bonuses > 0 && <section>
+              <h2><Gift aria-hidden="true" />{bonusLabel}</h2>
+              <ul>{offer.bonuses.map(bonus => <li key={bonus.productId}>
+                <Check aria-hidden="true" /><span>{offerProductText(bonus).name}</span>
+                {bonus.referenceValue > 0 && <del>{money(bonus.referenceValue)}</del>}
+              </li>)}</ul>
+            </section>}
+            {extrasNotice}
+          </div>
+        </div>
+        <div className="offer-intro-decision">
+          <OfferPrice {...priceProps} price={price} />
+          <div className="offer-actions grid">
+            {!preview && !stripeKey && <Alert><AlertDescription>{checkout.unavailable}</AlertDescription></Alert>}
+            {error && <div ref={failure} tabIndex={-1}><ErrorAlert>{error}</ErrorAlert></div>}
+            <Button type="button" className="wheel-action" onClick={() => accept(useFinal)} disabled={!canPay}>
+              {busy || !settled ? <><LoaderCircle className="animate-spin" aria-hidden="true" />{labels.preparing}</> :
+                <>{discounted ? copy.cta : checkout.renew}<ArrowRight aria-hidden="true" /></>}
+            </Button>
+            {checkout.showTrust && <p className="main-trust">
+              <span><LockKeyhole aria-hidden="true" />{checkout.secure}</span>
+              {guarantee && <span><ShieldCheck aria-hidden="true" />{guarantee}</span>}
+            </p>}
+            <Button ref={decline} type="button" variant="ghost" className="h-auto min-h-11 whitespace-normal" disabled={busy || !settled}
+              onClick={canImprove ? () => setFinalOpen(true) : leave}>{copy.pageDecline}</Button>
+          </div>
+        </div>
+      </div>
+    </main>}
+    {back && <Link onClick={event => { if (preview) { event.preventDefault(); onPreviewLeave?.(); } }} to={back}>{checkout.back}</Link>}
     {finalOpen && canImprove && (preview
-      ? <PreviewDialog aria-label={copy.finalTitle} closeLabel={copy.close} onDismiss={leave} className="offer-dialog" style={theme}>{finalCard}</PreviewDialog>
-      : <Dialog open onOpenChange={next => { if (!next) leave(); }}>
-          <DialogContent closeLabel={copy.close} className="offer-dialog" style={theme}>{finalCard}</DialogContent>
+      ? <PreviewDialog aria-label={copy.finalTitle} closeLabel={copy.close} onDismiss={dismiss} className="offer-dialog main-final" style={theme}>{finalCard}</PreviewDialog>
+      : <Dialog open onOpenChange={next => { if (!next) dismiss(); }}>
+          <DialogContent closeLabel={copy.close} className="offer-dialog main-final" style={theme} onCloseAutoFocus={event => {
+            event.preventDefault();
+            if (!failure.current) decline.current?.focus({ preventScroll: true });
+          }}>{finalCard}</DialogContent>
         </Dialog>)}
   </div>;
 }
@@ -452,6 +542,7 @@ function PurchaseThankYou({ sessionId, via, subdomain, fromEmail }) {
   const presentation = delivery?.presentation ?? { accentColor: context?.content?.style?.accentColor, ...context?.content?.footer, language: context?.store?.language ?? '' };
   useStoreDocument({ language: presentation.language, title: presentation.brandName || delivery?.storeName || context?.store?.name });
   const paid = delivery?.status === 'paid';
+  useEmailClick(subdomain, 'post', !preview && paid && phase === 'done' && Boolean(delivery.postPurchaseOffer));
   const deliveries = delivery?.deliveries ?? [];
   const product = delivery?.items?.find(item => item.role === 'main') ?? delivery?.items?.[0];
   const cover = deliveries.find(link => link.role === 'main' && link.coverUrl)?.coverUrl ?? deliveries.find(link => link.coverUrl)?.coverUrl ?? '';

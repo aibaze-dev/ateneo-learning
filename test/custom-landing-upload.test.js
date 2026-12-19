@@ -38,10 +38,14 @@ describe('the direct upload of a custom landing', () => {
     const f = await fixture();
     await f.send(HTML);
     await f.admin.mutation(api.custom_landings.publish, { storeId: f.storeId });
+    const liveBrief = (await f.t.query(api.storefront.getHome, { subdomain: 'guide' })).landingBriefId;
+    expect(liveBrief).toBeTruthy();
     const next = HTML.replace('Guía', 'Guía nueva');
     expect(await (await f.send(next)).json()).toMatchObject({ ok: true, live: true, pending: true });
     expect(await f.editor()).toMatchObject({ html: next, live: true, pending: true });
     expect(await f.t.query(api.storefront.getHome, { subdomain: 'guide' })).toMatchObject({ html: HTML });
+    expect((await f.t.query(api.storefront.getHome, { subdomain: 'guide' })).landingBriefId).toBe(liveBrief);
+    expect(await f.t.run(ctx => ctx.db.query('landingBriefs').collect())).toHaveLength(1);
     // The same file again is not a change.
     expect(await (await f.send(HTML)).json()).toMatchObject({ ok: true, live: true, pending: false });
   });

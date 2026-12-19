@@ -143,6 +143,17 @@ it('puts checkout extras between the card and pay button, outside the summary', 
   expect(renderCheckout({ ...view.offer, upsells: [] })).not.toContain('checkout-extras');
 });
 
+it('explains an ended email promotion without continuing to count it down', async () => {
+  const { CheckoutView } = await import('../src/storefront/CheckoutPages.jsx');
+  const renderReturn = ended => renderToStaticMarkup(createElement(MemoryRouter, null,
+    createElement(CheckoutView, { preview: true, view, cartReturn: { view: { ended } } })));
+  expect(renderReturn(false)).toContain('La oferta termina en');
+  const ended = renderReturn(true);
+  expect(ended).toContain('Esta promoción terminó');
+  expect(ended).not.toContain('La oferta termina en');
+  expect(ended).toContain('checkout-pay');
+});
+
 describe('the simulated post-purchase journey', () => {
   it('keeps the first offer, the confirmation and the wheel separate', () => {
     const celebration = previewOf({ state: 'celebration' });

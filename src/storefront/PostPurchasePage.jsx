@@ -6,13 +6,14 @@ import { Button } from '@/components/ui/button';
 import { buyerAmount } from '../../shared/currencies.js';
 import { postLabels, postOptions, purchaseText, wheelCopy } from '../../shared/purchase-copy.js';
 import { postPurchaseContent, videoSource } from '../../shared/post-purchase.js';
+import { onVisible } from './useEmailReturn.js';
 import { stripeKey } from './CheckoutPayment.jsx';
 import PostPurchaseModal from './PostPurchaseModal.jsx';
 import PostPurchaseWheel from './PostPurchaseWheel.jsx';
 import { Video } from './PurchaseVideo.jsx';
 import { usePreviewSection } from './PreviewEditing.jsx';
 import { useVisitorPrices } from './visitor-prices.js';
-import { canSpin, openingStage, postPurchaseStage, unlockedStage } from './post-purchase-funnel.js';
+import { canSpin, openingModal, postPurchaseStage, unlockedStage } from './post-purchase-funnel.js';
 
 // Whether `ref`'s element is out of sight, to repeat it in the bar. Seen until the browser says
 // otherwise, so the bar never flashes over a button already on screen.
@@ -128,9 +129,26 @@ export default function PostPurchaseOffer({ offer, pixelIds, flow, sessionId, vi
   const current = testSpun ? { ...offer, stage: 'downsell' } : offer;
   // The server unlocks the price before the wheel stops: the page waits for it.
   const [spinning, setSpinning] = useState(false);
-  const [modal, setModal] = useState(() => { const stage = openingStage(offer, fromEmail); return { open: Boolean(stage), stage: stage ?? unlockedStage(offer), pay: false }; });
+  const [modal, setModal] = useState(() => openingModal(offer, fromEmail && !test));
+  const viewed = useMutation(api.postPurchase.viewed);
+  const [visible, setVisible] = useState(false);
+  const shown = useRef(false);
   // The wheel comes out when the buyer closes the first modal, and stays.
   const [wheelOut, setWheelOut] = useState(!modal.open);
+  useEffect(() => {
+    if (test || !ready || !sessionId || shown.current) return;
+    return onVisible(() => {
+      shown.current = true;
+      // The discount may have improved while the tab was in the background.
+      if (fromEmail) {
+        const next = openingModal(offer, true);
+        setModal(next);
+        setWheelOut(!next.open);
+      }
+      setVisible(true);
+      viewed({ sessionId }).catch(() => {});
+    });
+  }, [sessionId, ready, test, viewed, offer, fromEmail]);
   const wheelTitle = useRef(null);
   const videoPosition = useRef(null);
   const bringWheel = useRef(false);
@@ -158,6 +176,6 @@ export default function PostPurchaseOffer({ offer, pixelIds, flow, sessionId, vi
   return <>
     <PostPurchasePitch offer={current} currency={offer.currency} money={money} stage={stage} videoPosition={videoPosition} showVideo={wheelOut} showWheel={wheelOut && (spinning || canSpin(current))} canPurchase={canPurchase} busy={spinning}
       onAccept={() => setModal({ open: true, stage, pay: true })} wheelTitle={wheelTitle} {...wheel} onWon={() => {}} />
-    {ready && <PostPurchaseModal pixelIds={pixelIds} flow={flow} videoPosition={videoPosition} offer={current} sessionId={sessionId} via={via} paid={paid} accentColor={accentColor} fromEmail={fromEmail} canPurchase={canPurchase} modal={modal} onModal={changeModal} onClosed={showWheel} spinning={spinning} {...wheel} />}
+    {ready && (test || visible) && <PostPurchaseModal pixelIds={pixelIds} flow={flow} videoPosition={videoPosition} offer={current} sessionId={sessionId} via={via} paid={paid} accentColor={accentColor} fromEmail={fromEmail} canPurchase={canPurchase} modal={modal} onModal={changeModal} onClosed={showWheel} spinning={spinning} {...wheel} />}
   </>;
 }
