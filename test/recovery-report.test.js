@@ -18,6 +18,17 @@ describe('email performance', () => {
     expect(recoveredAmounts({}, { currency: 'USD', amount: 1500 }).usd).toBe(1500);
   });
 
+  it('keeps the latest named order independently of market response order and later anonymous clicks', () => {
+    const first = { ...send, type: 'sequence', name: 'Ana', at: 1 };
+    const second = { ...first, orderId: 'later', name: 'Ana López', at: 2 };
+    const click = { ...send, type: 'click', at: 3 };
+    for (const rows of [[first, click, second], [second, first, click], [first, second, click]]) {
+      const report = recoveryReport('cart');
+      for (const row of rows) report.addPage([row]);
+      expect(report.finish().rows[0]).toMatchObject({ name: 'Ana López', at: 3 });
+    }
+  });
+
   it('keeps a fully refunded charge visible, excluding it from conversion and net revenue', () => {
     const report = recoveryReport('cart');
     report.addPage([send, { ...payment, usd: 0, refunded: payment.amount }]);
@@ -124,7 +135,7 @@ it('ties post sales to their parent and shows a combined email only once, includ
   const data = report.finish();
   expect(data.total).toMatchObject({ sent: 1, recipients: 1, clicks: 1, attributed: 2000, conversion: 1 });
   expect(data.funnel).toMatchObject({ viewed: 1, spun: 1, paymentStarted: 1, eligible: 1, paid: 1, direct: 0 });
-  expect(data.rows[0].orders).toEqual([orderId]);
+  expect(data.rows[0].orders.map(order => order.orderId)).toEqual([orderId]);
   const detail = await admin.query(api.recovery_report.detail, { ...scope, orderId });
   expect(detail.emails.find(row => row.step === 2)).toMatchObject({ includesHelp: true, status: 'sent' });
   expect(detail.emails.find(row => row.step === 5)).toMatchObject({ error: 'combined', status: 'skipped' });

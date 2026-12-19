@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DIRECT_CHECKOUT_ID, OFFER_SECTIONS, STORE_SECTIONS, directCheckoutPath, globalAnalyticsPath, globalPath, languagesPath, marketSearch,
+  DIRECT_CHECKOUT_ID, OFFER_SECTIONS, STORE_SECTIONS, directCheckoutPath, globalAnalyticsPath, globalPath, globalRecoveryPath, languagesPath, marketSearch,
   newOfferPath, newProductPath, offerCheckoutPath, offerLanguagesPath, offerPath, offerSectionPath, offersPath, panelPath, panelRoute,
   productPath, productsPath, storePath, storeSectionPath, storeSwitchPath, storesPath,
 } from '../src/lib/panel-routes.js';
@@ -23,8 +23,8 @@ describe('switching store context', () => {
 // The addresses are bookmarked and linked from emails: a helper may be renamed, its URL may not.
 describe('the addresses of the panel', () => {
   it('keeps the global screens', () => {
-    expect([panelPath, globalPath, globalAnalyticsPath, languagesPath, offersPath, newOfferPath, storesPath])
-      .toEqual(['/panel', '/panel/global', '/panel/global/analiticas', '/panel/idiomas', '/panel/ofertas', '/panel/ofertas/nueva', '/panel/tiendas']);
+    expect([panelPath, globalPath, globalAnalyticsPath, globalRecoveryPath, languagesPath, offersPath, newOfferPath, storesPath])
+      .toEqual(['/panel', '/panel/global', '/panel/global/analiticas', '/panel/global/recuperacion', '/panel/idiomas', '/panel/ofertas', '/panel/ofertas/nueva', '/panel/tiendas']);
   });
 
   it('keeps the sections of an offer and of a market', () => {
@@ -59,6 +59,7 @@ describe('the addresses of the panel', () => {
 
   it('declares the routes relative to where the panel is mounted', () => {
     expect(panelRoute(globalAnalyticsPath)).toBe('global/analiticas');
+    expect(panelRoute(globalRecoveryPath)).toBe('global/recuperacion');
     expect(panelRoute(offerSectionPath(':offerId', OFFER_SECTIONS.settings))).toBe('ofertas/:offerId/configuracion');
     expect(panelRoute(productPath(':offerId', ':productId'))).toBe('ofertas/:offerId/productos/:productId');
     expect(panelRoute(storeSectionPath(':storeId'))).toBe('tiendas/:storeId');

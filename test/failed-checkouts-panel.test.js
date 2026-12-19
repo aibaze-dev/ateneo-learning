@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { InternalThemeProvider } from '../src/components/InternalTheme.jsx';
 import { PanelContext } from '../src/panel/PanelContext.jsx';
 import { emailState } from '../src/panel/sales/recovery-status.js';
-import { formatMoney, formatRate } from '../src/lib/format.js';
+import { formatDate, formatMoney, formatRate } from '../src/lib/format.js';
 import { recoveryErrorsPath } from '../src/lib/panel-routes.js';
 import { api } from '../src/lib/api.js';
 import { startOfDate } from '../shared/analytics.js';
@@ -86,6 +86,89 @@ describe('Recuperación de ventas', () => {
     await act(async () => root.unmount());
     document.body.replaceChildren();
     vi.unstubAllGlobals();
+  });
+
+  const offers = [
+    { _id: 'one', name: 'Cocina', stores: [{ _id: 'es', language: 'es' }, { _id: 'fr', language: 'fr' }] },
+    { _id: 'two', name: 'Yoga', stores: [{ _id: 'en', language: 'en' }] },
+    { _id: 'empty', name: 'Sin mercados', stores: [] },
+  ];
+  const stores = offers.flatMap(offer => offer.stores.map(store => ({
+    ...store, offerId: offer._id, label: offer.name + ' · ' + store.language.toUpperCase(),
+  })));
+  const Global = () => createElement(RecoveryPage, { offers, stores });
+  const selectOffer = id => act(async () => {
+    const select = document.querySelector('select:not(#recovery-period)');
+    select.value = id;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+
+  it('counts a shared recipient once across markets, preserves each payment and loads each detail from its own market', async () => {
+    client.query.mockImplementation(async (_, { flow, series, storeId }) =>
+      response(facts[flow][series].map(row => ({
+        ...row, orderId: storeId + '-order', id: storeId + '-payment', emailId: storeId + row.emailId,
+      }))));
+    await render(null, '/global/recuperacion', Global);
+    expect(contents()).toContain('Todas (1)');
+    expect(contents()).toContain('1 de 1 destinatario');
+    expect(contents()).toContain(formatMoney(4500, 'USD'));
+    expect(new Set(client.query.mock.calls.map(([, args]) => args.through)).size).toBe(1);
+    expect(detail).not.toHaveBeenCalled();
+    await click('ana@example.com');
+    for (const storeId of ['es', 'fr', 'en']) {
+      expect(detail).toHaveBeenCalledWith(api.recovery.detail, { flow: 'cart', storeId, orderId: storeId + '-order' });
+    }
+    const dialog = document.querySelector('[role=dialog]').textContent;
+    expect(dialog).toContain('Cocina · ES');
+    expect(dialog).toContain('Yoga · EN');
+    await click('Cerrar');
+    client.query.mockClear();
+    await selectOffer('one');
+    expect(contents()).toContain(formatMoney(3000, 'USD'));
+    expect(contents()).not.toContain('Yoga · EN');
+    await click('Post-compra');
+    expect(contents()).toContain(formatMoney(1500, 'USD'));
+    expect(new Set(client.query.mock.calls.map(([, args]) => args.storeId))).toEqual(new Set(['es', 'fr']));
+    client.query.mockClear();
+    await selectOffer('empty');
+    expect(contents()).toContain('Sin mercados para consultar');
+    expect(client.query).not.toHaveBeenCalled();
+  });
+
+  it('shows the selected step, time and market even when another offer sends sooner', async () => {
+    client.query.mockImplementation(async (_, { series, storeId }) => {
+      if (series !== 'sequence' || storeId === 'fr') return response([]);
+      const early = storeId === 'es';
+      return response([{ ...facts.cart.sequence[0], orderId: storeId, states: [
+        { step: early ? 4 : 5, state: 'scheduled', dueAt: now + (early ? 6 : 72) * HOUR },
+      ] }]);
+    });
+    await render(null, '/global/recuperacion', Global);
+    const person = () => button('ana@example.com').textContent;
+    expect(person()).toContain('2 pendientes');
+    expect(person()).toContain('Cocina · ES');
+    await click('Ver pendientes de 72 h (1)');
+    expect(person()).toContain('1 pendiente');
+    expect(person()).toContain(formatDate(now + 72 * HOUR));
+    expect(person()).toContain('Yoga · EN');
+    expect(person()).not.toContain('Cocina · ES');
+    await click('ana@example.com');
+    expect(detail.mock.calls[0][1].storeId).toBe('en');
+    await click('Cerrar');
+    await click('Quitar filtro de paso');
+    expect(person()).toContain(formatDate(now + 6 * HOUR));
+  });
+
+  it('never presents partial totals when one of the selected markets fails', async () => {
+    client.query.mockImplementation(async (_, { flow, series, storeId }) => {
+      if (storeId === 'en') throw new Error('private');
+      return response(facts[flow][series]);
+    });
+    await render(null, '/global/recuperacion', Global);
+    expect(contents()).toContain('No se pudo cargar el informe completo');
+    expect(contents()).not.toContain('ana@example.com');
+    await selectOffer('one');
+    expect(contents()).toContain('ana@example.com');
   });
 
   it('filters actual pending sends by person and step, excluding untriggered payment help', async () => {
@@ -214,9 +297,20 @@ describe('Recuperación de ventas', () => {
     });
     expect(client.query.mock.calls.at(-1)[1].from).toBe(0);
     expect(contents()).toContain('sin equivalente en USD');
+    expect(document.querySelector('[aria-label="Resumen del período"] strong').textContent).toBe('Falta valor en USD');
     expect(contents()).toContain('1 de prueba y 1 en revisión');
     expect(contents()).toContain('Sin destinatarios');
     expect(contents()).not.toContain(formatMoney(1500, 'USD'));
+  });
+
+  it('combines only known net credits and marks the summary and affected group as partial', async () => {
+    const paid = facts.cart.payment[0];
+    facts.cart.payment.push({ ...paid, id: 'two', kind: 'assisted', usd: 1200 }, { ...paid, id: 'three', usd: null });
+    await render();
+    const summary = document.querySelector('[aria-label="Resumen del período"]');
+    expect(summary.textContent).toContain(formatMoney(2700, 'USD') + ' · Parcial');
+    expect(button('Ver cobros · Atribuidos · Carritos').textContent).toContain('Parcial');
+    expect(button('Ver cobros · Asistidos · Carritos').textContent).not.toContain('Parcial');
   });
 
   it('uses inclusive business dates for past activity but marks overdue jobs by their current state', async () => {

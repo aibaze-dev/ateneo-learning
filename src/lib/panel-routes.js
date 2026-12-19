@@ -6,6 +6,7 @@ export const panelPath = '/panel';
 // The screens that belong to no offer.
 export const globalPath = `${panelPath}/global`;
 export const globalAnalyticsPath = `${globalPath}/analiticas`;
+export const globalRecoveryPath = `${globalPath}/recuperacion`;
 export const languagesPath = `${panelPath}/idiomas`;
 export const offersPath = `${panelPath}/ofertas`;
 export const newOfferPath = `${offersPath}/nueva`;

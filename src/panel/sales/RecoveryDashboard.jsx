@@ -1,53 +1,88 @@
 import { useRef, useState } from 'react';
-import { ChevronRight, CircleAlert, CircleCheck, Clock3, LoaderCircle, Ban, Mail, MousePointerClick, Users, ShoppingBag } from 'lucide-react';
+import { ChevronRight, CircleAlert, CircleCheck, Clock3, LoaderCircle, Ban, Mail, MousePointerClick, ChartNoAxesColumn, ArrowUpRight, ShoppingBag } from 'lucide-react';
 import { formatDate, formatNumber, formatRate } from '@/lib/format.js';
 import { EmptyState, ErrorAlert } from '@/components/Field.jsx';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { emailStep } from '../../../shared/email-calendar.js';
 import { EMAIL_STATES } from './recovery-status.js';
-import { CREDIT_DAYS, CREDIT_LABELS, Paginated, PersonDetail, Revenue } from './RecoveryDetail.jsx';
+import { CREDIT_DAYS, CREDIT_LABELS, creditAmount, Paginated, PersonDetail, Revenue } from './RecoveryDetail.jsx';
 
 const count = (value, noun) => `${formatNumber(value)} ${noun}${value === 1 ? '' : 's'}`;
-const conversion = stats => stats.conversion === null ? '—' : formatRate(stats.conversion);
 const ratio = stats => stats.recipients ? `${formatNumber(stats.converted)} de ${formatNumber(stats.recipients)}` : 'Sin destinatarios';
 
-function Metric({ label, icon: Icon, value, note }) {
-  return <div className="min-w-0 bg-card p-4 sm:p-5">
-    <dt className="flex items-center gap-2 text-sm font-medium">
-      <Icon aria-hidden="true" className="size-4 shrink-0 text-primary" />{label}
-    </dt>
-    <dd className="flex min-h-11 items-center text-xl font-semibold tracking-tight tabular-nums [overflow-wrap:anywhere] sm:text-2xl">{value}</dd>
-    <dd className="text-xs leading-5 text-muted-foreground">{note}</dd>
-  </div>;
+const creditColors = { attributed: 'bg-chart-1', assisted: 'bg-chart-2' };
+
+function RevenueSummary({ total, flow }) {
+  const amount = total.attributed + total.assisted;
+  return <section className="dashboard-card flex flex-col p-4 sm:p-5">
+    <h2 className="text-lg font-semibold tracking-tight">Ingresos vinculados a emails</h2>
+    <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
+      <strong className="text-2xl font-semibold tracking-tight text-chart-1 tabular-nums [overflow-wrap:anywhere] sm:text-3xl">
+        {creditAmount(amount, total.payments)}
+      </strong>
+      <span className="text-xs text-muted-foreground">Netos de devoluciones</span>
+    </div>
+    <div aria-hidden="true" className="mt-4 mb-2 flex h-2 overflow-hidden rounded-full bg-muted">
+      {amount > 0 && Object.keys(CREDIT_LABELS).map(kind =>
+        <span key={kind} className={creditColors[kind]} style={{ width: total[kind] / amount * 100 + '%' }} />)}
+    </div>
+    <dl className="mb-3">
+      {Object.entries(CREDIT_LABELS).map(([kind, label]) => {
+        const Icon = kind === 'attributed' ? MousePointerClick : Mail;
+        return <div key={kind} className="flex flex-wrap items-center justify-between gap-x-2 py-1">
+          <dt className="flex items-center gap-2 text-sm font-medium">
+            <span className={'grid size-7 shrink-0 place-items-center rounded-lg ' + (kind === 'attributed' ? 'bg-chart-1/10 text-chart-1' : 'bg-chart-2/10 text-chart-2')}>
+              <Icon aria-hidden="true" size={15} />
+            </span>
+            <span>{label}<span className="block text-xs leading-5 font-normal text-muted-foreground">
+              {kind === 'attributed' ? 'Clic en los últimos ' + CREDIT_DAYS + ' días' : 'Envío sin clic atribuible'}
+            </span></span>
+          </dt>
+          <dd className="max-w-full text-base font-semibold tabular-nums [overflow-wrap:anywhere]">
+            <Revenue kind={kind} stats={total} flow={flow} />
+          </dd>
+        </div>;
+      })}
+    </dl>
+    <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+      <div className="text-sm font-medium">Conversión
+        <p className="text-xs leading-5 font-normal text-muted-foreground">{total.recipients ? `${formatNumber(total.converted)} de ${count(total.recipients, 'destinatario')}` : ratio(total)}</p>
+      </div>
+      <strong className="text-xl font-semibold tabular-nums">{formatRate(total.conversion)}</strong>
+    </div>
+  </section>;
 }
 
-function Summary({ flow, total, funnel }) {
+function Journey({ flow, total, funnel }) {
   const cart = flow === 'cart';
-  const journey = cart
-    ? [['Iniciaron con email', funnel.started], ['Abandonaron', funnel.abandoned], ['Carrito recuperable', funnel.eligible]]
-    : [['Vieron la oferta', funnel.viewed], ['Giraron la ruleta', funnel.spun], ['Iniciaron el pago', funnel.paymentStarted]];
-  journey.push(['Hicieron clic', total.clicks], [cart ? 'Compraron' : 'Compraron el adicional', funnel.paid], ['Sin crédito de email', funnel.direct]);
-  return <section aria-label="Resumen del período" className="rounded-xl border bg-card">
-    <dl className="grid gap-px overflow-hidden rounded-t-xl bg-border min-[400px]:grid-cols-2 xl:grid-cols-4">
-      <Metric label="Atribuidos" icon={MousePointerClick} value={<Revenue kind="attributed" stats={total} flow={flow} />} note={`Netos · Clic en los últimos ${CREDIT_DAYS} días`} />
-      <Metric label="Asistidos" icon={Mail} value={<Revenue kind="assisted" stats={total} flow={flow} />} note="Netos · Envío sin clic atribuible" />
-      <Metric label={cart ? 'Recuperables' : 'Elegibles'} icon={Users} value={formatNumber(funnel.eligible)} note={cart ? 'Personas que iniciaron una secuencia' : 'Compradores con secuencia'} />
-      <Metric label="Conversión" icon={ShoppingBag} value={conversion(total)} note={total.recipients ? `${formatNumber(total.converted)} de ${count(total.recipients, 'destinatario')}` : ratio(total)} />
+  const stages = cart
+    ? [['Iniciaron con email', funnel.started], ['Abandonaron', funnel.abandoned], ['Recuperables', funnel.eligible]]
+    : [['Elegibles', funnel.eligible], ['Vieron la oferta', funnel.viewed], ['Giraron la ruleta', funnel.spun], ['Iniciaron el pago', funnel.paymentStarted]];
+  stages.push(['Hicieron clic', total.clicks], [cart ? 'Compraron' : 'Compraron el adicional', funnel.paid]);
+  const max = Math.max(1, ...stages.map(([, people]) => people));
+  return <section className="dashboard-card flex flex-col p-4 sm:p-5">
+    <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+      <ChartNoAxesColumn size={19} aria-hidden="true" />Recorrido de compra
+    </h2>
+    <p className="mt-1 text-xs leading-5 text-muted-foreground">Personas únicas por email en cada etapa.</p>
+    <dl className="my-4 flex flex-1 flex-col justify-evenly gap-2.5">
+      {stages.map(([label, value], i) => <div key={label} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-sm @[30rem]:grid-cols-[10rem_1fr_auto]">
+        <dt>{label}</dt>
+        <dd className="contents">
+          <span aria-hidden="true" className="order-last col-span-2 h-2 overflow-hidden rounded-full bg-muted @[30rem]:order-none @[30rem]:col-span-1">
+            <span className={'block h-full rounded-full ' + (i === stages.length - 1 ? 'bg-chart-1' : 'bg-chart-2')} style={{ width: value / max * 100 + '%' }} />
+          </span>
+          <span className="min-w-10 text-right font-semibold tabular-nums">{formatNumber(value)}</span>
+        </dd>
+      </div>)}
     </dl>
-    <div className="border-t p-4 sm:p-5">
-      <h2 className="text-lg font-semibold">Recorrido de compra</h2>
-      <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
-        {journey.map(([label, value]) => <div className="flex flex-col-reverse justify-end gap-1" key={label}>
-          <dt className="text-xs leading-5 text-muted-foreground">{label}</dt>
-          <dd className="text-xl font-semibold tabular-nums">{formatNumber(value)}</dd>
-        </div>)}
-      </dl>
-      <p className="mt-4 border-t pt-3 text-xs leading-5 text-muted-foreground">
-        Personas únicas por etapa. {cart ? `${count(funnel.anonymous, 'inicio')} sin contacto fuera del recuento.` : 'Los hitos previos al pago corresponden a las secuencias iniciadas en el período.'}
-        {' '}Cobros excluidos · {formatNumber(funnel.test)} de prueba y {formatNumber(funnel.review)} en revisión.
-      </p>
-    </div>
+    <p className="border-t pt-3 text-xs leading-5 text-muted-foreground">
+      Sin crédito de email · <strong className="text-foreground">{formatNumber(funnel.direct)}</strong>
+      {cart && funnel.anonymous > 0 && ' · ' + count(funnel.anonymous, 'inicio') + ' sin contacto fuera del recuento.'}
+      {!cart && ' · Los hitos previos al pago corresponden a las secuencias iniciadas en el período.'}
+      {(funnel.test > 0 || funnel.review > 0) && <> Cobros excluidos · {formatNumber(funnel.test)} de prueba y {formatNumber(funnel.review)} en revisión.</>}
+    </p>
   </section>;
 }
 
@@ -69,7 +104,7 @@ function Performance({ flow, total, steps }) {
           <th scope="row" className="sticky left-0 bg-card px-3 py-2 text-left text-sm font-semibold whitespace-nowrap">{stats.label ?? 'Total'}</th>
           {[stats.sent, stats.recipients, stats.clicks, stats.buyers].map((value, i) =>
             <TableCell key={i} className="text-right align-middle">{formatNumber(value)}</TableCell>)}
-          <TableCell className="text-right align-middle whitespace-nowrap">{conversion(stats)}
+          <TableCell className="text-right align-middle whitespace-nowrap">{formatRate(stats.conversion)}
             <span className="block text-xs font-normal text-muted-foreground">{ratio(stats)}</span>
           </TableCell>
           {Object.keys(CREDIT_LABELS).map(kind => <TableCell key={kind} className="py-1 text-right align-middle whitespace-nowrap">
@@ -101,17 +136,18 @@ function SequenceCards({ steps, total, showPeople }) {
         <Clock3 aria-hidden="true" />Ver pendientes ({formatNumber(remaining(total.states))})
       </Button>
     </div>
-    <ol className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+    <ol className="grid grid-cols-1 gap-3 @[20rem]:grid-cols-2 @[34rem]:grid-cols-3 @[56rem]:grid-cols-5">
       {steps.map(({ step, label, conditional, states, omissions }, i) => {
         const pending = remaining(states);
-        return <li key={step} className="min-w-0 rounded-xl border bg-card p-3 sm:p-4">
+        return <li key={step} className="dashboard-card p-3 @[40rem]:p-4">
           <div className="text-xs font-medium text-muted-foreground">{conditional ? 'Condicional' : 'Email ' + (i + 1)}</div>
           <h3 className="mt-1 font-semibold">{label}</h3>
           <button type="button" disabled={!pending} onClick={() => showPeople(step)}
             aria-label={'Ver pendientes de ' + label + ' (' + pending + ')'}
-            className="my-2 flex min-h-11 w-full flex-wrap items-baseline gap-x-1.5 text-left text-primary tabular-nums enabled:hover:underline disabled:text-muted-foreground">
+            className="my-2 flex min-h-11 w-full flex-wrap items-center gap-x-1.5 rounded-lg text-left tabular-nums enabled:bg-chart-2/10 enabled:px-2 enabled:hover:bg-chart-2/20 disabled:text-muted-foreground">
             <strong className="text-2xl font-semibold">{formatNumber(pending)}</strong>
             <span className="text-xs font-medium">{pending === 1 ? 'pendiente' : 'pendientes'}</span>
+            {pending > 0 && <ArrowUpRight size={14} className="ml-auto" aria-hidden="true" />}
           </button>
           <dl className="space-y-2 border-t pt-3 text-xs">
             {Object.entries(EMAIL_STATES).map(([id, state]) => {
@@ -135,36 +171,51 @@ function SequenceCards({ steps, total, showPeople }) {
   </section>;
 }
 
-function People({ rows, flow, storeId, failing, filter, setFilter, heading }) {
+function PendingSummary({ jobs, flow }) {
+  const next = jobs[0];
+  return <span className="mt-2 block text-xs leading-5 font-medium">
+    <Clock3 aria-hidden="true" className="mr-1 inline size-3.5" />
+    {count(jobs.length, 'pendiente')} · {emailStep(flow, next.step)?.label}
+    {next.state === 'sending' ? ' · Enviando ahora' : next.dueAt != null && ' · Próximo ' + formatDate(next.dueAt)}
+    {next.market?.label && <span className="block text-muted-foreground">{next.market.label}</span>}
+  </span>;
+}
+
+function People({ rows, flow, failing, filter, setFilter, heading }) {
   const pending = rows.filter(row => row.pending.length);
   const step = typeof filter === 'number' ? emailStep(flow, filter) : null;
-  const visible = step ? pending.filter(row => row.pending.some(job => job.step === step.step))
-    : filter === 'errors' ? failing : filter === 'pending' ? pending : rows;
+  const visible = step ? pending.flatMap(row => {
+    const jobs = row.pending.filter(job => job.step === step.step);
+    return jobs.length ? [{ ...row, pending: jobs }] : [];
+  }) : filter === 'errors' ? failing : filter === 'pending' ? pending : rows;
   return <section className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 ref={heading} tabIndex={-1} className="scroll-mt-28 text-xl font-semibold tracking-tight">Personas</h2>
       <div className="flex flex-wrap gap-1" role="group" aria-label="Filtrar personas">
         {[['all', 'Todas', rows], ['pending', 'Pendientes', pending], ['errors', 'Con error', failing]].map(([id, label, group]) =>
-          <Button key={id} variant={filter === id ? 'secondary' : 'ghost'} aria-pressed={filter === id} onClick={() => setFilter(id)}>
+          <Button key={id} className="min-h-11 px-3" variant={filter === id ? 'secondary' : 'ghost'} aria-pressed={filter === id} onClick={() => setFilter(id)}>
             {label} ({formatNumber(group.length)})
           </Button>)}
       </div>
     </div>
-    {step && <p className="text-sm font-medium">Pendientes de {step.label} · {count(visible.length, 'persona')}</p>}
+    {step && <div className="flex flex-wrap items-center justify-between gap-x-3 rounded-xl bg-muted px-4 py-1 text-sm">
+      <span role="status" className="font-medium">Pendientes de {step.label} · {count(visible.length, 'persona')}</span>
+      <Button variant="ghost" className="h-11 text-xs underline underline-offset-4" onClick={() => setFilter('pending')}>Quitar filtro de paso</Button>
+    </div>}
     {!visible.length ? <EmptyState title={filter === 'errors' ? 'Sin errores' : 'Sin pendientes'}><p>Elegí «Todas» para ver las demás secuencias.</p></EmptyState>
       : <div className="rounded-xl border bg-card">
         <Paginated key={String(filter)} items={visible}>{page => <ul className="divide-y">
           {page.map(row => <li key={row.key}>
-            <PersonDetail row={row} flow={flow} storeId={storeId}>
+            <PersonDetail row={row} flow={flow}>
               <button type="button" className="flex w-full items-center gap-3 rounded-lg p-4 text-left text-sm hover:bg-muted/60">
                 <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
                   <span className="min-w-0 [overflow-wrap:anywhere]">
                     {row.name && <span className="block font-semibold">{row.name}</span>}
                     {row.key}
-                    {row.pending.length > 0 && <span className="mt-1 block text-xs font-medium text-primary">
-                      <Clock3 aria-hidden="true" className="mr-1 inline size-3.5" />{count(row.pending.length, 'pendiente')}
-                      {row.pending[0].state === 'sending' ? ' · Enviando ahora' : row.pending[0].dueAt != null && ' · Próximo ' + formatDate(row.pending[0].dueAt)}
-                    </span>}
+                    {row.pending.length ? <PendingSummary jobs={row.pending} flow={flow} />
+                      : row.orders[0]?.market?.label && <span className="mt-1 block text-xs text-muted-foreground">
+                        {[...new Set(row.orders.map(order => order.market.label))].join(' / ')}
+                      </span>}
                     {row.error && <span className="mt-1 flex items-center gap-1 text-xs font-medium text-destructive"><CircleAlert aria-hidden="true" className="size-4" />Error de envío</span>}
                   </span>
                   <span className="text-xs leading-5 text-muted-foreground sm:text-right">
@@ -181,7 +232,7 @@ function People({ rows, flow, storeId, failing, filter, setFilter, heading }) {
   </section>;
 }
 
-export default function RecoveryDashboard({ data, flow, storeId, errorsOnly = false }) {
+export default function RecoveryDashboard({ data, flow, errorsOnly = false }) {
   const { rows, total, steps, funnel } = data;
   const heading = useRef(null);
   const [filter, setFilter] = useState(errorsOnly ? 'errors' : 'all');
@@ -200,10 +251,13 @@ export default function RecoveryDashboard({ data, flow, storeId, errorsOnly = fa
       <Button variant="outline" onClick={() => showPeople('errors')}>Ver errores de envío</Button>
     </ErrorAlert>}
     {activity ? <>
-      <Summary flow={flow} total={total} funnel={funnel} />
+      <div aria-label="Resumen del período" role="group" className="grid gap-4 @[48rem]:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+        <RevenueSummary total={total} flow={flow} />
+        <Journey flow={flow} total={total} funnel={funnel} />
+      </div>
       {rows.length > 0 && <SequenceCards steps={steps} total={total} showPeople={showPeople} />}
       <Performance flow={flow} total={total} steps={steps} />
-      {rows.length > 0 && <People rows={rows} flow={flow} storeId={storeId} failing={failing} filter={filter} setFilter={setFilter} heading={heading} />}
+      {rows.length > 0 && <People rows={rows} flow={flow} failing={failing} filter={filter} setFilter={setFilter} heading={heading} />}
     </> : <EmptyState title="Sin actividad en este período"><p>Probá con otras fechas o seleccioná «Todo el historial».</p></EmptyState>}
   </>;
 }

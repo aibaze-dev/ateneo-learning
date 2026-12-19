@@ -3,7 +3,7 @@ import { useQuery } from 'convex/react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { api } from '@/lib/api.js';
-import { formatDate, formatMoney, formatNumber } from '@/lib/format.js';
+import { formatDate, formatMoney, formatNumber, formatUsd, formatUsdSubtotal } from '@/lib/format.js';
 import { useInternalThemeClass } from '@/components/InternalTheme.jsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -64,8 +64,9 @@ function Payments({ payments, flow }) {
     {page.map(p => <li key={p.id} className="space-y-1 p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 font-semibold">
         <span>{p.kind === 'attributed' ? 'Atribuido' : 'Asistido'} · {emailStep(flow, p.step).label}</span>
-        <span>{p.usd === null ? 'Sin equivalente en USD' : formatMoney(p.usd, 'USD') + ' netos'}</span>
+        <span>{p.usd === null ? 'Sin equivalente en USD' : formatUsd(p.usd) + ' netos'}</span>
       </div>
+      {p.market?.label && <p className="text-xs font-medium text-muted-foreground">{p.market.label}</p>}
       <p>{p.name && p.name + ' · '}{p.key}</p>
       <p>Cobro de {formatMoney(p.amount, p.currency)} · {formatDate(p.at)}</p>
       {p.refunded > 0 && <p>Reembolso {p.refunded === p.amount ? 'total' : 'parcial'} de {formatMoney(p.refunded, p.currency)}</p>}
@@ -78,14 +79,19 @@ function Payments({ payments, flow }) {
   </ul>}</Paginated>;
 }
 
+export function creditAmount(amount, payments) {
+  const partial = payments.some(p => p.usd == null);
+  return formatUsdSubtotal(partial && payments.every(p => p.usd == null) ? null : amount, partial);
+}
+
 export function Revenue({ stats, kind, flow }) {
-  const amount = formatMoney(stats[kind], 'USD');
   const payments = stats.payments.filter(p => p.kind === kind);
+  const amount = creditAmount(stats[kind], payments);
   if (!payments.length) return amount;
   const title = CREDIT_LABELS[kind] + ' · ' + (stats.label ?? FLOW_NAMES[flow]);
   return <DetailDialog title={title}
-    trigger={<button type="button" className="min-h-11 max-w-full text-inherit underline decoration-primary/70 decoration-2 underline-offset-4 hover:decoration-primary" aria-label={`Ver cobros · ${title} · ${amount}`}>{amount}</button>}
-    subtitle={`${amount} netos · ${kind === 'attributed' ? 'Último clic' : 'Último envío sin clic atribuible'} en los ${CREDIT_DAYS} días previos al pago.`}>
+    trigger={<button type="button" className="min-h-11 max-w-full text-inherit underline decoration-muted-foreground/60 underline-offset-4 hover:decoration-current" aria-label={`Ver cobros · ${title} · ${amount}`}>{amount}</button>}
+    subtitle={`${amount} · ${kind === 'attributed' ? 'Último clic' : 'Último envío sin clic atribuible'} en los ${CREDIT_DAYS} días previos al pago.`}>
     <Payments payments={payments} flow={flow} />
   </DetailDialog>;
 }
@@ -104,14 +110,15 @@ function PostActivity({ order }) {
   </div>;
 }
 
-function Sequence({ orderId, flow, storeId }) {
+function Sequence({ orderId, flow, market }) {
   // Operational states are current even for an older sales period.
   const [now] = useState(Date.now);
-  const order = useQuery(api.recovery.detail, { orderId, flow, storeId });
+  const order = useQuery(api.recovery.detail, { orderId, flow, storeId: market.storeId });
   if (order === undefined) return <PageSkeleton label="Cargando secuencia" />;
   if (!order) return <EmptyState title="Esta secuencia ya no está disponible" />;
   const campaign = campaignLabel(order.attribution);
   return <section className="space-y-3 rounded-xl border bg-card p-4">
+    {market.label && <p className="text-xs font-medium text-muted-foreground">{market.label}</p>}
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="font-semibold">{flow === 'post' ? 'Compra principal' : 'Carrito original'}</h3>
       <OrderStatusBadge status={order.status} />
@@ -131,7 +138,9 @@ function Sequence({ orderId, flow, storeId }) {
   </section>;
 }
 
-export function PersonDetail({ row, flow, storeId, children }) {
+export function PersonDetail({ row, flow, children }) {
+  const nextId = row.pending[0]?.orderId;
+  const orders = nextId ? [...row.orders].sort((a, b) => Number(b.orderId === nextId) - Number(a.orderId === nextId)) : row.orders;
   return <DetailDialog trigger={children} title={row.name || row.key} subtitle={[row.name && row.key, FLOW_NAMES[flow]].filter(Boolean).join(' · ')}>
     {row.payments.length > 0 && <section className="space-y-2">
       <h3 className="text-base font-semibold">Cobros vinculados del período</h3>
@@ -139,11 +148,11 @@ export function PersonDetail({ row, flow, storeId, children }) {
     </section>}
     {row.clicks.length > 0 && <section>
       <h3 className="text-base font-semibold">Clics del período</h3>
-      <ol>{row.clicks.map((click, index) => <li key={index}>{formatDate(click.at)} · {emailStep(flow, click.step).label} → {DESTINATIONS[click.destination]}</li>)}</ol>
+      <ol>{row.clicks.map((click, index) => <li key={index}>{click.market?.label && click.market.label + ' · '}{formatDate(click.at)} · {emailStep(flow, click.step).label} → {DESTINATIONS[click.destination]}</li>)}</ol>
     </section>}
     <p className="text-xs leading-5 text-muted-foreground">Cada secuencia muestra todos sus pasos, incluso los de otras fechas.</p>
-    {row.orders.map(orderId => <ErrorBoundary key={orderId}>
-      <Sequence orderId={orderId} storeId={storeId} flow={flow} />
+    {orders.map(({ orderId, market }) => <ErrorBoundary key={orderId}>
+      <Sequence orderId={orderId} market={market} flow={flow} />
     </ErrorBoundary>)}
   </DetailDialog>;
 }
