@@ -65,10 +65,25 @@ export type RecoveryInput = {
   behavior?: { viewed: boolean; spun: boolean; startedPayment: boolean };
 };
 
-// Ad IDs are for reporting, not a description of the creative.
-function adName(value: string | undefined, id: string | undefined) {
+function attributionLabel(value?: string, id?: string) {
+  if (!value || value === id) return '';
   const label = commercialText(value, ATTRIBUTION_MAX_LENGTH);
   return label !== id && /\p{L}{3}/u.test(label) && !/^(?:(?:ad|campaign)[-_ ]?)?[\d._-]+$/i.test(label) ? label : '';
+}
+
+// Format, audience and test labels alone say nothing about the product's appeal.
+const AD_LABELS = new Set([
+  'ads', 'adset', 'anuncio', 'anuncios', 'campaign', 'campana', 'meta', 'facebook', 'instagram',
+  'video', 'reel', 'reels', 'story', 'stories', 'img', 'imagen', 'image', 'imagem', 'carrusel', 'carousel', 'ugc',
+  'creativo', 'criativo', 'creative', 'copy', 'copia', 'hook', 'test', 'prueba', 'teste', 'version', 'variante',
+  'ganador', 'ganadora', 'winner', 'nuevo', 'nueva', 'new', 'final', 'sin', 'nombre', 'name', 'del', 'para',
+  'mujer', 'mujeres', 'hombre', 'hombres', 'women', 'men', 'mulheres', 'homens', 'anos', 'years',
+]);
+
+export function descriptiveAdName(value?: string, id?: string) {
+  const label = attributionLabel(value, id);
+  const words = label.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').match(/[\p{L}\p{N}]+/gu) ?? [];
+  return words.some(word => /^\p{L}{3,}$/u.test(word) && !AD_LABELS.has(word)) ? label : undefined;
 }
 
 // Read the exact versions on the initial order. Never guess the version from today's home.
@@ -91,8 +106,8 @@ export async function recoveryInput(ctx: QueryCtx, order: Doc<'orders'>, options
     currency: order.currency,
   };
   if (order.country) input.country = order.country;
-  const ad = adName(order.attribution?.content, order.attribution?.adId);
-  const campaign = adName(order.attribution?.campaign, order.attribution?.campaignId);
+  const ad = descriptiveAdName(order.attribution?.content, order.attribution?.adId);
+  const campaign = attributionLabel(order.attribution?.campaign, order.attribution?.campaignId);
   if (ad) input.ad = ad;
   if (campaign) input.campaign = campaign;
   if (order.origin === 'custom' && order.landingBriefId) {
