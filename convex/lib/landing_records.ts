@@ -67,7 +67,9 @@ export async function liveBrief(ctx: QueryCtx, row: Doc<'landings'>) {
 
 export async function panelLanding(ctx: QueryCtx, row: Doc<'landings'>, storeId: Id<'stores'>) {
   const brief = await liveBrief(ctx, row);
-  return brief?.storeId === storeId ? { ...row, briefStatus: brief.status, briefFailure: brief.failure } : row;
+  return brief?.storeId === storeId ? {
+    ...row, briefStatus: brief.status, briefFailure: brief.failure, briefDiagnostic: brief.diagnostic,
+  } : row;
 }
 // A market that is removed takes its quiz and its custom landing with it: the rows, the HTML
 // documents and the quiz publications.

@@ -361,7 +361,11 @@ El mercado determina el idioma, la variante y el trato de ambos flujos, independ
 
 La campanita del panel avisa cuando la ficha queda lista o falla, incluso si cerraste el panel. Abrir el aviso lo marca como leído. Cada nueva publicación o reintento reemplaza el aviso anterior de ese mercado. Despublicar lo retira. Las fichas históricas procesadas con `backfillBriefs` se pueden consultar en Landings y no generan avisos retroactivos.
 
-Si Anthropic rechaza la clave con un 401, corregí `ANTHROPIC_API_KEY` en el entorno de Convex afectado antes de reintentar. La ficha solo guarda una categoría de error. Las fallas anteriores pueden aparecer sin detalle. El campo `text` se elimina al terminar el análisis, tanto si sale bien como si falla.
+**Ver diagnóstico** muestra la hora del último fallo, el idioma del mercado, la cantidad de caracteres extraídos y si el texto se recortó al límite de 16.000 caracteres. Si Anthropic respondió con un error HTTP, muestra el código. Si todas las citas se descartaron, indica cuántas quedaron fuera por cada motivo. Se cuenta solo el primer motivo de cada descarte. Una respuesta sin citas y un idioma incorrecto se informan por separado.
+
+En los logs de Convex, buscá `landingBrief.failed` y el ID de ficha del diagnóstico. La función puede terminar correctamente aunque la ficha quede en `failed`. Si faltó texto o la clave, el registro se genera en la publicación, el reintento o el procesamiento histórico. Cuando se ejecuta el análisis, `custom_landings:analyzeBrief` emite `landingBrief.started` y `custom_landings:finishBrief` registra los fallos de cada ficha que comparte ese análisis.
+
+El último diagnóstico queda disponible en `landingBriefs.diagnostic` junto a `failure` hasta el próximo intento. Ni el diagnóstico ni estos logs incluyen HTML, citas, claves ni la respuesta cruda. El campo `text` se elimina al terminar el análisis. Para obtener detalle de un fallo anterior al cambio, usá **Reintentar análisis** en ese mercado. Ante un 401, revisá `ANTHROPIC_API_KEY` en el entorno de Convex afectado antes de reintentar.
 
 La ficha prioriza citas breves del producto principal que expliquen su utilidad, lo que lo distingue y las dudas de compra. Claude (Opus con esfuerzo medio) prepara los cinco textos de carrito juntos, con alternativas para los pasos con promoción. Cada email tiene un objetivo propio, desde facilitar el regreso al pedido hasta responder una objeción o mostrar un uso concreto.
 

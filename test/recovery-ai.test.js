@@ -71,6 +71,19 @@ describe('commercial arguments by step', () => {
     expect(JSON.parse(calls[0].messages[0].content)).toEqual({ text });
   });
 
+  it.each([
+    ['wrongLanguage', JSON.stringify({ language: 'en', goal: 'Respirar' })],
+    ['invalidResponse', 'not json'],
+    ['refusal', null, 'refusal'],
+    ['incomplete', '{}', 'max_tokens'],
+    ['noQuotes', JSON.stringify({ language: 'es', benefits: [] })],
+  ])('diagnoses %s without including raw output', async (failure, reply, stopReason) => {
+    vi.stubGlobal('fetch', async () => claudeReply(reply, { stopReason }));
+    const report = vi.fn();
+    expect(await summarizeLanding('es', 'Respirar', report)).toBeNull();
+    expect(report).toHaveBeenCalledWith({ failure });
+  });
+
   it('uses one structured Opus call for five cart steps and both promotion alternatives', async () => {
     const input = await recoveryInput(ctx, order, { language: 'es', attempts: 2 });
     const copiesByStep = Object.fromEntries(CART_STEPS.map(({ step }) => [step, copy]));
