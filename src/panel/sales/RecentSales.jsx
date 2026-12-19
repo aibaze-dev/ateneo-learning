@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery } from 'convex/react';
 import { Receipt } from 'lucide-react';
 import { api } from '@/lib/api.js';
-import { formatCountry, formatDate, formatMoney } from '@/lib/format.js';
+import { formatCountry, formatDate, formatUsd } from '@/lib/format.js';
 import { STORE_SECTIONS, storeSectionPath } from '@/lib/panel-routes.js';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -32,7 +32,7 @@ export default function RecentSales() {
                 <TableHead>Pago</TableHead><TableHead>Mercado</TableHead>
                 <TableHead className="hidden md:table-cell">Comprador</TableHead>
                 <TableHead className="hidden lg:table-cell">Productos</TableHead>
-                <TableHead className="text-right">Importe</TableHead>
+                <TableHead className="text-right">Neto en USD</TableHead>
               </TableRow></TableHeader>
               <TableBody>{shown.map(sale => <TableRow key={sale._id}>
                 <TableCell className="text-muted-foreground sm:whitespace-nowrap">{formatDate(sale.paidAt)}</TableCell>
@@ -47,7 +47,7 @@ export default function RecentSales() {
                   : <span className="text-muted-foreground">Sin datos</span>}
                   {sale.country && <span className="block text-xs text-muted-foreground">{formatCountry(sale.country)}</span>}</TableCell>
                 <TableCell className="hidden min-w-48 text-muted-foreground lg:table-cell">{sale.items.filter(item => item.role !== 'bonus').map(item => item.name).join(' · ') || '—'}</TableCell>
-                <TableCell className="text-right font-semibold whitespace-nowrap tabular-nums">{formatMoney(sale.amount, sale.currency)}</TableCell>
+                <TableCell className="text-right font-semibold whitespace-nowrap tabular-nums">{sale.amount == null ? 'Falta valor en USD' : formatUsd(sale.amount)}</TableCell>
               </TableRow>)}</TableBody>
             </Table>
           </div>

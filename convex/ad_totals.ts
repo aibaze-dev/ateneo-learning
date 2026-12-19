@@ -1,7 +1,7 @@
 import { v } from 'convex/values';
 import { mutation, query } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
-import { cleanCurrency, fail } from './lib/validation';
+import { fail } from './lib/validation';
 
 // Meta Ads totals since each store started: spend, impressions and link clicks, copied by an
 // admin from Ads Manager. Landing page views are not typed: the panel uses the store's own
@@ -20,13 +20,13 @@ export const list = query({
   },
 });
 
-// Saves every field of one row at once; null leaves that field empty. A row left with nothing
+// Omit spend to preserve a historical expense, null clears it. A row left with nothing
 // is removed. expectedUpdatedAt is the updatedAt the form started from (null: no row), so a
 // total saved meanwhile in another session is never overwritten without being seen.
 export const save = mutation({
   args: {
     storeId: v.id('stores'), campaign: v.string(),
-    spend: v.union(v.null(), v.object({ amount: v.number(), currency: v.string() })),
+    spend: v.optional(v.union(v.null(), v.object({ amount: v.number(), currency: v.literal('USD') }))),
     impressions: count, clicks: count,
     expectedUpdatedAt: v.union(v.null(), v.number()),
   },
@@ -41,8 +41,9 @@ export const save = mutation({
     if ((row?.updatedAt ?? null) !== expectedUpdatedAt) {
       fail('Los datos guardados cambiaron mientras los editabas. Descartá los cambios para ver los últimos datos y volvé a cargarlos.');
     }
+    const expense = spend === undefined ? row?.spend : spend;
     const values = {
-      ...(spend ? { spend: { amount: spend.amount, currency: cleanCurrency(spend.currency) } } : {}),
+      ...(expense ? { spend: expense } : {}),
       ...Object.fromEntries(COUNT_FIELDS.filter(field => counts[field] !== null).map(field => [field, counts[field]])),
     };
     const updatedAt = Math.max(Date.now(), (expectedUpdatedAt ?? 0) + 1);

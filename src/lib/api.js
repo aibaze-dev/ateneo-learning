@@ -12,7 +12,7 @@ export const api = {
   },
   translations: { status: ref('translations:status'), list: ref('translations:list'), saveText: ref('translations:saveText'), setMedia: ref('translations:setMedia'), translatePending: ref('translations:translatePending') },
   quizImages: {generate:ref('quiz_images:generate')},
-  analytics: { globalReport: ref('analytics:globalReport'), rollingActivity: ref('analytics:rollingActivity'), liveSessions: ref('analytics:liveSessions'), recordView: ref('analytics:recordView'), report: ref('analytics:report') },
+  analytics: { offerBalance: ref('analytics:offerBalance'), offerDetail: ref('analytics:offerDetail'), globalReport: ref('analytics:globalReport'), rollingActivity: ref('analytics:rollingActivity'), liveSessions: ref('analytics:liveSessions'), recordView: ref('analytics:recordView'), report: ref('analytics:report') },
   auth: { getCurrentUser: ref('auth:getCurrentUser') },
   access: { check: ref('access:check') },
   offers: { list: ref('offers:list'), get: ref('offers:get'), open: ref('offers:open'), checklist: ref('offers:checklist'), update: ref('offers:update'), remove: ref('offers:remove') },

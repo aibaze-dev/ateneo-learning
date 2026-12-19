@@ -103,7 +103,7 @@ describe('campaign report', () => {
   const day = '2026-11-20';
   // Each view is a different person unless it says whose it is.
   const view = (page, attribution, ipHash = crypto.randomUUID()) => ({ _id: crypto.randomUUID(), _creationTime: 1, day, page, ipHash, ...(attribution ? { attribution } : {}) });
-  const sale = (amount, attribution, postPurchase = false) => ({ day, amount, currency: 'USD', postPurchase, ...(attribution ? { attribution } : {}) });
+  const sale = (amount, attribution, postPurchase = false) => ({ day, usd: amount, postPurchase, ...(attribution ? { attribution } : {}) });
   function sources() {
     const report = createReport(day, day);
     report.add([view('landing', AD), view('landing', AD), view('checkout', AD), view('landing', OTHER_AD), view('landing'), view('checkout')]);
@@ -180,6 +180,9 @@ describe('campaign report', () => {
     expect(ads.map(row => [row.name, row.landingViews, row.landingPeople, row.checkoutPeople])).toEqual([
       ['Carrusel', 2, 1, 1], ['Video testimonio', 3, 1, 0], ['', 1, 0, 0],
     ]);
+    expect(groupSources(rows, 'campaign').find(row => row.id === AD.campaignId).missingLanding).toBe(true);
+    expect(total.missingLanding).toBe(true);
+    expect(total.missingCheckout).toBeFalsy();
     // People of the links add up to the people of the period; a view without IP is nobody's.
     expect(total).toMatchObject({ landingViews: 6, landingUniques: 2, checkoutUniques: 1, unknownIpViews: 1 });
     expect(groupSources(rows, 'campaign').reduce((sum, row) => sum + row.landingPeople, 0)).toBe(total.landingUniques);
@@ -198,6 +201,16 @@ describe('campaign report', () => {
     expect(grouped.find(row => row.key === '').landingViews).toBe(1);
     expect(grouped.reduce((sum, row) => sum + row.landingViews, 0)).toBe(MAX_SOURCE_ROWS + 27);
     for (const dimension of ['adset', 'ad', 'placement', 'source']) expect(groupSources(rows, dimension).map(row => row.name)).toContain('Otros enlaces');
+  });
+
+  it('reserves slots for paid links before filling the traffic cap in a period report', () => {
+    const report = createReport(day, day);
+    report.addPurchases([sale(2700, AD), sale(900, AD, true)]);
+    report.add(Array.from({ length: MAX_SOURCE_ROWS + 1 }, (_, index) => view('landing', { campaign: 'spam-' + index })));
+    report.add([view('landing', AD)]);
+    const rows = groupSources(report.finish().sources, 'campaign');
+    expect(rows.find(row => row.id === AD.campaignId)).toMatchObject({ landingViews: 1, purchases: 1, revenue: { USD: 3600 } });
+    expect(rows.find(row => row.name === 'Otros enlaces').purchases).toBe(0);
   });
 
   it('keeps links with partial parameters out of the wrong group', () => {

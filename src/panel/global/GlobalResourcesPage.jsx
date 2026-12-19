@@ -3,7 +3,7 @@ import { ArrowRight, BarChart3, Languages, LayoutGrid } from 'lucide-react';
 import { globalAnalyticsPath, languagesPath, offersPath } from '@/lib/panel-routes.js';
 
 export const globalResources = [
-  { path: globalAnalyticsPath, label: 'Analíticas generales', icon: BarChart3, description: 'Compará las personas que llegaron, las ventas y la facturación por moneda de todos tus mercados.' },
+  { path: globalAnalyticsPath, label: 'Analíticas generales', icon: BarChart3, description: 'Consultá el balance en USD de cada oferta o compará la actividad de todos tus mercados.' },
   { path: languagesPath, label: 'Idiomas', icon: Languages, description: 'Mirá en qué idiomas pueden vender tus mercados y qué hace falta para agregar otro.' },
   { path: offersPath, label: 'Ofertas', icon: LayoutGrid, description: 'Entrá a una oferta para gestionar sus productos y sus mercados, o creá una nueva.' },
 ];

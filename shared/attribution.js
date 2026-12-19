@@ -1,3 +1,5 @@
+import { incomeSubtotal, mergeRevenue, purchaseConversion } from './profitability.js';
+
 // Campaign parameters of the ad link that brought a visitor. The Meta link template is:
 // ?utm_source={{site_source_name}}&utm_medium={{adset.name}}&utm_campaign={{campaign.name}}
 // &utm_content={{ad.name}}&utm_term={{placement}}
@@ -83,12 +85,14 @@ export function createSourceRow(attribution) {
 const groupKey = (attribution, levels) => attribution && levels.some(level => levelKey(attribution, level))
   ? JSON.stringify(levels.map(level => levelKey(attribution, level))) : '';
 
+export const campaignKey = attribution => groupKey(attribution, ['campaign']);
+
 // Rows of one campaign. `key` is the key groupSources(rows, 'campaign') gives that campaign.
 export function filterByCampaign(rows, key) {
-  return rows.filter(row => groupKey(row.attribution, ['campaign']) === key);
+  return rows.filter(row => campaignKey(row.attribution) === key);
 }
 
-const money = group => Object.values(group.revenue).reduce((sum, amount) => sum + amount, 0);
+const money = group => incomeSubtotal(group) ?? -1;
 
 // Adds up the rows of a report by one dimension. Rows without campaign data stay together
 // in a single row with an empty name. `id` is the campaign, ad set or ad ID of the group,
@@ -111,7 +115,9 @@ export function groupSources(rows, dimension) {
     group.landingPeople += row.landingPeople ?? 0;
     group.checkoutPeople += row.checkoutPeople ?? 0;
     group.purchases += row.purchases;
-    for (const [currency, amount] of Object.entries(row.revenue)) group.revenue[currency] = (group.revenue[currency] ?? 0) + amount;
+    mergeRevenue(group, row);
+    if (row.missingLanding) group.missingLanding = true;
+    if (row.missingCheckout) group.missingCheckout = true;
   }
   return [...groups.values()].sort((a, b) => money(b) - money(a) || b.purchases - a.purchases || b.landingPeople - a.landingPeople
     // On a tie, visits without campaign go last.
@@ -124,7 +130,7 @@ export const SOURCE_METRICS = {
   landingPeople: group => group.landingPeople,
   checkoutPeople: group => group.checkoutPeople,
   purchases: group => group.purchases,
-  conversion: group => group.landingPeople > 0 ? group.purchases / group.landingPeople : -1,
+  conversion: group => purchaseConversion(group) ?? -1,
   revenue: money,
 };
 

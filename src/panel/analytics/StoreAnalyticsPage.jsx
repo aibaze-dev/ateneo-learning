@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Line, LineChart } from 'recharts';
 import { useAction, useConvexAuth } from 'convex/react';
 import { CalendarDays, Clock3, PanelsTopLeft, RefreshCw, ShoppingBag, Store, Users } from 'lucide-react';
+import { Tabs } from 'radix-ui';
+import OfferBalance from './OfferBalance.jsx';
 import GlobalAnalyticsResults from './GlobalAnalyticsResults.jsx';
 import RecentSales from '../sales/RecentSales.jsx';
 import LiveAnalytics from './LiveAnalytics.jsx';
@@ -19,7 +21,6 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
 import { usePanelContext } from '../PanelContext.jsx';
-import { BASE_CURRENCY } from '../../../shared/currencies.js';
 
 function presetRange(days) {
   const to = dateKey(Date.now(), business.timeZone);
@@ -39,7 +40,7 @@ function periodNote(preset, custom, valid) {
   return `Del ${formatDay(from)} al ${formatDay(to)}, hoy incluido.`;
 }
 
-export function AnalyticsResults({ data, currency }) {
+export function AnalyticsResults({ data }) {
   const { total } = data;
   const count = (uniques, views) => views > 0 && uniques === 0 ? '—' : formatNumber(uniques);
   const intervals = data.hours ?? data.days;
@@ -71,7 +72,7 @@ export function AnalyticsResults({ data, currency }) {
         })}
       </dl>
     </section>
-    <PeriodAnalytics data={data} currency={currency} />
+    <PeriodAnalytics data={data} />
     {total.unknownIpViews > 0 && total.uniques > 0 && <p className="rounded-xl border bg-card p-4 text-sm leading-6">Hay actividad que no pudimos incluir en la estimación de personas.</p>}
     {total.views === 0 ? <EmptyState title="No hay visitas registradas en este período">
       <p>El historial de visitas empieza cuando se activa esta medición. Las compras se muestran aunque no haya visitas registradas.</p>
@@ -92,9 +93,9 @@ export function AnalyticsResults({ data, currency }) {
       <details><summary className="w-fit cursor-pointer">Cómo estimamos las personas</summary>
         <p className="mt-2 max-w-3xl">Usamos la IP para reconocer visitantes sin contar sus recargas. Es una aproximación: varias personas pueden compartir una IP y una persona puede cambiar de conexión. El total del período cuenta cada identificador una sola vez, aunque aparezca en varios días o páginas.</p>
       </details>
-      <p>Ventas y facturación incluyen las ofertas post-compra. Los importes se agrupan por moneda y fecha de pago confirmado.</p>
+      <p>Las ventas incluyen postcompras. Los ingresos descuentan devoluciones y usan el valor original en USD de cada pago confirmado.</p>
     </div>
-    <CampaignAnalytics sources={data.sources} currency={currency} />
+    <CampaignAnalytics sources={data.sources} />
   </div>;
 }
 
@@ -158,14 +159,26 @@ function PeriodReport({ store, globalView, preset, from, to, history }) {
             <p className="text-xs text-muted-foreground">Actualizado {formatDate(data.asOf)} · {business.timeZone}</p>
           </div>
           <GlobalAnalyticsResults data={data} />
-        </> : <AnalyticsResults data={data} currency={BASE_CURRENCY} />}
+        </> : <AnalyticsResults data={data} />}
       </> : <PageSkeleton label="Calculando las métricas del período" />}
   </>;
 }
 
-export default function StoreAnalyticsPage({ globalView = false }) {
+export default function StoreAnalyticsPage({ globalView = false, offers }) {
   const { store } = usePanelContext();
-  return <AnalyticsPage key={globalView ? 'global' : store?._id} store={store} globalView={globalView} />;
+  if (!globalView) return <AnalyticsPage key={store?._id} store={store} />;
+  return <Tabs.Root defaultValue="offer" className="analytics-page space-y-5">
+    <header className="space-y-2">
+      <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground"><Store size={16} aria-hidden="true" />Recursos globales</p>
+      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Analíticas generales</h1>
+    </header>
+    <Tabs.List aria-label="Vista de analíticas" className="flex gap-5 border-b">
+      {['Por oferta', 'Todo Ateneo'].map((label, i) => <Tabs.Trigger key={label} value={i ? 'all' : 'offer'}
+        className="min-h-11 cursor-pointer border-b-2 border-transparent px-1 text-sm font-medium text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-foreground">{label}</Tabs.Trigger>)}
+    </Tabs.List>
+    <Tabs.Content value="offer"><OfferBalance offers={offers} /></Tabs.Content>
+    <Tabs.Content value="all"><AnalyticsPage globalView /></Tabs.Content>
+  </Tabs.Root>;
 }
 
 function AnalyticsPage({ store, globalView }) {
@@ -185,11 +198,11 @@ function AnalyticsPage({ store, globalView }) {
   if (!globalView && !store) return <EmptyState title="Seleccioná un mercado para ver sus analíticas" />;
   return <div className="analytics-page space-y-5">
     <header className="flex flex-wrap items-end justify-between gap-3 border-b pb-4">
-      <div className="min-w-0 space-y-1.5">
-        <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground"><Store className="size-4 shrink-0" aria-hidden="true" /><span className="break-words">{globalView ? 'Recursos globales' : store.name}</span></p>
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{globalView ? 'Analíticas generales' : 'Analíticas'}</h1>
-        {globalView && <p className="text-sm leading-6 text-muted-foreground">Personas y ventas de todos tus mercados, con la facturación en la moneda original de cada pago.</p>}
-      </div>
+      {globalView ? <p className="flex-1 text-sm leading-6 text-muted-foreground">Personas y ventas de todos tus mercados, con ingresos netos en USD.</p>
+        : <div className="min-w-0 space-y-1.5">
+          <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground"><Store className="size-4 shrink-0" aria-hidden="true" /><span className="break-words">{store.name}</span></p>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Analíticas</h1>
+        </div>}
       <Button size="icon" variant="outline" disabled={!valid} onClick={() => setRefresh(value => value + 1)} aria-label="Actualizar período" title="Actualizar período"><RefreshCw aria-hidden="true" /></Button>
     </header>
     {showAds && <MarketAdSummary ads={ads} history={history} />}

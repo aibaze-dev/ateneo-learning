@@ -1,15 +1,5 @@
 import { emailSteps } from './email-calendar.js';
-import { BASE_CURRENCY } from './currencies.js';
-
-// Stripe reports cumulative refunds. Reverse the equivalent booked at checkout
-// once, even if the refund arrived in pieces. Never apply today's exchange rate.
-export function recoveredAmounts(order, payment) {
-  const { amount, currency } = payment;
-  const refunded = payment.status === 'refunded' ? amount : Math.min(amount, Math.max(0, payment.refundedAmount ?? 0));
-  const base = currency === BASE_CURRENCY ? amount : order.base?.currency === BASE_CURRENCY ? order.base.amount : null;
-  const usd = base === null || amount <= 0 ? null : base - Math.round(base * refunded / amount);
-  return { amount, currency, refunded, usd };
-}
+export { paymentAmounts as recoveredAmounts } from './profitability.js';
 
 function emailPerformance() {
   const recipients = new Set(), clicks = new Set(), sent = new Set(), buyers = new Set();

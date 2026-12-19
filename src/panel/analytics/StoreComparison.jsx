@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowDown, Scale } from 'lucide-react';
-import { formatMoney, formatNumber, formatPercent, formatRate } from '@/lib/format.js';
+import { formatIncome, formatNumber, formatPeople, formatPercent, formatRate } from '@/lib/format.js';
 import { STORE_SECTIONS, storeSectionPath } from '@/lib/panel-routes.js';
 import { compareStores } from '@/lib/store-comparison.js';
 import { findLanguage } from '../../../shared/languages.js';
@@ -59,9 +59,9 @@ export default function StoreComparison({ stores, data }) {
         <SortHead id="people" sort={sort} onSort={setSort}><i aria-hidden="true" className="size-2 rounded-full" style={{ background: VISITS }} />Personas</SortHead>
         <SortHead id="purchases" sort={sort} onSort={setSort}><i aria-hidden="true" className="size-2 rounded-full" style={{ background: PURCHASES }} />Compras pagas</SortHead>
         <SortHead id="conversion" sort={sort} onSort={setSort}>Conversión</SortHead>
-        <TableHead className="text-right">Facturación</TableHead>
+        <TableHead className="text-right">Ingresos netos</TableHead>
       </TableRow></TableHeader>
-      <TableBody>{shown.map(({ store, people, landingPeople, checkoutPeople, purchases, checkoutPurchases, revenue, conversion }) => {
+      <TableBody>{shown.map(({ store, people, landingPeople, checkoutPeople, purchases, checkoutPurchases, revenue, partialIncome, missingLanding, missingCheckout, conversion }) => {
         const flag = findLanguage(store.language)?.flag;
         return <TableRow key={store._id}>
           <TableHead scope="row" className="h-auto min-w-28 py-3 align-top sm:min-w-44 text-sm whitespace-normal text-foreground">
@@ -69,15 +69,15 @@ export default function StoreComparison({ stores, data }) {
             {(flag || store.subdomain) && <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{flag && <span aria-hidden="true" className="me-1.5">{flag}</span>}{store.subdomain}</span>}
           </TableHead>
           <Measure value={people} max={maxPeople} total={data.total.uniques} color={VISITS}
-            detail={`Landing y quiz: ${formatNumber(landingPeople)} · Checkout: ${formatNumber(checkoutPeople)}`} />
+            detail={`Landing y quiz: ${formatPeople(landingPeople, missingLanding)} · Checkout: ${formatPeople(checkoutPeople, missingCheckout)}`} />
           <Measure value={purchases} max={maxPurchases} total={data.total.purchases} color={PURCHASES}
             detail={`Principales: ${formatNumber(checkoutPurchases)} · Post-compra: ${formatNumber(purchases - checkoutPurchases)}`} />
           <TableCell className="text-base font-semibold tabular-nums"
-            title={`Compras principales (${formatNumber(checkoutPurchases)}) ÷ personas que vieron la landing (${formatNumber(landingPeople)})`}>
+            title={`Compras principales (${formatNumber(checkoutPurchases)}) ÷ personas que vieron la landing (${formatPeople(landingPeople, missingLanding)})`}>
             {conversion == null ? <span className="font-normal text-muted-foreground">—</span> : formatRate(conversion)}
           </TableCell>
           <TableCell className="text-right whitespace-nowrap tabular-nums">{purchases
-            ? Object.keys(revenue).sort().map(code => <span className="block" key={code}>{formatMoney(revenue[code], code)}</span>)
+            ? formatIncome({ revenue, partialIncome })
             : <span className="text-muted-foreground">Sin ventas</span>}</TableCell>
         </TableRow>;
       })}</TableBody>
@@ -85,6 +85,6 @@ export default function StoreComparison({ stores, data }) {
     {idle > 0 && <Button variant="ghost" className="mt-2 h-11 px-3 text-xs" aria-expanded={showIdle} onClick={() => setShowIdle(value => !value)}>
       {showIdle ? 'Ocultar' : 'Mostrar'} {idle} {idle === 1 ? 'mercado' : 'mercados'} sin actividad
     </Button>}
-    <p className="mt-4 border-t pt-3 text-xs leading-5 text-muted-foreground">Cada barra compara el mercado con el que más tuvo en esa columna, y el porcentaje es su parte del total de todos los mercados. Las personas son únicas por mercado entre landing, quiz y checkout: quien entra a dos mercados cuenta en los dos. Las compras incluyen las ofertas post-compra. La conversión divide las compras principales por las personas que vieron la landing, y queda en «—» si nadie la vio. La facturación se agrupa por fecha de pago y moneda del cobro.</p>
+    <p className="mt-4 border-t pt-3 text-xs leading-5 text-muted-foreground">Cada barra compara el mercado con el que más tuvo en esa columna, y el porcentaje es su parte del total de todos los mercados. Las personas son únicas por mercado entre landing, quiz y checkout: quien entra a dos mercados cuenta en los dos. Las compras incluyen las ofertas post-compra. La conversión divide las compras principales por las personas que vieron la landing, y queda en «—» si nadie la vio. Los ingresos netos en USD se agrupan por fecha de pago.</p>
   </section>;
 }
