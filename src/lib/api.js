@@ -6,7 +6,10 @@ export const api = {
   media: { uploadUrl: ref('media:uploadUrl'), finalize: ref('media:finalize'), videoLibrary: ref('media:videoLibrary'), logoLibrary: ref('media:logoLibrary') },
   quizzes: Object.fromEntries(['get','save','publish','createFromOriginal','publicConfig','start','recover','saveAnswer','sessions','detail','remove','funnel','resultArrival','checkoutArrival','checkoutContact'].map(name=>[name,ref(`quizzes:${name}`)])),
   quizWizard: {generate:ref('quiz_wizard:generate')},
-  customLandings: { get: ref('custom_landings:get'), save: ref('custom_landings:save'), publish: ref('custom_landings:publish') },
+  customLandings: {
+    get: ref('custom_landings:get'), save: ref('custom_landings:save'), publish: ref('custom_landings:publish'),
+    retryBrief: ref('custom_landings:retryBrief'), briefNotices: ref('custom_landings:briefNotices'), readBriefNotice: ref('custom_landings:readBriefNotice'),
+  },
   translations: { status: ref('translations:status'), list: ref('translations:list'), saveText: ref('translations:saveText'), setMedia: ref('translations:setMedia'), translatePending: ref('translations:translatePending') },
   quizImages: {generate:ref('quiz_images:generate')},
   analytics: { globalReport: ref('analytics:globalReport'), rollingActivity: ref('analytics:rollingActivity'), liveSessions: ref('analytics:liveSessions'), recordView: ref('analytics:recordView'), report: ref('analytics:report') },

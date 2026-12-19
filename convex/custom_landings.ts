@@ -1,12 +1,12 @@
 import { v } from 'convex/values';
 import { internalAction, internalMutation, internalQuery, mutation, query, type Doc, type Id, type MutationCtx, type QueryCtx } from './lib/functions';
 import { internal } from './_generated/api';
-import { landingSummary } from './schema';
+import { briefFailure, landingSummary } from './schema';
 import { landingSource, summarizeLanding } from './lib/landing_ai';
 import { requireAdmin } from './lib/permissions';
-import { dropLiveHtml, forStore } from './lib/landing_records';
+import { dropLiveHtml, forStore, liveBrief, panelLanding } from './lib/landing_records';
 import { mainOffer } from './lib/sale_view';
-import { resolveSale } from './lib/sale';
+import { marketName, resolveSale } from './lib/sale';
 import { fail } from './lib/validation';
 import { storeProductCover, storeProductName } from '../shared/product-copy.js';
 import { BASE_CURRENCY } from '../shared/currencies.js';
@@ -55,7 +55,7 @@ export const get = query({
     }
     const draft = landing?.customDraftId ? await ctx.db.get(landing.customDraftId) : null;
     return {
-      landing,
+      landing: landing && await panelLanding(ctx, landing, storeId),
       html: draft?.html ?? '',
       live: Boolean(landing?.customPublicationId),
       pending: customPending(landing),
@@ -162,8 +162,61 @@ export const publish = mutation({
     checked(draft.html);
     await dropLiveHtml(ctx, landing);
     const landingBriefId = await prepareBrief(ctx, storeId, landing.language, draft);
-    await ctx.db.patch(landing._id, { customPublicationId: draft._id, landingBriefId, publishedAt: Date.now() });
+    const publishedAt = Date.now();
+    await ctx.db.patch(landing._id, { customPublicationId: draft._id, landingBriefId, publishedAt, briefNoticeAt: publishedAt });
     return landing._id;
+  },
+});
+
+// Retry only the version the seller saw. Never publish a newer draft as a side effect.
+export const retryBrief = mutation({
+  args: { storeId: v.id('stores'), briefId: v.id('landingBriefs') },
+  handler: async (ctx, { storeId, briefId }) => {
+    await requireAdmin(ctx);
+    const row = await forStore(ctx, storeId, 'custom');
+    const brief = row && await liveBrief(ctx, row);
+    if (!row || !brief || brief._id !== briefId || brief.storeId !== storeId) fail('La publicación cambió. Revisá la versión actual.');
+    if (brief.status !== 'failed') return;
+    const page = await ctx.db.get(brief.publicationId);
+    if (!page) fail('No se encontró la versión publicada.');
+    await prepareBrief(ctx, storeId, row.language, page);
+    if ((await ctx.db.get(briefId))?.status === 'failed') {
+      fail(process.env.ANTHROPIC_API_KEY?.trim() ? 'La landing publicada no tiene texto para analizar.' : 'Falta configurar la clave de Anthropic en Convex.');
+    }
+    await ctx.db.patch(row._id, { briefNoticeAt: Date.now() });
+  },
+});
+
+// One unread result per live landing. Subscribing to the linked brief also covers
+// immediate failures and cached results, which never run the analysis action.
+export const briefNotices = query({
+  args: {},
+  handler: async ctx => {
+    await requireAdmin(ctx);
+    const notices = [];
+    const rows = ctx.db.query('landings').withIndex('by_brief_notice', q => q.gt('briefNoticeAt', undefined)).order('desc');
+    for await (const row of rows) {
+      const brief = await liveBrief(ctx, row);
+      if (!brief || brief.status === 'pending') continue;
+      const store = await ctx.db.get(brief.storeId);
+      if (!store || store.offerId !== row.offerId || store.language !== row.language) continue;
+      notices.push({
+        landingId: row._id, briefId: brief._id, noticeAt: row.briefNoticeAt, status: brief.status,
+        storeId: store._id, name: await marketName(ctx, store),
+      });
+      if (notices.length === 20) break;
+    }
+    return notices;
+  },
+});
+
+export const readBriefNotice = mutation({
+  args: { landingId: v.id('landings'), briefId: v.id('landingBriefs'), noticeAt: v.number(), status: v.union(v.literal('ready'), v.literal('failed')) },
+  handler: async (ctx, { landingId, briefId, noticeAt, status }) => {
+    await requireAdmin(ctx);
+    const row = await ctx.db.get(landingId);
+    if (row?.briefNoticeAt !== noticeAt || row.landingBriefId !== briefId) return;
+    if ((await liveBrief(ctx, row))?.status === status) await ctx.db.patch(landingId, { briefNoticeAt: undefined });
   },
 });
 
@@ -184,11 +237,12 @@ async function prepareBrief(ctx: MutationCtx, storeId: Id<'stores'>, language: B
   const source = { storeId, publicationId: page._id, language, fingerprint };
   const match = await sameText(ctx, source).filter(q => q.neq(q.field('status'), 'failed')).first();
   // Identical text in two publications shares an analysis, never a publication id.
-  const schedule = !match && Boolean(text && process.env.ANTHROPIC_API_KEY?.trim());
+  const failure: Brief['failure'] = match ? undefined : !text ? 'noText' : !process.env.ANTHROPIC_API_KEY?.trim() ? 'missingKey' : undefined;
+  const schedule = !match && !failure;
   const state = match ? { status: match.status, summary: match.summary }
     : schedule ? { status: 'pending' as const, text } : { status: 'failed' as const };
-  const id = existing?._id ?? await ctx.db.insert('landingBriefs', { ...source, ...state });
-  if (existing) await ctx.db.patch(id, { fingerprint, ...state });
+  const id = existing?._id ?? await ctx.db.insert('landingBriefs', { ...source, ...state, failure });
+  if (existing) await ctx.db.patch(id, { fingerprint, ...state, failure });
   if (schedule) await ctx.scheduler.runAfter(0, internal.custom_landings.analyzeBrief, { id });
   return id;
 }
@@ -206,20 +260,25 @@ export const analyzeBrief = internalAction({
   handler: async (ctx, { id }): Promise<void> => {
     const row = await ctx.runQuery(internal.custom_landings.pendingBrief, { id });
     if (!row?.text) return;
-    const summary = await summarizeLanding(row.language, row.text).catch(() => null);
-    await ctx.runMutation(internal.custom_landings.finishBrief, { id, fingerprint: row.fingerprint, summary });
+    let failure: Brief['failure'] = process.env.ANTHROPIC_API_KEY?.trim() ? 'unusable' : 'missingKey';
+    const summary = await summarizeLanding(row.language, row.text, status => {
+      failure = status === 401 ? 'authentication' : 'request';
+    }).catch(() => { failure = 'request'; return null; });
+    await ctx.runMutation(internal.custom_landings.finishBrief, {
+      id, fingerprint: row.fingerprint, summary, failure: summary ? undefined : failure,
+    });
   },
 });
 
 export const finishBrief = internalMutation({
-  args: { id: v.id('landingBriefs'), fingerprint: v.string(), summary: v.union(landingSummary, v.null()) },
-  handler: async (ctx, { id, fingerprint, summary }) => {
+  args: { id: v.id('landingBriefs'), fingerprint: v.string(), summary: v.union(landingSummary, v.null()), failure: v.optional(briefFailure) },
+  handler: async (ctx, { id, fingerprint, summary, failure }) => {
     const source = await ctx.db.get(id);
     if (!source?.text || source.status !== 'pending' || source.fingerprint !== fingerprint) return;
     // Never patch the landing. Another language or a newer text cannot receive this result.
     const waiting = sameText(ctx, source).filter(q => q.eq(q.field('status'), 'pending'));
     for await (const row of waiting) {
-      await ctx.db.patch(row._id, { text: undefined, status: summary ? 'ready' : 'failed', summary: summary ?? undefined });
+      await ctx.db.patch(row._id, { text: undefined, status: summary ? 'ready' : 'failed', summary: summary ?? undefined, failure: summary ? undefined : failure });
     }
   },
 });

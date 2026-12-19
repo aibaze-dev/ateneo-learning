@@ -124,6 +124,8 @@ export const emailCredit = v.object({
   // The click (attributed) or accepted send (assisted) that explains the payment.
   at: v.number(),
 });
+// Safe to show in the panel. Never persist provider messages or request data.
+export const briefFailure = v.union(v.literal('missingKey'), v.literal('authentication'), v.literal('noText'), v.literal('request'), v.literal('unusable'));
 export const landingSummary = v.object({
   audience: v.string(), goal: v.string(), problems: v.array(v.string()), benefits: v.array(v.string()),
   differentiators: v.array(v.string()), objections: v.array(v.string()), tone: v.string(),
@@ -266,7 +268,9 @@ export default defineSchema({
     customDraftId: v.optional(v.id('customLandingHtml')),
     customPublicationId: v.optional(v.id('customLandingHtml')),
     landingBriefId: v.optional(v.id('landingBriefs')),
-  }).index('by_offer', ['offerId']),
+    // Only explicit publications and retries opt in. Existing rows stay silent.
+    briefNoticeAt: v.optional(v.number()),
+  }).index('by_offer', ['offerId']).index('by_brief_notice', ['briefNoticeAt']),
 
   // One immutable publication reference per market. The original HTML can disappear
   // on republish. Keep only the extracted text while analysis is pending.
@@ -276,6 +280,7 @@ export default defineSchema({
     language: storeLanguage,
     fingerprint: v.string(),
     status: v.union(v.literal('pending'), v.literal('ready'), v.literal('failed')),
+    failure: v.optional(briefFailure),
     text: v.optional(v.string()),
     summary: v.optional(landingSummary),
   }).index('by_store_publication', ['storeId', 'publicationId'])

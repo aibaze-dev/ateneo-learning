@@ -34,6 +34,7 @@ Los compradores no tienen cuenta: se representan con los datos de su compra.
 - **El vendedor solo guarda lo que decide** (opciones, beneficios y video de post-compra, garantía, marca, enlaces legales y color). Los textos fijos de las páginas de compra no se editan: salen en el idioma de cada mercado.
 - **El color del checkout se define en el checkout.** Ni el quiz ni la landing custom lo pintan.
 - **Borrador y publicación separados**, para que una edición no altere de inmediato una campaña activa. Vale también para el quiz y la landing custom.
+- **La ficha de IA se prepara en segundo plano.** El panel avisa el resultado de la última publicación de cada landing custom. Si falla, se puede reintentar sobre la versión publicada y los emails siguen usando los datos del producto.
 
 ### Entrada a la compra
 
