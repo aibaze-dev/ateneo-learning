@@ -54,8 +54,20 @@ export const quizPublications = (ctx: QueryCtx, landingId: Id<'landings'>) =>
 // Deletes the live HTML of a custom landing unless it is also its draft: what is published is
 // replaced or taken down, and the draft stays.
 export async function dropLiveHtml(ctx: MutationCtx, row: Doc<'landings'>) {
-  if (row.landingBriefId) await ctx.db.patch(row._id, { landingBriefId: undefined });
+  if (row.landingBriefId) await ctx.db.patch(row._id, { landingBriefId: undefined, briefNoticeAt: undefined });
   if (row.customPublicationId && row.customPublicationId !== row.customDraftId) await ctx.db.delete(row.customPublicationId);
+}
+
+// The draft can already be another document when the published analysis finishes.
+export async function liveBrief(ctx: QueryCtx, row: Doc<'landings'>) {
+  if (row.kind !== 'custom' || !row.customPublicationId || !row.landingBriefId) return null;
+  const brief = await ctx.db.get(row.landingBriefId);
+  return brief?.publicationId === row.customPublicationId && brief.language === row.language ? brief : null;
+}
+
+export async function panelLanding(ctx: QueryCtx, row: Doc<'landings'>, storeId: Id<'stores'>) {
+  const brief = await liveBrief(ctx, row);
+  return brief?.storeId === storeId ? { ...row, briefStatus: brief.status, briefFailure: brief.failure } : row;
 }
 // A market that is removed takes its quiz and its custom landing with it: the rows, the HTML
 // documents and the quiz publications.

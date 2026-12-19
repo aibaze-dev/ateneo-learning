@@ -14,6 +14,7 @@ type Effort = 'low' | 'medium' | 'high';
 // Returns null on any failure; the caller decides what to tell the person.
 export async function generateJson(apiKey: string, input: {
   model: string; system: string; user: string; schema: Record<string, unknown>; effort?: Effort; timeoutMs?: number;
+  onRequestError?: (status: number | undefined) => void;
 }): Promise<unknown> {
   // Built per call so the runtime's current fetch is used (tests stub it).
   // Keys that aren't scoped to a workspace must name one on every request (anthropic-workspace-id).
@@ -35,6 +36,7 @@ export async function generateJson(apiKey: string, input: {
       fallbacks: 'default',
     }, controller ? { signal: controller.signal, maxRetries: 0 } : undefined).finalMessage();
   } catch (error) {
+    input.onRequestError?.(error instanceof Anthropic.APIError ? error.status : undefined);
     // The API's message says why (e.g. a key without a workspace); it never contains the key.
     if (error instanceof Anthropic.APIError) console.error('Claude request failed', error.status, error.error?.error?.message ?? error.message);
     else console.error('Claude request failed', error instanceof Error ? error.name : 'unknown');

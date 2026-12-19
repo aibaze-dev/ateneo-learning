@@ -9,6 +9,7 @@ import { errorText, formatDate } from '@/lib/format.js';
 import { Button } from '@/components/ui/button';
 import { ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
 import { ShareLink } from './StoreDashboardPage.jsx';
+import { LandingBriefStatus } from './LandingBriefStatus.jsx';
 import { QuizPreview } from '@/storefront/Quiz.jsx';
 import { customPending } from '../../../shared/custom-landing.js';
 import { languageLabel } from '../../../shared/languages.js';
@@ -26,16 +27,18 @@ export default function LandingsPage() {
   const quiz = useQuery(api.quizzes.get, { storeId });
   const publishQuiz = useMutation(api.quizzes.publish);
   const publishCustom = useMutation(api.customLandings.publish);
+  const retryBrief = useMutation(api.customLandings.retryBrief);
   const unpublish = useMutation(api.landings.unpublish);
   if (rows === undefined || quiz === undefined) return <PageSkeleton label="Cargando landings" />;
   return <LandingsView storeId={storeId} rows={rows} quiz={quiz} address={quiz?.subdomain ?? ''}
+    onRetry={briefId => retryBrief({ storeId, briefId })}
     onPublish={async kind => { await ({ custom: publishCustom, quiz: publishQuiz })[kind]({ storeId }); }}
     onUnpublish={kind => unpublish({ storeId, kind })} />;
 }
 
 // Presentational: receives the rows and the publish actions, so it can be rendered without a backend.
 // `address`: the store's subdomain. Both rows are this market's own.
-export function LandingsView({ storeId, rows, quiz, address = '', onPublish, onUnpublish }) {
+export function LandingsView({ storeId, rows, quiz, address = '', onPublish, onUnpublish, onRetry }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
   const [preview, setPreview] = useState(false);
@@ -57,7 +60,7 @@ export function LandingsView({ storeId, rows, quiz, address = '', onPublish, onU
     <div className="landings-grid">
       {Object.keys(KINDS).map(kind => <LandingCard key={kind} kind={kind} row={rows.find(item => item.kind === kind)} storeId={storeId} address={address} busy={busy} originalName={quiz?.original ? languageLabel(quiz.original) : ''}
         previewOpen={kind === 'quiz' && preview} canPreviewQuiz={Boolean(quiz?.view)} onTogglePreview={() => setPreview(value => !value)}
-        onPublish={() => run(`publish:${kind}`, () => onPublish(kind))} onUnpublish={() => run(`unpublish:${kind}`, async () => { await onUnpublish(kind); })} />)}
+        onRetry={onRetry} onPublish={() => run(`publish:${kind}`, () => onPublish(kind))} onUnpublish={() => run(`unpublish:${kind}`, async () => { await onUnpublish(kind); })} />)}
     </div>
     {preview && quiz?.view && <section className="dashboard-card landings-quiz-preview" aria-labelledby="quiz-preview-title">
       <div className="flex items-center justify-between gap-3 border-b p-4"><h2 id="quiz-preview-title" className="font-semibold">Vista previa del quiz</h2>
@@ -68,7 +71,7 @@ export function LandingsView({ storeId, rows, quiz, address = '', onPublish, onU
 }
 
 // `originalName`: the language of the offer's original market, when its quiz can be copied here.
-function LandingCard({ kind, row, storeId, address, busy, originalName = '', previewOpen, canPreviewQuiz, onTogglePreview, onPublish, onUnpublish }) {
+function LandingCard({ kind, row, storeId, address, busy, originalName = '', previewOpen, canPreviewQuiz, onTogglePreview, onPublish, onUnpublish, onRetry }) {
   const [confirming, setConfirming] = useState(false);
   const config = KINDS[kind];
   const Icon = config.icon;
@@ -100,6 +103,7 @@ function LandingCard({ kind, row, storeId, address, busy, originalName = '', pre
           : address ? 'El link se activa cuando publicás el borrador.' : 'Este mercado todavía no tiene dirección pública: definí su subdominio en Configuración.'}</p>
         {live && !confirming && <button type="button" className="landing-card-unpublish" disabled={Boolean(busy)} onClick={() => setConfirming(true)}>Despublicar</button>}
       </div>
+      {live && kind === 'custom' && row.briefStatus && <LandingBriefStatus key={row.landingBriefId} row={row} onRetry={onRetry} />}
     </> : <div className="landing-card-empty">
       <p className="text-sm leading-6">{kind === 'quiz' && originalName ? `Todavía no configuraste el quiz de este mercado. Al editarlo podés partir del de ${originalName}, traducido.` : 'Todavía no configuraste esta experiencia. Empezá a editarla para generar su borrador y su link.'}</p>
     </div>}

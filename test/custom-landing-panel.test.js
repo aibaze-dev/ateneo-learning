@@ -12,6 +12,28 @@ const row = { _id: 'c', kind: 'custom', customDraftId: 'h1' };
 const listing = rows => inRouter(createElement(LandingsView, { storeId: 's', rows, quiz: null, address: 'guide', onPublish: async () => {}, onUnpublish: async () => {} }));
 
 describe('the custom landing in the panel', () => {
+  it('shows how to fix rejected credentials only for a failed analysis', () => {
+    const live = { ...row, customPublicationId: 'h1', briefFailure: 'authentication' };
+    expect(listing([{ ...live, briefStatus: 'failed' }])).toContain('Anthropic rechazó la clave (401)');
+    expect(listing([{ ...live, briefStatus: 'pending' }])).not.toContain('ANTHROPIC_API_KEY');
+  });
+
+  it.each([
+    ['pending', 'Te avisamos en la campanita'],
+    ['ready', 'Ficha comercial lista'],
+    ['failed', 'La landing sigue publicada'],
+  ])('shows the live brief (%s) in both publishing screens, separately from draft changes', (briefStatus, message) => {
+    const landing = { ...row, customPublicationId: 'h0', briefStatus, landingBriefId: 'b' };
+    const data = { landing, live: true, pending: true, html: HTML, store: { currency: 'USD', language: 'es' }, bonuses: [], price: 1700 };
+    const editor = inRouter(createElement(CustomLandingEditor, { data, storeId: 's' }));
+    for (const html of [listing([landing]), editor]) {
+      expect(html).toContain(message);
+      expect(html.includes('Reintentar análisis')).toBe(briefStatus === 'failed');
+      expect(html).toContain('con cambios');
+    }
+    expect(listing([{ ...landing, customPublicationId: undefined }])).not.toContain(message);
+  });
+
   it('is a landing type of its own, with its own state, on the store address', () => {
     expect(listing([])).toContain('Landing custom');
     expect(listing([])).toContain('Ninguna publicada todavía');

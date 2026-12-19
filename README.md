@@ -357,6 +357,12 @@ Dos pestañas del mismo navegador pueden reutilizar el intento abierto al retoma
 
 El mercado determina el idioma, la variante y el trato de ambos flujos, independientemente del país, la moneda o el idioma del anuncio. Se filtran los nombres de anuncio (`utm_content`) que solo contienen códigos o etiquetas comunes como «Video ganador V2». Si el nombre sugiere una motivación clara, Claude puede priorizar un beneficio documentado del producto ofrecido, sin citar el anuncio ni atribuirle datos personales al comprador. Por ejemplo, «Sin tiempo para entrenar» puede orientar el email hacia rutinas breves si el producto las incluye.
 
+**Estado de la ficha comercial.** En Landings y en el editor de la landing custom se ve el estado de la ficha de la versión publicada. Si falla el análisis, la página sigue publicada y los emails usan los datos del producto. Cuando se conoce el motivo, el panel lo muestra. **Reintentar análisis** procesa la versión publicada sin tocar el borrador ni volver a publicar.
+
+La campanita del panel avisa cuando la ficha queda lista o falla, incluso si cerraste el panel. Abrir el aviso lo marca como leído. Cada nueva publicación o reintento reemplaza el aviso anterior de ese mercado. Despublicar lo retira. Las fichas históricas procesadas con `backfillBriefs` se pueden consultar en Landings y no generan avisos retroactivos.
+
+Si Anthropic rechaza la clave con un 401, corregí `ANTHROPIC_API_KEY` en el entorno de Convex afectado antes de reintentar. La ficha solo guarda una categoría de error. Las fallas anteriores pueden aparecer sin detalle. El campo `text` se elimina al terminar el análisis, tanto si sale bien como si falla.
+
 La ficha prioriza citas breves del producto principal que expliquen su utilidad, lo que lo distingue y las dudas de compra. Claude (Opus con esfuerzo medio) prepara los cinco textos de carrito juntos, con alternativas para los pasos con promoción. Cada email tiene un objetivo propio, desde facilitar el regreso al pedido hasta responder una objeción o mostrar un uso concreto.
 
 En post-compra, Claude adapta el argumento según si la persona ya vio la oferta o intentó pagar el adicional. Solo la descripción y los beneficios del adicional respaldan sus prestaciones. El paso condicional de ayuda lleva un mensaje breve para retomar el pago. Las fichas y textos ya generados se siguen reutilizando mientras coincidan los datos que les dieron origen.

@@ -13,6 +13,7 @@ import { CustomFrame } from '@/storefront/CustomLanding.jsx';
 import { cleanCustomHtml, customAdjustPrompt, customLandingPrompt, customPriceValues, discountParts, validateCustomHtml } from '../../../shared/custom-landing.js';
 import { STORE_SECTIONS, offerCheckoutPath, storeSectionPath } from '@/lib/panel-routes.js';
 import { usePromptCopy } from '../media/usePromptCopy.js';
+import { LandingBriefStatus } from './LandingBriefStatus.jsx';
 
 
 export default function CustomLandingPage() {
@@ -21,12 +22,13 @@ export default function CustomLandingPage() {
   const { store } = usePanelContext();
   const save = useMutation(api.customLandings.save);
   const publish = useMutation(api.customLandings.publish);
+  const retryBrief = useMutation(api.customLandings.retryBrief);
   if (data === undefined) return <PageSkeleton label="Cargando landing custom" />;
   if (data === null) return <ErrorAlert>Este mercado no está disponible.</ErrorAlert>;
   // The page fills the HTML with the store's prices: it needs a main product with a price first.
   if (!data.productName && store) return <StoreNotReady store={store} />;
   return <CustomLandingEditor key={storeId} data={data} storeId={storeId} checkoutPath={store ? offerCheckoutPath(store.offerId, storeId, '#checkoutColor') : ''}
-    onSave={html => save({ storeId, html })} onPublish={() => publish({ storeId })} />;
+    onSave={html => save({ storeId, html })} onPublish={() => publish({ storeId })} onRetry={briefId => retryBrief({ storeId, briefId })} />;
 }
 
 // The preview frame keeps the public widths (390 or 1040 px) and is scaled to fit, like CheckoutFrame.
@@ -59,7 +61,7 @@ export function draftArrival({ html, known, saved }) {
 const HIDDEN_SHOWN = 6;
 
 // `checkoutPath`: where the color of the purchase pages is set, in the offer's checkout.
-export function CustomLandingEditor({ data, storeId, checkoutPath = '', onSave, onPublish }) {
+export function CustomLandingEditor({ data, storeId, checkoutPath = '', onSave, onPublish, onRetry }) {
   const saved = data.html ?? '';
   const [html, setHtml] = useState(saved);
   const [shown, setShown] = useState(saved);
@@ -121,6 +123,7 @@ export function CustomLandingEditor({ data, storeId, checkoutPath = '', onSave, 
       <p className="text-sm font-medium">{live ? `${data.landing.publishedAt ? `Publicada el ${formatDate(data.landing.publishedAt)}` : 'Publicada'}${pending ? ' · con cambios sin publicar' : ''}` : data.landing ? 'Borrador' : 'Sin configurar'}{dirty ? ' · cambios sin guardar' : ''}</p>
     </header>
 
+    {live && data.landing.briefStatus && <LandingBriefStatus key={data.landing.landingBriefId} row={data.landing} onRetry={onRetry} />}
     <div className="grid items-start gap-4 xl:grid-cols-2">
       <div className="flex flex-wrap gap-2">
         {promptButton('landing', customLandingPrompt, 'Copiar prompt')}
@@ -161,7 +164,7 @@ export function CustomLandingEditor({ data, storeId, checkoutPath = '', onSave, 
     </div>}
     {!data.subdomain && <p role="note" className="rounded-lg border bg-card p-4 text-sm">Antes de guardar, definí el subdominio de este mercado en <Link className="underline" to={storeSectionPath(storeId, STORE_SECTIONS.settings)}>Configuración</Link>.</p>}
 
-    <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <section className="space-y-2.5" aria-labelledby="custom-html-label">
         <label id="custom-html-label" htmlFor="custom-html" className="text-sm font-medium">HTML de la landing</label>
         <Textarea id="custom-html" value={html} spellCheck={false} aria-invalid={errors.length > 0} aria-describedby="custom-html-help"

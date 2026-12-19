@@ -290,13 +290,14 @@ describe('the published commercial brief', () => {
     await publishCustom(f);
     return (await customHome(f)).landingBriefId;
   };
-  const mockAnalysis = () => {
+  const mockAnalysis = ({ failFirst = false } = {}) => {
     vi.useFakeTimers();
     vi.stubEnv('ANTHROPIC_API_KEY', 'test-only');
     const requests = [];
     vi.stubGlobal('fetch', async (_, init) => {
       const request = JSON.parse(init.body);
       requests.push(request);
+      if (failFirst && requests.length === 1) return claudeReply(JSON.stringify({ language: 'es', goal: '' }));
       const { text } = JSON.parse(request.messages[0].content);
       return claudeReply(JSON.stringify({
         language: 'es', goal: text.includes('Respirar') ? 'Respirar' : 'Organizar',
@@ -306,6 +307,99 @@ describe('the published commercial brief', () => {
     });
     return requests;
   };
+
+  const notices = f => f.admin.query(api.custom_landings.briefNotices, {});
+  const acknowledge = (f, { landingId, briefId, noticeAt, status }) =>
+    f.admin.mutation(api.custom_landings.readBriefNotice, { landingId, briefId, noticeAt, status });
+  const editor = f => f.admin.query(api.custom_landings.get, { storeId: f.storeId });
+
+  it('reports a 401 only to the panel and clears the reason on a successful retry', async () => {
+    const f = await fixture();
+    mockAnalysis();
+    const success = globalThis.fetch;
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubGlobal('fetch', async () => Response.json({
+      type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' },
+    }, { status: 401 }));
+    const briefId = await publish(f, page('Respirar'));
+    try {
+      await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    } finally {
+      error.mockRestore();
+      vi.stubGlobal('fetch', success);
+    }
+    const failed = await brief(f, briefId);
+    expect(failed).toMatchObject({ status: 'failed', failure: 'authentication' });
+    expect(failed.text).toBeUndefined();
+    expect(JSON.stringify(failed)).not.toContain('invalid x-api-key');
+    expect((await editor(f)).landing.briefFailure).toBe('authentication');
+    expect(JSON.stringify(await customHome(f))).not.toContain('authentication');
+    await f.admin.mutation(api.custom_landings.retryBrief, { storeId: f.storeId, briefId });
+    expect((await brief(f, briefId)).failure).toBeUndefined();
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await editor(f)).landing.briefStatus).toBe('ready');
+  });
+
+  it('notifies only for the current publication, including cached results, and keeps its status after reading', async () => {
+    const f = await fixture();
+    const calls = mockAnalysis();
+    await publish(f, page('Respirar'));
+    const id = await publish(f, page('Organizar'));
+    expect((await editor(f)).landing.briefStatus).toBe('pending');
+    expect(await notices(f)).toEqual([]);
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    const [first] = await notices(f);
+    expect(await notices(f)).toEqual([expect.objectContaining({ briefId: id, status: 'ready', storeId: f.storeId })]);
+    expect(JSON.stringify(first)).not.toContain('Organizar');
+    const next = await publish(f, page('Respirar'));
+    await acknowledge(f, first);
+    expect(await notices(f)).toEqual([expect.objectContaining({ briefId: next, status: 'ready' })]);
+    await acknowledge(f, (await notices(f))[0]);
+    expect(await notices(f)).toEqual([]);
+    expect((await editor(f)).landing.briefStatus).toBe('ready');
+    expect(calls).toHaveLength(2);
+  });
+
+  it('reports a failed analysis without changing the live page and retries that page once despite a new draft', async () => {
+    const f = await fixture();
+    const calls = mockAnalysis({ failFirst: true });
+    const briefId = await publish(f, page('Respirar'));
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(calls).toHaveLength(1);
+    const [failed] = await notices(f);
+    expect(failed).toMatchObject({ briefId, status: 'failed' });
+    const { publishedAt } = (await editor(f)).landing;
+    await saveCustom(f, page('Organizar'));
+    const args = { storeId: f.storeId, briefId };
+    const retry = () => f.admin.mutation(api.custom_landings.retryBrief, args);
+    await expect(f.t.query(api.custom_landings.briefNotices, {})).rejects.toThrow();
+    await expect(f.t.mutation(api.custom_landings.retryBrief, args)).rejects.toThrow();
+    await retry();
+    await retry();
+    expect(await notices(f)).toEqual([]);
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    await acknowledge(f, failed);
+    expect(await notices(f)).toEqual([expect.objectContaining({ status: 'ready', briefId })]);
+    expect(calls).toHaveLength(2);
+    expect((await brief(f, briefId)).summary.goal).toBe('Respirar');
+    expect(await editor(f)).toMatchObject({ html: page('Organizar'), pending: true, landing: { publishedAt, briefStatus: 'ready' } });
+    expect(await customHtml(f)).toContain('Respirar');
+    await unpublish(f, 'custom');
+    expect(await notices(f)).toEqual([]);
+    await expect(retry()).rejects.toThrow('La publicación cambió');
+  });
+
+  it('shows immediate failures on the listing and in the bell even without a scheduled job', async () => {
+    const f = await fixture();
+    vi.stubEnv('ANTHROPIC_API_KEY', '');
+    const briefId = await publish(f, page('Respirar'));
+    expect(await notices(f)).toEqual([expect.objectContaining({ status: 'failed', briefId })]);
+    const [row] = await f.admin.query(api.landings.list, { storeId: f.storeId });
+    expect(row.briefStatus).toBe('failed');
+    expect(row.briefFailure).toBe('missingKey');
+    await expect(f.admin.mutation(api.custom_landings.retryBrief, { storeId: f.storeId, briefId })).rejects.toThrow('Anthropic');
+    expect(await customHtml(f)).toContain('Respirar');
+  });
 
   it('snapshots the old text, ignores hidden instructions and analyzes duplicate versions once', async () => {
     const f = await fixture();
@@ -377,6 +471,7 @@ describe('the published commercial brief', () => {
     await f.t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(calls).toHaveLength(1);
     expect((await rows(f.t, 'landingBriefs'))[0].summary.goal).toBe('Respirar');
+    expect(await notices(f)).toEqual([]);
     expect((await batch(head.continueCursor, false)).count).toBe(0);
   });
 });
