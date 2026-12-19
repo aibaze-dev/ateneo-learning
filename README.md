@@ -371,6 +371,8 @@ La ficha prioriza citas breves del producto principal que expliquen su utilidad,
 
 En post-compra, Claude adapta el argumento según si la persona ya vio la oferta o intentó pagar el adicional. Solo la descripción y los beneficios del adicional respaldan sus prestaciones. El paso condicional de ayuda lleva un mensaje breve para retomar el pago. Las fichas y textos ya generados se siguen reutilizando mientras coincidan los datos que les dieron origen.
 
+**Precio del adicional en el email.** Al preparar cada envío, el servidor toma la misma etapa desbloqueada que la página de post-compra. Aplica el descuento en moneda base y usa la conversión y el redondeo del checkout para la moneda de la compra principal. Si no puede cobrar en esa moneda, muestra el importe en USD. El email muestra el precio vigente y, si hay un ahorro efectivo, el precio anterior tachado y el porcentaje de la etapa. Con un 25 % de ruleta y el descuento final habilitado, a las 48 h corresponde un 35 % sobre el precio original. El correo refleja el momento del envío. Al volver a la página pueden haber cambiado la cotización, el precio del mercado o la etapa desbloqueada.
+
 El servidor controla precios, descuento, ruleta, ayuda, enlaces y baja. Los reintentos conservan el identificador, la copia y la clave de idempotencia, y vuelven a verificar la compra y la oferta. Ante un fallo de IA o una respuesta inválida se usa la plantilla localizada del paso. La acción interna `recovery:preview` recibe `storeId`, `email` y una clave `step` opcional. Puede consultar a Claude, pero no envía el mensaje ni genera un enlace de retorno.
 
 ### Cómo leer el informe

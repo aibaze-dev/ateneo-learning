@@ -3,6 +3,7 @@ import { internal } from './_generated/api';
 import { internalAction, internalMutation, query, type Doc, type QueryCtx } from './lib/functions';
 import { readChargeableCurrencies } from './lib/stripe';
 import { BASE_CURRENCY } from '../shared/currencies.js';
+import { localCurrency, localOrder } from '../shared/local-prices.js';
 import { COUNTRY_CURRENCIES, RATES_MAX_AGE_MS } from '../shared/country-currency.js';
 
 // The exchange rates a visitor elsewhere is shown and charged the store's prices at, in their
@@ -41,6 +42,15 @@ export function usableRates(row: Doc<'fxRates'> | null, now = Date.now()) {
 // What the checkout charges with, read in the same mutation that opens the order.
 export async function currentRates(ctx: QueryCtx) {
   return usableRates(await ctx.db.query('fxRates').first());
+}
+
+// Checkout and post-purchase emails share the same conversion, rounding and fallback.
+export async function chargeFor<T extends { price: number }>(ctx: QueryCtx, listed: { items: T[]; total: number }, currency?: string) {
+  const local = localCurrency(currency, await currentRates(ctx));
+  const converted = local && localOrder(listed.items, local);
+  return local && converted
+    ? { currency: local.currency, ...converted, base: { amount: listed.total, currency: BASE_CURRENCY, rate: local.rate } }
+    : { currency: BASE_CURRENCY, items: listed.items, total: listed.total };
 }
 
 // `chargeable` left out keeps the list of the last day Stripe answered.

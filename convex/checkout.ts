@@ -22,10 +22,10 @@ import { queueMetaPurchase } from './meta';
 import { pixelIds } from '../shared/pixels.js';
 import { activeCapiPixels, capiPixels, checkoutContext } from './lib/meta';
 import { clientIp, clientRequest } from './lib/request_ip';
-import { BASE_CURRENCY, fromStripeAmount, stripeAmount } from '../shared/currencies.js';
+import { fromStripeAmount, stripeAmount } from '../shared/currencies.js';
 import { countryCode } from '../shared/country-currency.js';
-import { localCurrency, localOrder } from '../shared/local-prices.js';
-import { currentRates } from './fx';
+import { localOrder } from '../shared/local-prices.js';
+import { chargeFor } from './fx';
 import { stripeLanguage } from '../shared/languages.js';
 import { normalizeIp } from './lib/analytics_ip';
 import { attributionMetadata, cleanAttribution } from '../shared/attribution.js';
@@ -108,14 +108,6 @@ async function reopen(ctx: MutationCtx, order: Doc<'orders'>, subdomain: string,
   } : undefined;
   const upsellProductIds = order.returnEmailId ? selection : undefined;
   return { edited, upsellProductIds, paymentLocale: transaction.paymentLocale ?? stripeLanguage(order.storeLanguage), orderId: order._id, transactionId: transaction._id, currency: order.currency, total: order.total, subdomain, lineItems: lineItems(order.items), idempotencyKey: session.key, expiresAt: session.expiresAt, attribution: order.attribution };
-}
-
-async function chargeFor(ctx: MutationCtx, listed: Snapshot, currency?: string) {
-  const local = localCurrency(currency, await currentRates(ctx));
-  const converted = local && localOrder(listed.items, local);
-  return local && converted
-    ? { currency: local.currency, ...converted, base: { amount: listed.total, currency: BASE_CURRENCY, rate: local.rate } }
-    : { currency: BASE_CURRENCY, items: listed.items, total: listed.total };
 }
 
 function sameCharge(order: Doc<'orders'>, charge: Awaited<ReturnType<typeof chargeFor>>) {
