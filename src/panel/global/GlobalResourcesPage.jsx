@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, BarChart3, Languages, LayoutGrid } from 'lucide-react';
-import { globalAnalyticsPath, languagesPath, offersPath } from '@/lib/panel-routes.js';
+import { ArrowRight, BarChart3, Languages, LayoutGrid, Mail } from 'lucide-react';
+import { globalAnalyticsPath, globalRecoveryPath, languagesPath, offersPath } from '@/lib/panel-routes.js';
 
 export const globalResources = [
   { path: globalAnalyticsPath, label: 'Analíticas generales', icon: BarChart3, description: 'Consultá el balance en USD de cada oferta o compará la actividad de todos tus mercados.' },
+  { path: globalRecoveryPath, label: 'Recuperación de ventas', icon: Mail, description: 'Revisá carritos y post-compras, envíos pendientes e ingresos recuperados en todo Ateneo o por oferta.' },
   { path: languagesPath, label: 'Idiomas', icon: Languages, description: 'Mirá en qué idiomas pueden vender tus mercados y qué hace falta para agregar otro.' },
   { path: offersPath, label: 'Ofertas', icon: LayoutGrid, description: 'Entrá a una oferta para gestionar sus productos y sus mercados, o creá una nueva.' },
 ];
@@ -14,7 +15,7 @@ export default function GlobalResourcesPage() {
       <h1 id="global-title" className="text-3xl font-semibold tracking-tight">Recursos globales</h1>
       <p className="mt-2 text-sm leading-6 text-muted-foreground">Desde acá ves lo que cruza todas tus ofertas y sus mercados.</p>
     </div>
-    <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    <ul className="grid gap-4 sm:grid-cols-2">
       {globalResources.map(({ path, label, icon: Icon, description }) => <li key={path}>
         <Link to={path} className="group flex h-full flex-col items-start rounded-xl border bg-card p-5 transition-colors hover:border-primary">
           <span className="dashboard-icon"><Icon aria-hidden="true" /></span>

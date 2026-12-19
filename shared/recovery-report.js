@@ -35,7 +35,7 @@ function emailPerformance() {
   };
 }
 
-// One instance per market, flow, date range and fixed cutoff. Pages can arrive
+// One instance per selection, flow, date range and fixed cutoff. Pages can arrive
 // in any order. Only compact facts are collected. Sequence contents are fetched
 // on demand for the selected person.
 export function recoveryReport(flow) {
@@ -46,11 +46,17 @@ export function recoveryReport(flow) {
   let anonymous = 0, test = 0, review = 0;
   function person(row) {
     const { key, orderId, at } = row;
-    if (!people.has(key)) people.set(key, { key, at, orders: new Set(), pending: [], payments: [], clicks: [], sent: 0, error: false });
+    if (!people.has(key)) people.set(key, { key, at, orders: new Map(), pending: [], payments: [], clicks: [], sent: 0, error: false });
     const record = people.get(key);
+    // A later click without a name must not hide the most recent named order.
+    if (row.name && (record.nameAt == null || at > record.nameAt || (at === record.nameAt && row.name < record.name))) {
+      record.name = row.name;
+      record.nameAt = at;
+    }
     record.at = Math.max(at, record.at);
-    if (orderId) record.orders.add(orderId);
-    if (row.name) record.name = row.name;
+    if (orderId && (!record.orders.has(orderId) || at > record.orders.get(orderId).at)) {
+      record.orders.set(orderId, { orderId, at, market: row.market });
+    }
     if (row.error) record.error = true;
     return record;
   }
@@ -83,7 +89,7 @@ export function recoveryReport(flow) {
       if (item.paymentStarted) funnel.paymentStarted.add(key);
       const record = person(item);
       for (const { step, state, dueAt, reason } of item.states ?? []) {
-        if (state === 'scheduled' || state === 'sending') record.pending.push({ step, state, dueAt });
+        if (state === 'scheduled' || state === 'sending') record.pending.push({ step, state, dueAt, market: item.market, orderId: item.orderId });
         if (state === 'error') record.error = true;
         total.state(state, reason);
         byStep.get(step)?.state(state, reason);
@@ -101,9 +107,13 @@ export function recoveryReport(flow) {
     step[type](item);
   }
   return {
-    addPage(rows) { for (const row of rows) add(row); },
+    addPage(rows, market) { for (const row of rows) add({ ...row, market }); },
     finish() {
-      const rows = [...people.values()].sort((a, b) => b.at - a.at).map(row => ({ ...row, orders: [...row.orders].reverse(), pending: row.pending.sort((a, b) => a.dueAt - b.dueAt) }));
+      const newest = (a, b) => b.at - a.at;
+      const rows = [...people.values()].sort(newest).map(({ nameAt, ...row }) => ({
+        ...row, orders: [...row.orders.values()].sort(newest),
+        pending: row.pending.sort((a, b) => a.dueAt - b.dueAt),
+      }));
       return {
         total: total.finish(), steps: steps.map(({ stats, ...step }) => ({ ...step, ...stats.finish() })), rows,
         funnel: { ...Object.fromEntries(Object.entries(funnel).map(([key, set]) => [key, set.size])), anonymous, test, review },

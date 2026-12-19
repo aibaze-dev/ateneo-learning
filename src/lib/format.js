@@ -7,10 +7,10 @@ import { currencyDigits, formatMoney } from '../../shared/currencies.js';
 // ISO code (shared/currencies.js formatMoney), so currencies that share a symbol ($) are not confused.
 export { formatMoney };
 export const formatUsd = amount => amount == null ? '—' : formatMoney(amount, 'USD');
-export function formatIncome(row) {
-  const income = incomeSubtotal(row);
-  return income == null ? 'Falta valor en USD' : formatUsd(income) + (row.partialIncome ? ' · Parcial' : '');
+export function formatUsdSubtotal(income, partial) {
+  return income == null ? 'Falta valor en USD' : formatUsd(income) + (partial ? ' · Parcial' : '');
 }
+export const formatIncome = row => formatUsdSubtotal(incomeSubtotal(row), row.partialIncome);
 export const formatRoas = value => value == null ? '—' : formatDecimal(value) + '×';
 export const formatPeople = (value, partial) => partial ? (value ? formatNumber(value) + ' (parcial)' : '—') : formatNumber(value);
 const digits = currencyDigits;

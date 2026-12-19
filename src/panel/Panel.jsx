@@ -10,7 +10,7 @@ import { ArrowUpRight, BadgePercent, Bell, CircleAlert, LifeBuoy, BarChart3, Boo
 import brand from '@/config/brandData.json';
 import { api } from '@/lib/api.js';
 import { authClient } from '@/lib/auth-client.js';
-import { OFFER_SECTIONS, STORE_SECTIONS, globalAnalyticsPath, globalPath, languagesPath, newOfferPath, newProductPath, offerPath, offerSectionPath, offersPath, panelRoute, productPath, recoveryErrorsPath, storePath, storeSectionPath, storesPath } from '@/lib/panel-routes.js';
+import { OFFER_SECTIONS, STORE_SECTIONS, globalAnalyticsPath, globalPath, globalRecoveryPath, languagesPath, newOfferPath, newProductPath, offerPath, offerSectionPath, offersPath, panelRoute, productPath, recoveryErrorsPath, storePath, storeSectionPath, storesPath } from '@/lib/panel-routes.js';
 import { findLanguage } from '../../shared/languages.js';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -174,7 +174,7 @@ function OfferSwitcher({ offers, offer, onNavigate, onCloseAutoFocus }) {
   return <DropdownMenu.Root>
     <DropdownMenu.Trigger className="workspace-store-switch" aria-label={`Cambiar oferta: ${offer?.name || 'Seleccionar oferta'}`}>
       <span className="workspace-store-icon"><ShoppingBag aria-hidden="true" /></span>
-      <span className="min-w-0 flex-1 text-left"><span className="block truncate text-sm font-semibold">{offer?.name || 'Tus ofertas'}</span><span className="mt-1 block truncate text-xs text-muted-foreground">{offer ? `${offer.stores.length} ${offer.stores.length === 1 ? 'mercado' : 'mercados'}` : 'Elegí tu espacio de trabajo'}</span></span>
+      <span className="min-w-0 flex-1 text-left"><span className="block truncate text-sm font-semibold">{offer?.name || 'Tus ofertas'}</span><span className="mt-1 block truncate text-xs text-muted-foreground">{offer ? `${offer.stores.length} ${offer.stores.length === 1 ? 'mercado' : 'mercados'}` : 'Elegí una oferta'}</span></span>
       <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
     </DropdownMenu.Trigger>
     <DropdownMenu.Content onCloseAutoFocus={onCloseAutoFocus} className="workspace-store-menu" sideOffset={8} align="start" collisionPadding={12}>
@@ -293,6 +293,7 @@ function Workspace({ user }) {
       {missing ? <EmptyState title={requestedStore ? 'Este mercado no está disponible' : 'Esta oferta no está disponible'}><Button asChild variant="outline"><Link to={offersPath}>Ver mis ofertas</Link></Button></EmptyState> : <Routes key={pathname}>
         <Route index element={<Navigate to={defaultPath} replace />} />
         <Route path={panelRoute(globalAnalyticsPath)} element={<Suspense fallback={<PageSkeleton label="Cargando analíticas generales" />}><StoreAnalyticsPage globalView offers={offers} /></Suspense>} />
+        <Route path={panelRoute(globalRecoveryPath)} element={<Suspense fallback={<PageSkeleton label="Cargando recuperación de ventas" />}><RecoveryPage offers={offers} stores={stores} /></Suspense>} />
         <Route path={panelRoute(globalPath)} element={<GlobalResourcesPage />} />
         <Route path={panelRoute(offersPath)} element={<OffersPage />} />
         <Route path={panelRoute(newOfferPath)} element={<OfferFormPage />} />
