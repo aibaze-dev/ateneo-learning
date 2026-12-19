@@ -5,6 +5,7 @@ import { liveDeliveries } from './lib/deliveries';
 import { emailKey } from './lib/buyer_email';
 import { marketName, offerName } from './lib/sale';
 import { buyerOrders } from './lib/buyer_orders';
+import { paymentAmounts } from '../shared/profitability.js';
 import { emailTimeline } from './lib/email_timeline';
 
 // Whether the offer has a paid order whose buyer email matches (ignoring case and spaces), in
@@ -43,8 +44,8 @@ export const recentSales = query({
         storeId: order.storeId,
         storeName: store ? await marketName(ctx, store) : '',
         paidAt: transaction.paidAt ?? 0,
-        amount: transaction.amount,
-        currency: transaction.currency,
+        amount: paymentAmounts(order, transaction).usd,
+        currency: 'USD',
         isPostPurchase: Boolean(order.parentOrderId),
         buyer: order.buyer ?? null,
         country: order.country ?? null,

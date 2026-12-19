@@ -1,4 +1,4 @@
-import { funnelMetrics } from './funnel-metrics.js';
+import { purchaseConversion } from '../../shared/profitability.js';
 
 const SORTS = {
   purchases: row => row.purchases,
@@ -13,10 +13,11 @@ export function compareStores(stores, metrics, sort = 'purchases') {
   const byStore = new Map(metrics.map(row => [row.storeId, row]));
   const rows = stores.map(store => {
     // `views` only tells whether the store had any activity; what is shown is people.
-    const { views = 0, uniques: people = 0, landingUniques: landingPeople = 0, checkoutUniques: checkoutPeople = 0, purchases = 0, checkoutPurchases = 0, revenue = {} } = byStore.get(store._id) ?? {};
+    const row = byStore.get(store._id) ?? {};
+    const { views = 0, uniques: people = 0, landingUniques: landingPeople = 0, checkoutUniques: checkoutPeople = 0, purchases = 0, checkoutPurchases = 0, revenue = {}, partialIncome, missingLanding, missingCheckout } = row;
     // Same formula as «Conversión a compra» in each store's own report.
-    const { conversion } = funnelMetrics({ landingPeople, checkoutPeople, purchases: checkoutPurchases });
-    return { store, views, people, landingPeople, checkoutPeople, purchases, checkoutPurchases, revenue, conversion };
+    const conversion = purchaseConversion(row);
+    return { store, views, people, landingPeople, checkoutPeople, purchases, checkoutPurchases, revenue, partialIncome, missingLanding, missingCheckout, conversion };
   });
   const value = SORTS[sort] ?? SORTS.purchases;
   return rows.sort((a, b) => value(b) - value(a) || b.purchases - a.purchases || b.people - a.people || a.store.name.localeCompare(b.store.name));

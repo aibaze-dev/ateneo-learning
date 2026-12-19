@@ -12,20 +12,20 @@ export function adCount(raw) {
   return Number.isSafeInteger(value) ? value : null;
 }
 
-// Text fields for a saved row. The spend is written in the row's own currency.
+// null keeps the legacy expense untouched until the admin explicitly replaces it.
 export function adDraftFrom(row) {
   if (!row) return emptyAdDraft();
   return {
-    spend: row.spend ? fromMinor(row.spend.amount, row.spend.currency) || '0' : '',
+    spend: !row.spend ? '' : row.spend.currency === 'USD' ? fromMinor(row.spend.amount, 'USD') || '0' : null,
     ...Object.fromEntries(AD_COUNT_FIELDS.map(field => [field, row[field] == null ? '' : String(row[field])])),
   };
 }
 
 // Values to send to ad_totals:save, or the fields that are not valid yet.
-export function parseAdDraft(draft, currency) {
+export function parseAdDraft(draft) {
   const invalid = [];
-  const spendText = draft.spend.trim();
-  const amount = spendText ? toMinor(spendText, currency) : null;
+  const spendText = draft.spend?.trim();
+  const amount = spendText ? toMinor(spendText, 'USD') : null;
   if (spendText && !(Number.isSafeInteger(amount) && amount >= 0)) invalid.push('spend');
   const counts = Object.fromEntries(AD_COUNT_FIELDS.map(field => {
     const text = draft[field].trim();
@@ -33,13 +33,22 @@ export function parseAdDraft(draft, currency) {
     if (text && value == null) invalid.push(field);
     return [field, value];
   }));
-  return { invalid, values: { spend: amount == null || invalid.includes('spend') ? null : { amount, currency }, ...counts } };
+  if (draft.spend !== null) counts.spend = amount == null || invalid.includes('spend') ? null : { amount, currency: 'USD' };
+  return { invalid, values: counts };
 }
 
 // True when the typed values say the same as the saved row (or nothing, without a row).
 export function sameAsSaved(values, row) {
   const spend = row?.spend ?? null;
-  const sameSpend = values.spend === null ? spend === null
-    : spend !== null && spend.amount === values.spend.amount && spend.currency === values.spend.currency;
+  const sameSpend = values.spend === undefined || (values.spend === null ? spend === null
+    : spend !== null && spend.amount === values.spend.amount && spend.currency === values.spend.currency);
   return sameSpend && AD_COUNT_FIELDS.every(field => (values[field] ?? null) === (row?.[field] ?? null));
+}
+
+export function balanceWarnings(row) {
+  const warnings = [];
+  if (row.missingIncome.length) warnings.push('Falta el valor original en USD de cobros en ' + row.missingIncome.join(', ') + '.');
+  if (row.missingRate) warnings.push('Falta la cotización del gasto en ' + row.missingRate + '.');
+  else if (row.spend == null) warnings.push('Gasto pendiente de carga.');
+  return warnings;
 }

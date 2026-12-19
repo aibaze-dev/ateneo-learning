@@ -1,10 +1,18 @@
+import { incomeSubtotal } from '../../shared/profitability.js';
 import { ConvexError } from 'convex/values';
 import business from '@/config/businessData.json';
-import { currencyDigits } from '../../shared/currencies.js';
+import { currencyDigits, formatMoney } from '../../shared/currencies.js';
 
 // Amounts are stored as integers in the currency's minor unit. The panel shows them with their
 // ISO code (shared/currencies.js formatMoney), so currencies that share a symbol ($) are not confused.
-export { formatMoney } from '../../shared/currencies.js';
+export { formatMoney };
+export const formatUsd = amount => amount == null ? '—' : formatMoney(amount, 'USD');
+export function formatIncome(row) {
+  const income = incomeSubtotal(row);
+  return income == null ? 'Falta valor en USD' : formatUsd(income) + (row.partialIncome ? ' · Parcial' : '');
+}
+export const formatRoas = value => value == null ? '—' : formatDecimal(value) + '×';
+export const formatPeople = (value, partial) => partial ? (value ? formatNumber(value) + ' (parcial)' : '—') : formatNumber(value);
 const digits = currencyDigits;
 
 // Strict on purpose: no thousands separators and no more decimals than the currency has.
@@ -68,7 +76,7 @@ export const formatCompact = value => formats.compact().format(value);
 // `value` is a fraction (0.25 is 25 %). A share of a total, with one decimal.
 export const formatPercent = value => formats.percent().format(value);
 // A conversion or click rate, which is small enough to need two decimals.
-export const formatRate = value => formats.rate().format(value);
+export const formatRate = value => value == null ? '—' : formats.rate().format(value);
 
 // A moment, in the time zone of the business: date and time, or the time alone.
 export const formatDate = timestamp => formats.date().format(timestamp);

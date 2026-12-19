@@ -1,3 +1,4 @@
+import { addRevenue } from './profitability.js';
 import { MAX_SOURCE_ROWS, OTHER_SOURCES, createSourceRow, sourceKey } from './attribution.js';
 
 export const PRESENCE_WINDOW_MS = 45_000;
@@ -48,6 +49,11 @@ export function createDeviceCounts() {
   return { mobile: counts(), desktop: counts(), tablet: counts(), unknown: counts() };
 }
 
+export function markMissingPerson(target, page) {
+  if (page === 'landing') target.missingLanding = true;
+  else target.missingCheckout = true;
+}
+
 export function createIntervalReport(keys, viewKey, paymentKey) {
   const bucket = () => ({ views: 0, landingViews: 0, checkoutViews: 0, unknownIpViews: 0, purchases: 0, checkoutPurchases: 0, revenue: {}, ips: new Set(), landingIps: new Set(), checkoutIps: new Set() });
   const total = bucket();
@@ -66,7 +72,7 @@ export function createIntervalReport(keys, viewKey, paymentKey) {
   // A person counts once in the range: in the device and the ad link of their first visit.
   // The people of the devices, or of the links, then add up to the people of the range.
   const addPerson = (row, source) => {
-    if (!row.ipHash) return;
+    if (!row.ipHash) return markMissingPerson(source, row.page);
     if (!total.ips.has(row.ipHash)) devices[row.deviceType ?? 'unknown'].people++;
     if (!total[`${row.page}Ips`].has(row.ipHash)) source[`${row.page}People`]++;
   };
@@ -74,7 +80,7 @@ export function createIntervalReport(keys, viewKey, paymentKey) {
     target.views++;
     target[`${row.page}Views`]++;
     if (row.ipHash) { target.ips.add(row.ipHash); target[`${row.page}Ips`].add(row.ipHash); }
-    else target.unknownIpViews++;
+    else { target.unknownIpViews++; markMissingPerson(target, row.page); }
   };
   /** @param {ReturnType<typeof bucket>} value */
   const serialize = ({ ips, landingIps, checkoutIps, ...counts }) => ({ ...counts, uniques: ips.size, landingUniques: landingIps.size, checkoutUniques: checkoutIps.size });
@@ -101,12 +107,12 @@ export function createIntervalReport(keys, viewKey, paymentKey) {
         for (const target of [interval, total]) {
           target.purchases++;
           if (!row.postPurchase) target.checkoutPurchases++;
-          target.revenue[row.currency] = (target.revenue[row.currency] ?? 0) + row.amount;
+          addRevenue(target, row);
         }
         // Like the funnel: a purchase is a paid main order; revenue includes post-purchase.
         const source = sourceOf(row);
         if (!row.postPurchase) source.purchases++;
-        source.revenue[row.currency] = (source.revenue[row.currency] ?? 0) + row.amount;
+        addRevenue(source, row);
       }
     },
     finish() {

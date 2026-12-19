@@ -88,6 +88,7 @@ Los compradores no tienen cuenta: se representan con los datos de su compra.
 
 - **Acceso por lista de emails** (`ADMIN_EMAILS`). No hay tabla de usuarios ni roles; el registro está cerrado. Registrarse nunca otorga administración.
 - **Sin matriz de permisos, equipos ni organizaciones.** Simplificar permisos no significa exponer funciones administrativas: toda función privada valida el acceso en el servidor.
+- **Rentabilidad por oferta.** Analíticas generales abre con el balance histórico en USD por oferta y mercado. Todo Ateneo queda en otra pestaña. El embudo y el desglose de extras y postcompras se calculan al abrir el detalle del mercado o la oferta. Oferta, mercado y campaña comparten el ROAS sobre ingresos originales en USD netos de devoluciones y gasto al cambio actual. El gasto nuevo y todos los importes de Analíticas se expresan en USD. Los gastos antiguos en otras monedas conservan su valor original al editar clics o impresiones. El cálculo usa solo lecturas, con la misma regla en todos los entornos. Los datos faltantes dejan el balance incompleto. Solo se muestra un subtotal parcial si hay algún pago con importe conocido. Las visitas sin identificador afectan únicamente a los indicadores que usan la etapa incompleta.
 - **Las métricas del panel son personas únicas**, no visitas ni sesiones.
 
 ### Señales del checkout

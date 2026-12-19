@@ -84,7 +84,7 @@ describe('rolling store activity', () => {
         await ctx.db.insert('pageViews', { storeId: i === 251 ? other : storeId, deviceType: 'desktop', day: '2026-01-01', page: i < 42 ? 'checkout' : 'landing', eventId: String(i) });
       }
       const payment = async (paidAt, owner = storeId, status = 'paid', currency = 'USD') => {
-        const orderId = await ctx.db.insert('orders', { storeId: owner, offerId: (await ctx.db.get(owner)).offerId, attemptId: crypto.randomUUID(), deviceType: 'tablet', currency: 'USD', status, total: 1900, items: [] });
+        const orderId = await ctx.db.insert('orders', { storeId: owner, offerId: (await ctx.db.get(owner)).offerId, attemptId: crypto.randomUUID(), deviceType: 'tablet', currency, base: { amount: 100, currency: 'USD', rate: 19 }, status, total: 1900, items: [] });
         await ctx.db.insert('transactions', { orderId, paidAt, status: 'paid', amount: 1900, currency, deliveries: [] });
       };
       for (const at of [start - 1, start, start + hour, end - 1, end]) await payment(at);
@@ -97,9 +97,9 @@ describe('rolling store activity', () => {
     const result = await admin.action(api.analytics.rollingActivity, { storeId });
     expect(result.hours.map(h => h.visits)).toEqual([...Array(11).fill(0), 251]);
     expect(result.hours.map(h => h.purchases)).toEqual([1, 2, ...Array(9).fill(0), 1]);
-    expect(result.total).toMatchObject({ landingViews: 209, checkoutViews: 42, purchases: 4, checkoutPurchases: 4, revenue: { USD: 5700, ARS: 1900 } });
+    expect(result.total).toMatchObject({ landingViews: 209, checkoutViews: 42, purchases: 4, checkoutPurchases: 4, revenue: { USD: 5800 } });
     expect(result.devices).toMatchObject({ desktop: { views: 251, purchases: 0 }, tablet: { views: 0, purchases: 4 } });
-    expect(result.hours[1].revenue).toEqual({ USD: 1900, ARS: 1900 });
+    expect(result.hours[1].revenue).toEqual({ USD: 2000 });
     const recent = await admin.action(api.analytics.rollingActivity, { storeId, hours: 3 });
     expect(recent.hours.map(h => h.start)).toEqual([end - 3 * hour, end - 2 * hour, end - hour]);
     expect(recent.hours.map(h => h.views)).toEqual([0, 0, 251]);
@@ -352,7 +352,7 @@ describe('IP identity and daily timeline', () => {
       { _id: 'd', _creationTime: 4, day: '2026-11-03', page: 'checkout', ipHash: 'other' },
       { _id: 'e', _creationTime: 5, day: '2026-11-03', page: 'checkout' },
     ]);
-    expect(report.finish().total).toEqual({ views: 5, landingViews: 2, checkoutViews: 3, unknownIpViews: 1, purchases: 0, checkoutPurchases: 0, revenue: {}, uniques: 2, landingUniques: 1, checkoutUniques: 2 });
+    expect(report.finish().total).toEqual({ views: 5, landingViews: 2, checkoutViews: 3, unknownIpViews: 1, missingCheckout: true, purchases: 0, checkoutPurchases: 0, revenue: {}, uniques: 2, landingUniques: 1, checkoutUniques: 2 });
     expect(report.finish().days.map(day => day.uniques)).toEqual([1, 0, 2]);
   });
 
@@ -386,7 +386,7 @@ describe('global analytics', () => {
       for (let i = 0; i < 252; i++) {
         await ctx.db.insert('pageViews', { storeId: i < 250 ? storeId : secondStore, page: i < 250 ? 'landing' : 'checkout', deviceType: i < 250 ? 'mobile' : 'desktop', day: today, eventId: String(i),
           // 100 people in the first store; one in the second, who shares a hash with one of the first.
-          ipHash: i < 250 ? 'p' + i % 100 : 'p0' });
+          ipHash: i < 250 ? 'p' + i % 100 : i === 250 ? 'p0' : undefined });
       }
       const pay = async (owner, at, amount, currency, extra = {}, status = 'paid') => {
         const orderId = await ctx.db.insert('orders', { attemptId: crypto.randomUUID(), storeId: owner, offerId: (await ctx.db.get(owner)).offerId, status, total: amount, currency, items: [], ...extra });
@@ -395,7 +395,7 @@ describe('global analytics', () => {
       };
       const parentOrderId = await pay(storeId, cutoff - 1, 1050, 'USD');
       await pay(storeId, cutoff, 50, 'USD', { parentOrderId, deviceType: 'mobile' });
-      await pay(secondStore, cutoff, 2000, 'CLP', { deviceType: 'tablet' });
+      await pay(secondStore, cutoff, 2000, 'CLP', { deviceType: 'tablet', base: { amount: 250, currency: 'USD', rate: 800 } });
       await pay(secondStore, cutoff, 200, 'USD');
       await pay(secondStore, cutoff, 500, 'CLP', {}, 'refunded');
       await pay(storeId, cutoff, 100, 'USD', {}, 'pending');
@@ -409,14 +409,14 @@ describe('global analytics', () => {
       tablet: { views: 0, people: 0, purchases: 1 }, unknown: { views: 0, people: 0, purchases: 2 },
     });
     // People are counted per store: the visitor of the second store is not one of the first.
-    expect(report.total).toEqual({ views: 252, landingViews: 250, checkoutViews: 2, uniques: 101, landingUniques: 100, checkoutUniques: 1, purchases: 4, checkoutPurchases: 3, revenue: { USD: 1300, CLP: 2000 } });
+    expect(report.total).toEqual({ views: 252, landingViews: 250, checkoutViews: 2, missingCheckout: true, uniques: 101, landingUniques: 100, checkoutUniques: 1, purchases: 4, checkoutPurchases: 3, revenue: { USD: 1550 }, partialIncome: false });
     expect(report.days).toEqual([
       expect.objectContaining({ day: yesterday, views: 0, purchases: 1, revenue: { USD: 1050 } }),
-      expect.objectContaining({ day: today, views: 252, uniques: 101, purchases: 3, revenue: { USD: 250, CLP: 2000 } }),
+      expect.objectContaining({ day: today, views: 252, missingCheckout: true, uniques: 101, purchases: 3, revenue: { USD: 500 } }),
     ]);
     expect(report.stores).toEqual(expect.arrayContaining([
       expect.objectContaining({ storeId, views: 250, uniques: 100, landingUniques: 100, purchases: 2, revenue: { USD: 1100 }, daily: { views: [0, 250], people: [0, 100], purchases: [1, 1] } }),
-      expect.objectContaining({ storeId: secondStore, views: 2, uniques: 1, checkoutUniques: 1, purchases: 2, revenue: { CLP: 2000, USD: 200 }, daily: { views: [0, 2], people: [0, 1], purchases: [0, 2] } }),
+      expect.objectContaining({ storeId: secondStore, views: 2, missingCheckout: true, uniques: 1, checkoutUniques: 1, purchases: 2, revenue: { USD: 450 }, daily: { views: [0, 2], people: [0, 1], purchases: [0, 2] } }),
     ]));
   });
 });

@@ -292,7 +292,7 @@ function Workspace({ user }) {
     <WorkspaceLayout user={user} offers={offers} offer={offer} stores={stores} selected={selected}>
       {missing ? <EmptyState title={requestedStore ? 'Este mercado no está disponible' : 'Esta oferta no está disponible'}><Button asChild variant="outline"><Link to={offersPath}>Ver mis ofertas</Link></Button></EmptyState> : <Routes key={pathname}>
         <Route index element={<Navigate to={defaultPath} replace />} />
-        <Route path={panelRoute(globalAnalyticsPath)} element={<Suspense fallback={<PageSkeleton label="Cargando analíticas generales" />}><StoreAnalyticsPage globalView /></Suspense>} />
+        <Route path={panelRoute(globalAnalyticsPath)} element={<Suspense fallback={<PageSkeleton label="Cargando analíticas generales" />}><StoreAnalyticsPage globalView offers={offers} /></Suspense>} />
         <Route path={panelRoute(globalPath)} element={<GlobalResourcesPage />} />
         <Route path={panelRoute(offersPath)} element={<OffersPage />} />
         <Route path={panelRoute(newOfferPath)} element={<OfferFormPage />} />

@@ -4,18 +4,19 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { formatMoney, formatNumber, formatPercent } from '@/lib/format.js';
+import { purchaseConversion } from '../../../shared/profitability.js';
+import { formatIncome, formatNumber, formatPeople, formatRate } from '@/lib/format.js';
 import { SOURCE_DIMENSIONS, filterByCampaign, groupSources, sortSources, topSource } from '../../../shared/attribution.js';
 
 const COLUMNS = [
   ['landingPeople', 'Personas en la landing'], ['checkoutPeople', 'Personas en el checkout'], ['purchases', 'Compras'],
-  ['conversion', 'Conversión'], ['revenue', 'Facturación'],
+  ['conversion', 'Conversión'], ['revenue', 'Ingresos netos'],
 ];
 // The question this report answers first: which one brings more of each.
 const LEADERS = [['landingPeople', 'Más personas en la landing'], ['checkoutPeople', 'Más personas en el checkout'], ['purchases', 'Más compras']];
 
 // People, purchases and revenue of the period by the campaign parameters of the ad link.
-export default function CampaignAnalytics({ sources = [], currency }) {
+export default function CampaignAnalytics({ sources = [] }) {
   const selectId = useId();
   const [dimension, setDimension] = useState('ad');
   const [selected, setSelected] = useState('');
@@ -30,10 +31,6 @@ export default function CampaignAnalytics({ sources = [], currency }) {
   const leaders = groups.filter(row => row.key).length > 1 ? LEADERS.map(([metric, title]) => ({ metric, title, row: topSource(groups, metric) })) : [];
   // Inside one campaign its name is already on screen.
   const parents = row => campaign && SOURCE_DIMENSIONS[dimension].levels[0] === 'campaign' ? row.parents.slice(1) : row.parents;
-  const revenue = row => {
-    const codes = Object.keys(row.revenue).sort();
-    return codes.length ? codes.map(code => formatMoney(row.revenue[code], code)).join(' · ') : formatMoney(0, currency);
-  };
   return <section className="dashboard-card space-y-4 p-5 sm:p-6" aria-labelledby="campaigns-heading">
     <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
       <h2 id="campaigns-heading" className="flex items-center gap-2 text-lg font-semibold tracking-tight"><Megaphone size={19} aria-hidden="true" />Campañas y anuncios</h2>
@@ -75,14 +72,14 @@ export default function CampaignAnalytics({ sources = [], currency }) {
               {parents(row).length > 0 && <span className="block text-xs text-muted-foreground">{parents(row).join(' › ')}</span>}
               {row.id && row.id !== row.name && <span className="block text-xs tabular-nums text-muted-foreground">ID {row.id}</span>}</>
             : <span className="text-muted-foreground">Sin campaña</span>}</TableCell>
-          <TableCell className="text-right tabular-nums">{formatNumber(row.landingPeople)}</TableCell>
-          <TableCell className="text-right tabular-nums">{formatNumber(row.checkoutPeople)}</TableCell>
+          <TableCell className="text-right tabular-nums">{formatPeople(row.landingPeople, row.missingLanding)}</TableCell>
+          <TableCell className="text-right tabular-nums">{formatPeople(row.checkoutPeople, row.missingCheckout)}</TableCell>
           <TableCell className="text-right font-semibold tabular-nums text-[var(--order-paid)]">{formatNumber(row.purchases)}</TableCell>
-          <TableCell className="text-right tabular-nums">{row.landingPeople > 0 ? formatPercent(row.purchases / row.landingPeople) : '—'}</TableCell>
-          <TableCell className="text-right whitespace-nowrap tabular-nums">{revenue(row)}</TableCell>
+          <TableCell className="text-right tabular-nums">{formatRate(purchaseConversion(row))}</TableCell>
+          <TableCell className="text-right whitespace-nowrap tabular-nums">{formatIncome(row)}</TableCell>
         </TableRow>)}</TableBody>
       </Table></div>
-      <p className="border-t pt-3 text-xs leading-5 text-muted-foreground">El nombre del anuncio llega en <code>utm_content</code> y su ID en <code>ad_id</code>; los anuncios se distinguen por ID y se muestran por nombre. Cada persona cuenta una sola vez en el período, en el enlace de su primera visita; las visitas y las compras llevan el último enlace de anuncio que abrió en los últimos 7 días. «Sin campaña» reúne los accesos directos y los enlaces sin parámetros. Las compras son pedidos principales pagados; la facturación incluye las ofertas post-compra. La conversión compara compras con personas que vieron la landing en el período.</p>
+      <p className="border-t pt-3 text-xs leading-5 text-muted-foreground">El nombre del anuncio llega en <code>utm_content</code> y su ID en <code>ad_id</code>; los anuncios se distinguen por ID y se muestran por nombre. Cada persona cuenta una sola vez en el período, en el enlace de su primera visita; las visitas y las compras llevan el último enlace de anuncio que abrió en los últimos 7 días. «Sin campaña» reúne los accesos directos y los enlaces sin parámetros. Las compras son pedidos principales pagados; los ingresos netos en USD incluyen las postcompras. La conversión compara compras con personas que vieron la landing en el período.</p>
     </>}
   </section>;
 }
