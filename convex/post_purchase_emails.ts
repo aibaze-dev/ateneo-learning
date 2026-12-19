@@ -6,6 +6,9 @@ import { openPostPurchase, postAvailability, unlockedStage } from './lib/post_pu
 import { BOUGHT_STATUSES, buyerOrders } from './lib/buyer_orders';
 import { publicStoreName } from './lib/sale';
 import { buildPostPurchaseView } from './lib/sale_view';
+import { chargeFor } from './fx';
+import { localAmount } from '../shared/local-prices.js';
+import { postPurchaseStage } from '../shared/post-purchase.js';
 import { purchaseContent } from './lib/purchase';
 import { resendSettings, sendEmail } from './lib/resend';
 import { nextDelivery } from './lib/email_delivery';
@@ -213,15 +216,22 @@ export const prepare = internalMutation({
     const url = commercialUrl(sale.subdomain, link ?? row, sessionId);
     if (!url) return skip('not_configured');
     const stage = unlockedStage(order, sale.postPurchase);
+    const { price, percent } = postPurchaseStage(view, stage);
+    const charge = await chargeFor(ctx, { items: [{ price }], total: price }, order.currency);
+    const { total, currency } = charge;
+    const original = 'base' in charge ? localAmount(view.price, { currency, rate: charge.base.rate }) : view.price;
+    // A wheel invitation hasn't unlocked anything. Rounding can also erase a small saving.
+    const discounted = percent > 0 && original > total;
     const message: PostPurchaseOffer = {
       to: row.to, name: order.buyer?.name ?? '', language: sale.language, step: row.step, includesHelp: row.includesHelp,
       copy: copy === 'fixed' ? undefined : copy,
       storeName: await publicStoreName(ctx, sale, content.footer?.brandName, order.items),
       presentation: purchasePresentation(content, sale.language),
       product: { name: view.name, description: view.description, coverUrl: view.coverUrl ?? '' },
-      percent: stage === 'final' ? view.finalPercent : view.downsellPercent ?? 0,
-      kind: stage === 'final' ? 'final' : stage === 'downsell' ? 'won'
-        : !order.postPaymentStartedAt && view.downsellPercent && popupOptions(content).postDownsell ? 'spin' : 'offer',
+      price: { total, currency, ...(discounted ? { original } : {}) },
+      percent: discounted ? percent : 0,
+      kind: discounted ? (stage === 'final' ? 'final' : 'won')
+        : stage === 'offer' && !order.postPaymentStartedAt && view.downsellPercent && popupOptions(content).postDownsell ? 'spin' : 'offer',
       url, unsubscribe: unsubscribeUrls(sale.subdomain, emailId),
     };
     // Resend requires an identical payload for the same idempotency key.

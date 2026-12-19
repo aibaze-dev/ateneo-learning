@@ -117,7 +117,8 @@ function offerBrief(data: ReturnType<typeof modelInput>) {
         : 'Presentá el adicional de forma que se entienda incluso si nunca vio la oferta.';
     return `La compra principal está confirmada. Vendé únicamente el adicional post como una elección opcional con valor propio. ${emphasis}
 Solo post.description y post.benefits respaldan sus prestaciones. Usá product, extras y landing para entender el contexto de la compra original. Evitá insinuar que el principal queda incompleto.
-Incluí post.name literalmente en cada intro, también en la ayuda de pago. La plantilla ya muestra las condiciones vigentes, la descripción completa y los botones. Aprovechá la carta para mostrar por qué le convendría sumarlo.`;
+Incluí post.name literalmente en cada intro, también en la ayuda de pago. La plantilla muestra el precio vigente, cualquier descuento ya desbloqueado y los botones. Nunca calcules ni anuncies importes, ahorros o promociones, ni siquiera en palabras. La misma carta puede enviarse a precio completo.
+Mostrá por qué valdría la pena sumarlo con una situación de uso concreta. La descripción completa aparece justo debajo de la carta. Evitá repetirla en focus y dejalo vacío si no hay un beneficio adicional pertinente.`;
   }
   return `La compra de product quedó pendiente. El objetivo es que vuelva a revisar su pedido y decida completarlo. ${data.status === 'failed' || data.attempts > 1
     ? 'En el primer contacto, reducí la frustración con un mensaje especialmente breve y tranquilo.'

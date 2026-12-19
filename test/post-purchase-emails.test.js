@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
-import { claudeReply, mockStripe, mockResend, sendWebhook, stripeEvent, rows } from './helpers';
+import { claudeReply, mockStripe, mockResend, sendWebhook, stripeEvent, rows, startCheckout } from './helpers';
+import { buyerAmount, paidTotal } from '../shared/currencies.js';
 import { campaign, campaignEnv, attempt, start, paidSession } from './campaign-fixture';
 import { postPurchaseEmail } from '../convex/lib/email_templates.ts';
 import { STORE_LANGUAGE_CODES } from '../shared/languages.js';
@@ -27,8 +28,8 @@ describe('emails of the post-purchase offer', () => {
     await t.finishInProgressScheduledFunctions();
   }
   // A paid first purchase of an offer with a 30% wheel, and what each test looks at.
-  async function bought({ percent = 30, statuses, options } = {}) {
-    const all = await campaign();
+  async function bought({ percent = 30, statuses, options, language, euroRate } = {}) {
+    const all = await campaign({ language });
     const { t, admin, offerId } = all;
     await admin.mutation(api.offers.update, { id: offerId, postPurchase: { enabled: true, ...(percent ? { downsellPercent: percent } : {}) } });
     if (options) {
@@ -38,8 +39,11 @@ describe('emails of the post-purchase offer', () => {
     mockStripe();
     vi.useFakeTimers();
     const resend = mockResend(statuses);
-    await start(t);
-    await sendWebhook(t, paidSession('cs_test_1', 2700));
+    if (euroRate) await t.run(ctx => ctx.db.insert('fxRates', {
+      base: 'USD', date: '2026-12-13', fetchedAt: Date.now(), rates: { EUR: euroRate }, chargeable: ['EUR'],
+    }));
+    const session = await startCheckout(t, euroRate ? { currency: 'EUR' } : {});
+    await sendWebhook(t, paidSession('cs_test_1', session.total, { currency: session.currency.toLowerCase() }));
     await pass(t, 0);
     return { ...all, resend, stage: async () => (await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' })).postPurchaseOffer?.stage };
   }
@@ -59,6 +63,7 @@ describe('emails of the post-purchase offer', () => {
     expect(reminder).toMatchObject({ emailKey: 'buyer@example.com', destination: 'post', messageId: expect.any(String), sentAt: expect.any(Number), copy: 'fixed' });
     expect(first.body.html).toContain(`/l/inversion/post-purchase?from=email#return=${reminder.returnToken}&amp;session_id=cs_test_1`);
     expect(first.body.text).toContain('Curso avanzado');
+    expect(first.body.text).toContain('$47.00 → $32.90 USD');
     expect(await stage()).toBe('downsell');
     await pass(t, 24);
     expect(offers(resend)).toHaveLength(3);
@@ -83,13 +88,18 @@ describe('emails of the post-purchase offer', () => {
     await pass(spun.t, 12);
     await pass(spun.t, 12);
     expect(offers(spun.resend)[1].body.subject).toBe('Your spin is still waiting');
+    expect(offers(spun.resend)[1].body.text).toContain('$47.00 USD');
+    expect(offers(spun.resend)[1].body.html).not.toContain('<del');
+    expect(offers(spun.resend)[1].body.text).not.toMatch(/30%|32\.90/);
     vi.useRealTimers(); vi.unstubAllGlobals();
     const plain = await bought({ percent: 0 });
     await pass(plain.t, 12);
     await pass(plain.t, 12);
     expect(offers(plain.resend)[1].body.subject).toBe('Add this to your purchase');
+    expect(offers(plain.resend)[1].body.text).toContain('$47.00 USD');
     await pass(plain.t, 24);
     expect(offers(plain.resend)[2].body.subject).toBe('Our lowest price: 10% off');
+    expect(offers(plain.resend)[2].body.text).toContain('$47.00 → $42.30 USD');
   });
 
   it('says nothing to who took the offer, was refunded or whose market stopped selling it', async () => {
@@ -217,6 +227,45 @@ describe('emails of the post-purchase offer', () => {
   const receipt = t => t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' });
   const help = 'Your first purchase is confirmed. You can resume payment for the additional product.';
 
+  it('quotes the same French 35% offer as the page and checkout in the original payment currency', async () => {
+    const { t, resend } = await bought({ percent: 25, language: 'fr', euroRate: 0.92 });
+    await pass(t, 12);
+    await pass(t, 12);
+    await pass(t, 24);
+    const { postPurchaseOffer, currency } = await receipt(t);
+    expect(currency).toBe('EUR');
+    expect(postPurchaseOffer).toMatchObject({ stage: 'final', price: 4700, finalPrice: 3055, finalPercent: 35 });
+    const payment = await child(t, { fromEmail: true, downsell: true, finalDownsell: true });
+    expect(payment).toMatchObject({ currency: 'EUR', total: 2800 });
+    const { html, text } = offers(resend)[2].body;
+    const amount = paidTotal(payment);
+    expect(text).toContain('35\u00a0%');
+    expect(text).toContain(`${buyerAmount(4300, 'EUR')} → ${amount}`);
+    expect(html).toContain('<del');
+    expect(html).toContain(`>${amount}</strong>`);
+    expect(html).not.toContain('USD');
+  });
+
+  it('omits a nominal discount when rounding leaves the payable price unchanged', async () => {
+    const { t, resend } = await bought({ percent: 1, euroRate: 0.93 });
+    await t.mutation(api.post_purchase.spin, { sessionId: 'cs_test_1' });
+    await pass(t, 12);
+    const { html, text } = offers(resend)[0].body;
+    expect(text).toContain(paidTotal({ total: 4300, currency: 'EUR' }));
+    expect(text).not.toContain('1%');
+    expect(html).not.toContain('<del');
+  });
+
+  it('uses the checkout fallback when rates expire before the email is sent', async () => {
+    const { t, resend } = await bought({ euroRate: 0.92 });
+    const [rate] = await rows(t, 'fxRates');
+    await t.run(ctx => ctx.db.patch(rate._id, { fetchedAt: Date.now() - 8 * 24 * HOUR }));
+    await pass(t, 12);
+    const payment = await child(t, { fromEmail: true });
+    expect(payment).toMatchObject({ currency: 'USD', total: 4700 });
+    expect(offers(resend)[0].body.text).toContain(paidTotal(payment));
+  });
+
   it('records a visible offer once and only offers help after a confirmed child failure', async () => {
     const { t, resend } = await bought();
     const session = { sessionId: 'cs_test_1' };
@@ -304,6 +353,7 @@ describe('emails of the post-purchase offer', () => {
     const combined = offers(resend)[2].body;
     expect(combined.text).toContain(help);
     expect(combined.subject).toBe('Our lowest price: 40% off');
+    expect(combined.text).toContain('$47.00 → $28.20 USD');
     const logs = await rows(t, 'postPurchaseEmails');
     expect(logs).toHaveLength(3);
     expect(logs[2]).toMatchObject({ step: 2, includesHelp: true, attemptOrderId: expect.any(String) });
@@ -399,6 +449,8 @@ describe('emails of the post-purchase offer', () => {
       'Complement your purchase', 'Complement your purchase', 'Another idea', 'Our lowest price: 40% off',
     ]);
     expect(offers(resend)[1].body).toEqual(offers(resend)[0].body);
+    expect(offers(resend)[1].body.text).toContain('$47.00 USD');
+    expect(offers(resend)[3].body.text).toContain('$47.00 → $28.20 USD');
     expect((await rows(t, 'postPurchaseEmails')).map(email => email.copy?.subject ?? email.copy)).toEqual([
       'Complement your purchase', 'Another idea', 'fixed',
     ]);
@@ -449,6 +501,18 @@ describe('emails of the post-purchase offer', () => {
     expect(offers(resend)[1].body.subject).toBe('Your 20% discount is still saved');
   });
 
+  it('does not resend a different converted price under the same key', async () => {
+    const { t, resend } = await bought({ euroRate: 0.92, statuses: [200, 500] });
+    await pass(t, 12);
+    const [rate] = await rows(t, 'fxRates');
+    await t.run(ctx => ctx.db.patch(rate._id, { rates: { EUR: 0.88 } }));
+    await pass(t, 1);
+    expect(offers(resend)).toHaveLength(1);
+    expect(await deliveries(t)).toEqual([[3, 'skipped', 'content_changed']]);
+    await pass(t, 11);
+    expect(offers(resend)[1].body.text).toContain(paidTotal({ total: 4100, currency: 'EUR' }));
+  });
+
   it('preserves the final unlock when a late reminder retry delays the commercial email', async () => {
     const { t, resend, stage } = await bought({ statuses: [200, 200, 200, 500, 200] });
     await pass(t, 12);
@@ -472,10 +536,13 @@ describe('emails of the post-purchase offer', () => {
     for (const language of STORE_LANGUAGE_CODES) for (const kind of ['spin', 'won', 'offer', 'final']) {
       const { subject, html, text } = postPurchaseEmail({
         to: 'a@example.com', name: '<b>Ana</b>', storeName: 'Tienda', language, kind, percent: 30,
+        price: { total: 2100, currency: 'USD' },
         product: { name: 'Curso & más', description: '<i>Hola</i>' }, url: 'https://example.com/p', unsubscribe: { page: 'https://example.com/baja?id=1', post: 'https://example.com/api' },
       });
       expect(`${subject}${html}${text}`, `${language} ${kind}`).not.toMatch(/\{(producto|porcentaje|tienda|nombre)\}|undefined/);
       expect(html).not.toMatch(/<b>Ana|<i>Hola/);
+      expect(html).toContain('$21.00 USD');
+      expect(text).toContain('$21.00 USD');
     }
   });
 });

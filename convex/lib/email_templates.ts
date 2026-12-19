@@ -214,15 +214,15 @@ function cover(link: Delivery | undefined, name: string, c: Palette, width: numb
 }
 
 // The colored top of the delivery and recovery emails: cover, pill, title, a short intro and
-// the main button. `book`, `pill` and `action` are HTML; an empty one is left out.
-function hero(c: Palette, { book, pill, title, greeting, intro, action }: { book: string; pill: string; title: string; greeting: string; intro: string; action: string }) {
+// the main button. `book`, `pill`, `price` and `action` are HTML; an empty one is left out.
+function hero(c: Palette, { book, pill, title, greeting, intro, price = '', action }: { book: string; pill: string; title: string; greeting: string; intro: string; price?: string; action: string }) {
   const centered = (html: string, margin: string) => (html ? `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:${margin}"><tr><td>${html}</td></tr></table>` : '');
   return `<tr><td class="email-hero" align="center" bgcolor="${c.heroMid}" style="padding:44px 36px 46px;border-radius:24px 24px 0 0;background-image:linear-gradient(125deg,${c.heroStart},${c.heroMid} 52%,${c.heroEnd});text-align:center;color:${c.heroText}">
 ${centered(book, '0 auto 28px')}
 ${pill}
 <h1 class="email-title" style="margin:20px 0 14px;font-family:${FONT};font-size:38px;line-height:1.05;font-weight:900;letter-spacing:-1px;color:${c.heroText}">${escapeHtml(title)}</h1>
 ${intro ? `<p style="margin:0 auto;max-width:440px;font-family:${FONT};font-size:16px;line-height:1.6;color:${c.heroSoftText}">${greeting ? `<strong style="color:${c.heroText}">${escapeHtml(greeting)}</strong><br>` : ''}${escapeHtml(intro)}</p>` : ''}
-${centered(action, '28px auto 0')}
+${price}${centered(action, '28px auto 0')}
 </td></tr>`;
 }
 
@@ -491,11 +491,11 @@ ${letter.after}
 }
 
 // ---------------------------------------------------------------------------------------
-// The post-purchase page computes today's price in the buyer's currency. The
-// commercial email describes the unlocked percentage and any payment help.
+// Amounts in minor units at send time, after applying the buyer's unlocked stage.
 export type PostPurchaseOffer = {
   to: string; name: string; storeName: string; language?: string; presentation?: Presentation;
   product: { name: string; description: string; coverUrl?: string };
+  price: { total: number; currency: string; original?: number };
   kind: 'spin' | 'won' | 'offer' | 'final'; percent: number; url: string; unsubscribe: Unsubscribe;
   step?: number; includesHelp?: boolean; copy?: RecoveryCopy;
 };
@@ -526,20 +526,25 @@ export function postPurchaseEmail(data: PostPurchaseOffer): Message {
   const reason = purchaseText(copy, 'reason', values);
   const action = (variant: 'solid' | 'white') => (url ? button(url, `${escapeHtml(label)} &nbsp;&#8594;`, c, variant, 'lg') : '');
   const badge = kind === 'won' || kind === 'final' ? purchaseText(wheelCopy(lang) as Labels, 'off', values) : '';
+  const amount = paidTotal(data.price);
+  const previous = data.price.original ? buyerAmount(data.price.original, data.price.currency) : '';
+  const price = `<p style="margin:18px 0 0;font-family:${FONT};line-height:1.4;color:${c.heroText}">
+${previous ? `<del style="display:inline-block;margin:0 10px 0 0;color:${c.heroSoftText};font-size:18px;text-decoration:line-through">${escapeHtml(previous)}</del>` : ''}<strong style="display:inline-block;font-size:26px;font-weight:900">${escapeHtml(amount)}</strong></p>`;
   const pill = badge ? `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto;border-collapse:separate"><tr><td bgcolor="${c.pill}" style="padding:8px 16px;border:1px solid ${c.pillLine};border-radius:99px;font-family:${FONT};font-size:14px;line-height:1;font-weight:900;color:${c.heroText}">${escapeHtml(badge)}</td></tr></table>` : '';
   const html = buyerShell(look, {
-    lang, subject, preheader: intro, hero: true,
+    lang, subject, preheader: `${amount} · ${intro}`, hero: true,
     note: footerNote(reason) + stop.html,
-    rows: `${hero(c, { book: cover({ productName: product.name, title: '', url: '', coverUrl: product.coverUrl }, product.name, c, 150), pill, title, greeting, intro, action: action('white') })}
+    rows: `${hero(c, { book: cover({ productName: product.name, title: '', url: '', coverUrl: product.coverUrl }, product.name, c, 150), pill, title, greeting, intro, price, action: action('white') })}
 <tr><td class="email-pad" bgcolor="${c.paper}" style="padding:34px 36px;border:1px solid ${c.line};border-top:0;border-radius:0 0 24px 24px;overflow-wrap:anywhere;word-wrap:break-word">
 ${letter.html}<p style="margin:0;font-family:${FONT};font-size:20px;line-height:1.3;font-weight:850;color:${c.ink}">${escapeHtml(product.name)}</p>
 ${product.description ? `<p style="margin:10px 0 0;font-family:${FONT};font-size:16px;line-height:1.7;color:${c.ink}">${escapeHtml(product.description).replace(/\r?\n/g, '<br>')}</p>` : ''}
-${url ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:24px"><tr><td>${action('solid')}</td></tr></table>` : ''}
+<p style="margin:18px 0 0;font-family:${FONT};font-size:22px;font-weight:900;color:${c.ink}">${escapeHtml(amount)}</p>
+${url ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:16px"><tr><td>${action('solid')}</td></tr></table>` : ''}
 ${letter.after}
 </td></tr>`,
   });
   const text = [
-    title, '', ...(greeting ? [greeting] : []), intro, '', ...letter.text,
+    title, '', ...(greeting ? [greeting] : []), intro, previous ? `${previous} → ${amount}` : amount, '', ...letter.text,
     product.name, ...(product.description ? [product.description] : []), '',
     ...(url ? [`${label}: ${url}`, ''] : []), ...letter.ps, reason, ...stop.text,
   ].join('\n');
