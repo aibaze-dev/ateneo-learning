@@ -49,13 +49,24 @@ describe('emails of the post-purchase offer', () => {
   }
   const deliveries = async t => (await rows(t, 'postPurchaseEmails')).map(row => [row.step, row.delivery.status, row.delivery.error]);
 
+  it('separates the purchase delivery from the promotional follow-up and keeps the same reply address', async () => {
+    vi.stubEnv('EMAIL_MARKETING_FROM', 'Tienda <hello@news.example.com>');
+    vi.stubEnv('EMAIL_REPLY_TO', 'ayuda@example.com');
+    const { t, resend } = await bought();
+    expect(resend.emails[0].body).toMatchObject({ from: 'Tienda <ventas@example.com>', reply_to: 'ayuda@example.com' });
+    await pass(t, 12);
+    expect(offers(resend)[0].body).toMatchObject({ from: 'Tienda <hello@news.example.com>', reply_to: 'ayuda@example.com' });
+  });
+
   it('reminds the won price after a day and brings the last discount after two', async () => {
+    vi.stubEnv('EMAIL_MARKETING_FROM', '  ');
     const { t, admin, resend, stage } = await bought();
     await t.mutation(api.post_purchase.spin, { sessionId: 'cs_test_1' });
     await pass(t, 11);
     expect(offers(resend)).toHaveLength(0);
     await pass(t, 1);
     expect(offers(resend)[0].body.subject).toBe('Something to complement your purchase');
+    expect(offers(resend)[0].body.from).toBe('Tienda <ventas@example.com>');
     await pass(t, 12);
     const [, first] = offers(resend);
     expect(first.body).toMatchObject({ to: ['buyer@example.com'], subject: 'Your 30% discount is still saved' });

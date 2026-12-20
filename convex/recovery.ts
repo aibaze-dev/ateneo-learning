@@ -326,7 +326,7 @@ export const deliver = internalAction({
     const settings = resendSettings();
     if (!settings || !prepared || !('data' in prepared)) return;
     const { data, attempts } = prepared;
-    const result = await sendEmail(settings.apiKey, { ...recoveryEmail(data), from: settings.from, replyTo: settings.replyTo }, `recovery-${recoveryId}`);
+    const result = await sendEmail(settings.apiKey, { ...recoveryEmail(data), from: settings.marketingFrom, replyTo: settings.replyTo }, `recovery-${recoveryId}`);
     if (result.ok === false) console.error('Resend recovery email failed', result.error, attempts);
     await ctx.runMutation(internal.recovery.record, { recoveryId, attempts, ...nextDelivery(result, attempts), ...(result.ok && { messageId: result.id }) });
   },

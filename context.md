@@ -70,6 +70,7 @@ Los compradores no tienen cuenta: se representan con los datos de su compra.
 
 ### Recuperación de ventas
 
+- **Remitentes por finalidad.** Los carritos y las ofertas de post-compra comparten un remitente comercial. Las entregas y las respuestas de soporte comparten otro. Ambos son comunes a todos los mercados.
 - **Carritos.** Hasta cinco emails desde el inicio del pago, a los 40 minutos, 6, 24 y 72 horas y 7 días. Esperar el vencimiento o fallo confirmado. Una secuencia por persona y oferta cada 14 días. Si se confirma tarde, evitar varios mensajes juntos.
 - **Retomar la compra.** Recuperar el contacto y los extras disponibles incluso desde otro dispositivo. Permitir revisar y editar el pedido antes del pago con precios vigentes. Los dos últimos mensajes anuncian el descuento inicial si está activo. Si termina después del envío, explicar el cambio y permitir seguir al checkout.
 - **Post-compra.** Hasta cuatro emails desde el pago principal, a las 12, 24 y 48 horas y 5 días. Una secuencia por persona y oferta. El descuento final habilitado se desbloquea a las 48 horas aunque el envío falle. Un pago adicional vencido o fallido admite una ayuda por compra principal, a los 40 minutos desde el inicio de ese intento. Combinarla con un comercial próximo o diferirla para evitar dos mensajes seguidos. Ver la oferta o girar la ruleta por sí solos no activan la ayuda.
