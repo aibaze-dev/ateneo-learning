@@ -267,7 +267,7 @@ export const deliver = internalAction({
     const settings = resendSettings();
     if (!settings || !data || !('message' in data)) return;
     const { attempts, message } = data;
-    const result = await sendEmail(settings.apiKey, { ...postPurchaseEmail(message), from: settings.from, replyTo: settings.replyTo }, `post-purchase-${emailId}`);
+    const result = await sendEmail(settings.apiKey, { ...postPurchaseEmail(message), from: settings.marketingFrom, replyTo: settings.replyTo }, `post-purchase-${emailId}`);
     if (result.ok === false) console.error('Resend post-purchase email failed', result.error, attempts);
     await ctx.runMutation(internal.post_purchase_emails.record, { emailId, attempts, ...nextDelivery(result, attempts), ...(result.ok ? { messageId: result.id } : {}) });
   },

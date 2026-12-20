@@ -8,7 +8,9 @@ export type SendResult = { ok: true; id: string } | { ok: false; retryable: bool
 export function resendSettings() {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM;
-  return apiKey && from ? { apiKey, from, replyTo: process.env.EMAIL_REPLY_TO || undefined } : null;
+  if (!apiKey || !from) return null;
+  const marketingFrom = process.env.EMAIL_MARKETING_FROM?.trim() || from;
+  return { apiKey, from, marketingFrom, replyTo: process.env.EMAIL_REPLY_TO || undefined };
 }
 
 // The idempotency key makes a retry of the same email a no-op on Resend's side (24 h).

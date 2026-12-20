@@ -138,6 +138,7 @@ describe('replying by email from the panel', () => {
 
   it('emails the answer to the buyer with their message quoted and saves it in the inbox', async () => {
     configure();
+    vi.stubEnv('EMAIL_MARKETING_FROM', 'Tienda <hello@news.example.com>');
     const { t, admin, storeId, request } = await inbox();
     expect(await admin.query(api.contact_requests.canReply, {})).toBe(true);
     vi.useFakeTimers();

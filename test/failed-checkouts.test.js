@@ -57,6 +57,7 @@ describe('failed checkouts', () => {
   });
 
   it('emails a recovery link to the checkout in the store language', async () => {
+    vi.stubEnv('EMAIL_MARKETING_FROM', undefined);
     vi.stubEnv('RESEND_API_KEY', 're_test_only'); vi.stubEnv('EMAIL_FROM', 'Tienda <ventas@example.com>'); vi.stubEnv('SITE_URL', 'https://shop.example.com');
     const t = backend();
     const admin = await signedIn(t, ADMIN);
@@ -69,6 +70,7 @@ describe('failed checkouts', () => {
 
     expect(resend.emails).toHaveLength(1);
     const { body } = resend.emails[0];
+    expect(body.from).toBe('Tienda <ventas@example.com>');
     expect(body.to).toEqual(['ana@example.com']);
     expect(body.subject).toBe('Sua compra na Libro principal está esperando por você');
     expect(body.html).toContain('<html lang="pt">');
@@ -253,6 +255,7 @@ describe('automatic recovery emails', () => {
 
   const mail = () => t.run(ctx => ctx.db.query('recoveryEmails').collect());
   it('sends five emails from the start of the checkout, only after a confirmed failure', async () => {
+    vi.stubEnv('EMAIL_MARKETING_FROM', 'Tienda <hello@news.example.com>');
     const checkoutStartedAt = Date.now() - 31 * MINUTE;
     const { event, orderId } = await abandon(ana, { extra: { checkoutStartedAt } });
     await sendWebhook(t, event);
@@ -267,6 +270,7 @@ describe('automatic recovery emails', () => {
       expect(resend.emails).toHaveLength(index);
       await pass(MINUTE);
       expect(resend.emails).toHaveLength(index + 1);
+      expect(resend.emails[index].body.from).toBe('Tienda <hello@news.example.com>');
     }
     expect(await send(t, orderId)).toBeNull();
     const saved = await mail();
