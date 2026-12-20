@@ -181,6 +181,23 @@ describe('an offer and its stores', () => {
     expect((await t.query(api.storefront.getDelivery, { sessionId: spanish.sessionId })).deliveries[0].url).toBe('https://files.example.com/main-es.pdf');
   });
 
+  it('enables the main 25% downsell only at creation, with or without a first market', async () => {
+    const t = backend();
+    const admin = await signedIn(t, ADMIN);
+    const alone = await admin.mutation(api.offers.create, { name: 'Libro', sourceLanguage: 'es' });
+    const { offerId } = await admin.mutation(api.offers.open, { name: 'Curso', language: 'en' });
+    const read = id => admin.query(api.offers.get, { id });
+    for (const id of [alone, offerId]) {
+      expect(await read(id)).toMatchObject({ downsell: { enabled: true, percent: 25 }, postPurchase: { enabled: false } });
+    }
+    await t.run(ctx => ctx.db.patch(alone, { downsell: undefined }));
+    const custom = { enabled: false, percent: 15 };
+    await admin.mutation(api.offers.update, { id: offerId, downsell: custom });
+    for (const id of [alone, offerId]) await admin.mutation(api.offers.update, { id, name: 'Editada' });
+    expect((await read(alone)).downsell).toBeUndefined();
+    expect((await read(offerId)).downsell).toEqual(custom);
+  });
+
   it('opens an offer together with its first store: active, in the offer\'s language, where its content is written', async () => {
     const { t, admin } = await offer();
     const { offerId, storeId } = await admin.mutation(api.offers.open, { name: ' Curso de huerta ', language: 'pt', subdomain: 'Huerta' });

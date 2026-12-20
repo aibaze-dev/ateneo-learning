@@ -5,7 +5,7 @@ import type { internal } from './_generated/api';
 import { action, internalQuery, mutation, query, type Doc, type Id, type QueryCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { hashIp, normalizeIp, requestIp } from './lib/analytics_ip';
-import { markMissingPerson, createDeviceCounts, createIntervalReport, createReport, dateKey, shiftDate, startOfDate, validRange, PRESENCE_WINDOW_MS } from '../shared/analytics';
+import { markMissingPerson, createIntervalReport, createReport, dateKey, shiftDate, startOfDate, validRange, PRESENCE_WINDOW_MS } from '../shared/analytics';
 import business from '../src/config/businessData.json';
 import type { ActionCtx } from './_generated/server';
 import { addRevenue, incomeSubtotal, paymentAmounts, adBalance, offerBalance as sumMarkets } from '../shared/profitability.js';
@@ -100,27 +100,31 @@ export const readPurchases = internalQuery({
 
 // Snapshot the same rates for every market. Stripe's checkout currency restrictions
 // don't apply to ad spend. Only the market-wide row belongs in the offer total.
-type BalanceArgs = { offerId?: Id<'offers'>; storeId?: Id<'stores'> };
+// null selects all markets. Omit the scope for the FX-only market report.
+const balanceScope = v.union(v.id('offers'), v.null());
+type BalanceArgs = { offerId?: Id<'offers'> | null; storeId?: Id<'stores'> };
 async function readBalanceInputs(ctx: QueryCtx, { offerId, storeId }: BalanceArgs) {
   await requireAdmin(ctx);
   const rates = await ctx.db.query('fxRates').first();
   const fx = rates?.base === business.currency ? { date: rates.date, rates: rates.rates } : null;
-  if (!offerId) return { fx, stores: [] };
-  if (!await ctx.db.get(offerId)) throw new ConvexError('La oferta ya no está disponible.');
+  if (offerId === undefined) return { fx, stores: [] };
+  if (offerId && !await ctx.db.get(offerId)) throw new ConvexError('La oferta ya no está disponible.');
   const selected = storeId && await ctx.db.get(storeId);
   if (storeId && selected?.offerId !== offerId) throw new ConvexError('El mercado no pertenece a la oferta.');
-  const stores = selected ? [selected] : await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', offerId)).collect();
+  const stores = selected ? [selected] : offerId
+    ? await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', offerId)).collect()
+    : await ctx.db.query('stores').collect();
   const markets = await Promise.all(stores.map(async store => {
     const ads = await ctx.db.query('adTotals').withIndex('by_store_campaign',
       q => q.eq('storeId', store._id).eq('campaign', '')).unique();
-    return { storeId: store._id, language: store.language, from: dateKey(store._creationTime, business.timeZone),
-      spend: ads?.spend ?? null, clicks: ads?.clicks ?? null, impressions: ads?.impressions ?? null };
+    return { offerId: store.offerId, storeId: store._id, language: store.language, from: dateKey(store._creationTime, business.timeZone),
+      spend: ads?.spend ?? null, updatedAt: ads?.updatedAt ?? null, clicks: ads?.clicks ?? null, impressions: ads?.impressions ?? null };
   }));
   return { fx, stores: markets };
 }
 
 export const balanceInputs = internalQuery({
-  args: { offerId: v.optional(v.id('offers')), storeId: v.optional(v.id('stores')) },
+  args: { offerId: v.optional(balanceScope), storeId: v.optional(v.id('stores')) },
   handler: readBalanceInputs,
 });
 
@@ -141,7 +145,7 @@ async function* purchasePages(ctx: ActionCtx, range: Range & { detail?: boolean 
 const income = () => ({ revenue: {} as { USD?: number }, purchases: 0, partialIncome: false });
 
 export const offerBalance = action({
-  args: { offerId: v.id('offers') },
+  args: { offerId: balanceScope },
   handler: async (ctx, { offerId }) => {
     await requireAdmin(ctx);
     const before = Date.now();
@@ -151,7 +155,7 @@ export const offerBalance = action({
     // Reuse the payments already read for the balance. Spend has no daily dates.
     const days = new Map<string, ReturnType<typeof income>>();
     const recent: { storeId: Id<'stores'>; language: string; paidAt: number; usd: number | null; postPurchase: boolean }[] = [];
-    for (const { storeId, language, from, spend, clicks, impressions } of inputs.stores) {
+    for (const { offerId: owner, storeId, language, from, spend, updatedAt, clicks, impressions } of inputs.stores) {
       const net = income();
       for await (const page of purchasePages(ctx, { storeId, from, to, before })) {
         for (const row of page) {
@@ -162,17 +166,29 @@ export const offerBalance = action({
           }
           days.set(row.day, day);
           const { paidAt, usd, postPurchase } = row;
-          if (recent.length < 20 || paidAt > recent[19].paidAt) {
+          // Todo Ateneo already streams the latest payments through orders:recentSales.
+          if (offerId && (recent.length < 20 || paidAt > recent[19].paidAt)) {
             recent.push({ storeId, language, paidAt, usd, postPurchase });
             recent.sort((a, b) => b.paidAt - a.paidAt);
             recent.splice(20);
           }
         }
       }
-      markets.push({ storeId, language, clicks, impressions, ...adBalance(net, spend, inputs.fx) });
+      markets.push({ offerId: owner, storeId, language, clicks, impressions, savedSpend: spend, updatedAt, ...adBalance(net, spend, inputs.fx) });
     }
     const daily = Array.from(days, ([day, counts]) => ({ day, ...counts }));
-    return { asOf: before, rateDate: inputs.fx?.date ?? null, markets, recent, daily, total: sumMarkets(markets) };
+    const balance = { asOf: before, rateDate: inputs.fx?.date ?? null, daily, total: sumMarkets(markets) };
+    if (offerId) return { ...balance, markets, recent };
+
+    // Use the original market rows at both levels, including their missing-data flags.
+    const groups = new Map<Id<'offers'>, typeof markets>();
+    for (const market of markets) {
+      const group = groups.get(market.offerId) ?? [];
+      group.push(market);
+      groups.set(market.offerId, group);
+    }
+    const offers = Array.from(groups, ([offerId, group]) => ({ offerId, ...sumMarkets(group) }));
+    return { ...balance, offers };
   },
 });
 
@@ -190,7 +206,7 @@ async function* viewPages(ctx: ActionCtx, range: Range) {
 // Only an explicit expansion scans traffic. Identity and order sets stay inside
 // the action and are discarded after each market, even for the whole offer.
 export const offerDetail = action({
-  args: { offerId: v.id('offers'), storeId: v.optional(v.id('stores')), asOf: v.number() },
+  args: { offerId: balanceScope, storeId: v.optional(v.id('stores')), asOf: v.number() },
   handler: async (ctx, { offerId, storeId, asOf }) => {
     await requireAdmin(ctx);
     const before = Math.min(asOf, Date.now());
@@ -270,26 +286,22 @@ export const report = action({
 // also covers existing transactions that predate this dashboard.
 export const readActivityTimes = internalQuery({
   args: {
-    storeId: v.optional(v.id('stores')), start: v.number(), end: v.number(),
+    storeId: v.id('stores'), start: v.number(), end: v.number(),
     series: v.union(v.literal('visits'), v.literal('purchases')), paginationOpts: paginationOptsValidator,
   },
   handler: async (ctx, { storeId, start, end, series, paginationOpts }) => {
     await requireAdmin(ctx);
     if (series === 'visits') {
-      const views = ctx.db.query('pageViews');
-      const inRange = storeId
-        ? views.withIndex('by_store', q => q.eq('storeId', storeId).gte('_creationTime', start).lt('_creationTime', end))
-        : views.withIndex('by_creation_time', q => q.gte('_creationTime', start).lt('_creationTime', end));
-      const result = await inRange.paginate(paginationOpts);
-      if (storeId) return result;
-      return { ...result, page: result.page.map(({ storeId, page, day, deviceType, ipHash }) => ({ storeId, page, day, deviceType, ipHash })) };
+      return ctx.db.query('pageViews')
+        .withIndex('by_store', q => q.eq('storeId', storeId).gte('_creationTime', start).lt('_creationTime', end))
+        .paginate(paginationOpts);
     }
     const result = await ctx.db.query('transactions')
       .withIndex('by_status_paid_at', q => q.eq('status', 'paid').gte('paidAt', start).lt('paidAt', end))
       .paginate(paginationOpts);
     const times = await Promise.all(result.page.map(async row => {
       const order = await ctx.db.get(row.orderId);
-      return order?.status === 'paid' && (!storeId || order.storeId === storeId)
+      return order?.status === 'paid' && order.storeId === storeId
         ? { storeId: order.storeId, at: row.paidAt, usd: paymentAmounts(order, row).usd, postPurchase: Boolean(order.parentOrderId), deviceType: order.deviceType, attribution: order.attribution } : null;
     }));
     return { ...result, page: times.filter(row => row !== null) };
@@ -326,84 +338,5 @@ export const rollingActivity = action({
     const { total, buckets, sources, devices } = report.finish();
     const hours = buckets.map(({ key, ...counts }) => ({ ...counts, start: key, end: Math.min(end, key + hour), visits: counts.views }));
     return { asOf, hours, total, sources, devices, day: day ?? null };
-  },
-});
-
-// Totals are bounded by days, stores and currencies, independently of traffic volume.
-// Each store also gets its visits, people and purchases per day, in the order of `days`.
-// People are counted per store (the IP hash is store-scoped): someone who visits two stores
-// counts in both, and the total adds them up.
-export const globalReport = action({
-  args: { from: v.string(), to: v.string() },
-  handler: async (ctx, { from, to }) => {
-    await requireAdmin(ctx);
-    if (!validRange(from, to)) throw new ConvexError('Elegí un rango válido de hasta 366 días.');
-    const asOf = Date.now();
-    const start = startOfDate(from, business.timeZone);
-    const end = Math.min(asOf, startOfDate(shiftDate(to, 1), business.timeZone));
-    const counts = () => ({
-      views: 0, landingViews: 0, checkoutViews: 0, purchases: 0, checkoutPurchases: 0,
-      revenue: {} as Record<string, number>, partialIncome: false,
-      ips: new Set<string>(), landingIps: new Set<string>(), checkoutIps: new Set<string>(),
-    });
-    const serialize = ({ ips, landingIps, checkoutIps, ...rest }: ReturnType<typeof counts>) =>
-      ({ ...rest, uniques: ips.size, landingUniques: landingIps.size, checkoutUniques: checkoutIps.size });
-    const total = counts();
-    const devices = createDeviceCounts();
-    const days = new Map<string, ReturnType<typeof counts>>();
-    const stores = new Map<string, ReturnType<typeof counts>>();
-    for (let day = from; day <= to; day = shiftDate(day, 1)) days.set(day, counts());
-    const dayIndex = new Map(Array.from(days.keys(), (day, index) => [day, index]));
-    const daily = new Map<string, { views: number[]; people: Set<string>[]; purchases: number[] }>();
-    const read = makeFunctionReference<'query'>('analytics:readActivityTimes');
-    for (const series of ['visits', 'purchases'] as const) {
-      if (start >= end) break;
-      let cursor: string | null = null;
-      for (;;) {
-        const result: FunctionReturnType<typeof internal.analytics.readActivityTimes> = await ctx.runQuery(read, { start, end, series, paginationOpts: { cursor, numItems: 250 } });
-        for (const row of result.page) {
-          const dayKey = 'day' in row ? row.day : dateKey(row.at, business.timeZone);
-          const day = days.get(dayKey);
-          if (!day) continue;
-          const device = row.deviceType ?? 'unknown';
-          devices[device as keyof typeof devices][series === 'visits' ? 'views' : 'purchases']++;
-          if (!stores.has(row.storeId)) {
-            stores.set(row.storeId, counts());
-            daily.set(row.storeId, { views: Array(days.size).fill(0), people: Array.from({ length: days.size }, () => new Set<string>()), purchases: Array(days.size).fill(0) });
-          }
-          daily.get(row.storeId)![series === 'visits' ? 'views' : 'purchases'][dayIndex.get(dayKey)!]++;
-          // The hash is already scoped to its store; the prefix keeps that true for any hash.
-          const person = 'ipHash' in row && row.ipHash ? `${row.storeId}:${row.ipHash}` : null;
-          if (person) {
-            // Like each store's own report: a person counts in the device of their first visit.
-            if (!total.ips.has(person)) devices[device as keyof typeof devices].people++;
-            daily.get(row.storeId)!.people[dayIndex.get(dayKey)!].add(person);
-          }
-          for (const target of [total, day, stores.get(row.storeId)!]) {
-            if ('page' in row) {
-              target.views++;
-              if (row.page === 'landing') target.landingViews++;
-              else target.checkoutViews++;
-              if (person) { target.ips.add(person); target[row.page === 'landing' ? 'landingIps' : 'checkoutIps'].add(person); }
-              else markMissingPerson(target, row.page);
-            } else {
-              target.purchases++;
-              if (!row.postPurchase) target.checkoutPurchases++;
-              addRevenue(target, row);
-            }
-          }
-        }
-        if (result.isDone) break;
-        cursor = result.continueCursor;
-      }
-    }
-    return {
-      asOf, total: serialize(total), devices,
-      days: Array.from(days, ([day, metrics]) => ({ day, ...serialize(metrics) })),
-      stores: Array.from(stores, ([storeId, metrics]) => {
-        const { views, people, purchases } = daily.get(storeId)!;
-        return { storeId, ...serialize(metrics), daily: { views, people: people.map(ips => ips.size), purchases } };
-      }),
-    };
   },
 });

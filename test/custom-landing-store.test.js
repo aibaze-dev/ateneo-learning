@@ -309,6 +309,8 @@ describe('the published commercial brief', () => {
   };
 
   const notices = f => f.admin.query(api.custom_landings.briefNotices, {});
+  const indexed = f => f.t.run(ctx => ctx.db.query('landings')
+    .withIndex('by_brief_notice', q => q.gt('briefNoticeAt', undefined)).collect());
   const acknowledge = (f, { landingId, briefId, noticeAt, status }) =>
     f.admin.mutation(api.custom_landings.readBriefNotice, { landingId, briefId, noticeAt, status });
   const editor = f => f.admin.query(api.custom_landings.get, { storeId: f.storeId });
@@ -376,13 +378,14 @@ describe('the published commercial brief', () => {
     await f.t.finishAllScheduledFunctions(vi.runAllTimers);
     expect((await editor(f)).landing.briefFailure).toBe('noQuotes');
     await acknowledge(f, (await notices(f))[0]);
+    expect(await notices(f)).toEqual([]);
     vi.stubEnv('ANTHROPIC_API_KEY', '');
     await f.admin.mutation(api.custom_landings.retryBrief, { storeId: f.storeId, briefId });
     expect((await editor(f)).landing.briefFailure).toBe('missingKey');
     expect(await notices(f)).toEqual([expect.objectContaining({ briefId, status: 'failed' })]);
   });
 
-  it('notifies only for the current publication, including cached results, and keeps its status after reading', async () => {
+  it('shows successful analyses in the editor without notifying, including cached results', async () => {
     const f = await fixture();
     const calls = mockAnalysis();
     await publish(f, page('Respirar'));
@@ -390,16 +393,59 @@ describe('the published commercial brief', () => {
     expect((await editor(f)).landing.briefStatus).toBe('pending');
     expect(await notices(f)).toEqual([]);
     await f.t.finishAllScheduledFunctions(vi.runAllTimers);
-    const [first] = await notices(f);
-    expect(await notices(f)).toEqual([expect.objectContaining({ briefId: id, status: 'ready', storeId: f.storeId })]);
-    expect(JSON.stringify(first)).not.toContain('Organizar');
-    const next = await publish(f, page('Respirar'));
-    await acknowledge(f, first);
-    expect(await notices(f)).toEqual([expect.objectContaining({ briefId: next, status: 'ready' })]);
-    await acknowledge(f, (await notices(f))[0]);
     expect(await notices(f)).toEqual([]);
+    expect(await indexed(f)).toEqual([]);
+    expect((await brief(f, id)).status).toBe('ready');
+    await publishCustom(f);
+    expect(await indexed(f)).toEqual([]);
+    await publish(f, page('Respirar'));
     expect((await editor(f)).landing.briefStatus).toBe('ready');
+    expect(await notices(f)).toEqual([]);
+    expect(await indexed(f)).toEqual([]);
     expect(calls).toHaveLength(2);
+  });
+
+  it('keeps a newer failure indexed when an older analysis succeeds late', async () => {
+    const f = await fixture();
+    mockAnalysis();
+    const old = await publish(f, page('Respirar'));
+    vi.stubEnv('ANTHROPIC_API_KEY', '');
+    const current = await publish(f, page('Organizar'));
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test-only');
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await brief(f, old)).status).toBe('ready');
+    expect(await notices(f)).toEqual([expect.objectContaining({ briefId: current, status: 'failed' })]);
+  });
+
+  it('removes old success markers in batches without acknowledging failures or losing pending notices', async () => {
+    const f = await fixture();
+    vi.useFakeTimers();
+    vi.stubEnv('ANTHROPIC_API_KEY', '');
+    const failed = await publish(f, page('Respirar'));
+    // More than a page of old notices, all newer than the failure.
+    await f.t.run(async ctx => {
+      for (let i = 1; i <= 52; i++) {
+        const offerId = await ctx.db.insert('offers', { name: 'Libro ' + i, sourceLanguage: 'es',
+          postPurchase: { enabled: false }, tracking: { metaPixelIds: [] } });
+        const storeId = await ctx.db.insert('stores', { offerId, language: 'es', status: 'draft', prices: [] });
+        const landingId = await ctx.db.insert('landings', { offerId, language: 'es', kind: 'custom' });
+        const publicationId = await ctx.db.insert('customLandingHtml', { offerId, landingId, html: page('Organizar') });
+        const landingBriefId = await ctx.db.insert('landingBriefs', {
+          storeId, publicationId, language: 'es', fingerprint: 'old', status: i === 1 ? 'pending' : 'ready',
+        });
+        await ctx.db.patch(landingId, { customPublicationId: publicationId, landingBriefId, briefNoticeAt: Date.now() + i });
+      }
+    });
+    expect(await notices(f)).toEqual([expect.objectContaining({ briefId: failed })]);
+    for (let run = 0; run < 2; run++) {
+      await f.t.mutation(internal.custom_landings.clearReadyNotices, {});
+      await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+      const remaining = await indexed(f);
+      expect(remaining).toHaveLength(2);
+      expect(remaining[0].landingBriefId).toBe(failed);
+      expect((await brief(f, remaining[1].landingBriefId)).status).toBe('pending');
+    }
+    expect(await rows(f.t, 'landingBriefs')).toHaveLength(53);
   });
 
   it('reports a failed analysis without changing the live page and retries that page once despite a new draft', async () => {
@@ -420,8 +466,9 @@ describe('the published commercial brief', () => {
     await retry();
     expect(await notices(f)).toEqual([]);
     await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await indexed(f)).toEqual([]);
     await acknowledge(f, failed);
-    expect(await notices(f)).toEqual([expect.objectContaining({ status: 'ready', briefId })]);
+    expect(await notices(f)).toEqual([]);
     expect(calls).toHaveLength(2);
     expect((await brief(f, briefId)).summary.goal).toBe('Respirar');
     expect(await editor(f)).toMatchObject({ html: page('Organizar'), pending: true, landing: { publishedAt, briefStatus: 'ready' } });
@@ -465,6 +512,7 @@ describe('the published commercial brief', () => {
     }
     expect(await brief(f, second)).toMatchObject({ summary: { goal: 'Organizar', benefits: ['Organizar'] } });
     expect((await customHome(f)).landingBriefId).toBe(third);
+    expect(await indexed(f)).toEqual([]);
     const fourth = await publish(f, page('Organizar'));
     expect(fourth).not.toBe(second);
     expect((await brief(f, fourth)).summary.goal).toBe('Organizar');

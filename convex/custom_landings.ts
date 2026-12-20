@@ -161,9 +161,9 @@ export const publish = mutation({
     if (!landing || !draft) fail('Guardá el HTML antes de publicar.');
     checked(draft.html);
     await dropLiveHtml(ctx, landing);
-    const landingBriefId = await prepareBrief(ctx, storeId, landing.language, draft);
     const publishedAt = Date.now();
-    await ctx.db.patch(landing._id, { customPublicationId: draft._id, landingBriefId, publishedAt, briefNoticeAt: publishedAt });
+    const brief = await prepareBrief(ctx, storeId, landing.language, draft, publishedAt);
+    await ctx.db.patch(landing._id, { customPublicationId: draft._id, publishedAt, ...brief });
     return landing._id;
   },
 });
@@ -180,22 +180,38 @@ export const retryBrief = mutation({
     const page = await ctx.db.get(brief.publicationId);
     if (!page) fail('No se encontró la versión publicada.');
     // Immediate failures are results too. Throwing here would roll back the new diagnosis.
-    await prepareBrief(ctx, storeId, row.language, page);
-    await ctx.db.patch(row._id, { briefNoticeAt: Date.now() });
+    await ctx.db.patch(row._id, await prepareBrief(ctx, storeId, row.language, page, Date.now()));
   },
 });
 
-// One unread result per live landing. Subscribing to the linked brief also covers
-// immediate failures and cached results, which never run the analysis action.
+function noticeCandidates(ctx: QueryCtx) {
+  return ctx.db.query('landings').withIndex('by_brief_notice', q => q.gt('briefNoticeAt', undefined)).order('desc');
+}
+
+// One-time cleanup for successes recorded before ready briefs stopped being indexed.
+export const clearReadyNotices = internalMutation({
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, { cursor }) => {
+    const batch = await noticeCandidates(ctx).paginate({ cursor: cursor ?? null, numItems: 50 });
+    for (const row of batch.page) {
+      if ((await liveBrief(ctx, row))?.status === 'ready') await ctx.db.patch(row._id, { briefNoticeAt: undefined });
+    }
+    if (!batch.isDone) {
+      await ctx.scheduler.runAfter(0, internal.custom_landings.clearReadyNotices, { cursor: batch.continueCursor });
+    }
+  },
+});
+
+// Only unread failures count toward the limit, including immediate failures
+// that never run the analysis action.
 export const briefNotices = query({
   args: {},
   handler: async ctx => {
     await requireAdmin(ctx);
     const notices = [];
-    const rows = ctx.db.query('landings').withIndex('by_brief_notice', q => q.gt('briefNoticeAt', undefined)).order('desc');
-    for await (const row of rows) {
+    for await (const row of noticeCandidates(ctx)) {
       const brief = await liveBrief(ctx, row);
-      if (!brief || brief.status === 'pending') continue;
+      if (brief?.status !== 'failed') continue;
       const store = await ctx.db.get(brief.storeId);
       if (!store || store.offerId !== row.offerId || store.language !== row.language) continue;
       notices.push({
@@ -231,10 +247,13 @@ function sameText(ctx: QueryCtx, { storeId, language, fingerprint }: Pick<Brief,
     q.eq('storeId', storeId).eq('language', language).eq('fingerprint', fingerprint));
 }
 
-async function prepareBrief(ctx: MutationCtx, storeId: Id<'stores'>, language: Brief['language'], page: Doc<'customLandingHtml'>) {
+async function prepareBrief(ctx: MutationCtx, storeId: Id<'stores'>, language: Brief['language'], page: Doc<'customLandingHtml'>, noticeAt?: number) {
+  // Backfills never opt in. A cached success doesn't need to wait for finishBrief.
+  const link = (landingBriefId: Brief['_id'], status: Brief['status']) =>
+    ({ landingBriefId, briefNoticeAt: status === 'ready' ? undefined : noticeAt });
   const existing = await ctx.db.query('landingBriefs').withIndex('by_store_publication', q =>
     q.eq('storeId', storeId).eq('publicationId', page._id)).unique();
-  if (existing && existing.status !== 'failed') return existing._id;
+  if (existing && existing.status !== 'failed') return link(existing._id, existing.status);
 
   const { text, fingerprint, characters, truncated } = await landingSource(page.html);
   const source = { storeId, publicationId: page._id, language, fingerprint };
@@ -250,7 +269,7 @@ async function prepareBrief(ctx: MutationCtx, storeId: Id<'stores'>, language: B
   if (existing) await ctx.db.patch(id, values);
   if (failure && diagnostic) logBriefFailure(id, storeId, language, failure, diagnostic);
   if (schedule) await ctx.scheduler.runAfter(0, internal.custom_landings.analyzeBrief, { id });
-  return id;
+  return link(id, state.status);
 }
 
 export const pendingBrief = internalQuery({
@@ -283,11 +302,15 @@ export const finishBrief = internalMutation({
   handler: async (ctx, { id, fingerprint, summary, failure, httpStatus, rejected }) => {
     const source = await ctx.db.get(id);
     if (!source?.text || source.status !== 'pending' || source.fingerprint !== fingerprint) return;
-    // Never patch the landing. Another language or a newer text cannot receive this result.
+    // The scheduled job can belong to an older publication sharing the same text.
+    const landing = summary && await forStore(ctx, source.storeId, 'custom');
     const waiting = sameText(ctx, source).filter(q => q.eq(q.field('status'), 'pending'));
     for await (const row of waiting) {
       if (summary) {
         await ctx.db.patch(row._id, { text: undefined, status: 'ready', summary, failure: undefined, diagnostic: undefined });
+        if (landing?.landingBriefId === row._id && landing.customPublicationId === row.publicationId && landing.briefNoticeAt !== undefined) {
+          await ctx.db.patch(landing._id, { briefNoticeAt: undefined });
+        }
         continue;
       }
       const diagnostic = {
@@ -317,7 +340,7 @@ export const backfillBriefs = internalMutation({
       const live = await ctx.db.get(row.customPublicationId);
       if (!store || !live) continue;
       count++;
-      if (!preview) await ctx.db.patch(row._id, { landingBriefId: await prepareBrief(ctx, store._id, row.language, live) });
+      if (!preview) await ctx.db.patch(row._id, await prepareBrief(ctx, store._id, row.language, live, row.briefNoticeAt));
     }
     return { count, isDone, continueCursor };
   },

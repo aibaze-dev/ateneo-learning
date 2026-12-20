@@ -1,11 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Line, LineChart } from 'recharts';
 import { useAction, useConvexAuth } from 'convex/react';
 import { CalendarDays, Clock3, PanelsTopLeft, RefreshCw, ShoppingBag, Store, Users } from 'lucide-react';
 import { Tabs } from 'radix-ui';
 import OfferBalance from './OfferBalance.jsx';
-import GlobalAnalyticsResults from './GlobalAnalyticsResults.jsx';
-import RecentSales from '../sales/RecentSales.jsx';
 import LiveAnalytics from './LiveAnalytics.jsx';
 import PeriodAnalytics from './PeriodAnalytics.jsx';
 import AnalyticsCharts from './AnalyticsCharts.jsx';
@@ -26,7 +24,6 @@ function presetRange(days) {
   const to = dateKey(Date.now(), business.timeZone);
   return { from: shiftDate(to, 1 - days), to };
 }
-const rangeLabel = (from, to) => from === to ? formatDay(from) : `${formatDay(from)} — ${formatDay(to)}`;
 
 const rollingHours = { '3h': 3, '12h': 12 };
 
@@ -103,11 +100,9 @@ const periods = [
   ['3h', 'Últimas 3 horas', '3 horas'], ['12h', 'Últimas 12 horas', '12 horas'], ['1', 'Hoy'],
   ['7', 'Últimos 7 días', '7 días'], ['30', 'Últimos 30 días', '30 días'], ['all', 'Todo el historial', 'Historial'], ['custom', 'Personalizado'],
 ];
-const globalPeriods = periods.filter(([key]) => !rollingHours[key] && key !== 'all');
 
-function useReport({ storeId, globalView, preset, from, to, enabled = true, refresh }) {
+function useReport({ storeId, preset, from, to, enabled = true, refresh }) {
   const lifetime = preset === 'all';
-  const globalReport = useAction(api.analytics.globalReport);
   const daily = useAction(api.analytics.report);
   const rolling = useAction(api.analytics.rollingActivity);
   const [result, setResult] = useState({ data: null, error: '' });
@@ -124,8 +119,7 @@ function useReport({ storeId, globalView, preset, from, to, enabled = true, refr
         const range = preset === 'custom' ? { from, to } : hours || lifetime ? null : presetRange(Number(preset));
         const singleDay = range && range.from === range.to;
         let data;
-        if (globalView) data = await globalReport(range);
-        else if (hours || singleDay) data = await rolling({ storeId, ...(singleDay ? { day: range.from } : { hours }) });
+        if (hours || singleDay) data = await rolling({ storeId, ...(singleDay ? { day: range.from } : { hours }) });
         else data = await daily({ storeId, ...range });
         if (active) setResult({ data, error: '' });
       } catch (error) {
@@ -142,78 +136,77 @@ function useReport({ storeId, globalView, preset, from, to, enabled = true, refr
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', load);
     };
-  }, [globalView, globalReport, daily, rolling, storeId, hours, lifetime, preset, from, to, retry, enabled, refresh]);
+  }, [daily, rolling, storeId, hours, lifetime, preset, from, to, retry, enabled, refresh]);
   return { ...result, retry: () => setRetry(value => value + 1) };
 }
 
-function PeriodReport({ store, globalView, preset, from, to, history }) {
+function PeriodReport({ store, preset, from, to, history }) {
   const lifetime = preset === 'all';
-  const period = useReport({ storeId: store?._id, globalView, preset, from, to, enabled: !lifetime });
+  const period = useReport({ storeId: store?._id, preset, from, to, enabled: !lifetime });
   const { data, error, retry } = lifetime ? history : period;
   return <>
     {error ? <div className="space-y-3"><ErrorAlert>{error}</ErrorAlert><Button variant="outline" onClick={retry}>Volver a intentar</Button></div>
-      : data ? <>
-        {globalView ? <>
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-lg font-semibold tracking-tight">{rangeLabel(data.days[0].day, data.days.at(-1).day)}</h2>
-            <p className="text-xs text-muted-foreground">Actualizado {formatDate(data.asOf)} · {business.timeZone}</p>
-          </div>
-          <GlobalAnalyticsResults data={data} />
-        </> : <AnalyticsResults data={data} />}
-      </> : <PageSkeleton label="Calculando las métricas del período" />}
+      : data ? <AnalyticsResults data={data} /> : <PageSkeleton label="Calculando las métricas del período" />}
   </>;
 }
 
 export default function StoreAnalyticsPage({ globalView = false, offers }) {
   const { store } = usePanelContext();
+  const offerTab = useRef(null);
+  const [tab, setTab] = useState('offer');
+  const [offerId, setOfferId] = useState('');
+  function openOffer(id) {
+    setOfferId(id);
+    setTab('offer');
+    offerTab.current.focus({ preventScroll: true });
+    offerTab.current.scrollIntoView({ block: 'start' });
+  }
   if (!globalView) return <AnalyticsPage key={store?._id} store={store} />;
-  return <Tabs.Root defaultValue="offer" className="analytics-page space-y-5">
+  return <Tabs.Root value={tab} onValueChange={setTab} className="analytics-page space-y-5">
     <header className="space-y-2">
       <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground"><Store size={16} aria-hidden="true" />Recursos globales</p>
       <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Analíticas generales</h1>
     </header>
     <Tabs.List aria-label="Vista de analíticas" className="flex gap-5 border-b">
-      {['Por oferta', 'Todo Ateneo'].map((label, i) => <Tabs.Trigger key={label} value={i ? 'all' : 'offer'}
-        className="min-h-11 cursor-pointer border-b-2 border-transparent px-1 text-sm font-medium text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-foreground">{label}</Tabs.Trigger>)}
+      {['Por oferta', 'Todo Ateneo'].map((label, i) => <Tabs.Trigger key={label} ref={i ? undefined : offerTab} value={i ? 'all' : 'offer'}
+        className="min-h-11 scroll-mt-24 cursor-pointer border-b-2 border-transparent px-1 text-sm font-medium text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-foreground">{label}</Tabs.Trigger>)}
     </Tabs.List>
-    <Tabs.Content value="offer"><OfferBalance offers={offers} /></Tabs.Content>
-    <Tabs.Content value="all"><AnalyticsPage globalView /></Tabs.Content>
+    <Tabs.Content value="offer"><OfferBalance offers={offers} offerId={offerId} onSelect={setOfferId} /></Tabs.Content>
+    <Tabs.Content value="all"><OfferBalance offers={offers} offerId={null} onSelect={openOffer} /></Tabs.Content>
   </Tabs.Root>;
 }
 
-function AnalyticsPage({ store, globalView }) {
+function AnalyticsPage({ store }) {
   const { isAuthenticated } = useConvexAuth();
-  const [preset, setPreset] = useState(globalView ? '7' : '3h');
+  const [preset, setPreset] = useState('3h');
   const [custom, setCustom] = useState(() => presetRange(7));
   const [refresh, setRefresh] = useState(0);
-  const history = useReport({ storeId: store?._id, preset: 'all', enabled: isAuthenticated && !globalView && Boolean(store), refresh });
-  const showAds = isAuthenticated && !globalView && Boolean(store);
+  const showAds = isAuthenticated && Boolean(store);
+  const history = useReport({ storeId: store?._id, preset: 'all', enabled: showAds, refresh });
   const ads = useMetaAds(store, history, showAds);
   const historical = preset === 'custom';
   const valid = !historical || validRange(custom.from, custom.to);
   const from = historical ? custom.from : undefined;
   const to = historical ? custom.to : undefined;
-  const availablePeriods = globalView ? globalPeriods : periods;
   const note = periodNote(preset, custom, valid);
-  if (!globalView && !store) return <EmptyState title="Seleccioná un mercado para ver sus analíticas" />;
+  if (!store) return <EmptyState title="Seleccioná un mercado para ver sus analíticas" />;
   return <div className="analytics-page space-y-5">
     <header className="flex flex-wrap items-end justify-between gap-3 border-b pb-4">
-      {globalView ? <p className="flex-1 text-sm leading-6 text-muted-foreground">Personas y ventas de todos tus mercados, con ingresos netos en USD.</p>
-        : <div className="min-w-0 space-y-1.5">
-          <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground"><Store className="size-4 shrink-0" aria-hidden="true" /><span className="break-words">{store.name}</span></p>
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Analíticas</h1>
-        </div>}
+      <div className="min-w-0 space-y-1.5">
+        <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground"><Store className="size-4 shrink-0" aria-hidden="true" /><span className="break-words">{store.name}</span></p>
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Analíticas</h1>
+      </div>
       <Button size="icon" variant="outline" disabled={!valid} onClick={() => setRefresh(value => value + 1)} aria-label="Actualizar período" title="Actualizar período"><RefreshCw aria-hidden="true" /></Button>
     </header>
     {showAds && <MarketAdSummary ads={ads} history={history} />}
-    {isAuthenticated && <LiveAnalytics storeId={globalView ? undefined : store._id} />}
+    {isAuthenticated && <LiveAnalytics storeId={store._id} />}
     <section aria-label="Seleccionar período" className="space-y-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="flex items-center gap-2 text-sm font-semibold"><CalendarDays size={16} aria-hidden="true" />Período</span>
         <div className="min-w-0 flex-1 sm:hidden"><NativeSelect aria-label="Período del informe" value={preset} onChange={e => setPreset(e.target.value)}>
-          {availablePeriods.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          {periods.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </NativeSelect></div>
-        <div role="group" aria-label="Período del informe" className="hidden max-w-full flex-wrap gap-0.5 rounded-xl border bg-muted/50 p-1 sm:flex">{availablePeriods.map(([key, label, short]) =>
+        <div role="group" aria-label="Período del informe" className="hidden max-w-full flex-wrap gap-0.5 rounded-xl border bg-muted/50 p-1 sm:flex">{periods.map(([key, label, short]) =>
           <Button key={key} variant="ghost" aria-label={label} aria-pressed={preset === key} className="h-11 rounded-lg px-3 text-xs aria-pressed:bg-foreground aria-pressed:text-background" onClick={() => setPreset(key)}>{short ?? label}</Button>
         )}</div>
       </div>
@@ -224,8 +217,7 @@ function AnalyticsPage({ store, globalView }) {
       </div>}
       {!valid && <p role="alert" className="text-sm text-destructive">Elegí fechas válidas, en orden, con un máximo de 366 días.</p>}
     </section>
-    {isAuthenticated && globalView && <RecentSales />}
-    {valid && (isAuthenticated ? <PeriodReport key={[preset, from, to, refresh].join('/')} store={store} globalView={globalView} preset={preset} from={from} to={to} history={history} /> : <PageSkeleton label="Conectando con las analíticas" />)}
+    {valid && (isAuthenticated ? <PeriodReport key={[preset, from, to, refresh].join('/')} store={store} preset={preset} from={from} to={to} history={history} /> : <PageSkeleton label="Conectando con las analíticas" />)}
     {showAds && <MetaAdsSection ads={ads} history={history} />}
   </div>;
 }
