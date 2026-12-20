@@ -19,13 +19,12 @@ import { EmailTimeline } from './EmailTimeline.jsx';
 const DESTINATIONS = { checkout: 'Checkout', offer: 'Oferta con descuento', post: 'Post-compra' };
 const STAGES = { offer: 'Precio inicial', downsell: 'Precio de la ruleta', final: 'Precio final' };
 const MILESTONES = { postViewedAt: 'Vio la oferta', postSpunAt: 'Giró la ruleta', postPaymentStartedAt: 'Inició el pago', postFinalAt: 'Desbloqueó el precio final' };
-const PAGE_SIZE = 20;
 export const CREDIT_LABELS = { attributed: 'Atribuidos', assisted: 'Asistidos' };
 export const CREDIT_DAYS = ATTRIBUTION_WINDOW_MS / DAY_MS;
 
-export function Paginated({ items, children }) {
+export function Paginated({ items, children, pageSize = 20 }) {
   const [page, setPage] = useState(0);
-  const start = page * PAGE_SIZE;
+  const start = page * pageSize;
   const top = useRef(null);
   function changePage(next) {
     setPage(next);
@@ -34,12 +33,12 @@ export function Paginated({ items, children }) {
   }
   return <>
     <div ref={top} tabIndex={-1} className="scroll-mt-24">
-      {children(items.slice(start, start + PAGE_SIZE))}
+      {children(items.slice(start, start + pageSize))}
     </div>
-    {items.length > PAGE_SIZE && <div className="flex items-center justify-between gap-2 border-t p-3 text-xs">
+    {items.length > pageSize && <div className="flex items-center justify-between gap-2 border-t p-3 text-xs">
       <Button size="icon" variant="outline" disabled={!page} onClick={() => changePage(page - 1)} aria-label="Página anterior"><ChevronLeft aria-hidden="true" /></Button>
-      <span role="status">{formatNumber(start + 1)}–{formatNumber(Math.min(items.length, start + PAGE_SIZE))} de {formatNumber(items.length)}</span>
-      <Button size="icon" variant="outline" disabled={start + PAGE_SIZE >= items.length} onClick={() => changePage(page + 1)} aria-label="Página siguiente"><ChevronRight aria-hidden="true" /></Button>
+      <span role="status">{formatNumber(start + 1)}–{formatNumber(Math.min(items.length, start + pageSize))} de {formatNumber(items.length)}</span>
+      <Button size="icon" variant="outline" disabled={start + pageSize >= items.length} onClick={() => changePage(page + 1)} aria-label="Página siguiente"><ChevronRight aria-hidden="true" /></Button>
     </div>}
   </>;
 }
@@ -138,8 +137,7 @@ function Sequence({ orderId, flow, market }) {
   </section>;
 }
 
-export function PersonDetail({ row, flow, children }) {
-  const nextId = row.pending[0]?.orderId;
+export function PersonDetail({ row, flow, children, nextId = row.pending[0]?.orderId }) {
   const orders = nextId ? [...row.orders].sort((a, b) => Number(b.orderId === nextId) - Number(a.orderId === nextId)) : row.orders;
   return <DetailDialog trigger={children} title={row.name || row.key} subtitle={[row.name && row.key, FLOW_NAMES[flow]].filter(Boolean).join(' · ')}>
     {row.payments.length > 0 && <section className="space-y-2">

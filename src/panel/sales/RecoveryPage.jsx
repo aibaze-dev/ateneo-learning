@@ -22,7 +22,7 @@ const { timeZone } = business;
 
 // Keep a single inclusive interval through every cursor, including past the
 // end of a business day. A changed scope unmounts this report and its detail.
-function Report({ markets, flow, from, through, errorsOnly, retry }) {
+function Report({ markets, flow, from, through, errorsOnly, retry, showUpcoming }) {
   const client = useConvex();
   const [data, setData] = useState();
   useEffect(() => {
@@ -64,7 +64,7 @@ function Report({ markets, flow, from, through, errorsOnly, retry }) {
     <p>No se pudo cargar el informe completo. Revisá la conexión y volvé a intentar.</p>
     <Button type="button" variant="outline" onClick={retry}>Volver a intentar</Button>
   </ErrorAlert>;
-  return <RecoveryDashboard data={data} flow={flow} errorsOnly={errorsOnly} />;
+  return <RecoveryDashboard data={data} flow={flow} errorsOnly={errorsOnly} showUpcoming={showUpcoming} />;
 }
 
 function Recovery({ storeId, offers, stores, alertFlow }) {
@@ -128,7 +128,7 @@ function Recovery({ storeId, offers, stores, alertFlow }) {
       </p>}
     </header>
     {!markets.length ? <EmptyState title="Sin mercados para consultar" />
-      : valid ? <Report key={reportKey} markets={markets} flow={flow} from={from} through={through} retry={refresh} errorsOnly={alertFlow === flow} />
+      : valid ? <Report key={reportKey} markets={markets} flow={flow} from={from} through={through} retry={refresh} showUpcoming={Boolean(offers)} errorsOnly={alertFlow === flow} />
       : <ErrorAlert>Elegí fechas válidas hasta hoy, en orden y con un máximo de 366 días.</ErrorAlert>}
   </div>;
 }
