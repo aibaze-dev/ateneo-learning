@@ -5,6 +5,7 @@ import { EmptyState, ErrorAlert } from '@/components/Field.jsx';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { emailStep } from '../../../shared/email-calendar.js';
+import UpcomingEmails from './UpcomingEmails.jsx';
 import { EMAIL_STATES } from './recovery-status.js';
 import { CREDIT_DAYS, CREDIT_LABELS, creditAmount, Paginated, PersonDetail, Revenue } from './RecoveryDetail.jsx';
 
@@ -232,7 +233,7 @@ function People({ rows, flow, failing, filter, setFilter, heading }) {
   </section>;
 }
 
-export default function RecoveryDashboard({ data, flow, errorsOnly = false }) {
+export default function RecoveryDashboard({ data, flow, showUpcoming, errorsOnly = false }) {
   const { rows, total, steps, funnel } = data;
   const heading = useRef(null);
   const [filter, setFilter] = useState(errorsOnly ? 'errors' : 'all');
@@ -251,6 +252,7 @@ export default function RecoveryDashboard({ data, flow, errorsOnly = false }) {
       <Button variant="outline" onClick={() => showPeople('errors')}>Ver errores de envío</Button>
     </ErrorAlert>}
     {activity ? <>
+      {showUpcoming && <UpcomingEmails rows={rows} steps={steps} flow={flow} paused={data.paused} configured={data.configured} />}
       <div aria-label="Resumen del período" role="group" className="grid gap-4 @[48rem]:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         <RevenueSummary total={total} flow={flow} />
         <Journey flow={flow} total={total} funnel={funnel} />

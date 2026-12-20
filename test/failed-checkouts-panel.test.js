@@ -144,7 +144,9 @@ describe('Recuperación de ventas', () => {
       ] }]);
     });
     await render(null, '/global/recuperacion', Global);
-    const person = () => button('ana@example.com').textContent;
+    const personButton = () => document.querySelector('[aria-label="Filtrar personas"]').closest('section').querySelector('li button');
+    const person = () => personButton().textContent;
+    expect(person()).toContain('ana@example.com');
     expect(person()).toContain('2 pendientes');
     expect(person()).toContain('Cocina · ES');
     await click('Ver pendientes de 72 h (1)');
@@ -152,11 +154,62 @@ describe('Recuperación de ventas', () => {
     expect(person()).toContain(formatDate(now + 72 * HOUR));
     expect(person()).toContain('Yoga · EN');
     expect(person()).not.toContain('Cocina · ES');
-    await click('ana@example.com');
+    await act(async () => personButton().click());
     expect(detail.mock.calls[0][1].storeId).toBe('en');
     await click('Cerrar');
     await click('Quitar filtro de paso');
     expect(person()).toContain(formatDate(now + 6 * HOUR));
+  });
+
+  it('lists individual sends by effective time across markets and opens the chosen sequence first', async () => {
+    const start = Date.now();
+    const sequence = (orderId, minutes, step, state = 'scheduled') => ({
+      ...facts.cart.sequence[0], orderId, states: [{ state, step, dueAt: start + minutes * 60_000 }],
+    });
+    const byMarket = {
+      es: [sequence('later', 120, 4), sequence('sending', -5, 1, 'sending')],
+      fr: [{ ...sequence('first', 10, 5), key: 'otro@example.com', at: start - 10 * HOUR }],
+      en: [sequence('earlier', 35, 2), sequence('sent', -10, 4, 'sent')],
+    };
+    client.query.mockImplementation(async (_, { series, storeId }) => response(series === 'sequence' ? byMarket[storeId] : []));
+    await render(null, '/global/recuperacion', Global);
+    const queue = () => document.querySelector('[aria-labelledby="upcoming-title"]');
+    const entries = [...queue().querySelectorAll('li button')];
+    expect(entries).toHaveLength(4);
+    expect(entries[0].textContent).toContain('Enviando ahora');
+    expect(entries[1].textContent).toContain('Siguiente');
+    expect(entries[1].textContent).toContain('En 10 min');
+    expect(entries[1].textContent).toContain('otro@example.com');
+    expect(entries[1].textContent).toContain('Email 4 · 72 h');
+    expect(entries[2].textContent).toContain('Yoga · EN');
+    expect(entries[3].textContent).toContain('Cocina · ES');
+    expect(detail).not.toHaveBeenCalled();
+    await act(async () => entries[2].click());
+    expect(detail.mock.calls[0][1]).toMatchObject({ storeId: 'en', orderId: 'earlier' });
+    await click('Cerrar');
+    await selectOffer('one');
+    expect(queue().textContent).not.toContain('Yoga · EN');
+  });
+
+  it('paginates upcoming emails separately, respects pauses and excludes inactive help', async () => {
+    const start = Date.now();
+    client.query.mockImplementation(async (_, { series, flow, storeId }) => {
+      if (series !== 'sequence' || storeId !== 'en') return response([], { paused: true });
+      return response(Array.from({ length: 6 }, (_, i) => ({
+        ...facts[flow].sequence[0], key: i + '@example.com', orderId: String(i),
+        states: [{ step: 5, state: flow === 'post' ? 'omitted' : 'scheduled', dueAt: start + (i + 1) * HOUR }],
+      })), { paused: true });
+    });
+    await render(null, '/global/recuperacion', Global);
+    const queue = () => document.querySelector('[aria-labelledby="upcoming-title"]');
+    expect(queue().querySelectorAll('li')).toHaveLength(5);
+    expect(queue().textContent).toContain('En pausa');
+    expect(queue().textContent).not.toContain('Siguiente');
+    await click('Página siguiente');
+    expect(queue().querySelectorAll('li')).toHaveLength(1);
+    expect(queue().textContent).toContain('5@example.com');
+    await click('Post-compra');
+    expect(queue().textContent).toContain('No hay envíos pendientes');
   });
 
   it('never presents partial totals when one of the selected markets fails', async () => {
