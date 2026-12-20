@@ -59,7 +59,7 @@ export function LandingBriefStatus({ row, onRetry }) {
       <div className="min-w-0 wrap-anywhere">
         <p className="font-medium">{pending ? 'La IA está preparando la ficha comercial…' : failed ? 'No se pudo generar la ficha comercial con IA' : 'Ficha comercial lista para personalizar los emails'}</p>
         {!pending && failed && failureMessage[row.briefFailure] && <p>{failureMessage[row.briefFailure]}</p>}
-        <p className="text-muted-foreground">{pending ? 'Podés salir. Te avisamos en la campanita cuando termine.' : failed ? 'La landing sigue publicada. Los emails usan los datos del producto.' : 'Los emails de recuperación y post-compra ya pueden usar el contenido de la landing publicada.'}</p>
+        <p className="text-muted-foreground">{pending ? 'Podés salir. Te avisamos en la campanita solo si falla el análisis.' : failed ? 'La landing sigue publicada. Los emails usan los datos del producto.' : 'Los emails de recuperación y post-compra ya pueden usar el contenido de la landing publicada.'}</p>
       </div>
     </div>
     {failed && !pending && <BriefDiagnostic row={row} />}

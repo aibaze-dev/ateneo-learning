@@ -1,13 +1,12 @@
 import { useId, useState } from 'react';
 import { Area, Bar, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { ChartNoAxesCombined, Receipt } from 'lucide-react';
+import { ChartNoAxesCombined } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
-import { formatCompact, formatDate, formatDay, formatUsd, formatNumber } from '@/lib/format.js';
+import { formatCompact, formatDay, formatUsd, formatNumber } from '@/lib/format.js';
 import { offerSeries } from '@/lib/offer-series.js';
 import business from '@/config/businessData.json';
 import { dateKey } from '../../../shared/analytics.js';
-import { MarketLabel } from '../PanelContext.jsx';
 
 const axis = { tickLine: false, axisLine: false, tick: { fill: 'var(--muted-foreground)', fontSize: 12 } };
 const label = date => date.length === 7 ? date.slice(5) + '/' + date.slice(0, 4) : date.slice(8) + '/' + date.slice(5, 7);
@@ -28,7 +27,7 @@ export function OfferTrend({ daily = [], asOf }) {
   const [range, setRange] = useState('all');
   const { monthly, points } = offerSeries(daily, dateKey(asOf, business.timeZone), range === '30');
   const partial = points.some(point => point.partial);
-  return <section className="dashboard-card min-w-0 space-y-3 p-4 sm:p-5" aria-label="Evolución de la oferta">
+  return <section className="dashboard-card min-w-0 space-y-3 p-4 sm:p-5" aria-label="Evolución del balance">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="flex items-center gap-2 text-lg font-semibold"><ChartNoAxesCombined size={19} aria-hidden="true" />Evolución</h2>
       <div className="w-full @[28rem]:w-auto">
@@ -67,21 +66,4 @@ export function OfferTrend({ daily = [], asOf }) {
       {!sales && partial && ' Hay importes parciales. Faltan valores originales en USD.'}
     </p>
   </section>;
-}
-
-export function LatestSales({ recent }) {
-  return (
-    <section className="dashboard-card order-last flex min-w-0 flex-col @[52rem]:order-none p-4 sm:p-5" aria-label="Últimas ventas">
-      <h2 className="flex items-center gap-2 text-lg font-semibold"><Receipt size={18} aria-hidden="true" />Últimas ventas</h2>
-      <ul className="mt-2 max-h-52 divide-y overflow-y-auto pr-1 text-sm @[52rem]:max-h-72" aria-label="Pagos netos más recientes" tabIndex={0}>
-        {recent.map((sale, index) => <li key={index} className="flex flex-wrap items-center justify-between gap-2 py-3">
-          <div><MarketLabel store={sale} />
-            <p className="mt-0.5 text-xs text-muted-foreground">{formatDate(sale.paidAt)}</p></div>
-          <div className="text-right font-semibold tabular-nums">{sale.usd == null ? 'Falta valor en USD' : formatUsd(sale.usd)}
-            {sale.postPurchase && <p className="text-xs font-medium text-muted-foreground">Postcompra</p>}
-          </div>
-        </li>)}
-      </ul>
-    </section>
-  );
 }

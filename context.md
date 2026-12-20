@@ -61,6 +61,7 @@ Los compradores no tienen cuenta: se representan con los datos de su compra.
 
 ### Post-compra y descuentos
 
+- **Downsell del producto principal.** Las ofertas nuevas arrancan con el descuento activo al 25 %. Se puede modificar o desactivar por oferta. Las ofertas existentes conservan su configuración y la post-compra se configura aparte.
 - **Sin cobro de un clic.** La oferta post-compra se paga con otro checkout normal y es otra orden, hija de la primera. Así, rechazarla, abandonarla o que falle su pago no invalida lo ya comprado.
 - **La post-compra es la página, no solo un modal.** Después de pagar, `/post-purchase` vende el producto de post-compra y los entregables van al costado. Sin oferta, la página es solo la de los entregables. Motivo: casi todos cierran el primer modal.
 - **Al rechazarla aparece una ruleta con el descuento** (downsell post-compra). Está en la página y no en el modal, para que no se pierda al cerrarlo: después de girar queda detenida en el premio. Por decisión del dueño cae siempre en el mismo premio. Es el número más alto de la rueda y ningún texto dice que el resultado sea al azar.
@@ -86,9 +87,11 @@ Los compradores no tienen cuenta: se representan con los datos de su compra.
 
 ### Panel y acceso
 
+- **Avisos pendientes.** La campanita aparece solo por consultas de soporte abiertas, emails de recuperación fallidos o errores del análisis de una landing publicada. Los análisis exitosos se ven en el editor.
+- **Gastos por mercado.** En Analíticas generales se pueden editar juntos los totales históricos en USD de los mercados de una oferta. Se guardan en una única operación y son los mismos que se consultan y editan desde cada mercado.
 - **Acceso por lista de emails** (`ADMIN_EMAILS`). No hay tabla de usuarios ni roles; el registro está cerrado. Registrarse nunca otorga administración.
 - **Sin matriz de permisos, equipos ni organizaciones.** Simplificar permisos no significa exponer funciones administrativas: toda función privada valida el acceso en el servidor.
-- **Rentabilidad por oferta.** Analíticas generales abre con el balance histórico en USD por oferta y mercado. Todo Ateneo queda en otra pestaña. El embudo y el desglose de extras y postcompras se calculan al abrir el detalle del mercado o la oferta. Oferta, mercado y campaña comparten el ROAS sobre ingresos originales en USD netos de devoluciones y gasto al cambio actual. El gasto nuevo y todos los importes de Analíticas se expresan en USD. Los gastos antiguos en otras monedas conservan su valor original al editar clics o impresiones. El cálculo usa solo lecturas, con la misma regla en todos los entornos. Los datos faltantes dejan el balance incompleto. Solo se muestra un subtotal parcial si hay algún pago con importe conocido. Las visitas sin identificador afectan únicamente a los indicadores que usan la etapa incompleta.
+- **Rentabilidad de Ateneo y por oferta.** Analíticas generales abre con el balance histórico en USD por oferta y mercado. La pestaña «Todo Ateneo» comparte esa vista y compara ofertas. El total global se calcula con los importes y recuentos de todos los mercados. El embudo y el desglose de extras y postcompras se calculan al abrir el detalle del mercado, la oferta o todo Ateneo. Ateneo, oferta, mercado y campaña comparten el ROAS sobre ingresos originales en USD netos de devoluciones y gasto al cambio actual. El gasto nuevo y todos los importes de Analíticas se expresan en USD. Los gastos antiguos en otras monedas conservan su valor original al editar clics o impresiones. El cálculo usa solo lecturas, con la misma regla en todos los entornos. Los datos faltantes dejan el balance incompleto. Solo se muestra un subtotal parcial si hay algún pago con importe conocido. Las visitas sin identificador afectan únicamente a los indicadores que usan la etapa incompleta.
 - **Las métricas del panel son personas únicas**, no visitas ni sesiones.
 
 ### Señales del checkout

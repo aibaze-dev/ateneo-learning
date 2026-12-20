@@ -91,17 +91,15 @@ function SignOutButton() {
   </>;
 }
 
-// Only open support requests contribute to the count. Email failures and unread
-// landing results share a dot, with failures taking priority.
+// Only support contributes to the count. Email and landing failures share a dot.
 function NotificationsBell() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const support = useQuery(api.contactRequests.openByStore, {});
   const failures = useQuery(api.recovery.errorsByStore, {})?.stores || [];
-  const notices = useQuery(api.customLandings.briefNotices, {});
+  const briefs = useQuery(api.customLandings.briefNotices, {}) ?? [];
   const readNotice = useMutation(api.customLandings.readBriefNotice);
-  const briefs = notices ?? [];
-  const hasFailures = failures.length > 0 || briefs.some(row => row.status === 'failed');
+  const hasFailures = failures.length > 0 || briefs.length > 0;
   const openNotice = ({ storeId, landingId, briefId, noticeAt, status }) => {
     // If the acknowledgement fails the result stays unread for the next visit.
     readNotice({ landingId, briefId, noticeAt, status }).catch(() => {});
@@ -112,20 +110,19 @@ function NotificationsBell() {
   // A store's count stops past the limit, so a total that includes one is only a minimum.
   const capped = count => count > support.limit ? `${support.limit}+` : String(count);
   const total = rows.reduce((sum, row) => sum + Math.min(row.open, support.limit), 0);
+  if (!total && !hasFailures) return null;
   const messages = total ? `soporte abierto: ${total}${rows.some(row => row.open > support.limit) ? '+' : ''} ${total === 1 ? 'mensaje' : 'mensajes'}` : '';
-  const summary = [messages, failures.length ? 'hay emails de recuperación que no salieron' : '', briefs.length ? 'hay resultados de fichas comerciales' : ''].filter(Boolean).join(', ');
-  const label = summary ? `Notificaciones: ${summary}` : support === undefined ? 'Notificaciones: cargando' : 'Notificaciones: nada pendiente';
+  const summary = [messages, failures.length ? 'hay emails de recuperación que no salieron' : '', briefs.length ? 'falló el análisis de una landing' : ''].filter(Boolean).join(', ');
+  const label = 'Notificaciones: ' + summary;
   return <DropdownMenu.Root>
     <DropdownMenu.Trigger asChild>
       <Button type="button" variant="outline" size="icon" className="relative" aria-label={label} title={label}>
         <Bell aria-hidden="true" />
         {total > 0 && <span className="absolute -top-1.5 -right-1.5 min-w-5 rounded-full bg-primary px-1 text-center text-[11px] leading-5 font-semibold text-primary-foreground" aria-hidden="true">{total > 99 ? '99+' : total}</span>}
-        {(hasFailures || briefs.length > 0) && <span className={cn('absolute -right-1 -bottom-1 size-3 rounded-full border-2 border-background', hasFailures ? 'bg-destructive' : 'bg-primary')} aria-hidden="true" />}
+        {hasFailures && <span className="absolute -right-1 -bottom-1 size-3 rounded-full border-2 border-background bg-destructive" aria-hidden="true" />}
       </Button>
     </DropdownMenu.Trigger>
     <DropdownMenu.Content className="workspace-store-menu workspace-support-menu" sideOffset={8} align="end" collisionPadding={12}>
-      {(support === undefined || notices === undefined) && <p className="flex items-center gap-2 px-3 py-3 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" aria-hidden="true" />Cargando…</p>}
-      {support && notices && !rows.length && !failures.length && !briefs.length && <p className="px-3 py-3 text-sm text-muted-foreground">No hay notificaciones pendientes.</p>}
       {rows.length > 0 && <DropdownMenu.Group>
         <DropdownMenu.Label className="px-3 py-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Soporte abierto</DropdownMenu.Label>
         {rows.map(row => <DropdownMenu.Item key={row.storeId} className="workspace-store-item" onSelect={() => navigate(storeSectionPath(row.storeId, STORE_SECTIONS.support))}>
@@ -145,11 +142,11 @@ function NotificationsBell() {
       </DropdownMenu.Group>}
       {briefs.length > 0 && <DropdownMenu.Group>
         {(rows.length > 0 || failures.length > 0) && <DropdownMenu.Separator className="my-2 h-px bg-border" />}
-        <DropdownMenu.Label className="px-3 py-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Landings publicadas</DropdownMenu.Label>
+        <DropdownMenu.Label className="px-3 py-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Análisis de landing fallidos</DropdownMenu.Label>
         {briefs.map(row => <DropdownMenu.Item key={row.landingId} className="workspace-store-item" onSelect={() => openNotice(row)}>
-          {row.status === 'ready' ? <Check className="size-4 shrink-0 text-primary" aria-hidden="true" /> : <CircleAlert className="size-4 shrink-0 text-destructive" aria-hidden="true" />}
+          <CircleAlert className="size-4 shrink-0 text-destructive" aria-hidden="true" />
           <span className="min-w-0"><span className="block truncate font-semibold">{row.name}</span>
-            {row.status === 'ready' ? 'Ficha comercial lista' : 'Falló la ficha comercial'}</span>
+            Falló la ficha comercial</span>
         </DropdownMenu.Item>)}
       </DropdownMenu.Group>}
     </DropdownMenu.Content>

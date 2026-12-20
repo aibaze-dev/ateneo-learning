@@ -54,7 +54,7 @@ function Funnel({ row, detail, metrics }) {
     <p aria-live="polite" className="text-sm">{steps[selected][3]}</p>
     <p className="text-xs leading-5 text-muted-foreground">
       Cada porcentaje compara con el paso anterior. Los accesos directos pueden superar el 100 %. Contamos personas por IP en cada mercado.
-      {!row.storeId && ' La oferta suma los recuentos de sus mercados.'}
+      {!row.storeId && ' El total suma los recuentos de cada mercado.'}
       {(detail.missingLanding || detail.missingCheckout) && ' * Recuento parcial por visitas sin identificador.'}
     </p>
   </section>;

@@ -6,17 +6,18 @@ import { MemoryRouter } from 'react-router-dom';
 import { getFunctionName } from 'convex/server';
 import { adBalance, offerBalance } from '../shared/profitability.js';
 import { formatMoney } from '../src/lib/format.js';
+import { InternalThemeProvider } from '../src/components/InternalTheme.jsx';
 import StoreAnalyticsPage from '../src/panel/analytics/StoreAnalyticsPage.jsx';
 
 const load = vi.fn();
 const details = vi.fn();
+const saveSpend = vi.fn();
 const client = {};
-const globalReport = vi.fn(async () => ({ asOf: Date.now(), days: [{ day: '2026-12-01' }], total: { views: 0, purchases: 0 } }));
 vi.mock('convex/react', () => ({
   useConvexAuth: () => ({ isAuthenticated: true }),
-  useAction: ref => getFunctionName(ref) === 'analytics:offerBalance' ? load : getFunctionName(ref) === 'analytics:offerDetail' ? details : globalReport,
+  useAction: ref => getFunctionName(ref) === 'analytics:offerBalance' ? load : details,
   useQuery: () => [],
-  useMutation: () => vi.fn(),
+  useMutation: ref => getFunctionName(ref) === 'ad_totals:saveOfferSpend' ? saveSpend : vi.fn(),
   useConvex: () => client,
   useConvexConnectionState: () => ({ isWebSocketConnected: false }),
 }));
@@ -77,8 +78,77 @@ it('loads the selected offer on demand, ignores stale results and defers Todo At
   await act(async () => button('Ver embudo y extras').click());
   expect(details).toHaveBeenLastCalledWith({ offerId: 'b', asOf: expect.any(Number) });
   expect(select.value).toBe('b');
-  expect(globalReport).not.toHaveBeenCalled();
+  expect(load).not.toHaveBeenCalledWith({ offerId: null });
+  const { total } = response({ amount: 1000, currency: 'USD' });
+  const global = { total, asOf: Date.now(), offers: [{ ...total, offerId: 'a' }, { ...response(null).total, offerId: 'b' }] };
+  load.mockRejectedValueOnce(Error('error')).mockResolvedValueOnce(global);
   await act(async () => { button('Todo Ateneo').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
-  expect(globalReport).toHaveBeenCalledOnce();
+  expect(load).toHaveBeenLastCalledWith({ offerId: null });
+  await act(async () => button('Volver a intentar').click());
+  expect(document.body.textContent).toContain('Total de Ateneo');
+  expect(document.body.textContent).toContain('Desglose por oferta');
+  expect(document.body.textContent).toContain('Audiencia en vivo');
+  expect(document.body.textContent).toContain('Evolución');
+  expect(document.body.textContent).not.toContain('Comparar mercados');
+  expect(details).toHaveBeenCalledTimes(3);
+  await act(async () => button('Ver embudo y extras').click());
+  expect(details).toHaveBeenLastCalledWith({ offerId: null, asOf: global.asOf });
+  await act(async () => document.querySelector('[aria-label="Ver detalle de Primera"]').click());
+  expect(details).toHaveBeenLastCalledWith({ offerId: 'a', asOf: global.asOf });
+  expect(document.querySelectorAll('[aria-label="Etapas del embudo"]')).toHaveLength(2);
   expect(document.body.textContent).toContain('Últimas ventas');
+  load.mockResolvedValueOnce(response(null));
+  await act(async () => button('Ver oferta').click());
+  expect(load).toHaveBeenLastCalledWith({ offerId: 'a' });
+  expect(document.querySelector('select').value).toBe('a');
+  expect(document.body.textContent).toContain('Desglose por mercado');
+  expect(document.body.textContent).not.toContain('Audiencia en vivo');
+});
+
+it('edits several market spends, preserves drafts after an error and refreshes the selected offer after saving', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  const offers = [{ _id: 'x', name: 'Curso' }];
+  const market = (language, savedSpend, updatedAt) => ({
+    storeId: language, language, savedSpend, updatedAt, ...adBalance({}, savedSpend),
+  });
+  const usd = amount => ({ amount, currency: 'USD' });
+  const markets = [market('es', usd(1200), 10), market('pt', null, null), market('en', { amount: 15000, currency: 'MXN' }, 20)];
+  const report = { markets, total: offerBalance(markets), asOf: Date.now() };
+  load.mockClear().mockResolvedValue(report);
+  await act(async () => root.render(createElement(InternalThemeProvider, null,
+    createElement(MemoryRouter, null, createElement(StoreAnalyticsPage, { globalView: true, offers })))));
+  const select = document.querySelector('select');
+  await act(async () => {
+    select.value = 'x';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  const button = name => [...document.querySelectorAll('button')].find(el => el.textContent === name);
+  await act(async () => button('Cargar gastos').click());
+  const field = id => document.getElementById('spend-' + id);
+  const edit = (id, value) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field(id), value);
+    field(id).dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(field('es').value).toBe('12.00');
+  expect(field('en').value).toBe('');
+  expect(button('Guardar').disabled).toBe(true);
+  await edit('es', '14,75');
+  await edit('pt', '-1');
+  expect(button('Guardar').disabled).toBe(true);
+  await edit('pt', '0');
+  saveSpend.mockRejectedValueOnce(Error('offline')).mockResolvedValueOnce(null);
+  await act(async () => button('Guardar').click());
+  expect(document.querySelector('[role=alert]').textContent).toContain('No se guardaron');
+  expect(field('es').value).toBe('14,75');
+  expect(load).toHaveBeenCalledOnce();
+  await act(async () => button('Guardar').click());
+  expect(saveSpend).toHaveBeenLastCalledWith({ offerId: 'x', changes: [
+    { storeId: 'es', spend: usd(1475), expectedUpdatedAt: 10 },
+    { storeId: 'pt', spend: usd(0), expectedUpdatedAt: null },
+  ] });
+  expect(document.querySelector('[role=dialog]')).toBeNull();
+  expect(document.body.textContent).toContain('Gastos guardados.');
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(load).toHaveBeenLastCalledWith({ offerId: 'x' });
 });

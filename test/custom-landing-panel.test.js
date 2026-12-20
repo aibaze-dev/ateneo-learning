@@ -30,7 +30,7 @@ describe('the custom landing in the panel', () => {
   });
 
   it.each([
-    ['pending', 'Te avisamos en la campanita'],
+    ['pending', 'Te avisamos en la campanita solo si falla el análisis'],
     ['ready', 'Ficha comercial lista'],
     ['failed', 'La landing sigue publicada'],
   ])('shows the live brief (%s) in both publishing screens, separately from draft changes', (briefStatus, message) => {

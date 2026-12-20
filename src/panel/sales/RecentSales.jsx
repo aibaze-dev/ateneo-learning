@@ -1,59 +1,43 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from 'convex/react';
-import { Receipt } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { formatCountry, formatDate, formatUsd } from '@/lib/format.js';
 import { STORE_SECTIONS, storeSectionPath } from '@/lib/panel-routes.js';
-import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Receipt } from 'lucide-react';
 import { PageSkeleton } from '@/components/Field.jsx';
+import { MarketLabel } from '../PanelContext.jsx';
 
-const COLLAPSED = 8;
+function SaleInfo({ sale }) {
+  return <details className="w-full text-xs text-muted-foreground">
+    <summary className="cursor-pointer py-2 font-medium">Ver detalle del pago</summary>
+    {sale.buyer?.name && <p>{sale.buyer.name}</p>}
+    {sale.buyer?.email && <p className="break-all">{sale.buyer.email}</p>}
+    {sale.country && <span className="block">{formatCountry(sale.country)}</span>}
+    <p className="mt-1 break-words">{sale.items.filter(item => item.role !== 'bonus').map(item => item.name).join(' · ')}</p>
+  </details>;
+}
 
-// The latest paid sales of every store. It does not depend on the period of the report
-// and the query is live, so a new sale shows up without reloading.
-export default function RecentSales() {
-  const sales = useQuery(api.orders.recentSales, {});
-  const [expanded, setExpanded] = useState(false);
-  const shown = expanded ? sales : sales?.slice(0, COLLAPSED);
-
-  return <section className="dashboard-card p-5 sm:p-6" aria-labelledby="recent-sales-heading">
-    <div className="space-y-1">
-      <h2 id="recent-sales-heading" className="flex items-center gap-2 text-lg font-semibold tracking-tight"><Receipt size={19} aria-hidden="true" />Últimas ventas</h2>
-      <p className="max-w-2xl text-sm leading-6 text-muted-foreground">Los últimos pagos confirmados en todos tus mercados, del más reciente al más antiguo. Se actualiza sola cuando entra una venta.</p>
-    </div>
-    {sales === undefined ? <div className="pt-4"><PageSkeleton label="Cargando las últimas ventas" /></div>
-      : sales.length === 0 ? <p className="mt-4 rounded-xl border border-dashed p-5 text-sm leading-6 text-muted-foreground">Todavía no hay ventas pagas. Cuando Stripe confirme un pago en cualquiera de tus mercados, va a aparecer acá.</p>
-        : <>
-          <div className="mt-4">
-            <Table aria-labelledby="recent-sales-heading">
-              <TableHeader><TableRow className="hover:bg-transparent">
-                <TableHead>Pago</TableHead><TableHead>Mercado</TableHead>
-                <TableHead className="hidden md:table-cell">Comprador</TableHead>
-                <TableHead className="hidden lg:table-cell">Productos</TableHead>
-                <TableHead className="text-right">Neto en USD</TableHead>
-              </TableRow></TableHeader>
-              <TableBody>{shown.map(sale => <TableRow key={sale._id}>
-                <TableCell className="text-muted-foreground sm:whitespace-nowrap">{formatDate(sale.paidAt)}</TableCell>
-                <TableCell className="min-w-28 sm:min-w-40">
-                  {sale.storeName
-                    ? <Link to={storeSectionPath(sale.storeId, STORE_SECTIONS.orders)} className="font-medium underline underline-offset-4">{sale.storeName}</Link>
-                    : <span className="text-muted-foreground">Mercado eliminado</span>}
-                  {sale.isPostPurchase && <span className="mt-0.5 block text-xs text-muted-foreground">Oferta post-compra</span>}
-                </TableCell>
-                <TableCell className="hidden min-w-40 md:table-cell">{sale.buyer?.email
-                  ? <>{sale.buyer.name && <span className="block">{sale.buyer.name}</span>}<span className="block text-xs break-all text-muted-foreground">{sale.buyer.email}</span></>
-                  : <span className="text-muted-foreground">Sin datos</span>}
-                  {sale.country && <span className="block text-xs text-muted-foreground">{formatCountry(sale.country)}</span>}</TableCell>
-                <TableCell className="hidden min-w-48 text-muted-foreground lg:table-cell">{sale.items.filter(item => item.role !== 'bonus').map(item => item.name).join(' · ') || '—'}</TableCell>
-                <TableCell className="text-right font-semibold whitespace-nowrap tabular-nums">{sale.amount == null ? 'Falta valor en USD' : formatUsd(sale.amount)}</TableCell>
-              </TableRow>)}</TableBody>
-            </Table>
+// The offer already includes its latest payments. Only the global list needs a subscription.
+export default function RecentSales({ recent }) {
+  const live = useQuery(api.orders.recentSales, recent ? 'skip' : {});
+  const sales = recent ?? live?.map(sale => ({ ...sale, usd: sale.amount, postPurchase: sale.isPostPurchase }));
+  return <section className="dashboard-card order-last flex min-w-0 flex-col @[52rem]:order-none p-4 sm:p-5" aria-label="Últimas ventas">
+    <h2 className="flex items-center gap-2 text-lg font-semibold"><Receipt size={18} aria-hidden="true" />Últimas ventas</h2>
+    {sales === undefined ? <PageSkeleton label="Cargando las últimas ventas" />
+      : !sales.length ? <p className="mt-4 text-sm text-muted-foreground">Todavía no hay ventas pagas.</p>
+      : <ul className="mt-2 max-h-52 divide-y overflow-y-auto pr-1 text-sm @[52rem]:max-h-72" aria-label="Pagos netos más recientes" tabIndex={0}>
+        {sales.map((sale, index) => <li key={sale._id ?? index} className="flex flex-wrap items-center justify-between gap-x-2 py-3">
+          <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+            {recent ? <MarketLabel store={sale} /> : sale.storeName
+              ? <Link to={storeSectionPath(sale.storeId, STORE_SECTIONS.orders)} className="font-medium underline underline-offset-4">{sale.storeName}</Link>
+              : 'Mercado eliminado'}
+            <p className="mt-0.5 text-xs text-muted-foreground">{formatDate(sale.paidAt)}</p>
           </div>
-          {sales.length > COLLAPSED && <Button variant="ghost" className="mt-2 h-11 px-3 text-xs" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
-            {expanded ? `Mostrar solo las últimas ${COLLAPSED}` : `Mostrar las últimas ${sales.length}`}
-          </Button>}
-        </>}
+          <div className="text-right font-semibold tabular-nums">{sale.usd == null ? 'Falta valor en USD' : formatUsd(sale.usd)}
+            {sale.postPurchase && <p className="text-xs font-medium text-muted-foreground">Postcompra</p>}
+          </div>
+          {!recent && <SaleInfo sale={sale} />}
+        </li>)}
+      </ul>}
   </section>;
 }

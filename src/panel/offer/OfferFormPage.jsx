@@ -5,7 +5,7 @@ import { ArrowLeft, Check, LoaderCircle, Plus, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { errorText } from '@/lib/format.js';
 import { OFFER_SECTIONS, newProductPath, offerPath, offerSectionPath, offersPath, productPath, productsPath } from '@/lib/panel-routes.js';
-import { browserLanguage, findLanguage } from '../../../shared/languages.js';
+import { findLanguage } from '../../../shared/languages.js';
 import { MAX_PIXELS } from '../../../shared/pixels.js';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -68,7 +68,7 @@ export default function OfferFormPage({ section = 'settings' }) {
   const remove = useMutation(api.offers.remove);
   // The offer as the panel lists it, with its stores.
   const { offer: listed } = usePanelContext();
-  const [form, setForm] = useState(offerId ? null : { name: '', language: browserLanguage(), subdomain: '' });
+  const [form, setForm] = useState(offerId ? null : { name: '', language: '', subdomain: '' });
   const [removing, setRemoving] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -129,8 +129,8 @@ export default function OfferFormPage({ section = 'settings' }) {
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>Configurá tu mercado base</CardTitle>
-          <CardDescription>Este es el primer mercado de tu oferta. Cada vez que abrís otro, se copian los precios iniciales y su quiz, traducido. El checkout se comparte entre todos los mercados. Los textos de los productos y del checkout se traducen al nuevo idioma.</CardDescription>
+          <CardTitle>Abrí tu primer mercado</CardTitle>
+          <CardDescription>Cada mercado nuevo toma los precios iniciales del primero y recibe una copia traducida de su quiz, si lo tiene. Todos comparten el checkout. Los textos del checkout y de los productos se traducen a cada idioma.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-5 sm:grid-cols-2">
           <MarketFields baseMarket market={form} onChange={set} disabled={busy} />

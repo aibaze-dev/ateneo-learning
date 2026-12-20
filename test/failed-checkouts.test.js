@@ -272,7 +272,9 @@ describe('automatic recovery emails', () => {
     const saved = await mail();
     expect(saved.map(row => row.sequence.step)).toEqual([1, 4, 2, 5, 3]);
     expect(new Set(saved.map(row => row.returnToken)).size).toBe(5);
-    expect(saved.every(row => row.sentAt && row.messageId && row.destination === 'checkout')).toBe(true);
+    expect(saved.every(row => row.sentAt && row.messageId)).toBe(true);
+    expect(saved.map(row => row.destination)).toEqual(['checkout', 'checkout', 'checkout', 'offer', 'offer']);
+    for (const email of resend.emails.slice(-2)) expect(email.body.text).toContain('25%');
     expect(resend.emails.every(email => email.body.to[0] === ana.email && email.body.headers['List-Unsubscribe'])).toBe(true);
     admin = await signedIn(t, ADMIN);
     expect((await list())[0].emails.map(email => email.status)).toEqual(Array(5).fill('sent'));
@@ -311,6 +313,7 @@ describe('automatic recovery emails', () => {
   });
 
   it('writes new texts when the person leaves another checkout meanwhile', async () => {
+    await admin.mutation(api.offers.update, { id: mine.offerId, downsell: { enabled: false, percent: 25 } });
     vi.stubEnv('ANTHROPIC_API_KEY', 'sk-ant-test-only');
     const requests = mockClaude();
     await abandon();

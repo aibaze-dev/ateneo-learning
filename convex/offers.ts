@@ -73,17 +73,21 @@ export const get = query({
   },
 });
 
-// An offer starts empty: its products, stores and content are added afterwards.
+// Apply defaults only on creation. Older offers may have no downsell at all.
+function newOffer(name: string, sourceLanguage: Doc<'offers'>['sourceLanguage']) {
+  return {
+    name: cleanText(name, 'Nombre', 120, true), sourceLanguage,
+    downsell: { enabled: true, percent: 25 },
+    postPurchase: { enabled: false },
+    tracking: { metaPixelIds: [] },
+  };
+}
+
 export const create = mutation({
   args: { name: v.string(), sourceLanguage: storeLanguage },
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
-    return await ctx.db.insert('offers', {
-      name: cleanText(args.name, 'Nombre', 120, true),
-      sourceLanguage: args.sourceLanguage,
-      postPurchase: { enabled: false },
-      tracking: { metaPixelIds: [] },
-    });
+    return await ctx.db.insert('offers', newOffer(args.name, args.sourceLanguage));
   },
 });
 
@@ -93,8 +97,7 @@ export const open = mutation({
   args: { name: v.string(), language: storeLanguage, subdomain: v.optional(v.string()) },
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
-    const name = cleanText(args.name, 'Nombre', 120, true);
-    const offerId = await ctx.db.insert('offers', { name, sourceLanguage: args.language, postPurchase: { enabled: false }, tracking: { metaPixelIds: [] } });
+    const offerId = await ctx.db.insert('offers', newOffer(args.name, args.language));
     const storeId = await openStore(ctx, (await ctx.db.get(offerId))!, { language: args.language, subdomain: args.subdomain });
     return { offerId, storeId };
   },

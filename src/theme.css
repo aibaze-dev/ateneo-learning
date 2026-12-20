@@ -141,14 +141,7 @@
 }
 
 /* Internal surfaces only: readable controls and brand accents on dark cards. */
-/* --store-series-*: one color per store in comparison charts, in this fixed order. Validated
-   as a categorical palette (colorblind separation) on the light card and the dark cards. */
 .internal-theme {
-  --store-series-1: #2a78d6;
-  --store-series-2: #eb6834;
-  --store-series-3: #1baf7a;
-  --store-series-4: #eda100;
-  --store-series-5: #e87ba4;
   --order-paid: #15803d;
   --order-pending: #92400e;
   --order-failed: #b91c1c;
@@ -157,11 +150,6 @@
   --order-expired: #536174;
 }
 .internal-theme.dark {
-  --store-series-1: #3987e5;
-  --store-series-2: #d95926;
-  --store-series-3: #199e70;
-  --store-series-4: #c98500;
-  --store-series-5: #d55181;
   --order-paid: #4ade80;
   --order-pending: #fbbf24;
   --order-failed: #fca5a5;

@@ -89,7 +89,15 @@ it('shares net ROAS across reports, paginates, isolates the offer and never writ
   expect(report.markets.find(row => row.storeId === storeId)).toMatchObject(local);
   expect(local).toMatchObject({ income: 2500, spend: 1000, profit: 1500, roas: 2.5 });
   expect(adBalance(groupSources(market.sources, 'campaign').find(row => row.key === key), usd(300), market.fx).roas).toBe(5);
+  const global = await admin.action(api.analytics.offerBalance, { offerId: null });
+  expect(global.offers).toHaveLength(2);
+  expect(global.offers.find(row => row.offerId === offerId)).toEqual({ offerId, ...report.total });
+  expect(global.total).toMatchObject({ income: 5500, purchases: 2, spend: 1500, partialSpend: true, roas: null, profit: null });
+  expect(global.daily).toEqual([expect.objectContaining({ purchases: 2, revenue: { USD: 5500 } })]);
   expect(await snapshot()).toEqual(before);
+  await t.run(ctx => ctx.db.insert('adTotals', { storeId: other.storeId, campaign: '', spend: usd(500), updatedAt: 1 }));
+  const complete = await admin.action(api.analytics.offerBalance, { offerId: null });
+  expect(complete.total).toMatchObject({ income: 5500, spend: 2000, profit: 3500, roas: 2.75, cpa: 1000, ticket: 2750 });
   await t.run(ctx => ctx.db.patch(fxId, { rates: { MXN: 40 } }));
   const changed = await read();
   expect(changed.total).toMatchObject({ income: 2500, spend: 500, partialSpend: true, profit: null, roas: null });
@@ -135,6 +143,9 @@ it('keeps unknown USD distinct from no sales and measured zero across the entire
   vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000);
   const { markets, total, daily, asOf } = await admin.action(api.analytics.offerBalance, { offerId });
   expect(total).toMatchObject({ income: null, purchases: 1, partialIncome: true, ticket: null, roas: null });
+  const global = await admin.action(api.analytics.offerBalance, { offerId: null });
+  expect(global.total).toEqual(total);
+  expect(global.offers).toEqual([{ offerId, ...total }]);
   expect(markets.find(row => row.storeId === storeId).income).toBeNull();
   expect(markets.find(row => row.storeId !== storeId).income).toBe(0);
   expect(incomeSubtotal(daily[0])).toBeNull();
@@ -184,6 +195,7 @@ it('separates net checkout extras and paid post-purchases, counting each person 
     await view(storeId, 'landing', 'same', '2025-02-02');
     await view(storeId, 'landing', 'second', '2025-02-02');
     await view(fr, 'landing', 'same', '2025-02-02');
+    await view(other.storeId, 'landing', 'same', '2025-02-02');
     for (const day of ['2025-01-01', '2025-02-02']) await view(storeId, 'checkout', 'same', day);
     await view(fr, 'checkout', undefined, '2025-02-02');
     const item = (role, price) => ({ role, price, productId: ids.main, name: role });
@@ -221,4 +233,20 @@ it('separates net checkout extras and paid post-purchases, counting each person 
   const all = await admin.action(action, params);
   expect(all).toMatchObject({ landing: 3, checkout: 1, missingCheckout: true, withExtras: 2, withPost: 1, purchases: 3 });
   expect(all.mainUsd + all.extraUsd + all.postUsd).toBe(total.income);
+  await expect(admin.action(action, { offerId: null, storeId, asOf })).rejects.toThrow(/pertenece/);
+  const global = await admin.action(action, { offerId: null, asOf });
+  expect(global).toEqual({ ...all, landing: 4 });
+});
+
+it('protects both global reads and returns an empty breakdown without markets', async () => {
+  const t = backend();
+  const admin = await signedIn(t, ADMIN);
+  const stranger = await signedIn(t, 'stranger@example.com');
+  for (const client of [t, stranger]) {
+    await expect(client.action(api.analytics.offerBalance, { offerId: null })).rejects.toThrow();
+    await expect(client.action(api.analytics.offerDetail, { offerId: null, asOf: Date.now() })).rejects.toThrow();
+  }
+  expect(await admin.action(api.analytics.offerBalance, { offerId: null })).toMatchObject({
+    offers: [], daily: [], total: { purchases: 0, income: 0 },
+  });
 });
