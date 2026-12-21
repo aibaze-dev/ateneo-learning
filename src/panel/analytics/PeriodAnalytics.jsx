@@ -1,18 +1,17 @@
 import { useId, useState } from 'react';
-import { Banknote, ListFilter, ShoppingBag, TrendingUp } from 'lucide-react';
+import { Banknote, ShoppingBag, TrendingUp } from 'lucide-react';
 import { Area, Bar, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button } from '@/components/ui/button';
 import { incomeSubtotal } from '../../../shared/profitability.js';
-import { funnelMetrics } from '@/lib/funnel-metrics.js';
-import { formatClock, formatNumber, formatPeople, formatRate, formatUsd } from '@/lib/format.js';
+import { formatClock, formatNumber, formatPeople, formatUsd } from '@/lib/format.js';
 import DeviceBreakdown from './DeviceBreakdown.jsx';
-import ConversionSummary from './ConversionSummary.jsx';
+import CampaignAnalytics from './CampaignAnalytics.jsx';
 
 const axis = { axisLine: false, tickLine: false, tick: { fill: 'var(--muted-foreground)', fontSize: 11 } };
 // Unique people of each hour or day. The figure next to the label is the period's own count:
 // someone who comes back on another day is one person, so the points do not add up to it.
 const visits = { key: 'uniques', label: 'Personas', color: 'var(--chart-2)' };
-const sales = { key: 'purchases', label: 'Compras pagadas', color: 'var(--order-paid)' };
+const sales = { key: 'purchases', label: 'Pagos', color: 'var(--order-paid)' };
 
 const countDomain = [0, max => Math.max(1, max)];
 const tooltipStyle = { background: 'var(--popover)', color: 'var(--popover-foreground)', border: '1px solid var(--border)', borderRadius: 12, fontSize: 12 };
@@ -21,7 +20,7 @@ const activitySeries = [visits, sales];
 function ActivityChart({ points, total, unit, syncId }) {
   const [solo, setSolo] = useState(null);
   const fillId = useId();
-  const title = 'Personas y compras ' + unit.toLowerCase();
+  const title = 'Personas y pagos ' + unit.toLowerCase();
   return <section className="dashboard-card overflow-hidden" aria-label={title}>
     <div className="flex flex-wrap items-center justify-between gap-4 border-b px-4 py-4 sm:px-6">
       <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight sm:text-xl"><TrendingUp size={20} aria-hidden="true" />{title}</h2>
@@ -36,12 +35,12 @@ function ActivityChart({ points, total, unit, syncId }) {
             className="h-auto min-h-11 gap-2 rounded-xl px-3 py-2 shadow-none aria-pressed:bg-muted/50 aria-pressed:border-foreground/25 disabled:opacity-100">
             <span aria-hidden="true" className={s.key === visits.key ? 'h-0.5 w-3' : 'h-3 w-2 rounded-t-sm'} style={{ backgroundColor: visible ? s.color : 'var(--muted-foreground)' }} />
             <span className={visible ? 'text-xs' : 'text-xs text-muted-foreground line-through'}>{s.label}</span>
-            <strong className="text-base tabular-nums">{formatNumber(total[s.key])}</strong>
+            <strong className="text-base tabular-nums">{s === visits ? formatPeople(total.uniques, total.unknownIpViews) : formatNumber(total.purchases)}</strong>
           </Button>;
         })}
       </div>
     </div>
-    <div className="h-60 px-1 py-3 sm:h-80 sm:px-4">
+    <div className="h-60 px-1 py-3 sm:h-72 sm:px-4">
       <ResponsiveContainer width="100%" height="100%" minWidth={0}>
         <ComposedChart syncId={syncId} data={points} margin={{ top: 12, right: 18, left: 0, bottom: 2 }} accessibilityLayer>
           <defs><linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
@@ -59,6 +58,7 @@ function ActivityChart({ points, total, unit, syncId }) {
         </ComposedChart>
       </ResponsiveContainer>
     </div>
+    <p className="px-4 pb-4 text-xs text-muted-foreground sm:px-6">Los pagos incluyen las postcompras.</p>
   </section>;
 }
 
@@ -89,52 +89,29 @@ function Trend({ title, icon: Icon, value, series, points, format = formatNumber
   </section>;
 }
 
-function Funnel({ total }) {
-  const { conversion, checkoutRate, purchaseRate } = funnelMetrics(total);
-  const stages = [
-    { label: 'Vieron la landing', value: total.landingUniques, partial: total.missingLanding, color: 'var(--chart-2)' },
-    { label: 'Llegaron al checkout', value: total.checkoutUniques, partial: total.missingCheckout, rate: checkoutRate, color: 'var(--chart-4)' },
-    { label: 'Compras pagas', value: total.checkoutPurchases, rate: purchaseRate, color: 'var(--order-paid)' },
-  ];
-  const max = Math.max(1, ...stages.map(stage => stage.value));
-  return <section className="dashboard-card p-5 sm:p-6" aria-labelledby="funnel-heading">
-    <h2 id="funnel-heading" className="flex items-center gap-2 text-lg font-semibold tracking-tight"><ListFilter size={19} aria-hidden="true" />Embudo de compra</h2>
-    <ol className="my-5 grid gap-4">{stages.map(stage => <li key={stage.label} className="grid items-center gap-x-4 gap-y-1.5 sm:grid-cols-[10rem_1fr_5rem]">
-      <span className="text-sm font-medium">{stage.label}</span>
-      <span className="order-last col-span-2 h-3 overflow-hidden rounded-full bg-muted sm:order-none sm:col-span-1" aria-hidden="true"><span className="block h-full rounded-full" style={{ background: stage.color, width: stage.value / max * 100 + '%' }} /></span>
-      <strong className="text-right text-lg tabular-nums">{formatPeople(stage.value, stage.partial)}</strong>
-      {stage.rate != null && <small className="order-last col-span-2 text-xs text-muted-foreground sm:col-span-2 sm:col-start-2">{formatRate(stage.rate)} de la etapa anterior</small>}
-    </li>)}</ol>
-    <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-xl bg-muted/50 px-4 py-3">
-      <span className="text-sm font-medium">Conversión a compra</span>
-      <strong className="text-2xl tabular-nums">{formatRate(conversion)}</strong>
-      <small className="w-full text-xs text-muted-foreground">Compras pagas ({formatNumber(total.checkoutPurchases)}) ÷ personas que vieron la landing ({formatPeople(total.landingUniques, total.missingLanding)})</small>
-    </div>
-    <p className="border-t pt-3 text-xs leading-5 text-muted-foreground">La landing incluye el quiz. Las dos primeras etapas cuentan personas únicas del período, incluidos los accesos directos al checkout. La última cuenta pedidos principales pagados.</p>
-  </section>;
-}
-
-export default function PeriodAnalytics({ data }) {
+export default function PeriodAnalytics({ data, intervals }) {
   const syncId = useId();
   const { total } = data;
   const hourly = Boolean(data.hours);
   const unit = hourly ? 'Por hora' : 'Por día';
-  const points = (data.hours ?? data.days).map(row => {
+  const points = intervals.map(row => {
     if (hourly) return { ...row, label: formatClock(row.end), interval: formatClock(row.start) + ' – ' + formatClock(row.end) };
     return { ...row, label: row.day.slice(8) + '/' + row.day.slice(5, 7), interval: row.day };
   });
   return <>
-    <ActivityChart points={points} total={total} unit={unit} syncId={syncId} />
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Trend title="Ventas pagas" icon={ShoppingBag} value={total.purchases} series={sales} points={points} unit={unit} syncId={syncId} />
-      <Trend title={'Ingresos netos · USD' + (total.partialIncome ? ' · Parcial' : '')} icon={Banknote} value={incomeSubtotal(total)}
-        series={{ key: 'amount', label: 'Ingresos netos', color: 'var(--chart-4)' }} format={formatUsd}
-        points={points.map(row => ({ ...row, amount: incomeSubtotal(row) }))} unit={unit} syncId={syncId} />
+    <div className="grid gap-4 @[58rem]:grid-cols-[minmax(0,1.5fr)_minmax(22rem,1fr)]">
+      <ActivityChart points={points} total={total} unit={unit} syncId={syncId} />
+      {data.devices && <DeviceBreakdown data={data} />}
     </div>
-    <div className="grid items-start gap-4 xl:grid-cols-2">
-      <Funnel total={total} />
-      {data.devices && <DeviceBreakdown devices={data.devices} total={total} />}
-    </div>
-    <ConversionSummary total={total} sources={data.sources} />
+    <CampaignAnalytics sources={data.sources} total={total} />
+    <details className="dashboard-card px-5 py-2">
+      <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">Ver evolución de pagos e ingresos netos</summary>
+      <div className="grid gap-4 py-3 @[44rem]:grid-cols-2">
+        <Trend title="Pagos" icon={ShoppingBag} value={total.purchases} series={sales} points={points} unit={unit} syncId={syncId} />
+        <Trend title={'Ingresos netos · USD' + (total.partialIncome ? ' · Parcial' : '')} icon={Banknote} value={incomeSubtotal(total)}
+          series={{ key: 'amount', label: 'Ingresos netos', color: 'var(--chart-4)' }} format={formatUsd}
+          points={points.map(row => ({ ...row, amount: incomeSubtotal(row) }))} unit={unit} syncId={syncId} />
+      </div>
+    </details>
   </>;
 }

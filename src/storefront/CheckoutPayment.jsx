@@ -1,3 +1,4 @@
+import { reportBuyerError } from '@/lib/sentry.js';
 import { CHECKOUT_DEFAULTS, PAYMENT_PREVIEW_LABELS, checkoutConfig, checkoutText } from '../../shared/checkout-copy.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAction, useMutation, useQuery } from 'convex/react';
@@ -16,7 +17,7 @@ import { EMAIL_PATTERN, NAME_MAX } from '../../shared/limits.js';
 import { confirmCheckout, matchesCheckout } from './confirm-checkout.js';
 import { returnAttempt, startCart } from './return-attempt.js';
 import { attributionArgs } from './attribution.js';
-import { detectDeviceType } from './device-type.js';
+import { detectPlatform } from './device-type.js';
 import { countryArgs } from './visitor-country.js';
 import { StepNumber } from './CheckoutBoosters.jsx';
 import { purchaseTheme } from '../../shared/purchase-theme.js';
@@ -25,7 +26,11 @@ export const stripeKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY;
 // Stripe.js is only loaded when a payment form is actually shown.
 const stripeInstances = new Map();
 const stripeFor = locale => {
-  if (!stripeInstances.has(locale)) stripeInstances.set(locale, loadStripe(stripeKey, { locale }));
+  if (!stripeInstances.has(locale)) {
+    const stripe = loadStripe(stripeKey, { locale });
+    stripe.catch(error => reportBuyerError('stripe-sdk', error));
+    stripeInstances.set(locale, stripe);
+  }
   return stripeInstances.get(locale);
 };
 // Stripe's form only takes plain colors: the action color of the checkout's palette, which is
@@ -151,7 +156,8 @@ function useCartSync(checkout, sessionId, cart) {
           throw new Error('Stripe could not refresh the checkout');
         }
         setSynced(selection);
-      } catch {
+      } catch (error) {
+        reportBuyerError('cart-sync', error);
         setFailed(selection);
       } finally { inFlight.current = false; }
     }
@@ -174,6 +180,10 @@ function PaymentForm({ sessionId, cart, extras, metaCapi, buyer, total, currency
   const [loadError, setLoadError] = useState(false);
   const changed = state.type === 'success' && !sync.pending && !matchesCheckout(state.checkout, { total, currency });
   const blocked = sync.pending || changed || loadError || state.type !== 'success' || !ready;
+  useEffect(() => {
+    if (state.type === 'error') reportBuyerError('stripe-load', new Error());
+    else if (loadError) reportBuyerError('stripe-element', new Error());
+  }, [state.type, loadError]);
   const submitting = useRef(false);
   const updateBrowser = useMutation(api.meta.updateBrowser);
   const refreshMeta = useRef(null);
@@ -190,8 +200,16 @@ function PaymentForm({ sessionId, cart, extras, metaCapi, buyer, total, currency
     try {
       refreshMeta.current?.();
       const result = await confirmCheckout(state.checkout, buyer, { total, currency }, email, copy);
-      if (result.type === 'error') setError(result.error.message);
-    } catch { setError(copy.confirmError); }
+      if (result.type === 'error') {
+        if (['api_error', 'api_connection_error', 'authentication_error', 'invalid_request_error', 'rate_limit_error'].includes(result.error.type)) {
+          reportBuyerError('stripe-confirm', new Error());
+        }
+        setError(result.error.message);
+      }
+    } catch (error) {
+      reportBuyerError('stripe-confirm', error);
+      setError(copy.confirmError);
+    }
     finally { submitting.current = false; setBusy(false); onPayingChange(false); }
   }
   return <form id="checkout-payment" onSubmit={submit} className="space-y-6" aria-busy={busy || (sync.pending && !sync.error)}>
@@ -241,12 +259,16 @@ export default function CheckoutPayment({ view, via, selected, extras, total, cu
       const attempt = currentAttempt.current;
       // Reuse the pending request/session for this checkout, including retries and Strict Mode.
       // After a failure the retry asks for a fresh Stripe key: Stripe replays cached errors.
-      attempt.promise ||= startCart(start, attempt, { subdomain: view.subdomain, via, upsellProductIds: JSON.parse(attempt.selection), attemptId: attempt.id, elements: true, origin, currency, deviceType: detectDeviceType(), ...countryArgs(), ...metaArgs(view.store), ...(returnToken ? { returnToken } : { ...attributionArgs(view.subdomain), quizToken, landingBriefId }), ...(attempt.failed ? { retry: true } : {}) }).catch(failure => { attempt.promise = null; attempt.failed = true; throw failure; });
+      attempt.promise ||= startCart(start, attempt, { subdomain: view.subdomain, via, upsellProductIds: JSON.parse(attempt.selection), attemptId: attempt.id, elements: true, origin, currency, ...detectPlatform(), ...countryArgs(), ...metaArgs(view.store), ...(returnToken ? { returnToken } : { ...attributionArgs(view.subdomain), quizToken, landingBriefId }), ...(attempt.failed ? { retry: true } : {}) }).catch(failure => { attempt.promise = null; attempt.failed = true; throw failure; });
       attempt.promise.then(result => {
         if (ignore) return;
         const initialSelection = result.upsellProductIds ? JSON.stringify([...result.upsellProductIds].sort()) : attempt.selection;
         setSession({ ...result, key, attemptId: attempt.id, initialSelection });
-      }, () => { if (!ignore) setError(copy.sessionError); });
+      }, failure => {
+        if (ignore) return;
+        reportBuyerError('checkout-session', failure);
+        setError(copy.sessionError);
+      });
     }, 250);
     return () => { ignore = true; clearTimeout(timer); };
   }, [key, session?.key, selection, view.subdomain, via, start, retry, origin, quizToken, copy.sessionError, pricesReady]); // eslint-disable-line react-hooks/exhaustive-deps

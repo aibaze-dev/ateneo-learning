@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { sentryVitePlugin } from '@sentry/vite-plugin';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { fileURLToPath, pathToFileURL, URL } from 'node:url';
@@ -17,7 +18,15 @@ const splitLocales = {
   },
 };
 
+// Static Hosting publishes everything under dist. Generate maps only in an
+// authenticated build, and remove them before the hosting upload.
+const uploadMaps = Boolean(process.env.SENTRY_AUTH_TOKEN && process.env.SENTRY_PROJECT && process.env.SENTRY_ORG);
 export default defineConfig({
-  plugins: [react(), tailwindcss(), splitLocales],
+  plugins: [react(), tailwindcss(), splitLocales, uploadMaps && sentryVitePlugin({
+    telemetry: false,
+    sourcemaps: { delete: true },
+    release: { create: false, finalize: false },
+  })],
+  build: { sourcemap: uploadMaps ? 'hidden' : false },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
 });

@@ -1,7 +1,7 @@
 import type { Doc, QueryCtx } from './functions';
 import { storeProductCover, storeProductDeliverables } from '../../shared/product-copy.js';
 
-type Delivery = { productName: string; title: string; url: string; kind?: 'file' | 'link'; coverUrl?: string; role?: Doc<'orders'>['items'][number]['role'] };
+export type Delivery = { productName: string; title: string; url: string; kind?: 'file' | 'link'; coverUrl?: string; role?: Doc<'orders'>['items'][number]['role'] };
 type Deliverable = { title: string; url: string; kind?: 'file' | 'link' };
 
 // What the buyer of a product receives in a store language: an app's link, the same in every
@@ -31,4 +31,10 @@ export async function liveDeliveries(ctx: QueryCtx, order: Doc<'orders'>, copied
     }
   }
   return deliveries;
+}
+
+// What another order of the same buyer hands over: nothing until its own payment is confirmed.
+export async function paidDeliveries(ctx: QueryCtx, order: Doc<'orders'> | null) {
+  const transaction = order && await ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', order._id)).first();
+  return order && transaction?.status === 'paid' ? await liveDeliveries(ctx, order, transaction.deliveries) : [];
 }

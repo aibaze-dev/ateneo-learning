@@ -235,7 +235,15 @@ it('separates net checkout extras and paid post-purchases, counting each person 
   expect(all.mainUsd + all.extraUsd + all.postUsd).toBe(total.income);
   await expect(admin.action(action, { offerId: null, storeId, asOf })).rejects.toThrow(/pertenece/);
   const global = await admin.action(action, { offerId: null, asOf });
-  expect(global).toEqual({ ...all, landing: 4 });
+  // The other offer adds exactly one visitor and no payments.
+  expect(all.systems.unknown).toEqual({ people: 3, views: 1007, checkoutPurchases: 3, purchases: 5 });
+  const expected = structuredClone(all);
+  expected.landing++;
+  for (const group of [expected.devices.desktop, expected.systems.unknown, expected.browsers.unknown]) {
+    group.people++;
+    group.views++;
+  }
+  expect(global).toEqual(expected);
 });
 
 it('protects both global reads and returns an empty breakdown without markets', async () => {

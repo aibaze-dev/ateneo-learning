@@ -87,6 +87,73 @@ describe('public support form', () => {
 });
 
 describe('support inbox in the panel', () => {
+  it('only gives admins the current paid deliveries for this email and market, including post-purchases', async () => {
+    const { t, admin, storeId, subdomain, offerId } = await store();
+    const email = 'ana@example.com';
+    const other = await openStore(admin);
+    const { orderId, postId } = await t.run(async ctx => {
+      const product = await ctx.db.query('products').withIndex('by_offer', q => q.eq('offerId', offerId)).first();
+      const purchase = async (name, fields = {}, status = 'paid') => {
+        const item = { productId: product._id, name, role: fields.parentOrderId ? 'post_purchase' : 'main', price: 1000 };
+        const id = await ctx.db.insert('orders', { storeId, offerId, attemptId: name, status: 'paid', currency: 'USD', total: 1000,
+          items: [item], buyer: { name: 'Ana', email: 'Ana@Example.com' }, buyerEmailKey: email, ...fields });
+        await ctx.db.insert('transactions', { orderId: id, status, amount: 1000, currency: 'USD',
+          deliveries: [{ productName: name, title: 'Original', url: 'https://example.com/old.pdf' }] });
+        return id;
+      };
+      await purchase('Otra tienda', { storeId: other.storeId, offerId: other.offerId });
+      await purchase('Otra persona', { buyer: { name: 'Sol', email: 'sol@example.com' }, buyerEmailKey: 'sol@example.com' });
+      await purchase('Pendiente', { status: 'pending' }, 'pending');
+      await purchase('Sin confirmar', {}, 'needs_review');
+      await purchase('Reembolsada', { status: 'refunded' }, 'refunded');
+      const items = ['main', 'bonus', 'upsell'].map(role => ({ productId: product._id, name: role, role, price: role === 'bonus' ? 0 : 500 }));
+      const orderId = await purchase('Libro', { items });
+      const postId = await purchase('Adicional', { parentOrderId: orderId });
+      return { orderId, postId };
+    });
+    const { chat } = await t.mutation(api.contact_requests.create, { subdomain, email, message: 'Where is my book?' });
+    const [request] = await rows(t);
+    expect(request.orderId).toBe(postId);
+    const args = { id: request._id };
+    const query = api.contact_requests.deliveries;
+    await expect(t.query(query, args)).rejects.toThrow();
+    const stranger = await signedIn(t, 'stranger@example.com');
+    await expect(stranger.query(query, args)).rejects.toThrow(/acceso/);
+    const links = await admin.query(query, args);
+    expect(links).toEqual([
+      ...['main', 'bonus', 'upsell'].map(role => ({ productName: role, title: 'PDF', role, url: 'https://files.example.com/main.pdf' })),
+      { productName: 'Adicional', title: 'PDF', role: 'post_purchase', url: 'https://files.example.com/main.pdf' },
+    ]);
+    expect(JSON.stringify(await t.query(api.contact_requests.thread, { subdomain, chat }))).not.toContain('files.example.com');
+    await t.run(async ctx => {
+      await ctx.db.patch(postId, { status: 'refunded' });
+      await ctx.db.patch(orderId, { status: 'refunded' });
+    });
+    expect(await admin.query(query, args)).toEqual([]);
+  });
+
+  it('keeps copied links for a linked legacy order when its product is gone', async () => {
+    const { t, admin, storeId, offerId, subdomain } = await store();
+    const email = 'ana@example.com';
+    const link = { productName: 'Libro', title: 'PDF', url: 'https://example.com/old.pdf' };
+    await t.mutation(api.contact_requests.create, { subdomain, email, message: 'Can I get a copy?' });
+    const [request] = await rows(t);
+    const args = { id: request._id };
+    expect(await admin.query(api.contact_requests.deliveries, args)).toEqual([]);
+    await t.run(async ctx => {
+      const productId = (await ctx.db.query('products').first())._id;
+      const orderId = await ctx.db.insert('orders', { storeId, offerId, attemptId: 'old', status: 'paid', currency: 'USD', total: 1000,
+        items: [{ productId, name: 'Libro', role: 'main', price: 1000 }], buyer: { email, name: 'Ana' } });
+      await ctx.db.insert('transactions', { orderId, status: 'paid', amount: 1000, currency: 'USD', deliveries: [link] });
+      const child = await ctx.db.insert('orders', { storeId, offerId, parentOrderId: orderId, attemptId: 'old-child', status: 'paid', currency: 'USD', total: 1000,
+        items: [{ productId, name: 'Extra', role: 'post_purchase', price: 1000 }], buyer: { email, name: 'Ana' } });
+      await ctx.db.insert('transactions', { orderId: child, status: 'paid', amount: 1000, currency: 'USD', deliveries: [{ ...link, productName: 'Extra' }] });
+      await ctx.db.patch(request._id, { orderId: child });
+      await ctx.db.delete(productId);
+    });
+    expect(await admin.query(api.contact_requests.deliveries, args)).toEqual([{ ...link, role: 'main' }, { ...link, productName: 'Extra', role: 'post_purchase' }]);
+  });
+
   it('lists the store’s messages for admins only, with the linked order and status filters', async () => {
     const { t, admin, offerId, storeId, subdomain } = await store();
     const other = await store('otra-tienda');

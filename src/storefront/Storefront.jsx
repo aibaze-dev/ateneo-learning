@@ -1,4 +1,6 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { reportBuyerError } from '@/lib/sentry.js';
+import { lazyScreen } from '@/lib/stale-build.js';
+import { Suspense, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useQuery } from 'convex/react';
 import { api } from '@/lib/api.js';
@@ -17,18 +19,18 @@ import { POST_PURCHASE_PATH, UNSUBSCRIBE_PATH } from '../../shared/post-purchase
 import { useStoreDocument } from './useStoreDocument.js';
 
 const quizModule = () => import('./Quiz.jsx');
-const Quiz = lazy(quizModule);
+const Quiz = lazyScreen(quizModule);
 // A visit that opens on the quiz fetches its code together with the app, not after the data.
-if (typeof window !== 'undefined' && /\/quiz(\/|$)/.test(window.location.pathname)) quizModule();
+if (typeof window !== 'undefined' && /\/quiz(\/|$)/.test(window.location.pathname)) quizModule().catch(() => {});
 // Checkout, downsell offer and thank-you page share one chunk, loaded when first needed.
 const checkoutPages = () => import('./CheckoutPages.jsx');
-const Checkout = lazy(() => checkoutPages().then(module => ({ default: module.Checkout })));
-const DownsellOffer = lazy(() => checkoutPages().then(module => ({ default: module.DownsellOffer })));
-const ThankYou = lazy(() => checkoutPages().then(module => ({ default: module.ThankYou })));
-const SupportPage = lazy(() => import('./SupportPage.jsx'));
-const UnsubscribePage = lazy(() => import('./UnsubscribePage.jsx'));
+const Checkout = lazyScreen(() => checkoutPages().then(module => ({ default: module.Checkout })));
+const DownsellOffer = lazyScreen(() => checkoutPages().then(module => ({ default: module.DownsellOffer })));
+const ThankYou = lazyScreen(() => checkoutPages().then(module => ({ default: module.ThankYou })));
+const SupportPage = lazyScreen(() => import('./SupportPage.jsx'));
+const UnsubscribePage = lazyScreen(() => import('./UnsubscribePage.jsx'));
 const customModule = () => import('./CustomLanding.jsx');
-const CustomLanding = lazy(customModule);
+const CustomLanding = lazyScreen(customModule);
 
 function StorefrontStatus({ subdomain, store, unavailable = false }) {
   const publicLanguage = useQuery(api.storefront.getLanguage, store ? 'skip' : { subdomain });
@@ -51,7 +53,7 @@ function LandingRoutes({ subdomain, via }) {
   // The request index.html started usually answers first; the live query then takes over.
   const landing = live === undefined ? early : live;
   // Its code is fetched as soon as it is known to be what the address shows.
-  useEffect(() => { if (landing) customModule(); }, [Boolean(landing)]);
+  useEffect(() => { if (landing) customModule().catch(() => {}); }, [Boolean(landing)]);
   // Asked for up front so the checkout opens at once; the landing does not wait for it.
   const view = useQuery(api.storefront.getCheckout, { subdomain });
   const store = view?.store ?? landing?.store;
@@ -106,7 +108,7 @@ export default function Storefront({ subdomain, via }) {
   captureAttribution(subdomain);
   // A store that fails to load has no language to read: the visitor's browser picks one.
   // The day's exchange rates are asked once here: every page prices with the same ones.
-  return <ErrorBoundary copy={storefrontCopy(browserLanguage())}><Suspense fallback={<StorefrontStatus subdomain={subdomain} />}><VisitorRatesProvider><Routes>
+  return <ErrorBoundary onError={error => reportBuyerError('render', error)} copy={storefrontCopy(browserLanguage())}><Suspense fallback={<StorefrontStatus subdomain={subdomain} />}><VisitorRatesProvider><Routes>
     <Route path={POST_PURCHASE_PATH} element={<ThankYou via={via} subdomain={subdomain} />} />
     <Route path="gracias" element={<Navigate to={oldThanksRedirect(location)} replace />} />
     <Route path={UNSUBSCRIBE_PATH} element={<UnsubscribePage />} />

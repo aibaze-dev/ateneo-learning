@@ -1,3 +1,4 @@
+import { reportBuyerError } from '@/lib/sentry.js';
 import { postLabels } from '../../shared/purchase-copy.js';
 import PostPurchaseWheel from './PostPurchaseWheel.jsx';
 import { checkoutConfig } from '../../shared/checkout-copy.js';
@@ -9,7 +10,7 @@ import PostPurchaseOfferCard from '@/storefront/PostPurchaseOfferCard.jsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { SessionPayment } from './CheckoutPayment.jsx';
 import { sessionEnded } from '../../shared/checkout-session.js';
-import { detectDeviceType } from './device-type.js';
+import { detectPlatform } from './device-type.js';
 import { useVisitorPrices } from './visitor-prices.js';
 import { trackInitiateCheckout, metaArgs } from '@/lib/pixel.js';
 import { pixelAmount } from '../../shared/pixels.js';
@@ -88,14 +89,14 @@ export default function PostPurchaseModal({ offer, pixelIds, flow, sessionId, vi
     if (!attempt) { attempt = { id: crypto.randomUUID(), failed: false }; attempts.current.set(stage, attempt); }
     try {
       const result = await start({
-        parentSessionId: sessionId, ...metaArgs(offer), attemptId: attempt.id, deviceType: detectDeviceType(), via, elements: true,
+        parentSessionId: sessionId, ...metaArgs(offer), attemptId: attempt.id, ...detectPlatform(), via, elements: true,
         ...(stage !== 'offer' ? { downsell: true } : {}), ...(stage === 'final' ? { finalDownsell: true } : {}),
         ...(fromEmail ? { fromEmail: true } : {}), ...(attempt.failed ? { retry: true } : {}),
       });
       attempt.expiresAt = result.expiresAt;
       setPayment({ stage, ...result });
       trackInitiateCheckout(pixelIds, flow, pixelAmount(result.total, result.currency, true));
-    } catch (failure) { attempt.failed = true; setError(labels.startError); }
+    } catch (failure) { reportBuyerError('postpurchase-session', failure); attempt.failed = true; setError(labels.startError); }
     finally { starting.current = false; setBusy(false); }
   }
 

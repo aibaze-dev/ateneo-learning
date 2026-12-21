@@ -98,6 +98,7 @@ describe('rolling store activity', () => {
     expect(result.hours.map(h => h.visits)).toEqual([...Array(11).fill(0), 251]);
     expect(result.hours.map(h => h.purchases)).toEqual([1, 2, ...Array(9).fill(0), 1]);
     expect(result.total).toMatchObject({ landingViews: 209, checkoutViews: 42, purchases: 4, checkoutPurchases: 4, revenue: { USD: 5800 } });
+    expect(result.browsers.unknown).toMatchObject({ views: 251, checkoutPurchases: 4 });
     expect(result.devices).toMatchObject({ desktop: { views: 251, purchases: 0 }, tablet: { views: 0, purchases: 4 } });
     expect(result.hours[1].revenue).toEqual({ USD: 2000 });
     const recent = await admin.action(api.analytics.rollingActivity, { storeId, hours: 3 });
@@ -137,9 +138,9 @@ describe('minimal visit history', () => {
   it('keeps the device of the first view when an event is retried', async () => {
     const { t } = await campaign();
     const args = { subdomain: 'analytics', ...LANDING, eventId: crypto.randomUUID() };
-    await t.mutation(api.analytics.recordView, { ...args, deviceType: 'tablet' });
+    await t.mutation(api.analytics.recordView, { ...args, deviceType: 'tablet', operatingSystem: 'ipados', browser: 'safari' });
     await t.mutation(api.analytics.recordView, { ...args, deviceType: 'desktop' });
-    expect((await rows(t)).map(view => view.deviceType)).toEqual(['tablet']);
+    expect(await rows(t)).toMatchObject([{ deviceType: 'tablet', operatingSystem: 'ipados', browser: 'safari' }]);
   });
 
   it('deduplicates browser reloads and a lost ACK end-to-end with confirmed server responses', async () => {

@@ -1,72 +1,60 @@
 import { useEffect, useState } from 'react';
 import { useAction, useConvexAuth } from 'convex/react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, Banknote, ChartColumn, ChevronDown, CircleAlert, Funnel, Megaphone, RefreshCw, Target, Wallet } from 'lucide-react';
+import { ArrowUpRight, ChartColumn, ChevronDown, CircleAlert, Flag, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
 import { api } from '@/lib/api.js';
-import { errorText, formatDate, formatDay, formatRoas, formatUsd, formatNumber, formatRate } from '@/lib/format.js';
+import { errorText, formatBalanceValue, formatDate, formatRate, formatUsd, formatUsdSubtotal } from '@/lib/format.js';
 import { STORE_SECTIONS, storeSectionPath } from '@/lib/panel-routes.js';
 import { OfferTrend } from './OfferTrend.jsx';
 import LiveAnalytics from './LiveAnalytics.jsx';
 import RecentSales from '../sales/RecentSales.jsx';
 import OfferSpendDialog from './OfferSpendDialog.jsx';
-import { useOfferDetail } from './OfferDetail.jsx';
+import { BalanceDetails, useOfferDetail } from './OfferDetail.jsx';
 import { findLanguage } from '../../../shared/languages.js';
+import { ratio } from '../../../shared/profitability.js';
 import { MarketLabel } from '../PanelContext.jsx';
 import { balanceWarnings } from '@/lib/ad-totals.js';
+import BalanceSummary from './BalanceSummary.jsx';
 
 const metrics = [['profit', 'Ganancia'], ['roas', 'ROAS'], ['purchases', 'Ventas principales'], ['cpa', 'CPA']];
-const money = amount => formatUsd(amount).replace(/\s/, ' ');
+const revenueGoalCents = 5_000 * 100;
 
-function value(row, key) {
-  const amount = row[key];
-  if (amount == null) return '—';
-  if (key === 'purchases') return formatNumber(amount);
-  if (key === 'margin') return formatRate(amount);
-  if (key === 'roas') return formatRoas(amount);
-  return money(amount);
-}
-
-function Summary({ row }) {
-  const cards = [
-    ['income', 'Ingresos netos', Banknote, 'text-chart-1', 'Ticket medio', 'ticket', row.partialIncome],
-    ['spend', 'Gasto publicitario', Megaphone, 'text-chart-4', 'CPA', 'cpa', row.partialSpend],
-    ['profit', 'Ganancia', Wallet, row.profit < 0 ? 'text-destructive' : 'text-chart-1', 'Margen', 'margin'],
-    ['roas', 'ROAS', Target, 'text-chart-2', 'Ventas principales', 'purchases'],
-  ];
-  return <dl className="grid grid-cols-2 gap-2 tabular-nums @[48rem]:grid-cols-4 @[48rem]:gap-4">
-    {cards.map(([key, label, Icon, tone, caption, secondary, partial]) => {
-      const highlight = key === 'profit' && row.profit != null;
-      return <div key={key} className={'min-w-0 rounded-xl border p-3 @[36rem]:p-5 ' + (highlight
-        ? row.profit < 0 ? 'border-destructive/30 bg-destructive/5' : 'border-chart-1/30 bg-chart-1/10'
-        : 'bg-card')}>
-        <dt className="flex min-h-7 items-center gap-2 text-xs font-medium @[36rem]:text-sm">
-          <Icon size={17} className={'hidden shrink-0 @[22rem]:block ' + tone} aria-hidden="true" />{label}
-        </dt>
-        <dd className={'my-2 text-sm font-semibold tracking-tight [overflow-wrap:anywhere] @[19rem]:text-base @[21rem]:text-lg @[36rem]:text-xl @[58rem]:text-2xl ' + (highlight ? tone : '')}>
-          {value(row, key)}
-          {partial && row[key] != null && <span className="ml-1 inline-block text-xs font-medium">Parcial</span>}
-        </dd>
-        <dd className="flex flex-wrap items-baseline gap-x-1 text-xs leading-5">
-          <span className="text-foreground/75">{caption}</span> <strong className="font-semibold">{value(row, secondary)}</strong>
-        </dd>
-      </div>;
-    })}
-  </dl>;
+function RevenueGoal({ total }) {
+  const { income, partialIncome } = total;
+  const fraction = ratio(income, revenueGoalCents);
+  const percent = formatRate(fraction);
+  const progress = fraction == null ? null : Math.min(1, fraction) * 100;
+  const goal = formatUsd(revenueGoalCents);
+  const amounts = income == null ? `${formatUsdSubtotal(income)} · Meta ${goal}`
+    : `${formatUsd(income)} de ${goal}${partialIncome ? ' · Parcial' : ''}`;
+  return <div className="space-y-2 rounded-xl border bg-card p-3 tabular-nums @[36rem]:px-5 @[36rem]:py-4">
+    <div className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 @[36rem]:grid-cols-[1fr_auto_auto]">
+      <h3 id="revenue-goal" className="flex items-center gap-2 text-sm font-semibold">
+        <Flag size={17} className="shrink-0 text-pink-700 dark:text-pink-300" aria-hidden="true" />Meta de facturación
+      </h3>
+      <span className="col-span-full row-start-2 text-xs text-foreground/80 @[36rem]:col-auto @[36rem]:row-auto @[36rem]:text-sm">{amounts}</span>
+      <strong className="text-lg font-semibold text-pink-700 dark:text-pink-300 @[36rem]:text-xl">{percent}</strong>
+    </div>
+    {progress != null && <div role="progressbar" aria-labelledby="revenue-goal" aria-valuenow={progress} aria-valuetext={`${percent} · ${amounts}`}
+      className="h-2.5 overflow-hidden rounded-full bg-pink-100 dark:bg-pink-400/20">
+      <div className="h-full rounded-full bg-pink-600 dark:bg-pink-400" style={{ width: `${progress}%` }} />
+    </div>}
+  </div>;
 }
 
 function AmountBars({ row, max }) {
   return <div className="space-y-1.5">
-    {[[row.income, 'Ingresos netos', 'bg-chart-1', row.partialIncome], [row.spend, 'Gasto publicitario', 'bg-chart-4', row.partialSpend]].map(([amount, label, color, partial]) =>
+    {[['income', 'Ingresos netos', 'bg-chart-1', row.partialIncome], ['spend', 'Gasto publicitario', 'bg-chart-4', row.partialSpend]].map(([key, label, color, partial]) =>
       <div key={label} className="flex items-center gap-3 text-xs">
         <span className="sr-only">{label} </span>
         <span aria-hidden="true" className="h-2 min-w-12 flex-1 overflow-hidden rounded-sm bg-muted">
-          <span className={'block h-full rounded-sm ' + color} style={{ width: (amount ?? 0) / max * 100 + '%' }} />
+          <span className={'block h-full rounded-sm ' + color} style={{ width: (row[key] ?? 0) / max * 100 + '%' }} />
         </span>
-        <span className="min-w-24 text-right font-medium">{amount == null ? 'Pendiente' : money(amount)}{partial && amount != null && ' · Parcial'}</span>
+        <span className="min-w-24 text-right font-medium">{row[key] == null ? 'Pendiente' : formatBalanceValue(row, key)}{partial && row[key] != null && ' · Parcial'}</span>
       </div>)}
   </div>;
 }
@@ -99,7 +87,7 @@ function BalanceRow({ offerId, asOf, row, max, onSelect }) {
       {metrics.map(([key, label]) => <TableCell key={key} className={'py-1 align-middle [overflow-wrap:anywhere] @[58rem]:text-right @[58rem]:whitespace-nowrap ' +
         (key === 'profit' && row.profit != null ? row.profit < 0 ? 'font-semibold text-destructive' : 'font-semibold text-chart-1' : 'font-medium')}>
         <span className="mb-1 block text-xs font-normal text-muted-foreground @[58rem]:hidden">{label}</span>
-        {value(row, key)}
+        {formatBalanceValue(row, key)}
       </TableCell>)}
       <TableCell className="hidden py-1 text-right align-middle @[58rem]:table-cell">{link}</TableCell>
     </TableRow>
@@ -154,7 +142,6 @@ function Results({ data, offerId, offers, onSelect }) {
   const global = offerId === null;
   const names = new Map(offers.map(offer => [offer._id, offer.name]));
   const items = global ? data.offers.map(row => ({ ...row, name: names.get(row.offerId) ?? 'Oferta eliminada' })) : data.markets;
-  const detail = useOfferDetail(offerId, asOf, total);
   if (!items.length) return <EmptyState title={global ? 'Todavía no hay mercados' : 'Esta oferta todavía no tiene mercados'} />;
   return <>
     <section className="space-y-3" aria-labelledby="offer-total">
@@ -167,21 +154,11 @@ function Results({ data, offerId, offers, onSelect }) {
         <span className="py-2">Balance incompleto.</span>
         <a className="inline-flex min-h-11 items-center font-medium underline underline-offset-4" href="#balance-breakdown">Revisar {global ? 'ofertas' : 'mercados'}</a>
       </p>}
-      <Summary row={total} />
+      {global && <RevenueGoal total={total} />}
+      <BalanceSummary row={total} />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button variant="outline" className="w-full @[32rem]:w-auto" aria-expanded={detail.expanded} onClick={detail.toggle}>
-          <Funnel aria-hidden="true" />{detail.expanded ? 'Ocultar embudo y extras' : 'Ver embudo y extras'}
-          <ChevronDown aria-hidden="true" className={detail.expanded ? 'rotate-180' : ''} />
-        </Button>
-        <details className="group text-xs text-muted-foreground open:basis-full">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1">Cómo se calcula el balance <ChevronDown className="group-open:rotate-180" size={15} aria-hidden="true" /></summary>
-          <p className="max-w-3xl leading-5">Los ingresos incluyen postcompras y descuentan devoluciones al valor original en USD. La ganancia descuenta publicidad, antes de comisiones y otros costos.
-            {rateDate && ' Cotización para gastos históricos del ' + formatDay(rateDate) + '.'}
-          </p>
-        </details>
+        <BalanceDetails offerId={offerId} asOf={asOf} row={total} rateDate={rateDate} />
       </div>
-      {total.spend === 0 && !total.partialSpend && <p className="text-sm text-muted-foreground">El ROAS requiere un gasto mayor que cero.</p>}
-      {detail.content}
     </section>
     <div className="grid gap-4 @[52rem]:grid-cols-[minmax(0,1fr)_20rem]">
       {(global || data.recent?.length > 0) && <>

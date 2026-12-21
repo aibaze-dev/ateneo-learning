@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from 'convex/react';
 import { api } from '@/lib/api.js';
-import { formatCountry, formatDate, formatUsd } from '@/lib/format.js';
+import { formatPlatform, formatCountry, formatDate, formatUsd } from '@/lib/format.js';
 import { STORE_SECTIONS, storeSectionPath } from '@/lib/panel-routes.js';
 import { Receipt } from 'lucide-react';
 import { PageSkeleton } from '@/components/Field.jsx';
@@ -32,6 +32,7 @@ export default function RecentSales({ recent }) {
               ? <Link to={storeSectionPath(sale.storeId, STORE_SECTIONS.orders)} className="font-medium underline underline-offset-4">{sale.storeName}</Link>
               : 'Mercado eliminado'}
             <p className="mt-0.5 text-xs text-muted-foreground">{formatDate(sale.paidAt)}</p>
+            <p className="text-xs text-muted-foreground">{formatPlatform(sale)}</p>
           </div>
           <div className="text-right font-semibold tabular-nums">{sale.usd == null ? 'Falta valor en USD' : formatUsd(sale.usd)}
             {sale.postPurchase && <p className="text-xs font-medium text-muted-foreground">Postcompra</p>}

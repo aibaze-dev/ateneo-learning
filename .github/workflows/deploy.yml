@@ -57,6 +57,12 @@ jobs:
           VITE_CONVEX_SITE_URL: ${{ vars.VITE_CONVEX_SITE_URL }}
           VITE_SITE_URL: ${{ vars.VITE_SITE_URL }}
           VITE_STRIPE_PUBLISHABLE_KEY: ${{ vars.VITE_STRIPE_PUBLISHABLE_KEY }}
+          VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
+          VITE_SENTRY_ENVIRONMENT: production
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_RELEASE: ${{ github.sha }}
         run: |
           if [[ ! "$CONVEX_DEPLOY_KEY" =~ ^prod:([a-z0-9-]+)\|.+$ ]] ||
              [[ "${VITE_CONVEX_SITE_URL%/}" != "https://${BASH_REMATCH[1]}.convex.site" ]]; then
@@ -66,5 +72,10 @@ jobs:
           if [[ "$VITE_SITE_URL" != https://?* || "$VITE_STRIPE_PUBLISHABLE_KEY" != pk_live_?* ]]; then
             echo "::error::production requiere VITE_SITE_URL con HTTPS y VITE_STRIPE_PUBLISHABLE_KEY en modo live."
             exit 1
+          fi
+          if [[ -z "$VITE_SENTRY_DSN" ]]; then
+            echo "::warning::Sin VITE_SENTRY_DSN, el monitoreo del comprador queda desactivado."
+          elif [[ -z "$SENTRY_AUTH_TOKEN" || -z "$SENTRY_ORG" || -z "$SENTRY_PROJECT" ]]; then
+            echo "::warning::Falta configurar la subida de mapas de código a Sentry."
           fi
           pnpm run deploy-no-commit

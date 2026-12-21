@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from 'convex/react';
 import { api } from '@/lib/api.js';
-import { EMAIL_ERRORS, EMAIL_LABELS, formatCountry, formatDate, formatMoney } from '@/lib/format.js';
+import { EMAIL_ERRORS, EMAIL_LABELS, formatPlatform, formatCountry, formatDate, formatMoney } from '@/lib/format.js';
 import OrderStatusBadge from '@/components/OrderStatusBadge.jsx';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState, PageSkeleton } from '@/components/Field.jsx';
@@ -47,6 +47,7 @@ export default function OrdersPage() {
             ? <>{order.buyer.name && <span className="block">{order.buyer.name}</span>}<span className="block text-xs break-all text-muted-foreground">{order.buyer.email}</span></>
             : <span className="text-muted-foreground">Sin datos todavía</span>}
             {order.country && <span className="block text-xs text-muted-foreground">{formatCountry(order.country)}</span>}
+            <span className="block text-xs text-muted-foreground">{formatPlatform(order)}</span>
             {order.email && <span className="mt-1 block text-xs text-muted-foreground">{order.status === 'needs_review' ? 'Aviso a administradores' : EMAIL_LABELS[order.email.status]}{order.email.status !== 'sent' && order.email.status !== 'pending' && EMAIL_ERRORS[order.email.error] ? `: ${EMAIL_ERRORS[order.email.error]}` : ''}</span>}
             {order.postEmails && <details className="mt-1">
               <summary className="min-h-11 cursor-pointer py-3 text-xs font-medium">Emails de post-compra</summary>

@@ -8,7 +8,7 @@ import { v } from 'convex/values';
 import { presencePage } from './schema';
 import { mutation, query, type Doc, type QueryCtx } from './lib/functions';
 import { buildSaleView, buildPostPurchaseView, mainOffer } from './lib/sale_view';
-import { liveDeliveries, productDeliverables } from './lib/deliveries';
+import { liveDeliveries, paidDeliveries, productDeliverables } from './lib/deliveries';
 import { tookPostPurchase, unlockedStage } from './lib/post_purchase';
 import { liveSale, publicStoreName, resolveSale, type Sale } from './lib/sale';
 import { requireAdmin } from './lib/permissions';
@@ -81,12 +81,6 @@ export const heartbeat = mutation({
     return null;
   },
 });
-
-// What another order of the same buyer hands over: nothing until its own payment is confirmed.
-async function paidDeliveries(ctx: QueryCtx, order: Doc<'orders'> | null) {
-  const transaction = order && await ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', order._id)).first();
-  return order && transaction?.status === 'paid' ? await liveDeliveries(ctx, order, transaction.deliveries) : [];
-}
 
 // The Stripe session id from the return URL is the only key to this screen. Links are
 // returned only while the server has the payment confirmed.

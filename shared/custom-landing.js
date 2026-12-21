@@ -1,3 +1,4 @@
+import { webviewPostMessage } from './platform.js';
 import { currencyDigits, formatCurrency } from './currencies.js';
 import { storeLocale } from './languages.js';
 
@@ -315,8 +316,38 @@ export const CUSTOM_CHECKOUT_MESSAGE = 'ateneo:checkout';
 // Scripts run, but without Ateneo's origin. Links opened in a new tab are ordinary pages.
 export const CUSTOM_SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape-sandbox';
 
-export function customDocument({ html, language, values }) {
-  return `<!doctype html><html lang="${escapeHtml(storeLocale(language))}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0}</style></head><body>${resolveCustomHtml(html, values)}${BRIDGE}</body></html>`;
+// Only generated for the published storefront. Run before any seller script,
+// separately from link handling. Neither messages nor rejected values cross the sandbox.
+export const LANDING_ERROR_MESSAGE = 'ateneo:landing-error';
+const ERROR_LISTENER = `<script>(function(){
+var remaining=5,lastBridge=-Infinity;
+function notify(kind,line,column){
+  if(remaining<=0)return;
+  if(kind==='webview-postmessage'){
+    var now=Date.now();
+    if(now-lastBridge<=5000)return;
+    lastBridge=now;
+  }
+  remaining--;
+  try{parent.postMessage({type:'${LANDING_ERROR_MESSAGE}',kind:kind,line:line||0,column:column||0},'*');}
+  catch(e){/* A broken diagnostic channel must not trigger another error. */}
+}
+function isBridgeError(value){
+  try{
+    var message=typeof value==='string'?value:value&&value.message;
+    return typeof message==='string'&&${webviewPostMessage}.test(message);
+  }catch(e){return false;}
+}
+window.addEventListener('error',function(e){
+  notify(isBridgeError(e.message)||isBridgeError(e.error)?'webview-postmessage':'script',e.lineno,e.colno);
+});
+window.addEventListener('unhandledrejection',function(e){
+  notify(isBridgeError(e.reason)?'webview-postmessage':'promise',0,0);
+});
+})();</script>`;
+
+export function customDocument({ html, language, values, monitor = false }) {
+  return `<!doctype html><html lang="${escapeHtml(storeLocale(language))}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0}</style></head><body>${monitor ? ERROR_LISTENER : ''}${resolveCustomHtml(html, values)}${BRIDGE}</body></html>`;
 }
 
 // That document as the storefront holds it (CustomLanding.jsx), in one page that opens from a

@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery } from 'convex/react';
-import { ArrowRight, CheckCircle2, ChevronUp, CircleAlert, ExternalLink, LoaderCircle, Mail, MessageCircle, RotateCcw, Send, ShoppingBag, UserRound } from 'lucide-react';
+import { ArrowRight, CheckCircle2, ChevronUp, CircleAlert, ExternalLink, LoaderCircle, Mail, MessageCircle, PanelRight, RotateCcw, Send, ShoppingBag, UserRound } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { errorText, formatDate, formatMoney } from '@/lib/format.js';
 import { cn } from '@/lib/utils';
@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { EmptyState, ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
+import SupportDeliveries from './SupportDeliveries.jsx';
 import OrderStatusBadge from '@/components/OrderStatusBadge.jsx';
 import { STORE_SECTIONS, storeSectionPath } from '@/lib/panel-routes.js';
 import { usePanelContext } from '../PanelContext.jsx';
@@ -48,7 +49,7 @@ const VISIBLE = 4;
 function Message({ from, author, createdAt, text, children }) {
   const store = from === 'store';
   return <li className={cn('flex flex-col gap-1', store ? 'items-end pl-8 sm:pl-16' : 'items-start pr-8 sm:pr-16')}>
-    <span className="px-1 text-xs text-muted-foreground">{author} · {formatDate(createdAt)}</span>
+    <span className="max-w-full px-1 text-xs wrap-anywhere text-muted-foreground">{author} · {formatDate(createdAt)}</span>
     <p className={cn('max-w-full rounded-2xl px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap',
       store ? 'rounded-br-md bg-primary text-primary-foreground' : 'rounded-bl-md border bg-muted/60')}>{text}</p>
     {children}
@@ -97,9 +98,9 @@ function Composer({ email, open, emails, onSend, onCancel }) {
     catch (failure) { setError(errorText(failure, 'No se pudo enviar la respuesta.')); setBusy(false); }
   }
   const onKeyDown = event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) submit(event); };
-  return <form className="mt-4 space-y-3 rounded-xl border bg-background p-4" onSubmit={submit}>
+  return <form className="space-y-3 rounded-xl border bg-background p-4" onSubmit={submit}>
     <div className="space-y-2">
-      <Label htmlFor={id}>Tu respuesta para {email}</Label>
+      <Label className="wrap-anywhere" htmlFor={id}>Tu respuesta para {email}</Label>
       <Textarea id={id} autoFocus rows={4} maxLength={REPLY_MAX} value={message} onChange={event => setMessage(event.target.value)} onKeyDown={onKeyDown} disabled={busy}
         placeholder="Escribí la respuesta. Aparece al instante en su chat de soporte." aria-describedby={`${id}-hint`} />
       <p id={`${id}-hint`} className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-xs leading-5 text-muted-foreground">
@@ -118,7 +119,9 @@ function Composer({ email, open, emails, onSend, onCancel }) {
   </form>;
 }
 
-function Request({ request, ordersPath, canReply }) {
+function Request({ request, ordersPath, canReply, initiallyVisible }) {
+  const [showDeliveries, setShowDeliveries] = useState(initiallyVisible);
+  const sidebarId = useId();
   const setStatus = useMutation(api.contactRequests.setStatus);
   const sendReply = useMutation(api.contactRequests.reply);
   const retryEmail = useMutation(api.contactRequests.retryEmail);
@@ -138,54 +141,64 @@ function Request({ request, ordersPath, canReply }) {
     catch (failure) { setError(errorText(failure, 'No se pudo actualizar la consulta.')); }
     finally { setBusy(false); }
   }
-  return <li className={cn('rounded-xl border bg-card p-5 sm:p-6', !open && 'bg-muted/40', waiting && 'border-l-4 border-l-primary')}>
+  return <li className={cn('@container rounded-xl border bg-card p-5 sm:p-6', !open && 'bg-muted/40', waiting && 'border-l-4 border-l-primary')}>
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="flex min-w-0 items-center gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 font-semibold text-primary uppercase" aria-hidden="true">{request.email.charAt(0)}</span>
         <div className="min-w-0 space-y-1">
           <p className="flex flex-wrap items-center gap-2">
             <span className="font-semibold break-all">{request.email}</span>
-            {request.order ? <Badge variant="secondary"><UserRound aria-hidden="true" />Cliente</Badge> : <Badge variant="outline">Sin compra con este email</Badge>}
+            {request.order ? <Badge variant="secondary"><UserRound aria-hidden="true" />Cliente</Badge> : <Badge variant="outline">Sin pedido vinculado</Badge>}
           </p>
           <p className="text-xs text-muted-foreground">Último mensaje {formatDate(request.lastAt ?? request.createdAt)}{!open && request.closedAt && ` · Resuelta el ${formatDate(request.closedAt)}`}</p>
         </div>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {waiting && <Badge>Esperando tu respuesta</Badge>}
         {open ? !waiting && <Badge variant="secondary">Abierta</Badge> : <Badge variant="outline"><CheckCircle2 aria-hidden="true" />Resuelta</Badge>}
+        <Button variant={showDeliveries ? 'secondary' : 'outline'} aria-expanded={showDeliveries}
+          aria-controls={showDeliveries ? sidebarId : undefined} onClick={() => setShowDeliveries(value => !value)}>
+          <PanelRight aria-hidden="true" />Entregables<span className="sr-only"> de {request.email}</span>
+        </Button>
       </div>
     </div>
 
-    {request.order && <div className="mt-4 rounded-lg bg-muted/60 px-4 py-3 text-sm">
-      <p className="flex items-start gap-3"><ShoppingBag className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-        <span className="min-w-0">{request.order.buyerName && <strong className="font-medium">{request.order.buyerName} · </strong>}{request.order.items.join(', ')} · {formatMoney(request.order.total, request.order.currency)} · {formatDate(request.order.createdAt)}</span></p>
-      <div className="mt-1 flex flex-wrap items-center gap-x-3 pl-7"><OrderStatusBadge status={request.order.status} />
-        <Link className="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-primary underline-offset-4 hover:underline" to={ordersPath}>Ver en cobros<ArrowRight className="size-3.5" aria-hidden="true" /></Link></div>
-    </div>}
+    <div className={cn('mt-4 grid grid-cols-1 items-start gap-4', showDeliveries && '@min-[42rem]:grid-cols-[minmax(0,1fr)_min(38%,20rem)] @min-[42rem]:grid-rows-[auto_1fr] @min-[42rem]:gap-x-5')}>
+      <div className="min-w-0">
+        {request.order && <div className="mb-4 rounded-lg bg-muted/60 px-4 py-3 text-sm">
+          <p className="flex items-start gap-3"><ShoppingBag className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+            <span className="min-w-0 wrap-anywhere">{request.order.buyerName && <strong className="font-medium">{request.order.buyerName} · </strong>}{request.order.items.join(', ')} · {formatMoney(request.order.total, request.order.currency)} · {formatDate(request.order.createdAt)}</span></p>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 pl-7"><OrderStatusBadge status={request.order.status} />
+            <Link className="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-primary underline-offset-4 hover:underline" to={ordersPath}>Ver en cobros<ArrowRight className="size-3.5" aria-hidden="true" /></Link></div>
+        </div>}
 
-    <div className="mt-4 rounded-xl bg-muted/30 p-3 sm:p-4">
-      {hidden > 0 && <button type="button" className="mx-auto mb-2 flex min-h-11 items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline" onClick={() => setExpanded(true)}>
-        <ChevronUp className="size-4" aria-hidden="true" />Ver {hidden} {hidden === 1 ? 'mensaje anterior' : 'mensajes anteriores'}</button>}
-      <ul className="space-y-3" aria-label={`Conversación con ${request.email}`}>
-        {messages.slice(hidden).map(item => item.from === 'buyer'
-          ? <Message key={item._id} from="buyer" author={request.email} createdAt={item.createdAt} text={item.message} />
-          : <Message key={item._id} from="store" author={`Vos (${item.authorEmail || 'equipo'})`} createdAt={item.createdAt} text={item.message}>
-            <EmailState reply={item} emails={canReply} onRetry={id => retryEmail({ id })} />
-          </Message>)}
-      </ul>
-    </div>
+        <div className="rounded-xl bg-muted/30 p-3 sm:p-4">
+          {hidden > 0 && <button type="button" className="mx-auto mb-2 flex min-h-11 items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline" onClick={() => { setShowDeliveries(true); setExpanded(true); }}>
+            <ChevronUp className="size-4" aria-hidden="true" />Ver {hidden} {hidden === 1 ? 'mensaje anterior' : 'mensajes anteriores'}</button>}
+          <ul className="space-y-3" aria-label={`Conversación con ${request.email}`}>
+            {messages.slice(hidden).map(item => item.from === 'buyer'
+              ? <Message key={item._id} from="buyer" author={request.email} createdAt={item.createdAt} text={item.message} />
+              : <Message key={item._id} from="store" author={`Vos (${item.authorEmail || 'equipo'})`} createdAt={item.createdAt} text={item.message}>
+                <EmailState reply={item} emails={canReply} onRetry={id => retryEmail({ id })} />
+              </Message>)}
+          </ul>
+        </div>
+      </div>
+      {showDeliveries && <SupportDeliveries id={sidebarId} request={request} />}
+      <div className="min-w-0 space-y-4">
+        {writing && <Composer email={request.email} open={open} emails={canReply} onCancel={() => setWriting(false)}
+          onSend={async fields => { await sendReply({ id: request._id, ...fields }); setWriting(false); }} />}
 
-    {writing && <Composer email={request.email} open={open} emails={canReply} onCancel={() => setWriting(false)}
-      onSend={async fields => { await sendReply({ id: request._id, ...fields }); setWriting(false); }} />}
-
-    <ErrorAlert>{error}</ErrorAlert>
-    <div className="mt-4 flex flex-wrap gap-2">
-      {!writing && <Button onClick={() => setWriting(true)} disabled={sending}><Send aria-hidden="true" />Responder</Button>}
-      <Button variant="outline" onClick={toggle} disabled={busy} aria-busy={busy}>
-        {busy ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : open ? <CheckCircle2 aria-hidden="true" /> : <RotateCcw aria-hidden="true" />}
-        {open ? 'Marcar como resuelta' : 'Reabrir'}
-      </Button>
-      <Button asChild variant="ghost"><a href={replyLink(request.email, request.replySubject)}><Mail aria-hidden="true" />Abrir en mi correo<ExternalLink aria-hidden="true" /></a></Button>
+        <ErrorAlert>{error}</ErrorAlert>
+        <div className="flex flex-wrap gap-2">
+          {!writing && <Button onClick={() => { setShowDeliveries(true); setWriting(true); }} disabled={sending}><Send aria-hidden="true" />Responder</Button>}
+          <Button variant="outline" onClick={toggle} disabled={busy} aria-busy={busy}>
+            {busy ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : open ? <CheckCircle2 aria-hidden="true" /> : <RotateCcw aria-hidden="true" />}
+            {open ? 'Marcar como resuelta' : 'Reabrir'}
+          </Button>
+          <Button asChild variant="ghost"><a href={replyLink(request.email, request.replySubject)}><Mail aria-hidden="true" />Abrir en mi correo<ExternalLink aria-hidden="true" /></a></Button>
+        </div>
+      </div>
     </div>
   </li>;
 }
@@ -208,7 +221,7 @@ export function SupportInbox({ storeName, requests, counts, canReply, filter, on
   return <div className="space-y-6">
     <div className="space-y-1">
       <h1 className="text-3xl font-semibold tracking-tight">Soporte</h1>
-      <p className="text-sm leading-6 text-muted-foreground">Conversaciones con los compradores de {storeName || 'este mercado'}, que escriben desde el link de ayuda del email de compra y de la página de gracias. Es un chat: lo que respondas aparece en su página de soporte y lo que contesten vuelve acá, en la misma conversación. El email lo escribe quien consulta: confirmá desde su casilla antes de reenviar accesos.</p>
+      <p className="text-sm leading-6 text-muted-foreground">Las respuestas aparecen en el chat de soporte de {storeName || 'este mercado'}. El email lo escribe quien consulta. Confirmá su identidad por correo antes de reenviar accesos.</p>
       {canReply === false && <p className="text-sm leading-6 text-muted-foreground">El envío de emails no está configurado (<code>RESEND_API_KEY</code> y <code>EMAIL_FROM</code> en Convex): tus respuestas solo aparecen en el chat de la página de soporte, que el comprador ve si vuelve desde el mismo navegador.</p>}
     </div>
 
@@ -220,6 +233,6 @@ export function SupportInbox({ storeName, requests, counts, canReply, filter, on
 
     {requests === undefined && <PageSkeleton label="Cargando consultas" />}
     {requests?.length === 0 && <EmptyState title={emptyTitle}><p>{emptyText}</p></EmptyState>}
-    {requests?.length > 0 && <ul className="space-y-4">{requests.map(request => <Request key={request._id} request={request} ordersPath={ordersPath} canReply={Boolean(canReply)} />)}</ul>}
+    {requests?.length > 0 && <ul className="space-y-4">{requests.map((request, index) => <Request key={request._id} initiallyVisible={index === 0} request={request} ordersPath={ordersPath} canReply={Boolean(canReply)} />)}</ul>}
   </div>;
 }

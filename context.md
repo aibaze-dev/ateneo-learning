@@ -101,6 +101,8 @@ Por pedido explícito del dueño, la barra de actividad y los avisos de compra d
 
 ### Seguimiento
 
+- **Dispositivo de compra.** Las visitas y pedidos nuevos guardan categorías opcionales de sistema, navegador y dispositivo. Cada persona estimada se agrupa por su primera visita en el mercado y período. El porcentaje de ventas usa pedidos principales pagados e incluye los de plataforma desconocida. Las postcompras cuentan por separado en pagos e ingresos.
+- **Errores del comprador.** Sentry cubre el recorrido público, incluida la landing personalizada dentro de su iframe. Los errores se reducen a códigos técnicos. El monitoreo observa los errores sin modificar las interfaces nativas de Meta y su carga nunca debe recargar el checkout. Las incidencias se revisan directamente en Sentry.
 - **Meta Pixel por oferta** mide las páginas, las ofertas vistas, la entrada al checkout, los datos de pago completos y cada pago confirmado. La compra principal y la post-compra cuentan por separado. El envío de compras por Conversions API es opcional por píxel y comparte el ID del navegador para evitar contar dos veces un mismo pago.
 - **Atribución por parámetros UTM** guardada en visitas, sesiones de quiz y pedidos.
 

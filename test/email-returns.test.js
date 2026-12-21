@@ -78,7 +78,8 @@ describe('commercial link resolution', () => {
   it('replaces a stale return attempt when an extra disappears or the Stripe deadline passes', async () => {
     const { t, args, storeId, prices, ids } = await sent();
     const request = { subdomain, returnToken: args.token, attemptId: crypto.randomUUID(), upsellProductIds: [ids.upsellA] };
-    const opened = await startCheckout(t, request);
+    const opened = await startCheckout(t, { ...request, browser: 'safari', operatingSystem: 'ios' });
+    expect((await rows(t, 'orders')).at(-1)).toMatchObject({ browser: 'safari', operatingSystem: 'ios' });
     expect(opened.total).toBe(3600);
     await t.run(ctx => ctx.db.patch(storeId, { prices: prices.filter(item => item.productId !== ids.upsellA) }));
     await expect(startCheckout(t, { ...request, upsellProductIds: [] })).rejects.toThrow(/return_attempt_ended/);
@@ -92,7 +93,8 @@ describe('commercial link resolution', () => {
   it('retains an accepted upgrade when the sequence later uses a newer abandoned cart', async () => {
     const { t, admin, args, offerId, emailId } = await sent('offer');
     await admin.mutation(api.offers.update, { id: offerId, downsell: { enabled: true, percent: 20 } });
-    await startCheckout(t, { downsell: true, finalDownsell: true });
+    await startCheckout(t, { downsell: true, finalDownsell: true, browser: 'facebook', operatingSystem: 'android' });
+    expect((await rows(t, 'orders')).at(-1)).toMatchObject({ browser: 'facebook', operatingSystem: 'android' });
     await t.mutation(api.checkout.saveBuyerDraft, { sessionId: 'cs_test_2', ...buyer });
     await startCheckout(t);
     const latest = (await rows(t, 'orders')).at(-1);

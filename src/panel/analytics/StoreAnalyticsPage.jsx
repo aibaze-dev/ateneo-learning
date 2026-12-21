@@ -1,16 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Line, LineChart } from 'recharts';
 import { useAction, useConvexAuth } from 'convex/react';
-import { CalendarDays, Clock3, PanelsTopLeft, RefreshCw, ShoppingBag, Store, Users } from 'lucide-react';
+import { BadgeCheck, CalendarDays, Clock3, Megaphone, PanelsTopLeft, RefreshCw, ShoppingBag, Store, Users } from 'lucide-react';
 import { Tabs } from 'radix-ui';
 import OfferBalance from './OfferBalance.jsx';
 import LiveAnalytics from './LiveAnalytics.jsx';
 import PeriodAnalytics from './PeriodAnalytics.jsx';
 import AnalyticsCharts from './AnalyticsCharts.jsx';
-import CampaignAnalytics from './CampaignAnalytics.jsx';
 import MetaAdsSection, { MarketAdSummary, useMetaAds } from './MetaAdsSection.jsx';
+import { chartCounts } from '@/lib/funnel-metrics.js';
 import { api } from '@/lib/api.js';
-import { errorText, formatDate, formatDay, formatNumber } from '@/lib/format.js';
+import { errorText, formatDate, formatDay, formatNumber, formatPeople } from '@/lib/format.js';
 import business from '@/config/businessData.json';
 import { dateKey, shiftDate, validRange } from '../../../shared/analytics.js';
 import { Button } from '@/components/ui/button';
@@ -18,7 +18,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
-import { usePanelContext } from '../PanelContext.jsx';
+import { MarketLabel, usePanelContext } from '../PanelContext.jsx';
 
 function presetRange(days) {
   const to = dateKey(Date.now(), business.timeZone);
@@ -29,7 +29,7 @@ const rollingHours = { '3h': 3, '12h': 12 };
 
 // One line under the buttons so each period says exactly which dates it covers.
 function periodNote(preset, custom, valid) {
-  if (rollingHours[preset]) return 'Personas y compras por hora. Se actualiza cada minuto.';
+  if (rollingHours[preset]) return 'Personas y pagos por hora. Se actualiza cada minuto.';
   if (preset === '1') return `${formatDay(presetRange(1).to)}, desde las 00:00. Se actualiza cada minuto.`;
   if (preset === 'all') return 'Desde el día en que se creó el mercado hasta hoy.';
   if (preset === 'custom') return valid ? `Del ${formatDay(custom.from)} al ${formatDay(custom.to)}, ambos incluidos.` : '';
@@ -39,50 +39,61 @@ function periodNote(preset, custom, valid) {
 
 export function AnalyticsResults({ data }) {
   const { total } = data;
-  const count = (uniques, views) => views > 0 && uniques === 0 ? '—' : formatNumber(uniques);
-  const intervals = data.hours ?? data.days;
+  const hasActivity = total.views > 0 || total.purchases > 0;
+  const intervals = useMemo(() => (data.hours ?? data.days).map(chartCounts), [data.hours, data.days]);
   const cards = [
-    { label: 'Personas en tu mercado', people: 'uniques', views: 'views', icon: Users, color: 'var(--primary)' },
-    { label: 'Vieron la landing', people: 'landingUniques', views: 'landingViews', icon: PanelsTopLeft, color: 'var(--chart-2)' },
-    { label: 'Llegaron al checkout', people: 'checkoutUniques', views: 'checkoutViews', icon: ShoppingBag, color: 'var(--chart-4)' },
+    { label: 'Personas únicas', key: 'uniques', partial: 'unknownIpViews', icon: Users, color: 'var(--primary)' },
+    { label: 'Landing y quiz', key: 'landingUniques', partial: 'missingLanding', icon: PanelsTopLeft, color: 'var(--chart-2)' },
+    { label: 'Checkout', key: 'checkoutUniques', partial: 'missingCheckout', icon: ShoppingBag, color: 'var(--chart-4)' },
+    { label: 'Ventas principales', key: 'checkoutPurchases', icon: BadgeCheck, color: 'var(--order-paid)' },
   ];
   return <div className="analytics-results space-y-5">
-    <section aria-label="Audiencia del período">
-      <header className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="text-xl font-semibold tracking-tight">Audiencia del período</h2>
-        <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Clock3 size={13} aria-hidden="true" />Actualizado {formatDate(data.asOf)} · {business.timeZone}</p>
+    <section aria-label="Visitas del período">
+      <header className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <h2 className="text-xl font-semibold tracking-tight">Visitas del período</h2>
+        {hasActivity && <Button variant="link" asChild className="px-0 text-xs text-foreground underline underline-offset-4 @[48rem]:order-last"><a href="#market-funnel">Ir a embudo y anuncios</a></Button>}
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground @[48rem]:mr-auto"><Clock3 size={13} aria-hidden="true" />Actualizado {formatDate(data.asOf)} · {business.timeZone}</p>
       </header>
-      <dl className="grid gap-2 sm:grid-cols-3 sm:gap-3">
-        {cards.map(({ label, people, views, icon: Icon, color }) => {
-          const trend = intervals.map(row => ({ people: row[views] > 0 && !row[people] ? null : row[people] }));
-          return <div key={people} className="dashboard-card grid grid-cols-[1fr_auto_auto] items-center gap-x-3 px-4 py-3 sm:grid-cols-[1fr_auto] sm:gap-y-3 sm:p-5">
-            <dt className="flex items-center gap-2 text-sm font-medium sm:col-span-2">
-              <span className="grid size-8 shrink-0 place-items-center rounded-lg" style={{ color, backgroundColor: `color-mix(in srgb, ${color} 12%, var(--card))` }}><Icon size={16} aria-hidden="true" /></span>{label}
-            </dt>
-            <dd className="text-2xl font-semibold tracking-tight tabular-nums sm:text-4xl">{count(total[people], total[views])}</dd>
-            <dd className="justify-self-end" aria-label={`${label}, evolución por ${data.hours ? 'hora' : 'día'}`}>
-              <LineChart width={64} height={30} data={trend} margin={{ top: 4, right: 3, left: 3, bottom: 4 }} accessibilityLayer={false}>
-                <Line type="monotoneX" dataKey="people" stroke={color} color={color} strokeWidth={2} dot={trend.length === 1} isAnimationActive={false} />
-              </LineChart>
-            </dd>
-          </div>;
-        })}
+      <dl className="grid grid-cols-2 gap-2 @[44rem]:grid-cols-4 sm:gap-3">
+        {cards.map(({ label, key, partial, icon: Icon, color }) => <div key={key} className="dashboard-card flex flex-wrap items-center justify-between gap-2 p-3 @[52rem]:p-4">
+          <dt className="flex w-full items-center gap-2 text-xs font-medium @[52rem]:text-sm">
+            <span className="hidden size-8 shrink-0 place-items-center rounded-lg @[25rem]:grid" style={{ color, backgroundColor: `color-mix(in srgb, ${color} 12%, var(--card))` }}><Icon size={16} aria-hidden="true" /></span>{label}
+          </dt>
+          <dd className="text-2xl font-semibold tracking-tight tabular-nums @[52rem]:text-3xl">{partial ? formatPeople(total[key], total[partial]) : formatNumber(total[key])}</dd>
+          <dd className="hidden @[25rem]:block" aria-label={`${label}, evolución por ${data.hours ? 'hora' : 'día'}`}>
+            <LineChart width={64} height={30} data={intervals} margin={{ top: 4, right: 3, left: 3, bottom: 4 }} accessibilityLayer={false}>
+              <Line type="monotoneX" dataKey={key} stroke={color} color={color} strokeWidth={2} dot={intervals.length === 1} isAnimationActive={false} />
+            </LineChart>
+          </dd>
+        </div>)}
       </dl>
     </section>
-    <PeriodAnalytics data={data} />
     {total.unknownIpViews > 0 && total.uniques > 0 && <p className="rounded-xl border bg-card p-4 text-sm leading-6">Hay actividad que no pudimos incluir en la estimación de personas.</p>}
     {total.views === 0 ? <EmptyState title="No hay visitas registradas en este período">
       <p>El historial de visitas empieza cuando se activa esta medición. Las compras se muestran aunque no haya visitas registradas.</p>
     </EmptyState> : total.uniques === 0 ? <EmptyState title="Todavía no podemos estimar cuántas personas llegaron">
       <p>Hay actividad registrada, pero falta información para distinguir a los visitantes.</p>
     </EmptyState> : null}
-    {data.days && (total.views > 0 || total.purchases > 0) && <>
-      <details className="dashboard-card p-5"><summary className="cursor-pointer text-sm font-medium">Ver evolución diaria de la audiencia</summary><div className="mt-4"><AnalyticsCharts data={data} /></div></details>
+    {hasActivity && <PeriodAnalytics data={data} intervals={intervals} />}
+    {data.days && hasActivity && <>
+      <details className="dashboard-card p-5"><summary className="cursor-pointer text-sm font-medium">Ver evolución diaria de la audiencia</summary><div className="mt-4"><AnalyticsCharts days={intervals} total={total} /></div></details>
       <section className="dashboard-card p-5 sm:p-6" aria-label="Detalle diario de personas y compras">
         <details><summary className="cursor-pointer text-sm font-medium">Ver personas y compras por día</summary>
-          <div className="mt-4 max-h-96 overflow-auto"><Table><TableHeader><TableRow><TableHead>Fecha</TableHead><TableHead>En el mercado</TableHead><TableHead>En la landing</TableHead><TableHead>En el checkout</TableHead><TableHead>Compras pagadas</TableHead></TableRow></TableHeader>
-            <TableBody>{data.days.map(day => <TableRow key={day.day}><TableCell className="whitespace-nowrap">{day.day}</TableCell><TableCell>{count(day.uniques, day.views)}</TableCell><TableCell>{count(day.landingUniques, day.landingViews)}</TableCell><TableCell>{count(day.checkoutUniques, day.checkoutViews)}</TableCell><TableCell className="font-semibold text-[var(--order-paid)]">{day.purchases === undefined ? '—' : formatNumber(day.purchases)}</TableCell></TableRow>)}</TableBody>
-          </Table></div>
+          <div className="mt-4 max-h-96 overflow-auto">
+            <Table>
+              <TableHeader><TableRow>
+                <TableHead>Fecha</TableHead><TableHead>En el mercado</TableHead><TableHead>En la landing</TableHead>
+                <TableHead>En el checkout</TableHead><TableHead>Compras pagadas</TableHead>
+              </TableRow></TableHeader>
+              <TableBody>{data.days.map(day => <TableRow key={day.day}>
+                <TableCell className="whitespace-nowrap">{day.day}</TableCell>
+                <TableCell>{formatPeople(day.uniques, day.unknownIpViews)}</TableCell>
+                <TableCell>{formatPeople(day.landingUniques, day.missingLanding)}</TableCell>
+                <TableCell>{formatPeople(day.checkoutUniques, day.missingCheckout)}</TableCell>
+                <TableCell className="font-semibold text-[var(--order-paid)]">{day.purchases === undefined ? '—' : formatNumber(day.purchases)}</TableCell>
+              </TableRow>)}</TableBody>
+            </Table>
+          </div>
         </details>
       </section>
     </>}
@@ -90,9 +101,8 @@ export function AnalyticsResults({ data }) {
       <details><summary className="w-fit cursor-pointer">Cómo estimamos las personas</summary>
         <p className="mt-2 max-w-3xl">Usamos la IP para reconocer visitantes sin contar sus recargas. Es una aproximación: varias personas pueden compartir una IP y una persona puede cambiar de conexión. El total del período cuenta cada identificador una sola vez, aunque aparezca en varios días o páginas.</p>
       </details>
-      <p>Las ventas incluyen postcompras. Los ingresos descuentan devoluciones y usan el valor original en USD de cada pago confirmado.</p>
+      <p>Los pagos incluyen postcompras. Las ventas principales las excluyen. Los ingresos descuentan devoluciones y usan el valor original en USD de cada pago confirmado.</p>
     </div>
-    <CampaignAnalytics sources={data.sources} />
   </div>;
 }
 
@@ -190,15 +200,18 @@ function AnalyticsPage({ store }) {
   const to = historical ? custom.to : undefined;
   const note = periodNote(preset, custom, valid);
   if (!store) return <EmptyState title="Seleccioná un mercado para ver sus analíticas" />;
-  return <div className="analytics-page space-y-5">
+  return <div className="analytics-page @container space-y-5">
     <header className="flex flex-wrap items-end justify-between gap-3 border-b pb-4">
       <div className="min-w-0 space-y-1.5">
-        <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground"><Store className="size-4 shrink-0" aria-hidden="true" /><span className="break-words">{store.name}</span></p>
+        <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground"><Store className="size-4 shrink-0" aria-hidden="true" /><span className="truncate">{store.name}</span><span className="shrink-0">· <MarketLabel store={store} /></span></p>
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Analíticas</h1>
       </div>
-      <Button size="icon" variant="outline" disabled={!valid} onClick={() => setRefresh(value => value + 1)} aria-label="Actualizar período" title="Actualizar período"><RefreshCw aria-hidden="true" /></Button>
+      <div className="flex flex-wrap gap-2">
+        <Button asChild variant="outline"><a href="#meta-ads"><Megaphone aria-hidden="true" />Meta Ads</a></Button>
+        <Button variant="outline" disabled={!valid} onClick={() => setRefresh(value => value + 1)}><RefreshCw aria-hidden="true" />Actualizar</Button>
+      </div>
     </header>
-    {showAds && <MarketAdSummary ads={ads} history={history} />}
+    {showAds && <MarketAdSummary ads={ads} history={history} store={store} />}
     {isAuthenticated && <LiveAnalytics storeId={store._id} />}
     <section aria-label="Seleccionar período" className="space-y-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

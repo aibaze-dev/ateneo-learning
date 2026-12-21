@@ -4,7 +4,7 @@ import { api } from '@/lib/api.js';
 import business from '@/config/businessData.json';
 import { createVisitTracker } from './visit-tracking.js';
 import { attributionArgs } from './attribution.js';
-import { detectDeviceType } from './device-type.js';
+import { detectPlatform } from './device-type.js';
 import { browserStorage } from './storage.js';
 
 const tracker = createVisitTracker({
@@ -23,7 +23,7 @@ export function useViewTracking(subdomain, page, storeId, origin = 'direct') {
     const send = () => {
       if (!active || document.visibilityState === 'hidden') return;
       clearTimeout(retry);
-      void tracker.track({ subdomain, page, storeId: `${storeId}:${origin}` }, args => record({ ...args, origin, deviceType: detectDeviceType(), ...attributionArgs(subdomain) })).then(confirmed => {
+      void tracker.track({ subdomain, page, storeId: `${storeId}:${origin}` }, args => record({ ...args, origin, ...detectPlatform(), ...attributionArgs(subdomain) })).then(confirmed => {
         if (!confirmed) scheduleRetry();
       }).catch(() => {
         // Failed deliveries remain retryable with the same event ID.

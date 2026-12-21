@@ -1,3 +1,4 @@
+import { platformFields } from '../shared/platform.js';
 import { resolveCartReturn } from './lib/email_returns';
 import { checkoutRecord, verifiedLandingBriefId } from './lib/landing_records';
 import { authorizedSession } from './quizzes';
@@ -29,7 +30,7 @@ import { chargeFor } from './fx';
 import { stripeLanguage } from '../shared/languages.js';
 import { normalizeIp } from './lib/analytics_ip';
 import { attributionMetadata, cleanAttribution } from '../shared/attribution.js';
-import { attribution as attributionArg, deviceType, saleOrigin, metaBrowser, metaContext } from './schema';
+import { attribution as attributionArg, platform, saleOrigin, metaBrowser, metaContext } from './schema';
 import { sessionEnded, sessionExpiresAt } from '../shared/checkout-session.js';
 import { EMAIL_MAX, EMAIL_PATTERN, NAME_MAX } from '../shared/limits.js';
 
@@ -120,9 +121,9 @@ function sameCharge(order: Doc<'orders'>, charge: Awaited<ReturnType<typeof char
 
 // Creates the order and its pending transaction once per attempt. A retry of the same
 // attempt returns the order already created, so it can never produce a second one.
-async function openOrder(ctx: MutationCtx, input: {
+async function openOrder(ctx: MutationCtx, input: Pick<Doc<'orders'>, 'deviceType' | 'operatingSystem' | 'browser'> & {
   landingBriefId?: Id<'landingBriefs'>; restoredFromOrderId?: Id<'orders'>; returnEmailId?: Id<'recoveryEmails'>; buyer?: Doc<'orders'>['buyer'];
-  store: Sale; attemptId: string; currency?: string; deviceType?: Doc<'orders'>['deviceType']; ip?: string; country?: string; parentOrderId?: Id<'orders'>; downsell?: boolean; finalDownsell?: boolean; origin?: Doc<'orders'>['origin']; quizSessionId?: Id<'quizSessions'>; attribution?: Doc<'orders'>['attribution']; retry?: boolean; build: () => Promise<Snapshot>;
+  store: Sale; attemptId: string; currency?: string; ip?: string; country?: string; parentOrderId?: Id<'orders'>; downsell?: boolean; finalDownsell?: boolean; origin?: Doc<'orders'>['origin']; quizSessionId?: Id<'quizSessions'>; attribution?: Doc<'orders'>['attribution']; retry?: boolean; build: () => Promise<Snapshot>;
 }): Promise<OpenOrder> {
   checkAttempt(input.attemptId);
   const existing = await ctx.db.query('orders').withIndex('by_attempt', q => q.eq('attemptId', input.attemptId)).first();
@@ -160,7 +161,7 @@ async function openOrder(ctx: MutationCtx, input: {
     storeLanguage: input.store.language,
     parentOrderId: input.parentOrderId,
     attemptId: input.attemptId,
-    deviceType: input.deviceType,
+    ...platformFields(input),
     ...(input.ip ? { ip: input.ip } : {}),
     ...(country ? { country } : {}),
     origin: input.origin ?? 'direct',
@@ -201,7 +202,7 @@ function checkAttempt(attemptId: string) {
 }
 
 export const createOrder = internalMutation({
-  args: { subdomain: v.string(), upsellProductIds: v.array(v.id('products')), attemptId, downsell, finalDownsell, origin, quizToken, landingBriefId, returnToken, retry, attribution, deviceType, ip, country, currency },
+  args: { subdomain: v.string(), upsellProductIds: v.array(v.id('products')), attemptId, downsell, finalDownsell, origin, quizToken, landingBriefId, returnToken, retry, attribution, ...platform, ip, country, currency },
   handler: async (ctx, args): Promise<OpenOrder> => {
     if (args.finalDownsell && !args.downsell) fail('La última oferta requiere un descuento activo.');
     if (args.downsell && args.upsellProductIds.length > 0) fail('La oferta con descuento no incluye extras.');
@@ -227,7 +228,7 @@ export const createOrder = internalMutation({
       landingBriefId: args.origin === 'custom' ? await verifiedLandingBriefId(ctx, store, args.landingBriefId) : undefined,
     };
     return await openOrder(ctx, {
-      store, ...source, attemptId: args.attemptId, currency: args.currency, deviceType: args.deviceType, ip: args.ip, country: args.country,
+      store, ...source, attemptId: args.attemptId, currency: args.currency, ...platformFields(args), ip: args.ip, country: args.country,
       downsell: args.downsell, finalDownsell: args.finalDownsell, retry: args.retry,
       build: async () => {
         const products = await saleProducts(ctx, store);
@@ -238,7 +239,7 @@ export const createOrder = internalMutation({
 });
 
 export const createPostPurchaseOrder = internalMutation({
-  args: { parentSessionId: v.string(), attemptId, downsell, finalDownsell, fromEmail, retry, deviceType },
+  args: { parentSessionId: v.string(), attemptId, downsell, finalDownsell, fromEmail, retry, ...platform },
   handler: async (ctx, args): Promise<OpenOrder> => {
     checkAttempt(args.attemptId);
     const parentTransaction = await ctx.db.query('transactions')
@@ -267,7 +268,7 @@ export const createPostPurchaseOrder = internalMutation({
     }
     const order = open ? await reopen(ctx, open, store.subdomain ?? '', args.retry) : await openOrder(ctx, {
       // The offer is charged in the currency the buyer just paid in.
-      store, attemptId: args.attemptId, currency: parent.currency, deviceType: args.deviceType, ip: parent.ip, country: parent.country, parentOrderId: parent._id, downsell: stage !== 'offer', finalDownsell: stage === 'final', origin:parent.origin, quizSessionId:parent.quizSessionId, attribution: parent.attribution, retry: args.retry,
+      store, attemptId: args.attemptId, currency: parent.currency, ...platformFields(args), ip: parent.ip, country: parent.country, parentOrderId: parent._id, downsell: stage !== 'offer', finalDownsell: stage === 'final', origin:parent.origin, quizSessionId:parent.quizSessionId, attribution: parent.attribution, retry: args.retry,
       build: async () => listed,
     });
     if (args.fromEmail) await ctx.db.patch(order.orderId, { fromEmail: true });
@@ -344,11 +345,11 @@ async function openSession(ctx: { runMutation: (ref: any, args: any) => Promise<
 }
 
 export const start = action({
-  args: { subdomain: v.string(), upsellProductIds: v.array(v.id('products')), attemptId, via, downsell, finalDownsell, origin, quizToken, landingBriefId, returnToken, retry, attribution, deviceType, country, currency, meta, elements: v.optional(v.boolean()) },
+  args: { subdomain: v.string(), upsellProductIds: v.array(v.id('products')), attemptId, via, downsell, finalDownsell, origin, quizToken, landingBriefId, returnToken, retry, attribution, ...platform, country, currency, meta, elements: v.optional(v.boolean()) },
   handler: async (ctx, args): Promise<StartedSession> => {
     stripeSettings();
     const order: OpenOrder = await ctx.runMutation(internal.checkout.createOrder, {
-      subdomain: args.subdomain, upsellProductIds: args.upsellProductIds, attemptId: args.attemptId, downsell: args.downsell, finalDownsell: args.finalDownsell, origin: args.origin, quizToken: args.quizToken, landingBriefId: args.landingBriefId, returnToken: args.returnToken, retry: args.retry, attribution: args.attribution, deviceType: args.deviceType, country: args.country, currency: args.currency,
+      subdomain: args.subdomain, upsellProductIds: args.upsellProductIds, attemptId: args.attemptId, downsell: args.downsell, finalDownsell: args.finalDownsell, origin: args.origin, quizToken: args.quizToken, landingBriefId: args.landingBriefId, returnToken: args.returnToken, retry: args.retry, attribution: args.attribution, ...platformFields(args), country: args.country, currency: args.currency,
       // Best effort: not knowing where the buyer is never blocks a sale.
       ip: normalizeIp(await clientIp(ctx).catch(() => null)) ?? undefined,
     });
@@ -422,11 +423,11 @@ export const updateExtras = action({
 });
 
 export const startPostPurchase = action({
-  args: { parentSessionId: v.string(), attemptId, via, downsell, finalDownsell, fromEmail, retry, deviceType, meta, elements: v.optional(v.boolean()) },
+  args: { parentSessionId: v.string(), attemptId, via, downsell, finalDownsell, fromEmail, retry, ...platform, meta, elements: v.optional(v.boolean()) },
   handler: async (ctx, args): Promise<StartedSession> => {
     stripeSettings();
     const order: OpenOrder = await ctx.runMutation(internal.checkout.createPostPurchaseOrder, {
-      parentSessionId: args.parentSessionId, deviceType: args.deviceType, attemptId: args.attemptId, downsell: args.downsell, finalDownsell: args.finalDownsell, fromEmail: args.fromEmail, retry: args.retry,
+      parentSessionId: args.parentSessionId, ...platformFields(args), attemptId: args.attemptId, downsell: args.downsell, finalDownsell: args.finalDownsell, fromEmail: args.fromEmail, retry: args.retry,
     });
     return await openSession(ctx, order, args.via, args.elements, args.meta);
   },

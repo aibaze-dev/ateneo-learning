@@ -1,3 +1,4 @@
+import { reportBuyerError } from '@/lib/sentry.js';
 import { useStorePresence } from './useStorePresence.js';
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from 'convex/react';
@@ -13,7 +14,7 @@ import QuizResult from './QuizResult.jsx';
 import './quiz.css';
 import { ensureQuizToken, readQuizToken } from './quiz-session.js';
 import { attributionArgs } from './attribution.js';
-import { detectDeviceType } from './device-type.js';
+import { detectPlatform } from './device-type.js';
 import { trackPageView, trackViewContent } from '@/lib/pixel.js';
 import { primeVsl } from './vsl-player.js';
 import { VisitorMoneyProvider, useVisitorPrices } from './visitor-prices.js';
@@ -127,8 +128,12 @@ export default function Quiz({ subdomain, view }) {
     // Storage that does not keep the token is fine: the page holds it (quiz-session.js).
     let token;
     try { token = ensureQuizToken(subdomain); }
-    catch { setError('Please enable browser storage so we can save your quiz progress.'); setBusy(false); return; }
-    start({ subdomain, token, ...attributionArgs(subdomain) }).then(value => { if (!ignore) setData(value); }, e => { if (!ignore) setError(errorText(e, 'We couldn’t load the quiz.')); }).finally(() => { if (!ignore) setBusy(false); });
+    catch (error) { reportBuyerError('quiz-storage', error); setError('Please enable browser storage so we can save your quiz progress.'); setBusy(false); return; }
+    start({ subdomain, token, ...attributionArgs(subdomain) }).then(value => { if (!ignore) setData(value); }, e => {
+      if (ignore) return;
+      reportBuyerError('quiz-start', e);
+      setError(errorText(e, 'We couldn’t load the quiz.'));
+    }).finally(() => { if (!ignore) setBusy(false); });
     return () => { ignore = true; };
   }, [subdomain, retry, start]);
   // The visit is counted only for a published quiz.
@@ -136,7 +141,7 @@ export default function Quiz({ subdomain, view }) {
     const token = config && readQuizToken(subdomain);
     if (!token) return;
     crypto.subtle.digest('SHA-256', new TextEncoder().encode(`quiz-visit:${token}`))
-      .then(bytes => recordView({ subdomain, page: 'landing', origin: 'quiz', deviceType: detectDeviceType(), ...attributionArgs(subdomain), eventId: Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, '0')).join('').slice(0, 32) })).catch(() => {});
+      .then(bytes => recordView({ subdomain, page: 'landing', origin: 'quiz', ...detectPlatform(), ...attributionArgs(subdomain), eventId: Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, '0')).join('').slice(0, 32) })).catch(() => {});
   }, [subdomain, Boolean(config), retry, recordView]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!data) return;
@@ -157,7 +162,7 @@ export default function Quiz({ subdomain, view }) {
     const payload = { token: readQuizToken(subdomain), revision: data.session.revision, direction, value }, signature = JSON.stringify(payload);
     if (pending.current?.signature !== signature) pending.current = { signature, commandId: crypto.randomUUID() };
     try { setData(await save({ ...payload, commandId: pending.current.commandId })); pending.current = null; }
-    catch (e) { setError(errorText(e, 'Your answer wasn’t saved. It’s still here; please try again.')); }
+    catch (e) { reportBuyerError('quiz-save', e); setError(errorText(e, 'Your answer wasn’t saved. It’s still here; please try again.')); }
     finally { setBusy(false); }
   }
   async function checkout() {
@@ -168,7 +173,7 @@ export default function Quiz({ subdomain, view }) {
       // The checkout starts with the contact the visitor already typed in the quiz.
       const contact = contextFor(data.quiz, data.session.answers).contact || {};
       navigate(`${base}/checkout`, { state: { origin: 'quiz', buyer: { email: contact.email || '', name: (contact.name || '').trim() } } });
-    } catch (e) { setError(errorText(e, 'We couldn’t continue. Please try again.')); }
+    } catch (e) { reportBuyerError('quiz-checkout', e); setError(errorText(e, 'We couldn’t continue. Please try again.')); }
     finally { setBusy(false); }
   }
   // Before the session arrives, the published quiz or the store already tell the language.

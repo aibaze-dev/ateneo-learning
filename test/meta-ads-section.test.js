@@ -19,30 +19,46 @@ function AdSections({ data }) {
 
 const render = data => renderToStaticMarkup(createElement(AdSections, { data }));
 
-it('shows the historical CPA and ROAS with one market spend input inside the ROAS card', () => {
-  const html = render({ sources: [], total: { landingUniques: 100, checkoutUniques: 20, checkoutPurchases: 2, revenue: { USD: 55000 } } });
+it('shows the same historical balance as the global view and one market spend editor', () => {
+  const html = render({ sources: [], total: { landingUniques: 100, checkoutUniques: 20, purchases: 3, checkoutPurchases: 2, revenue: { USD: 55000 } } });
   const [summary, details] = html.split('<section aria-label="Meta Ads"');
-  const [cpa, roas] = summary.split('ROAS estimado</h2>');
-  expect(cpa).toContain('Costo por compra (CPA)');
-  expect(cpa).toContain(formatMoney(2500, 'USD'));
-  expect(roas).toContain('11×');
-  expect(roas).toContain('Gasto total de la oferta en este mercado (USD)');
-  expect(roas).toContain('value="50.00"');
+  const cards = summary.split('</dl>')[0];
+  const money = value => formatMoney(value, 'USD').replace(/\s/, ' ');
+  const card = label => cards.split('</dt>').findIndex(part => part.endsWith(label));
+  for (const [label, value] of [
+    ['Ingresos netos', money(55000)], ['Gasto publicitario', money(5000)], ['Balance', money(50000)],
+    ['ROAS', '11×'], ['CPA', money(2500)],
+  ]) {
+    expect(card(label)).toBeGreaterThanOrEqual(0);
+    expect(cards.split('</dt>')[card(label) + 1].split('</dd>')[0]).toContain(value);
+  }
+  expect(summary).toContain('Editar gasto');
+  expect(summary).toContain('Gasto total de la oferta en este mercado (USD)');
+  expect(summary).toContain('value="50.00"');
   expect(details).not.toContain('value="50.00"');
-  expect(html).not.toContain('<details');
-  expect(html).toContain('value="50.00"');
   expect(html).toContain('>Guardar</button>');
-  expect(html).toContain(formatMoney(50, 'USD'));
-  expect(html).toContain(formatMoney(2500, 'USD'));
-  expect(html).toContain('11×');
+  expect(details).toContain(formatMoney(50, 'USD'));
+  expect(details).toContain('Costo por clic (CPC)');
+  expect(details).toContain(formatMoney(250, 'USD'));
+  expect(details).toContain('Costo por mil (CPM)');
+  expect(details).toContain(formatMoney(25000, 'USD'));
+});
+
+it('marks partial income and withholds only the metrics that depend on it', () => {
+  const html = render({ total: { revenue: { USD: 4000 }, partialIncome: true, missingIncome: ['MXN'], checkoutPurchases: 2 } });
+  expect(html).toContain('Parcial');
+  expect(html).toContain('cobros en MXN');
+  expect(html).toContain(formatMoney(2500, 'USD').replace(/\s/, ' '));
+  expect(html).not.toContain('0,8×');
+  expect(html).not.toContain(formatMoney(-1000, 'USD').replace(/\s/, ' '));
 });
 
 it('keeps saved inputs and CTR visible while historical orders and visits load', () => {
   const html = render(null);
   expect(html).toContain('value="50.00"');
   expect(html).toContain('CTR del enlace');
-  expect(html).toContain('Costo por compra (CPA)');
-  expect(html).toContain('ROAS estimado');
+  expect(html).toContain('Balance del mercado');
+  expect(html).not.toContain('Ventas principales');
   expect(html).toContain('Cargando las compras y la facturación');
   expect(html).not.toContain('0×');
 });

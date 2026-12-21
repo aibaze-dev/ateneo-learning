@@ -1,3 +1,4 @@
+import { reportBuyerError } from '@/lib/sentry.js';
 import './checkout.css';
 import { defaultTexts } from '../../shared/locales/index.js';
 import { recoveryCopy, popupOptions, postLabels, backPopupConfig, offerProductText, purchaseText } from '../../shared/purchase-copy.js';
@@ -40,7 +41,7 @@ import { useEmailClick } from './useEmailReturn.js';
 import { useQuizContact } from './useQuizContact.js';
 import { returnAttempt, startCart } from './return-attempt.js';
 import { attributionArgs } from './attribution.js';
-import { detectDeviceType } from './device-type.js';
+import { detectPlatform } from './device-type.js';
 import { countryArgs } from './visitor-country.js';
 import { backPath, purchaseReturn } from './store-paths.js';
 import { useStoreDocument } from './useStoreDocument.js';
@@ -305,13 +306,13 @@ export function DownsellOffer({ view, via, cartReturn }) {
     const charged = charge(final ? downsell.finalPrice : downsell.price);
     const attempt = await attemptFor(final ? 'final' : 'downsell', fresh, cartReturn?.token, view.subdomain, charged.currency);
     try {
-      const result = await startCart(start, attempt, { subdomain: view.subdomain, upsellProductIds: [], ...attemptArgs(attempt), via, downsell: true, finalDownsell: final, elements: true, origin, currency: charged.currency, deviceType: detectDeviceType(), ...countryArgs(), ...metaArgs(view.store), ...(cartReturn ? { returnToken: cartReturn.token } : {
+      const result = await startCart(start, attempt, { subdomain: view.subdomain, upsellProductIds: [], ...attemptArgs(attempt), via, downsell: true, finalDownsell: final, elements: true, origin, currency: charged.currency, ...detectPlatform(), ...countryArgs(), ...metaArgs(view.store), ...(cartReturn ? { returnToken: cartReturn.token } : {
         landingBriefId: state?.landingBriefId, ...attributionArgs(view.subdomain),
         ...(origin === 'quiz' ? { quizToken: readQuizToken(view.subdomain) } : {}),
       }) });
       trackInitiateCheckout(store.metaPixelIds, store.id, pixelAmount(result.total, result.currency));
       setPayment(result);
-    } catch (failure) { attempt.failed = true; setError(postLabels(view.content, view.store?.language).startError); }
+    } catch (failure) { reportBuyerError('offer-session', failure); attempt.failed = true; setError(postLabels(view.content, view.store?.language).startError); }
     finally { setBusy(false); }
   }
 
@@ -543,6 +544,9 @@ function PurchaseThankYou({ sessionId, via, subdomain, fromEmail }) {
   useStoreDocument({ language: presentation.language, title: presentation.brandName || delivery?.storeName || context?.store?.name });
   const paid = delivery?.status === 'paid';
   useEmailClick(subdomain, 'post', !preview && paid && phase === 'done' && Boolean(delivery.postPurchaseOffer));
+  useEffect(() => {
+    if (!preview && paid && !delivery.deliveries?.length) reportBuyerError('delivery-empty', new Error());
+  }, [preview, paid, delivery]);
   const deliveries = delivery?.deliveries ?? [];
   const product = delivery?.items?.find(item => item.role === 'main') ?? delivery?.items?.[0];
   const cover = deliveries.find(link => link.role === 'main' && link.coverUrl)?.coverUrl ?? deliveries.find(link => link.coverUrl)?.coverUrl ?? '';
