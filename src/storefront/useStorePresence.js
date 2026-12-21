@@ -2,27 +2,15 @@ import { useEffect } from 'react';
 import { useConvexConnectionState, useMutation } from 'convex/react';
 import { api } from '@/lib/api.js';
 import { PRESENCE_REFRESH_MS } from '../../shared/analytics.js';
-import { session, storageKeys } from './storage.js';
-
-const memory = new Map();
-function sessionFor(subdomain) {
-  const key = storageKeys.presence(subdomain);
-  if (memory.has(key)) return memory.get(key);
-  let id = session.get(key);
-  if (!id || !/^[a-zA-Z0-9-]{16,64}$/.test(id)) {
-    id = crypto.randomUUID();
-    session.set(key, id);
-  }
-  memory.set(key, id);
-  return id;
-}
+import { presenceSessionId } from './storage.js';
 
 export function useStorePresence(subdomain, page) {
   const { isWebSocketConnected } = useConvexConnectionState();
   const heartbeat = useMutation(api.storefront.heartbeat);
   useEffect(() => {
     if (!subdomain || !isWebSocketConnected) return;
-    const sessionId = sessionFor(subdomain);
+    const sessionId = presenceSessionId(subdomain);
+    if (!sessionId) return;
     let sending = false;
     const send = async () => {
       if (sending || document.hidden || !navigator.onLine) return;

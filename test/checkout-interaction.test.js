@@ -3,17 +3,19 @@ import { act, createElement, StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { translateButton } from './translate-button.js';
 import { getFunctionName } from 'convex/server';
 import { shownCheckout } from '../shared/checkout-content.js';
 import { checkoutConfig } from '../shared/checkout-copy.js';
+import ErrorBoundary from '../src/components/ErrorBoundary.jsx';
 
-const reportBuyerError = vi.hoisted(() => vi.fn());
-vi.mock('../src/lib/sentry.js', () => ({ reportBuyerError }));
+const capture = vi.hoisted(() => vi.fn());
+vi.mock('../src/lib/sentry-client.js', () => ({ createSender: () => capture }));
 const start = vi.fn();
 const update = vi.fn();
 const save = vi.fn(async () => {});
 const session = total => ({ currency: 'usd', total: { total: { minorUnitsAmount: total } } });
-let checkout;
+let checkout, loadFailure, elementFailure;
 vi.mock('convex/react', () => ({
   useAction: ref => ({ 'checkout:start': start, 'checkout:updateExtras': update })[getFunctionName(ref)],
   useMutation: () => save, useQuery: () => undefined,
@@ -21,15 +23,19 @@ vi.mock('convex/react', () => ({
 vi.mock('@stripe/stripe-js/pure', () => ({ loadStripe: () => Promise.resolve(null) }));
 vi.mock('@stripe/react-stripe-js/checkout', () => ({
   CheckoutElementsProvider: ({ children }) => children,
-  useCheckoutElements: () => ({ type: 'success', checkout }),
+  useCheckoutElements: () => loadFailure ? { type: 'error', error: loadFailure } : { type: 'success', checkout },
   // An uncontrolled field loses its value on remount, just like the Stripe iframe.
-  PaymentElement: ({ onReady }) => {
-    useEffect(() => { onReady(); }, []);
+  PaymentElement: ({ onReady, onLoadError }) => {
+    useEffect(() => { if (elementFailure) onLoadError({ error: elementFailure }); else onReady(); }, []);
     return createElement('input', { id: 'stripe-field' });
   },
 }));
 
 vi.stubEnv('VITE_STRIPE_PUBLISHABLE_KEY', 'pk_test_fixture');
+vi.stubEnv('VITE_SENTRY_DSN', 'https://abc@ingest.sentry.io/1');
+window.history.replaceState({}, '', '/l/fixture/checkout');
+const { startBuyerMonitoring, reportBuyerError } = await import('../src/lib/sentry.js');
+startBuyerMonitoring();
 const { CheckoutView } = await import('../src/storefront/CheckoutPages.jsx');
 const { SessionPayment } = await import('../src/storefront/CheckoutPayment.jsx');
 vi.unstubAllEnvs();
@@ -42,7 +48,7 @@ const view = {
     upsells: [{ productId: 'extra', name: 'Audio', price: 900 }],
   },
 };
-const first = { sessionId: 'cs_test_1', clientSecret: 'secret_1', currency: 'USD', total: 2700 };
+const first = { orderId: 'j123456789abcdef0123456789abcdef', sessionId: 'cs_test_1', clientSecret: 'secret_1', currency: 'USD', total: 2700 };
 const find = selector => document.querySelector(selector);
 const click = selector => act(async () => find(selector).click());
 const retry = () => act(async () => {
@@ -53,10 +59,13 @@ const submit = () => find('form').dispatchEvent(new Event('submit', { bubbles: t
 const extra = '.checkout-extra-button';
 const pay = '.checkout-pay';
 let root;
+let now = Date.now();
 
 beforeEach(() => {
-  reportBuyerError.mockClear();
+  capture.mockClear();
   vi.useFakeTimers();
+  vi.setSystemTime(now += 10000); // Each checkout starts outside the previous deduplication window.
+  loadFailure = elementFailure = undefined;
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   start.mockReset().mockResolvedValue(first);
   update.mockReset().mockResolvedValue({ total: 3600, currency: 'USD' });
@@ -145,6 +154,8 @@ it('requires a successful refresh after a failed update and ignores a double sub
   await open();
   update.mockRejectedValueOnce(new Error('offline'));
   await click(extra);
+  await vi.waitFor(() => expect(capture).toHaveBeenCalledOnce());
+  expect(capture.mock.calls[0][0].tags).toMatchObject({ cause: 'cart-sync', order_id: first.orderId, priority: 'blocking' });
   expect(find(pay).disabled).toBe(true);
   expect(find('form [role="alert"]')).toBeTruthy();
   await act(async () => { submit(); });
@@ -180,12 +191,30 @@ it('waits for the cart selected while Stripe was loading', async () => {
 it('retries a failed session with the same attempt when the cart has not changed', async () => {
   start.mockRejectedValueOnce(new Error('offline'));
   await open();
-  expect(reportBuyerError).toHaveBeenCalledExactlyOnceWith('checkout-session', expect.any(Error));
+  await vi.waitFor(() => expect(capture).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    tags: expect.objectContaining({ cause: 'checkout-session' }),
+  })));
   expect(find(pay).disabled).toBe(true);
   await retry();
   await act(async () => vi.advanceTimersByTimeAsync(300));
   expect(start.mock.calls[1][0]).toMatchObject({ attemptId: start.mock.calls[0][0].attemptId, retry: true });
   expect(find(pay).disabled).toBe(false);
+});
+
+it('reports failure to prepare an attempt and allows retry before an order exists', async () => {
+  const uuid = vi.spyOn(crypto, 'randomUUID').mockImplementationOnce(() => { throw new Error('UUID unavailable'); });
+  try {
+    await open();
+    expect(start).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(capture).toHaveBeenCalledOnce());
+    const event = capture.mock.calls[0][0];
+    expect(event.tags).toMatchObject({ cause: 'checkout-session', priority: 'blocking' });
+    expect(event.tags).not.toHaveProperty('order_id');
+    expect(event.exception.values[0].value).toBe('UUID unavailable');
+    await retry();
+    await act(async () => vi.advanceTimersByTimeAsync(300));
+    expect(find(pay).disabled).toBe(false);
+  } finally { uuid.mockRestore(); }
 });
 
 it('can remove an unavailable extra after the initial session failed to open', async () => {
@@ -273,13 +302,264 @@ it('opens a returned cart with the selected extras and shares the pending attemp
   expect(start.mock.calls[3][0].attemptId).not.toBe(firstCall.attemptId);
 });
 
-it('reports technical confirmation failures without passing Stripe details or normal declines', async () => {
+it('tracks each submit separately and skips validation and declines', async () => {
   await open();
-  checkout.confirm.mockResolvedValueOnce({ type: 'error', error: { type: 'card_error', message: 'Declined' } });
+  checkout.livemode = true;
+  for (const error of [
+    { type: 'card_error' }, { type: 'validation_error' },
+    { code: 'paymentFailed', paymentFailed: { declineCode: 'insufficient_funds' } },
+  ]) {
+    checkout.confirm.mockResolvedValueOnce({ type: 'error', error: { ...error, message: 'Declined' } });
+    await click(pay);
+    expect(document.body.textContent).toContain('Declined');
+  }
+  const failure = { type: 'invalid_request_error', message: 'Unexpected status for ana@example.com', payment_intent: { id: 'pi_private' } };
+  for (const code of ['resource_missing', 'resource_missing', 'payment_intent_unexpected_state', 'cs_live_private']) {
+    checkout.confirm.mockResolvedValueOnce({ type: 'error', error: { ...failure, code } });
+    await click(pay);
+  }
+  await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(4));
+  const [event, retry, second, third] = capture.mock.calls.map(([event]) => event);
+  expect(event.tags).toMatchObject({
+    order_id: first.orderId, pay_label_dom: 'plain',
+    cause: 'stripe-confirm', source: 'storefront', priority: 'blocking', stripe_mode: 'live',
+    stripe_step: 'confirm', stripe_failure: 'returned', stripe_type: 'invalid_request_error', stripe_code: 'resource_missing',
+  });
+  expect(event.exception.values[0].value).toBe('Unexpected status for [email]');
+  expect(event.tags.payment_attempt).toBeTruthy();
+  expect(retry.tags.payment_attempt).not.toBe(event.tags.payment_attempt);
+  expect(retry.fingerprint).toEqual(event.fingerprint);
+  expect(event.breadcrumbs.slice(-6).map(item => item.message)).toEqual([
+    'payment.submit', 'payment.refresh_meta', 'payment.prepare', 'payment.update_name', 'payment.confirm', 'error.stripe-confirm',
+  ]);
+  expect(event.fingerprint).not.toContain(first.orderId);
+  expect(second.fingerprint).not.toEqual(event.fingerprint);
+  expect(third.tags.stripe_code).toBe('unknown');
+  expect(JSON.stringify(capture.mock.calls)).not.toMatch(/ana@|private|secret_1|cs_test_1/);
+});
+
+it('distinguishes a rejected name update from a thrown confirmation in test mode', async () => {
+  await open();
+  checkout.livemode = false;
+  const failure = Object.assign(new TypeError('ana@example.com'), { type: 'api_connection_error' });
+  failure.stack = 'TypeError: private\n at fn (' + location.origin + '/assets/main.js:5:7)';
+  checkout.updateIndividualName.mockRejectedValueOnce(failure);
   await click(pay);
-  expect(reportBuyerError).not.toHaveBeenCalled();
-  checkout.confirm.mockResolvedValueOnce({ type: 'error', error: { type: 'api_error', message: 'Sensitive details' } });
+  expect(checkout.confirm).not.toHaveBeenCalled();
+  expect(find(pay).disabled).toBe(false);
+  checkout.confirm.mockRejectedValueOnce(failure);
   await click(pay);
-  expect(reportBuyerError).toHaveBeenCalledExactlyOnceWith('stripe-confirm', expect.any(Error));
-  expect(reportBuyerError.mock.calls[0][1].message).toBe('');
+  await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(2));
+  const [name, confirm] = capture.mock.calls.map(([event]) => event);
+  expect(name.tags).toMatchObject({
+    order_id: first.orderId,
+    stripe_mode: 'test', stripe_step: 'update_name', stripe_failure: 'thrown',
+    stripe_type: 'api_connection_error', stripe_code: 'none', stripe_stack: 'original',
+  });
+  expect(name.exception.values[0]).toMatchObject({ type: 'TypeError', stacktrace: { frames: [{ lineno: 5, colno: 7 }] } });
+  expect(confirm.tags.stripe_step).toBe('confirm');
+  expect(confirm.fingerprint).not.toEqual(name.fingerprint);
+  expect(JSON.stringify(capture.mock.calls)).not.toMatch(/ana@|private/);
+});
+
+it('keeps the message when Stripe returns no classification', async () => {
+  await open();
+  checkout.confirm.mockResolvedValueOnce({ type: 'error', error: { code: null, message: 'Unable to confirm this session' } });
+  await click(pay);
+  await vi.waitFor(() => expect(capture).toHaveBeenCalledOnce());
+  const event = capture.mock.calls[0][0];
+  expect(event.tags).toMatchObject({ stripe_code: 'none', stripe_step: 'confirm', priority: 'diagnostic' });
+  expect(event.exception.values[0].value).toBe('Unable to confirm this session');
+});
+
+it('captures unexplained payment failures and message-only responses, but skips local validation', async () => {
+  await open();
+  const name = find('input[name=name]');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(name, '  ');
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    submit();
+  });
+  expect(checkout.confirm).not.toHaveBeenCalled();
+  expect(capture).not.toHaveBeenCalled();
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(name, 'Ana');
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  for (const error of [
+    { code: 'paymentFailed', paymentFailed: { declineCode: null }, request_id: 'req_demo', message: 'Cannot process' },
+    { code: 'paymentFailed' }, { message: 'Unable to confirm' },
+  ]) {
+    checkout.confirm.mockResolvedValueOnce({ type: 'error', error });
+    await click(pay);
+  }
+  await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(3));
+  const events = capture.mock.calls.map(([event]) => event);
+  expect(events.map(event => event.tags.stripe_code)).toEqual(['paymentFailed', 'paymentFailed', 'none']);
+  expect(events[0].tags.stripe_request_id).toBe('req_demo');
+  expect(events[2].exception.values[0].value).toBe('Unable to confirm');
+  for (const event of events) expect(event.tags).toMatchObject({
+    cause: 'stripe-confirm', stripe_step: 'confirm', priority: 'diagnostic', order_id: first.orderId,
+  });
+  reportBuyerError('javascript', new Error('Unrelated'));
+  expect(capture.mock.calls.at(-1)[0].tags).not.toHaveProperty('payment_attempt');
+  reportBuyerError('render', new Error('Unrelated after displaying the error'));
+  expect(capture.mock.calls.at(-1)[0].tags).not.toHaveProperty('payment_attempt');
+});
+
+it.each(['returned_error', 'thrown'])('links a React commit failure while displaying a Stripe error (%s) to its submit', async outcome => {
+  const confirmation = Promise.withResolvers();
+  checkout.livemode = true;
+  checkout.confirm.mockReturnValueOnce(confirmation.promise);
+  await act(async () => root.render(createElement(ErrorBoundary, {
+    onError: (error, info) => reportBuyerError('render', error, info),
+  }, createElement(MemoryRouter, null, createElement(CheckoutView, {
+    view, via: 'path', initialBuyer: { name: 'Ana', email: 'ana@example.com' },
+  })))));
+  await act(async () => vi.advanceTimersByTimeAsync(300));
+  await click(pay);
+  // Fail the actual commit that inserts the error alert, after Stripe settles.
+  const insert = vi.spyOn(find('form'), 'insertBefore').mockImplementationOnce(() => {
+    throw new DOMException("Failed to execute 'insertBefore' on 'Node'", 'NotFoundError');
+  });
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    await act(async () => {
+      if (outcome === 'thrown') confirmation.reject(new TypeError('Failed to fetch'));
+      else confirmation.resolve({ type: 'error', error: { type: 'api_error', message: 'Cannot confirm' } });
+    });
+  } finally {
+    insert.mockRestore();
+    log.mockRestore();
+  }
+  await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(2));
+  const [stripe, render] = capture.mock.calls.map(([event]) => event);
+  expect(stripe.tags.cause).toBe('stripe-confirm');
+  expect(stripe.tags.payment_attempt).toBeTruthy();
+  expect(render.tags).toMatchObject({
+    cause: 'render', dom_operation: 'insertBefore', order_id: first.orderId,
+    payment_attempt: stripe.tags.payment_attempt, payment_step: outcome, stripe_mode: 'live', pay_label_dom: 'plain',
+  });
+  expect(render.breadcrumbs.slice(-3).map(item => item.message)).toEqual(['error.stripe-confirm', 'payment.' + outcome, 'error.render']);
+  reportBuyerError('render', new Error('Unrelated render'));
+  expect(capture.mock.calls.at(-1)[0].tags).not.toHaveProperty('payment_attempt');
+});
+
+it('keeps a late failure separate from a new payment even on the same page', async () => {
+  await open();
+  const pending = Promise.withResolvers();
+  checkout.confirm.mockReturnValueOnce(pending.promise);
+  await click(pay);
+  const next = Promise.withResolvers();
+  checkout.confirm.mockReturnValueOnce(next.promise);
+  const orderId = 'b'.repeat(32);
+  checkout.email = 'ana@example.com';
+  await act(async () => root.render(createElement(SessionPayment, { ...first, orderId, sessionId: 'cs_test_2', totalLabel: '$27' })));
+  await click(pay);
+  await act(async () => pending.reject(new Error('First failure')));
+  reportBuyerError('render', new Error('Second render'));
+  await act(async () => next.reject(new Error('Second failure')));
+  await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(3));
+  const [late, render, second] = capture.mock.calls.map(([event]) => event);
+  expect(late.tags.order_id).toBe(first.orderId);
+  expect(late.tags.payment_attempt).not.toBe(second.tags.payment_attempt);
+  expect(render.tags).toMatchObject({ order_id: orderId, payment_attempt: second.tags.payment_attempt, payment_step: 'confirm' });
+  expect(render.breadcrumbs.slice(-2).map(item => item.message)).toEqual(['payment.confirm', 'error.render']);
+  expect(late.breadcrumbs.slice(-3).map(item => item.message)).toEqual(['payment.update_name', 'payment.confirm', 'error.stripe-confirm']);
+});
+
+it.each(['stripe-load', 'stripe-element', 'stripe-total'])('reports %s once when payment is blocked before submit', async cause => {
+  if (cause === 'stripe-load') loadFailure = new Error('Session unavailable');
+  if (cause === 'stripe-element') elementFailure = new Error('Element unavailable');
+  if (cause === 'stripe-total') Object.assign(checkout, session(1));
+  await open();
+  expect(find(pay).disabled).toBe(true);
+  await vi.waitFor(() => expect(capture).toHaveBeenCalledOnce());
+  expect(capture.mock.calls[0][0].tags).toMatchObject({ cause, priority: 'blocking', order_id: first.orderId });
+  expect(checkout.confirm).not.toHaveBeenCalled();
+});
+
+it('reports a changed amount after updating the name and prevents confirmation', async () => {
+  await open();
+  checkout.updateIndividualName.mockResolvedValueOnce({ type: 'success', session: session(1) });
+  await click(pay);
+  expect(checkout.confirm).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(capture).toHaveBeenCalledOnce());
+  expect(capture.mock.calls[0][0].tags).toMatchObject({ cause: 'stripe-total', payment_step: 'update_name', order_id: first.orderId });
+});
+
+it('shows a localized fallback and keeps the Stripe request reference when the message is missing', async () => {
+  await open();
+  checkout.confirm.mockResolvedValueOnce({ type: 'error', error: {
+    type: 'api_error', request_log_url: 'https://dashboard.stripe.com/test/logs/req_test123?t=secret',
+  } });
+  await click(pay);
+  expect(find('form [role="alert"]')?.textContent).toContain(checkoutConfig(view).confirmError);
+  expect(find(pay).disabled).toBe(false);
+  expect(checkout.confirm).toHaveBeenCalledOnce();
+  await vi.waitFor(() => expect(capture).toHaveBeenCalledOnce());
+  const event = capture.mock.calls[0][0];
+  expect(event.extra.stripe_request_id).toBe('req_test123');
+  expect(event.tags.stripe_request_id).toBe('req_test123');
+  expect(JSON.stringify(event)).not.toMatch(/dashboard\.stripe|secret/);
+  expect(event.fingerprint).not.toContain('req_test123');
+});
+
+it('keeps the form mounted when a translator replaces the payment label before and during confirmation', async () => {
+  await open();
+  const button = find(pay);
+  const field = find('#stripe-field');
+  const initial = button.textContent;
+  const confirmation = Promise.withResolvers();
+  checkout.confirm.mockReturnValueOnce(confirmation.promise);
+  translateButton(button);
+  await click(pay);
+  expect(button.disabled).toBe(true);
+  expect(button.textContent).toBe(checkoutConfig(view).processing);
+  expect(button.querySelector('.animate-spin')).toBeTruthy();
+  translateButton(button);
+  await act(async () => { confirmation.reject(new TypeError('Failed to fetch')); });
+  expect(find(pay)).toBe(button);
+  expect(button.disabled).toBe(false);
+  expect(button.textContent).toBe(initial);
+  expect(find('#stripe-field')).toBe(field);
+  expect(checkout.confirm).toHaveBeenCalledOnce();
+  await vi.waitFor(() => expect(capture).toHaveBeenCalledOnce());
+  const event = capture.mock.calls[0][0];
+  expect(event.tags).toMatchObject({ cause: 'stripe-confirm', pay_label_dom: 'wrapped', order_id: first.orderId });
+  expect(JSON.stringify(event)).not.toContain('Translated label');
+  await click(pay);
+  expect(checkout.confirm).toHaveBeenCalledTimes(2);
+});
+
+it('keeps a translated payment label in sync when extras change the total', async () => {
+  await open();
+  const button = find(pay);
+  const added = Promise.withResolvers();
+  update.mockReturnValueOnce(added.promise);
+  translateButton(button);
+  await click(extra);
+  expect(button.textContent).toContain('36.00');
+  expect(button.disabled).toBe(true);
+  await act(async () => { added.resolve({ total: 3600, currency: 'USD' }); });
+  expect(find(pay)).toBe(button);
+  expect(button.disabled).toBe(false);
+  expect(checkout.confirm).not.toHaveBeenCalled();
+});
+
+it('adds and removes an extra after a translator replaces the action text', async () => {
+  await open();
+  const field = find('#stripe-field');
+  const button = find(extra);
+  const copy = checkoutConfig(view);
+  for (const selected of [true, false]) {
+    translateButton(button);
+    await click(extra);
+    expect(find(extra)).toBe(button);
+    expect(button.getAttribute('aria-pressed')).toBe(String(selected));
+    expect(button.textContent).toBe(selected ? copy.added : copy.add);
+    expect(find(pay).textContent).toContain(selected ? '36.00' : '27.00');
+    expect(find('#stripe-field')).toBe(field);
+  }
+  expect(checkout.confirm).not.toHaveBeenCalled();
 });

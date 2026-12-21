@@ -1,3 +1,4 @@
+import { PANEL_LOCALE } from '../../shared/sale-format.js';
 import { incomeSubtotal } from '../../shared/profitability.js';
 import { ConvexError } from 'convex/values';
 import business from '@/config/businessData.json';
@@ -57,7 +58,7 @@ export function fromMinor(amount, currency) {
 
 // The panel is in Spanish: every number and date it shows is written in this one locale, and
 // nobody else in the panel calls Intl. Amounts keep their own formatter (formatMoney).
-export const PANEL_LOCALE = 'es-AR';
+export { PANEL_LOCALE, formatCountry, formatPlatform, platformLabels } from '../../shared/sale-format.js';
 
 // Each formatter is built the first time it is used: a page that only imports this module (the
 // public quiz reads errorText from it) creates none.
@@ -74,7 +75,6 @@ const formats = {
   date: dateFormat({ dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23', timeZone: business.timeZone }),
   clock: dateFormat({ timeZone: business.timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),
   day: dateFormat({ day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }),
-  country: lazy(() => new Intl.DisplayNames(PANEL_LOCALE, { type: 'region' })),
   weekday: dateFormat({ weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }),
 };
 
@@ -103,9 +103,6 @@ export const formatDay = day => formats.day().format(dayDate(day));
 // The same day without the year and with its weekday, for the tooltip of a daily chart.
 export const formatWeekday = day => formats.weekday().format(dayDate(day));
 
-// The name of a country from its ISO code: MX is México.
-export const formatCountry = code => formats.country().of(code);
-
 // Server validation messages are written for people; anything else gets the fallback.
 export function errorText(error, fallback = 'No se pudo completar la acción. Volvé a intentar.') {
   return error instanceof ConvexError && typeof error.data === 'string' ? error.data : fallback;
@@ -114,13 +111,3 @@ export function errorText(error, fallback = 'No se pudo completar la acción. Vo
 export const STATUS_LABELS = { pending: 'Pendiente', paid: 'Pagado', expired: 'Vencido', refunded: 'Reembolsado', failed: 'Rechazado', needs_review: 'Revisar cobro' };
 export const EMAIL_LABELS = { pending: 'Email de entrega en cola', sent: 'Email de entrega enviado', failed: 'El email de entrega falló', skipped: 'Email de entrega no enviado' };
 export const EMAIL_ERRORS = { not_configured: 'falta configurar Resend', no_recipient: 'sin email del comprador', status_changed: 'la compra cambió de estado' };
-
-export const platformLabels = {
-  devices: { mobile: 'Celular', desktop: 'Computadora', tablet: 'Tablet' },
-  systems: { ios: 'iPhone', ipados: 'iPad', android: 'Android', windows: 'Windows', macos: 'macOS', chromeos: 'ChromeOS', linux: 'Linux', other: 'Otro' },
-  browsers: { facebook: 'Facebook', instagram: 'Instagram', chrome: 'Chrome', safari: 'Safari', edge: 'Edge', firefox: 'Firefox', other: 'Otro' },
-};
-
-export function formatPlatform({ operatingSystem, browser }) {
-  return [platformLabels.systems[operatingSystem], platformLabels.browsers[browser]].filter(Boolean).join(' · ') || 'Sin identificar';
-}

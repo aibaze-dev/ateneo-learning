@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { buyerStep, reportBuyerError } from '@/lib/sentry.js';
 import { Gift, LoaderCircle, PartyPopper, RotateCw, Sparkle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ErrorAlert } from '@/components/Field.jsx';
@@ -30,7 +31,9 @@ function useWheel({ offer, won = false, onSpin, onWon, onBusyChange }) {
   async function spin() {
     if (busy || won) return;
     setBusy(true); setError(''); onBusyChange?.(true);
-    try { await onSpin(); } catch {
+    const trace = buyerStep('offer.spin');
+    try { await onSpin(); } catch (error) {
+      reportBuyerError('postpurchase-spin', error, { trace });
       setBusy(false); setError(copy.error); onBusyChange?.(false);
       return;
     }

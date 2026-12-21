@@ -57,3 +57,15 @@ export const session = safeStorage(browserStorage.session);
 export const local = safeStorage(browserStorage.local);
 // The tab's storage, or this page's memory where it cannot be used.
 export const sessionOrMemory = safeStorage(browserStorage.session, { memory: true });
+
+// Presence and error reports share a random ID for this tab and market only.
+export function presenceSessionId(subdomain) {
+  const key = storageKeys.presence(subdomain);
+  const stored = sessionOrMemory.get(key);
+  if (/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(stored)) return stored;
+  let id;
+  try { id = globalThis.crypto?.randomUUID?.(); }
+  catch { return; } // Keep reporting even if this browser cannot identify the tab.
+  if (id) sessionOrMemory.set(key, id);
+  return id;
+}

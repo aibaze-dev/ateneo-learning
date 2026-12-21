@@ -99,10 +99,10 @@ export default function PostPurchaseOfferCard({ offer, currency, money = amount 
     <ErrorAlert>{error}</ErrorAlert>
     <Button type="button" size="lg" className={intro || won ? 'wheel-action offer-buy-pulse' : 'h-auto min-h-12 w-full py-3 text-base whitespace-normal'} onClick={onAccept} disabled={busy || !canPurchase}>
       {busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}
-      {busy ? labels.preparing : intro ? <span className="offer-intro-cta">
+      {busy ? <span>{labels.preparing}</span> : intro ? <span className="offer-intro-cta">
         <span>{ctaText}<ArrowRight aria-hidden="true" /></span>
         {options.showPaymentNote && <small>{quizCopy(null, offer.content?.language).paymentNote}</small>}
-      </span> : <>{ctaText}<ArrowRight aria-hidden="true" /></>}
+      </span> : <><span>{ctaText}</span><ArrowRight aria-hidden="true" /></>}
     </Button>
     <Button type="button" variant="ghost" className="h-auto min-h-11 w-full whitespace-normal" onClick={onDecline} disabled={busy || !onDecline}>{copy.declineText || defaults.declineText}</Button>
     {options.showTrust && <p className="flex flex-wrap justify-center gap-4 text-xs text-muted-foreground"><span className="inline-flex items-center gap-1"><Zap className="size-3.5" aria-hidden="true" />{labels.access}</span><span className="inline-flex items-center gap-1"><LockKeyhole className="size-3.5" aria-hidden="true" />{labels.secure}</span></p>}

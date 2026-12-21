@@ -17,9 +17,11 @@ describe('post-purchase offer', () => {
     await expect(startPost(t, 'cs_test_1')).rejects.toThrow();
     await sendWebhook(t, paidSession('cs_test_1', 2700));
 
-    expect(await startPost(t, 'cs_test_1')).toMatchObject({ clientSecret: 'secret_2', sessionId: 'cs_test_2' });
+    const payment = await startPost(t, 'cs_test_1');
+    expect(payment).toMatchObject({ clientSecret: 'secret_2', sessionId: 'cs_test_2' });
     expect(stripe.requests[1].body['line_items[0][price_data][unit_amount]']).toBe('4700');
     const [parent, child] = await rows(t, 'orders');
+    expect(payment.orderId).toBe(child._id);
     expect(child).toMatchObject({ parentOrderId: parent._id, status: 'pending', total: 4700 });
     expect(child.items.map(item => item.role)).toEqual(['post_purchase']);
     expect((await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_2' })).deliveries).toEqual([]);

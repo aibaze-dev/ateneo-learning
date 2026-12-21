@@ -35,7 +35,8 @@ export function CustomFrame({ monitor = false, version, html, language, price, c
       const detail = landingError(event.data, version);
       if (!detail) return;
       budget.current--;
-      reportBuyerError('landing-' + event.data.kind, null, detail);
+      const { name, message } = event.data;
+      reportBuyerError('landing-' + event.data.kind, { name, message }, detail);
     };
     window.addEventListener('message', listen);
     return () => window.removeEventListener('message', listen);

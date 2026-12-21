@@ -9,7 +9,7 @@ const PANEL_COPY = { errorTitle: 'No pudimos cargar esta pantalla', errorText: '
 export default class ErrorBoundary extends Component {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
-  componentDidCatch(error) { this.props.onError?.(error); }
+  componentDidCatch(error, info) { this.props.onError?.(error, info); }
   render() {
     if (!this.state.failed) return this.props.children;
     const copy = this.props.copy ?? PANEL_COPY;

@@ -1,4 +1,4 @@
-import { reportBuyerError } from '@/lib/sentry.js';
+import { buyerStep, reportBuyerError } from '@/lib/sentry.js';
 import './checkout.css';
 import { defaultTexts } from '../../shared/locales/index.js';
 import { recoveryCopy, popupOptions, postLabels, backPopupConfig, offerProductText, purchaseText } from '../../shared/purchase-copy.js';
@@ -191,7 +191,8 @@ export function CheckoutView({ view, via, cartReturn, initialBuyer, preview = fa
               setSelected(next);
               if (preview) onPreviewExtras?.(next);
             }}>
-            {on ? <Check className="size-4" aria-hidden="true" /> : <Plus className="size-4" aria-hidden="true" />}{on ? copy.added : copy.add}
+            {on ? <Check className="size-4" aria-hidden="true" /> : <Plus className="size-4" aria-hidden="true" />}
+            <span>{on ? copy.added : copy.add}</span>
           </button>
         </div>
       </article>;
@@ -302,17 +303,24 @@ export function DownsellOffer({ view, via, cartReturn }) {
   async function pay(final, fresh = false) {
     if (busy) return;
     setBusy(true); setError('');
+    const trace = buyerStep('session.start');
     if (fresh) setPayment(null);
-    const charged = charge(final ? downsell.finalPrice : downsell.price);
-    const attempt = await attemptFor(final ? 'final' : 'downsell', fresh, cartReturn?.token, view.subdomain, charged.currency);
+    let attempt;
     try {
+      const charged = charge(final ? downsell.finalPrice : downsell.price);
+      attempt = await attemptFor(final ? 'final' : 'downsell', fresh, cartReturn?.token, view.subdomain, charged.currency);
       const result = await startCart(start, attempt, { subdomain: view.subdomain, upsellProductIds: [], ...attemptArgs(attempt), via, downsell: true, finalDownsell: final, elements: true, origin, currency: charged.currency, ...detectPlatform(), ...countryArgs(), ...metaArgs(view.store), ...(cartReturn ? { returnToken: cartReturn.token } : {
         landingBriefId: state?.landingBriefId, ...attributionArgs(view.subdomain),
         ...(origin === 'quiz' ? { quizToken: readQuizToken(view.subdomain) } : {}),
       }) });
       trackInitiateCheckout(store.metaPixelIds, store.id, pixelAmount(result.total, result.currency));
+      buyerStep('session.ready', { trace, orderId: result.orderId });
       setPayment(result);
-    } catch (failure) { reportBuyerError('offer-session', failure); attempt.failed = true; setError(postLabels(view.content, view.store?.language).startError); }
+    } catch (failure) {
+      reportBuyerError('offer-session', failure, { trace });
+      if (attempt) attempt.failed = true;
+      setError(postLabels(view.content, view.store?.language).startError);
+    }
     finally { setBusy(false); }
   }
 
@@ -372,7 +380,8 @@ export function DownsellOfferView({ view, initialFinal = false, restored = false
   const current = charge(price);
   const discounted = lowersCharge(charge(offer.main.price), current);
   const canImprove = !useFinal && lowersCharge(current, charge(downsell.finalPrice));
-  const canPay = settled && !busy && (preview || Boolean(stripeKey));
+  const preparing = busy || !settled;
+  const canPay = !preparing && (preview || Boolean(stripeKey));
   const main = offerProductText(offer.main);
   const cover = offer.main.coverUrl !== failedCover && offer.main.coverUrl;
   const coverImage = cover && <img src={cover} alt="" onError={() => setFailedCover(cover)} />;
@@ -430,7 +439,7 @@ export function DownsellOfferView({ view, initialFinal = false, restored = false
       {preview ? <CheckoutPaymentPreview copy={checkout} session totalLabel={totalLabel(price)} onPay={onPreviewPay && (() => onPreviewPay(price))} />
         : <SessionPayment metaCapi={store.metaCapi} pixelIds={store.metaPixelIds} flow={store.id} copy={checkout}
             accentColor={view.content?.style?.accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret}
-            sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={() => onPay(useFinal, true)}
+            orderId={payment.orderId} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={() => onPay(useFinal, true)}
             total={current.total} currency={current.currency} totalLabel={totalLabel(price)} askContact initialBuyer={initialBuyer} />}
     </main> : <main className="offer-dialog main-invitation" aria-label={copy.pageTitle}>
       <div className="offer-intro">
@@ -463,8 +472,9 @@ export function DownsellOfferView({ view, initialFinal = false, restored = false
             {!preview && !stripeKey && <Alert><AlertDescription>{checkout.unavailable}</AlertDescription></Alert>}
             {error && <div ref={failure} tabIndex={-1}><ErrorAlert>{error}</ErrorAlert></div>}
             <Button type="button" className="wheel-action" onClick={() => accept(useFinal)} disabled={!canPay}>
-              {busy || !settled ? <><LoaderCircle className="animate-spin" aria-hidden="true" />{labels.preparing}</> :
-                <>{discounted ? copy.cta : checkout.renew}<ArrowRight aria-hidden="true" /></>}
+              {preparing && <LoaderCircle className="animate-spin" aria-hidden="true" />}
+              <span>{preparing ? labels.preparing : discounted ? copy.cta : checkout.renew}</span>
+              {!preparing && <ArrowRight aria-hidden="true" />}
             </Button>
             {checkout.showTrust && <p className="main-trust">
               <span><LockKeyhole aria-hidden="true" />{checkout.secure}</span>

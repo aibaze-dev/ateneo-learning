@@ -1,4 +1,4 @@
-import { reportBuyerError } from '@/lib/sentry.js';
+import { buyerStep, reportBuyerError } from '@/lib/sentry.js';
 import { postLabels } from '../../shared/purchase-copy.js';
 import PostPurchaseWheel from './PostPurchaseWheel.jsx';
 import { checkoutConfig } from '../../shared/checkout-copy.js';
@@ -44,7 +44,10 @@ export default function PostPurchaseModal({ offer, pixelIds, flow, sessionId, vi
   live.current = { funnel, open, offer, spinning };
 
   function setFunnel(next) { setFunnelState(next); funnelStore.write(sessionId, next); }
-  function show(next, how) { setPayment(null); setError(''); onModal(next, how); }
+  function show(next, how) {
+    if (!next.open) buyerStep('session.closed');
+    setPayment(null); setError(''); onModal(next, how);
+  }
   const dismiss = () => { setWon(false); show({ open: false, stage, pay: false }, { won }); };
 
   // Coming back to the tab (once) or the mouse leaving the page (twice) reopens the modal on the
@@ -82,21 +85,27 @@ export default function PostPurchaseModal({ offer, pixelIds, flow, sessionId, vi
     if (starting.current || !canPurchase) return;
     starting.current = true;
     setBusy(true); setError('');
+    const trace = buyerStep('session.start');
     // One attempt per step: retrying the same step reuses its order and Stripe session.
     let attempt = attempts.current.get(stage);
     // A step reopened after its session ran out starts a new order instead of showing it expired.
     if (attempt && sessionEnded(attempt.expiresAt)) attempt = null;
-    if (!attempt) { attempt = { id: crypto.randomUUID(), failed: false }; attempts.current.set(stage, attempt); }
     try {
+      if (!attempt) { attempt = { id: crypto.randomUUID(), failed: false }; attempts.current.set(stage, attempt); }
       const result = await start({
         parentSessionId: sessionId, ...metaArgs(offer), attemptId: attempt.id, ...detectPlatform(), via, elements: true,
         ...(stage !== 'offer' ? { downsell: true } : {}), ...(stage === 'final' ? { finalDownsell: true } : {}),
         ...(fromEmail ? { fromEmail: true } : {}), ...(attempt.failed ? { retry: true } : {}),
       });
       attempt.expiresAt = result.expiresAt;
+      buyerStep('session.ready', { trace, orderId: result.orderId });
       setPayment({ stage, ...result });
       trackInitiateCheckout(pixelIds, flow, pixelAmount(result.total, result.currency, true));
-    } catch (failure) { reportBuyerError('postpurchase-session', failure); attempt.failed = true; setError(labels.startError); }
+    } catch (failure) {
+      reportBuyerError('postpurchase-session', failure, { trace });
+      if (attempt) attempt.failed = true;
+      setError(labels.startError);
+    }
     finally { starting.current = false; setBusy(false); }
   }
 
@@ -114,7 +123,7 @@ export default function PostPurchaseModal({ offer, pixelIds, flow, sessionId, vi
         onAccept={accept} onDecline={dismiss} Title={DialogTitle} Description={DialogDescription}
         payment={payment?.stage === stage ? <>
           {fromEmail && offer.buyer && <p className="text-sm break-words" data-clarity-mask="true">{[offer.buyer.name, offer.buyer.email].filter(Boolean).join(' · ')}</p>}
-          <SessionPayment metaCapi={offer.metaCapi} pixelIds={pixelIds} flow={flow} copy={checkoutConfig({ content: offer.content, store: { language: offer.content?.language || undefined } })} accentColor={accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={renew} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} onPayingChange={setPaying} />
+          <SessionPayment metaCapi={offer.metaCapi} pixelIds={pixelIds} flow={flow} copy={checkoutConfig({ content: offer.content, store: { language: offer.content?.language || undefined } })} accentColor={accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret} orderId={payment.orderId} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={renew} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} onPayingChange={setPaying} />
         </> : null} />}
     </DialogContent>
   </Dialog>;

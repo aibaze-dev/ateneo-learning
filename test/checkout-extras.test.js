@@ -91,6 +91,7 @@ it('reopens an edited order without replaying the creation key with different pr
   const { t, stripe, attemptId, ids, sessionId, change } = await checkout();
   await change([ids.upsellA]);
   const resumed = await startCheckout(t, { attemptId, elements: true, retry: true });
+  expect(resumed.orderId).toBe((await rows(t, 'orders'))[0]._id);
   expect(resumed).toMatchObject({ sessionId, clientSecret: 'secret_1', total: 3600, upsellProductIds: [ids.upsellA] });
   expect(stripe.requests.at(-1)).toMatchObject({ method: 'GET', url: `https://api.stripe.com/v1/checkout/sessions/${sessionId}` });
   expect(await rows(t, 'orders')).toHaveLength(1);

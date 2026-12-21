@@ -3,6 +3,8 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { translateButton } from './translate-button.js';
+import PostPurchaseOfferCard from '../src/storefront/PostPurchaseOfferCard.jsx';
 import { shownCheckout } from '../shared/checkout-content.js';
 import { mainDiscountPrices } from '../shared/post-purchase.js';
 import { backPopupConfig, postLabels, recoveryCopy } from '../shared/purchase-copy.js';
@@ -175,4 +177,27 @@ it('keeps an accepted payment summary on its own tier when a later discount appe
   await render(screen(true));
   expect(find('.checkout-pay').textContent).toContain('$16.00 USD');
   expect(find('main').textContent).toContain(copy.pageSubtitle);
+});
+
+it.each(['main', 'post-purchase'])('keeps the translated %s discount action usable while preparing and retrying', async kind => {
+  const offer = { name: 'Recetas', price: 2700, downsellPrice: 1890, downsellPercent: 30, content: { language: 'es' } };
+  const accept = vi.fn();
+  const show = busy => render(kind === 'main'
+    ? createElement(DownsellOfferView, { view, busy, onPay: accept })
+    : createElement(PostPurchaseOfferCard, { offer, currency: 'USD', stage: 'downsell', won: true, busy, canPurchase: true, onAccept: accept }));
+  await show(false);
+  const selector = '.offer-actions button';
+  const button = find(selector);
+  const initial = button.textContent;
+  translateButton(button);
+  await click(selector);
+  expect(accept).toHaveBeenCalledOnce();
+  await show(true);
+  expect(button.disabled).toBe(true);
+  expect(button.textContent).toBe(postLabels(view.content, 'es').preparing);
+  translateButton(button);
+  await show(false);
+  expect(find(selector)).toBe(button);
+  expect(button.disabled).toBe(false);
+  expect(button.textContent).toBe(initial);
 });

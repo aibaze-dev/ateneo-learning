@@ -1,4 +1,4 @@
-import { reportBuyerError } from '@/lib/sentry.js';
+import { buyerStep, reportBuyerError } from '@/lib/sentry.js';
 import { lazyScreen } from '@/lib/stale-build.js';
 import { Suspense, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
@@ -16,7 +16,7 @@ import { VisitorRatesProvider } from './visitor-prices.js';
 import { attributionArgs, captureAttribution } from './attribution.js';
 import { oldCustomRedirect, oldThanksRedirect } from './store-paths.js';
 import { POST_PURCHASE_PATH, UNSUBSCRIBE_PATH } from '../../shared/post-purchase.js';
-import { useStoreDocument } from './useStoreDocument.js';
+import { useStoreDocument, useStoreTranslation } from './useStoreDocument.js';
 
 const quizModule = () => import('./Quiz.jsx');
 const Quiz = lazyScreen(quizModule);
@@ -100,7 +100,9 @@ function LandingRoutes({ subdomain, via }) {
 // `via` records whether the visit came through the subdomain or the /l/<subdomain> path,
 // so the server sends the buyer back to the same address after paying.
 export default function Storefront({ subdomain, via }) {
+  useStoreTranslation();
   const location = useLocation();
+  useEffect(() => { buyerStep(); }, [location.pathname]);
   const redirect = emailRedirect(location);
   if (redirect) return <Navigate {...redirect} replace />;
   // Read while rendering: the quiz and the checkout navigate to addresses without the
@@ -108,7 +110,7 @@ export default function Storefront({ subdomain, via }) {
   captureAttribution(subdomain);
   // A store that fails to load has no language to read: the visitor's browser picks one.
   // The day's exchange rates are asked once here: every page prices with the same ones.
-  return <ErrorBoundary onError={error => reportBuyerError('render', error)} copy={storefrontCopy(browserLanguage())}><Suspense fallback={<StorefrontStatus subdomain={subdomain} />}><VisitorRatesProvider><Routes>
+  return <ErrorBoundary onError={(error, info) => reportBuyerError('render', error, info)} copy={storefrontCopy(browserLanguage())}><Suspense fallback={<StorefrontStatus subdomain={subdomain} />}><VisitorRatesProvider><Routes>
     <Route path={POST_PURCHASE_PATH} element={<ThankYou via={via} subdomain={subdomain} />} />
     <Route path="gracias" element={<Navigate to={oldThanksRedirect(location)} replace />} />
     <Route path={UNSUBSCRIBE_PATH} element={<UnsubscribePage />} />

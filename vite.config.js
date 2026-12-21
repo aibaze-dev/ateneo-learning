@@ -27,6 +27,7 @@ export default defineConfig({
     sourcemaps: { delete: true },
     release: { create: false, finalize: false },
   })],
-  build: { sourcemap: uploadMaps ? 'hidden' : false },
+  // React derives componentStack from runtime names, outside source-map processing.
+  build: { sourcemap: uploadMaps ? 'hidden' : false, rolldownOptions: { output: { keepNames: true } } },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
 });
