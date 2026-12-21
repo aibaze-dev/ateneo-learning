@@ -1,6 +1,6 @@
-import { reportBuyerError } from '@/lib/sentry.js';
+import { buyerStep, reportBuyerError } from '@/lib/sentry.js';
 import { CHECKOUT_DEFAULTS, PAYMENT_PREVIEW_LABELS, checkoutConfig, checkoutText } from '../../shared/checkout-copy.js';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAction, useMutation, useQuery } from 'convex/react';
 import { CheckoutElementsProvider, PaymentElement, useCheckoutElements } from '@stripe/react-stripe-js/checkout';
 import { loadStripe } from '@stripe/stripe-js/pure';
@@ -25,10 +25,11 @@ import { purchaseTheme } from '../../shared/purchase-theme.js';
 export const stripeKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY;
 // Stripe.js is only loaded when a payment form is actually shown.
 const stripeInstances = new Map();
-const stripeFor = locale => {
+const stripeFor = (locale, orderId) => {
   if (!stripeInstances.has(locale)) {
+    const trace = buyerStep('stripe.loading', { orderId });
     const stripe = loadStripe(stripeKey, { locale });
-    stripe.catch(error => reportBuyerError('stripe-sdk', error));
+    stripe.catch(error => reportBuyerError('stripe-sdk', error, { trace }));
     stripeInstances.set(locale, stripe);
   }
   return stripeInstances.get(locale);
@@ -130,7 +131,7 @@ const PAYMENT_ELEMENT_OPTIONS = { layout: 'tabs', wallets: { link: 'never' }, fi
 
 // Keep the same Stripe iframe while the server replaces the cart. Serialize updates and
 // pick up the latest selection after each response, even if the buyer toggled back.
-function useCartSync(checkout, sessionId, cart) {
+function useCartSync(checkout, sessionId, orderId, cart) {
   const update = useAction(api.checkout.updateExtras);
   const [synced, setSynced] = useState(cart?.initialSelection);
   const inFlight = useRef(false);
@@ -142,6 +143,7 @@ function useCartSync(checkout, sessionId, cart) {
   useEffect(() => {
     if (!checkout || synced === selection || inFlight.current || failed === selection) return;
     // Strict Mode can replay the mount effect before React commits another render.
+    const trace = buyerStep('cart.sync', { orderId });
     inFlight.current = true;
     setSynced(null);
     setFailed(null);
@@ -153,37 +155,56 @@ function useCartSync(checkout, sessionId, cart) {
           return saved;
         });
         if (result.type !== 'success' || !saved || !matchesCheckout(result.session, saved)) {
-          throw new Error('Stripe could not refresh the checkout');
+          throw result.error ?? new Error('Stripe could not refresh the checkout');
         }
+        buyerStep('cart.synced', { trace });
         setSynced(selection);
       } catch (error) {
-        reportBuyerError('cart-sync', error);
+        reportBuyerError('cart-sync', error, { trace, orderId });
         setFailed(selection);
       } finally { inFlight.current = false; }
     }
     sync();
-  }, [checkout, sessionId, attemptId, selection, synced, failed, update]);
+  }, [checkout, sessionId, orderId, attemptId, selection, synced, failed, update]);
   return { pending, error, retry: () => setFailed(null) };
+}
+
+// Translators can replace a text node with markup. Keep both siblings mounted
+// so React never needs the original text node as an insertBefore anchor.
+function PayLabel({ copy, totalLabel, processing, loading = processing, labelRef }) {
+  return <>
+    <span hidden={!loading} aria-hidden="true"><LoaderCircle className={loading ? 'animate-spin' : undefined} /></span>
+    <span ref={labelRef}>{processing ? copy.processing : checkoutText(copy, 'pay', { importe: totalLabel })}</span>
+  </>;
 }
 
 // `total` and `currency` are what the page shows the buyer it charges: the session is only
 // confirmed when it charges exactly that.
-function PaymentForm({ sessionId, cart, extras, metaCapi, buyer, total, currency, totalLabel, onPayingChange, pixelIds, flow, payRef, copy = CHECKOUT_DEFAULTS }) {
+function PaymentForm({ sessionId, orderId, cart, extras, metaCapi, buyer, total, currency, totalLabel, onPayingChange, pixelIds, flow, payRef, copy = CHECKOUT_DEFAULTS }) {
   const state = useCheckoutElements();
-  const sync = useCartSync(state.type === 'success' ? state.checkout : null, sessionId, cart);
+  const sync = useCartSync(state.type === 'success' ? state.checkout : null, sessionId, orderId, cart);
   // Without buyer details (post-purchase) the email comes from the session; asked only if missing.
   const [email, setEmail] = useState('');
   const askEmail = !buyer && state.type === 'success' && !state.checkout.email;
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState(null);
+  useEffect(() => {
+    // A commit error can reach the boundary after passive effects have run.
+    if (failure?.trace) queueMicrotask(() => buyerStep('payment.displayed', { trace: failure.trace }));
+  }, [failure]);
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const changed = state.type === 'success' && !sync.pending && !matchesCheckout(state.checkout, { total, currency });
   const blocked = sync.pending || changed || loadError || state.type !== 'success' || !ready;
+  const elementTrace = useRef(null);
+  useLayoutEffect(() => {
+    elementTrace.current = buyerStep('element.mount', { orderId });
+  }, [orderId]);
   useEffect(() => {
-    if (state.type === 'error') reportBuyerError('stripe-load', new Error());
-    else if (loadError) reportBuyerError('stripe-element', new Error());
-  }, [state.type, loadError]);
+    if (state.type === 'error') reportBuyerError('stripe-load', state.error, { trace: elementTrace.current, orderId });
+    if (changed) reportBuyerError('stripe-total', new Error('Checkout amount or currency mismatch'), { orderId });
+  }, [state.type, state.error, orderId, changed]);
+  const labelRef = useRef(null);
   const submitting = useRef(false);
   const updateBrowser = useMutation(api.meta.updateBrowser);
   const refreshMeta = useRef(null);
@@ -196,27 +217,45 @@ function PaymentForm({ sessionId, cart, extras, metaCapi, buyer, total, currency
   async function submit(event) {
     event.preventDefault();
     if (submitting.current || blocked) return;
-    submitting.current = true; setBusy(true); onPayingChange(true); setError('');
+    submitting.current = true; setBusy(true); onPayingChange(true); setFailure(null);
+    const { livemode } = state.checkout;
+    const label = labelRef.current;
+    const labelDom = !label?.isConnected ? 'detached' : label.childElementCount ? 'wrapped' : 'plain';
+    const trace = buyerStep('payment.submit', { orderId, livemode, labelDom });
+    let step;
+    function advance(next) {
+      step = next;
+      buyerStep('payment.' + next, { trace });
+    }
     try {
+      advance('refresh_meta');
       refreshMeta.current?.();
-      const result = await confirmCheckout(state.checkout, buyer, { total, currency }, email, copy);
+      advance('prepare');
+      const result = await confirmCheckout(state.checkout, buyer, { total, currency }, email, copy, advance);
       if (result.type === 'error') {
-        if (['api_error', 'api_connection_error', 'authentication_error', 'invalid_request_error', 'rate_limit_error'].includes(result.error.type)) {
-          reportBuyerError('stripe-confirm', new Error());
+        if (result.localError === 'changed') {
+          reportBuyerError('stripe-total', new Error('Checkout amount or currency mismatch'), { trace, orderId });
+        } else if (!result.localError) {
+          reportBuyerError('stripe-confirm', result.error, { trace, step, livemode, orderId, returned: true });
         }
-        setError(result.error.message);
-      }
+        buyerStep('payment.returned_error', { trace });
+        const message = result.error?.message;
+        setFailure({ trace, message: typeof message === 'string' && message.trim() ? message : copy.confirmError });
+      } else buyerStep('payment.returned_success', { trace });
     } catch (error) {
-      reportBuyerError('stripe-confirm', error);
-      setError(copy.confirmError);
+      reportBuyerError('stripe-confirm', error, { trace, step, livemode, orderId });
+      buyerStep('payment.thrown', { trace });
+      setFailure({ trace, message: copy.confirmError });
     }
     finally { submitting.current = false; setBusy(false); onPayingChange(false); }
   }
-  return <form id="checkout-payment" onSubmit={submit} className="space-y-6" aria-busy={busy || (sync.pending && !sync.error)}>
+  const loading = busy || (sync.pending && !sync.error);
+  return <form id="checkout-payment" onSubmit={submit} className="space-y-6" aria-busy={loading}>
     <h2 className="flex items-center gap-3 text-2xl font-bold">{stepIcon(copy, CreditCard, buyer ? 2 : 0)}{copy.paymentTitle}</h2>
-    <ErrorAlert>{state.type === 'error' ? copy.loadError : error}</ErrorAlert>
+    <ErrorAlert>{state.type === 'error' ? copy.loadError : failure?.message}</ErrorAlert>
     {askEmail && <CheckoutEmail copy={copy} hint={copy.emailHint} value={email} disabled={busy} onChange={setEmail} />}
-    {state.type === 'success' && <PaymentElement options={PAYMENT_ELEMENT_OPTIONS} onChange={change => trackPaymentInfo(pixelIds, flow, total, currency, !buyer, change)} onReady={() => setReady(true)} onLoadError={() => setLoadError(true)} />}
+    {state.type === 'success' && <PaymentElement options={PAYMENT_ELEMENT_OPTIONS} onChange={change => trackPaymentInfo(pixelIds, flow, total, currency, !buyer, change)} onReady={() => { buyerStep('element.ready', { trace: elementTrace.current }); setReady(true); }}
+      onLoadError={event => { reportBuyerError('stripe-element', event?.error, { trace: elementTrace.current, orderId }); setLoadError(true); }} />}
     {loadError && <ErrorAlert>{copy.methodError}</ErrorAlert>}
     {!ready && state.type !== 'error' && !loadError && <p role="status" className="text-sm text-muted-foreground">{copy.loading}</p>}
     {extras}
@@ -225,7 +264,9 @@ function PaymentForm({ sessionId, cart, extras, metaCapi, buyer, total, currency
       <ErrorAlert>{copy.sessionError}</ErrorAlert>
       <Button type="button" variant="outline" onClick={sync.retry}>{copy.retry}</Button>
     </div>}
-    <Button ref={payRef} className="checkout-pay h-16 w-full text-lg" type="submit" disabled={busy || blocked}>{(busy || (sync.pending && !sync.error)) && <LoaderCircle className="animate-spin" aria-hidden="true" />}{busy ? copy.processing : checkoutText(copy, 'pay', { importe: totalLabel })}</Button>
+    <Button ref={payRef} className="checkout-pay h-16 w-full text-lg" type="submit" disabled={busy || blocked}>
+      <PayLabel copy={copy} totalLabel={totalLabel} processing={busy} loading={loading} labelRef={labelRef} />
+    </Button>
   </form>;
 }
 
@@ -249,26 +290,29 @@ export default function CheckoutPayment({ view, via, selected, extras, total, cu
     let ignore = false;
     setError('');
     const timer = setTimeout(async () => {
-      const previous = currentAttempt.current;
-      // Before a session exists, removing an unavailable extra must also drop the failed cart.
-      if (previous?.key !== key || (previous.failed && previous.selection !== selection)) {
-        const id = await returnAttempt(returnToken, view.subdomain, 'checkout', currency, Boolean(previous?.failed || previous?.renew));
-        if (ignore) return;
-        currentAttempt.current = { key, id, selection };
-      }
-      const attempt = currentAttempt.current;
-      // Reuse the pending request/session for this checkout, including retries and Strict Mode.
-      // After a failure the retry asks for a fresh Stripe key: Stripe replays cached errors.
-      attempt.promise ||= startCart(start, attempt, { subdomain: view.subdomain, via, upsellProductIds: JSON.parse(attempt.selection), attemptId: attempt.id, elements: true, origin, currency, ...detectPlatform(), ...countryArgs(), ...metaArgs(view.store), ...(returnToken ? { returnToken } : { ...attributionArgs(view.subdomain), quizToken, landingBriefId }), ...(attempt.failed ? { retry: true } : {}) }).catch(failure => { attempt.promise = null; attempt.failed = true; throw failure; });
-      attempt.promise.then(result => {
+      const trace = buyerStep('session.start');
+      try {
+        const previous = currentAttempt.current;
+        // Before a session exists, removing an unavailable extra must also drop the failed cart.
+        if (previous?.key !== key || (previous.failed && previous.selection !== selection)) {
+          const id = await returnAttempt(returnToken, view.subdomain, 'checkout', currency, Boolean(previous?.failed || previous?.renew));
+          if (ignore) return;
+          currentAttempt.current = { key, id, selection };
+        }
+        const attempt = currentAttempt.current;
+        // Reuse the pending request/session for this checkout, including retries and Strict Mode.
+        // After a failure the retry asks for a fresh Stripe key: Stripe replays cached errors.
+        attempt.promise ||= startCart(start, attempt, { subdomain: view.subdomain, via, upsellProductIds: JSON.parse(attempt.selection), attemptId: attempt.id, elements: true, origin, currency, ...detectPlatform(), ...countryArgs(), ...metaArgs(view.store), ...(returnToken ? { returnToken } : { ...attributionArgs(view.subdomain), quizToken, landingBriefId }), ...(attempt.failed ? { retry: true } : {}) }).catch(failure => { attempt.promise = null; attempt.failed = true; throw failure; });
+        const result = await attempt.promise;
         if (ignore) return;
         const initialSelection = result.upsellProductIds ? JSON.stringify([...result.upsellProductIds].sort()) : attempt.selection;
+        buyerStep('session.ready', { trace, orderId: result.orderId });
         setSession({ ...result, key, attemptId: attempt.id, initialSelection });
-      }, failure => {
+      } catch (failure) {
         if (ignore) return;
-        reportBuyerError('checkout-session', failure);
+        reportBuyerError('checkout-session', failure, { trace });
         setError(copy.sessionError);
-      });
+      }
     }, 250);
     return () => { ignore = true; clearTimeout(timer); };
   }, [key, session?.key, selection, view.subdomain, via, start, retry, origin, quizToken, copy.sessionError, pricesReady]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -281,11 +325,11 @@ export default function CheckoutPayment({ view, via, selected, extras, total, cu
   // A new attempt is a new order and a new Stripe session; the expired one stays expired.
   function renew() { currentAttempt.current = { renew: true }; setSession(null); setRetry(value => value + 1); }
   const setProcessing = value => { setPaying(value); onPayingChange(value); };
-  const stripe = stripeKey ? stripeFor(copy.paymentLocale) : null;
+  const stripe = stripeKey ? stripeFor(copy.paymentLocale, live?.orderId) : null;
   return <div className="space-y-9">
     <PersonalDetails buyer={buyer} setBuyer={setBuyer} disabled={paying} formId="checkout-payment" onBlur={saveDraft} copy={copy} />
     {ready && clock.ended && !paying ? <SessionExpired copy={copy} extras={extras} onRenew={renew} /> : ready ? <CheckoutElementsProvider key={`${session.clientSecret}:${copy.paymentLocale}`} stripe={stripe} options={{ clientSecret: session.clientSecret, elementsOptions: { appearance: stripeAppearance(view.content?.style?.accentColor) }, adaptivePricing: ADAPTIVE_PRICING }}>
-      <PaymentForm extras={extras} cart={{ selection, initialSelection: session.initialSelection, attemptId: session.attemptId }} sessionId={session.sessionId} metaCapi={view.store.metaCapi} copy={copy} total={total} currency={currency} buyer={buyer} totalLabel={totalLabel} onPayingChange={setProcessing} payRef={payRef} pixelIds={view.store.metaPixelIds} flow={view.store.id} />
+      <PaymentForm orderId={session.orderId} extras={extras} cart={{ selection, initialSelection: session.initialSelection, attemptId: session.attemptId }} sessionId={session.sessionId} metaCapi={view.store.metaCapi} copy={copy} total={total} currency={currency} buyer={buyer} totalLabel={totalLabel} onPayingChange={setProcessing} payRef={payRef} pixelIds={view.store.metaPixelIds} flow={view.store.id} />
     </CheckoutElementsProvider> : <div className="space-y-6">
       <h2 className="flex items-center gap-3 text-2xl font-bold">{stepIcon(copy, CreditCard, 2)}{copy.paymentTitle}</h2>
       <ErrorAlert>{error}</ErrorAlert>
@@ -301,7 +345,7 @@ export default function CheckoutPayment({ view, via, selected, extras, total, cu
 // `askContact` shows the personal details form; without it the session already knows the buyer.
 // With `sessionId`, `expiresAt` and `onRenew`, an expired session is replaced by a button that
 // asks the page for a new one.
-export function SessionPayment({ clientSecret, sessionId, metaCapi, expiresAt, onRenew, total, currency, totalLabel, askContact = false, initialBuyer, pixelIds, flow, onPayingChange = () => {}, copy = CHECKOUT_DEFAULTS, accentColor }) {
+export function SessionPayment({ clientSecret, sessionId, orderId, metaCapi, expiresAt, onRenew, total, currency, totalLabel, askContact = false, initialBuyer, pixelIds, flow, onPayingChange = () => {}, copy = CHECKOUT_DEFAULTS, accentColor }) {
   const [buyer, setBuyer] = useBuyer(initialBuyer);
   const [paying, setPayingState] = useState(false);
   const clock = useSessionClock(sessionId ? { sessionId, expiresAt } : null);
@@ -309,11 +353,11 @@ export function SessionPayment({ clientSecret, sessionId, metaCapi, expiresAt, o
   const saveDraft = useBuyerDraft(askContact ? sessionId : undefined, buyer);
   const ended = Boolean(onRenew) && clock.ended && !paying;
   const setPaying = value => { setPayingState(value); onPayingChange(value); };
-  const stripe = stripeKey ? stripeFor(copy.paymentLocale) : null;
+  const stripe = stripeKey ? stripeFor(copy.paymentLocale, orderId) : null;
   return <div className="space-y-8 rounded-xl border bg-card p-5 sm:p-6">
     {askContact && <PersonalDetails buyer={buyer} setBuyer={setBuyer} disabled={paying} formId="checkout-payment" onBlur={saveDraft} copy={copy} />}
     {ended ? <SessionExpired copy={copy} onRenew={onRenew} heading={false} /> : <CheckoutElementsProvider key={clientSecret} stripe={stripe} options={{ clientSecret, elementsOptions: { appearance: stripeAppearance(accentColor) }, adaptivePricing: ADAPTIVE_PRICING }}>
-      <PaymentForm sessionId={sessionId} metaCapi={metaCapi} copy={copy} total={total} currency={currency} buyer={askContact ? buyer : null} totalLabel={totalLabel} onPayingChange={setPaying} pixelIds={pixelIds} flow={flow} />
+      <PaymentForm orderId={orderId} sessionId={sessionId} metaCapi={metaCapi} copy={copy} total={total} currency={currency} buyer={askContact ? buyer : null} totalLabel={totalLabel} onPayingChange={setPaying} pixelIds={pixelIds} flow={flow} />
     </CheckoutElementsProvider>}
   </div>;
 }
@@ -336,7 +380,9 @@ export function CheckoutPaymentPreview({ copy, totalLabel, extras, state = 'read
         <div className="grid grid-cols-2 gap-3">{paymentLabels.slice(2, 4).map((label, index) => <Field key={label} label={label}>{ids => <Input {...ids} disabled placeholder={index === 0 ? paymentLabels[4] : 'CVC'} />}</Field>)}</div>
       </div>}
       {extras}
-      <Button className="checkout-pay h-auto min-h-16 w-full whitespace-normal text-lg" type="button" disabled={!onPay || state !== 'ready'} onClick={() => onPay()}>{state === 'processing' ? <><LoaderCircle className="animate-spin" aria-hidden="true" />{copy.processing}</> : checkoutText(copy, 'pay', { importe: totalLabel })}</Button>
+      <Button className="checkout-pay h-auto min-h-16 w-full whitespace-normal text-lg" type="button" disabled={!onPay || state !== 'ready'} onClick={() => onPay()}>
+        <PayLabel copy={copy} totalLabel={totalLabel} processing={state === 'processing'} />
+      </Button>
     </section>
   </div>;
 }

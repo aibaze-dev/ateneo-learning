@@ -71,7 +71,7 @@ type OpenOrder = {
   idempotencyKey: string; expiresAt: number; customerEmail?: string; attribution?: Doc<'orders'>['attribution'];
 };
 // `currency` and `total` are what the session charges, for the page to check against what it shows.
-type StartedSession = { upsellProductIds?: Id<'products'>[]; clientSecret: string; sessionId: string; expiresAt: number; currency: string; total: number };
+type StartedSession = { orderId: Id<'orders'>; upsellProductIds?: Id<'products'>[]; clientSecret: string; sessionId: string; expiresAt: number; currency: string; total: number };
 type Snapshot = ReturnType<typeof buildInitialOrder>;
 
 const lineItems = (items: { name: string; price: number }[]) =>
@@ -314,7 +314,7 @@ async function openSession(ctx: { runMutation: (ref: any, args: any) => Promise<
     const { currency, total } = order;
     const session = await readCheckoutCart(secretKey, { sessionId, revision, currency, total });
     if (!session?.client_secret || session.client_reference_id !== order.orderId) fail('No se pudo recuperar esta compra.');
-    return { sessionId, clientSecret: session.client_secret, expiresAt: order.expiresAt * 1000, total, currency, upsellProductIds };
+    return { orderId: order.orderId, sessionId, clientSecret: session.client_secret, expiresAt: order.expiresAt * 1000, total, currency, upsellProductIds };
   }
   // The return address is built on the server from SITE_URL, never from a browser value.
   const base = route === 'subdomain' ? `${site.protocol}//${order.subdomain}.${site.host}` : `${site.origin}/l/${order.subdomain}`;
@@ -341,7 +341,7 @@ async function openSession(ctx: { runMutation: (ref: any, args: any) => Promise<
     console.error('Stripe returned a different session for an order that already has one', order.orderId);
     throw new ConvexError('Este pago ya se inició en otra ventana. Recargá la página para continuar.');
   }
-  return { ...(order.upsellProductIds && { upsellProductIds: order.upsellProductIds }), clientSecret: session.clientSecret, sessionId: session.id, expiresAt: session.expiresAt, currency: order.currency, total: order.total };
+  return { orderId: order.orderId, ...(order.upsellProductIds && { upsellProductIds: order.upsellProductIds }), clientSecret: session.clientSecret, sessionId: session.id, expiresAt: session.expiresAt, currency: order.currency, total: order.total };
 }
 
 export const start = action({

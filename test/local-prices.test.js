@@ -526,7 +526,7 @@ describe('an order of a buyer elsewhere', () => {
     vi.useFakeTimers();
     const resend = mockResend();
     const discord = mockDiscord(HOOK);
-    const session = await start(t, { currency: 'MXN', upsellProductIds: [ids.extra] });
+    const session = await start(t, { currency: 'MXN', country: 'MX', operatingSystem: 'ios', browser: 'safari', upsellProductIds: [ids.extra] });
     await sendWebhook(t, paid(session.sessionId, 55500, 'mxn'));
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     // The receipt reads like the buyer's card statement: whole pesos, the total with its code.
@@ -535,8 +535,14 @@ describe('an order of a buyer elsewhere', () => {
       for (const text of ['$377', '$178', '$555 MXN']) expect(part).toContain(text);
       expect(part).not.toMatch(/\$19\.00|\$28\.00|USD/);
     }
-    // The seller reads what was paid and, next to it, the store's own price.
-    expect(discord.messages[0].content).toMatch(/Curso - 🇪🇸 Español - MXN\s555\.00 \(USD\s28\.00\)$/);
+    // Discord headlines the listed USD price and breaks down the actual charge below.
+    expect(discord.messages[0].content).toMatch(/^🔥 NUEVA VENTA 🔥 - Curso 🇪🇸 - en 🇲🇽 a USD\s28\.00$/);
+    expect(discord.messages[0].embeds[0].fields).toEqual([
+      { name: 'Mercado', value: '🇪🇸 Español', inline: true },
+      { name: 'País del comprador', value: '🇲🇽 México', inline: true },
+      { name: 'Cobrado', value: expect.stringMatching(/^MXN\s555\.00$/), inline: true },
+      { name: 'Dispositivo', value: 'iPhone · Safari', inline: true },
+    ]);
     expect((await admin.query(api.orders.list, {}))[0]).toMatchObject({ status: 'paid', currency: 'MXN', total: 55500 });
   });
 });

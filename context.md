@@ -47,6 +47,7 @@ Los compradores no tienen cuenta: se representan con los datos de su compra.
 
 ### Idiomas y monedas
 
+- **Traducción del navegador.** El quiz, el checkout, las ofertas y la post-compra piden conservar los textos de Ateneo en el idioma del mercado para evitar que la traducción automática interfiera con la compra. La landing sigue siendo traducible.
 - **Todo texto que lee el comprador existe en todos los idiomas de tienda** y se muestra en el idioma del mercado. Una tienda, un idioma.
 - **Lo que escribe el vendedor en la oferta se traduce** al abrir un mercado en otro idioma y al publicar cambios; las correcciones a mano no se pisan.
 - **Los precios se cargan siempre en USD.** A quien visita desde otro país se le muestra y se le cobra en su moneda, con un precio convertido por el sistema: redondeado para abajo, sin decimales y sin recargo. Adaptive Pricing de Stripe se probó y se descartó.
@@ -102,7 +103,7 @@ Por pedido explícito del dueño, la barra de actividad y los avisos de compra d
 ### Seguimiento
 
 - **Dispositivo de compra.** Las visitas y pedidos nuevos guardan categorías opcionales de sistema, navegador y dispositivo. Cada persona estimada se agrupa por su primera visita en el mercado y período. El porcentaje de ventas usa pedidos principales pagados e incluye los de plataforma desconocida. Las postcompras cuentan por separado en pagos e ingresos.
-- **Errores del comprador.** Sentry cubre el recorrido público, incluida la landing personalizada dentro de su iframe. Los errores se reducen a códigos técnicos. El monitoreo observa los errores sin modificar las interfaces nativas de Meta y su carga nunca debe recargar el checkout. Las incidencias se revisan directamente en Sentry.
+- **Errores del comprador.** Sentry cubre el recorrido público, incluida la landing personalizada dentro de su iframe. Se conservan el tipo, el mensaje de error, las trazas de JavaScript y React y la secuencia de acciones técnicas. Para contar visitas afectadas se usa el ID aleatorio de presencia por pestaña y mercado. Los errores del pago se relacionan por pedido e intento de envío. Se filtran credenciales, correos y datos de tarjeta reconocibles y se evita capturar los campos del formulario. El monitoreo observa los errores sin modificar las interfaces nativas de Meta y su carga nunca debe recargar el checkout. Las incidencias se revisan directamente en Sentry.
 - **Meta Pixel por oferta** mide las páginas, las ofertas vistas, la entrada al checkout, los datos de pago completos y cada pago confirmado. La compra principal y la post-compra cuentan por separado. El envío de compras por Conversions API es opcional por píxel y comparte el ID del navegador para evitar contar dos veces un mismo pago.
 - **Atribución por parámetros UTM** guardada en visitas, sesiones de quiz y pedidos.
 

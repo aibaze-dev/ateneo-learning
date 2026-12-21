@@ -155,8 +155,11 @@ describe('sale alerts on Discord and Pushover', () => {
     expect(discord.messages).toHaveLength(discordEnabled ? 1 : 0);
     if (!discordEnabled) return;
     const order = await t.run(async ctx => (await ctx.db.query('orders').collect())[0]);
-    expect(discord.messages[0].content).toMatch(/^🔥 NUEVA VENTA 🔥 - Campaña inversión - 🇺🇸 Inglés - USD\s36\.00$/);
-    for (const item of order.items) expect(discord.messages[0].content).not.toContain(item.name);
+    expect(discord.messages[0].content).toMatch(/^🔥 NUEVA VENTA 🔥 - Campaña inversión 🇺🇸 - USD\s36\.00$/);
+    expect(discord.messages[0].embeds[0].fields.map(field => field.name)).toEqual(['Mercado', 'Cobrado']);
+    const payload = JSON.stringify(discord.messages[0]);
+    for (const item of order.items) expect(payload).not.toContain(item.name);
+    expect(payload).not.toContain('buyer@example.com');
     expect(discord.messages[0].allowed_mentions).toEqual({ parse: [] });
   });
 
@@ -167,13 +170,14 @@ describe('sale alerts on Discord and Pushover', () => {
     vi.useFakeTimers();
     const discord = mockDiscord(HOOK);
     const pushes = mockPushover();
-    await start(t);
+    await startCheckout(t, { country: 'US', operatingSystem: 'android', browser: 'chrome' });
     await sendWebhook(t, paidSession('cs_test_1', 2700));
     // The alert reads the offer as it is called when it goes out.
     await admin.mutation(api.offers.update, { id: offerId, name: 'Horta em casa' });
     await settle(t);
 
-    expect(discord.messages.map(message => message.content)).toEqual([expect.stringMatching(/^🔥 NUEVA VENTA 🔥 - Horta em casa - 🇧🇷 Portugués - USD\s27[.,]00$/)]);
+    expect(discord.messages[0].content).toMatch(/^🔥 NUEVA VENTA 🔥 - Horta em casa 🇧🇷 - en 🇺🇸 a USD\s27\.00$/);
+    expect(discord.messages[0].embeds[0].fields).toContainEqual({ name: 'Dispositivo', value: 'Android · Chrome', inline: true });
     expect(pushes.map(push => push.message)).toEqual([expect.stringMatching(/^Horta em casa · 🇧🇷 Portugués · USD\s27[.,]00$/)]);
   });
 
@@ -201,7 +205,8 @@ describe('sale alerts on Discord and Pushover', () => {
     await sendWebhook(t, { ...paidSession('cs_test_3', 4700), livemode: true });
     await settle(t);
     const titles = ['♻️ Venta atribuida por email (carrito · 6 h)', '♻️ Venta asistida por email (post-compra · 12 h)'];
-    expect(discord.messages.map(message => message.content.split(' - ')[0])).toEqual(titles);
+    expect(discord.messages.map(message => message.content.split(' - ')[0])).toEqual(['🔥 NUEVA VENTA 🔥', '🔥 NUEVA VENTA 🔥']);
+    expect(discord.messages.map(message => message.embeds[0].fields.find(field => field.name === 'Recuperación')?.value)).toEqual(titles);
     expect(pushes.map(message => message.title)).toEqual(titles);
   });
 
@@ -216,7 +221,8 @@ describe('sale alerts on Discord and Pushover', () => {
     await t.action(api.checkout.startPostPurchase, { parentSessionId: 'cs_test_1', attemptId: attempt(), via: 'path', fromEmail: true });
     await sendWebhook(t, paidSession('cs_test_2', 4700));
     await settle(t);
-    expect(discord.messages.map(message => message.content.split(' - ')[0])).toEqual(['🔥 NUEVA VENTA 🔥', '🔥 NUEVA VENTA 🔥']);
+    expect(discord.messages).toHaveLength(2);
+    for (const message of discord.messages) expect(message.embeds[0].fields.map(field => field.name)).not.toContain('Recuperación');
   });
 
   it('labels a test payment on both channels from the signed event mode', async () => {

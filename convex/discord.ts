@@ -1,7 +1,10 @@
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
-import { internalAction, internalQuery, type Id, type MutationCtx } from './lib/functions';
+import { internalAction, internalQuery, type Doc, type Id, type MutationCtx } from './lib/functions';
 import type { EmailCredit } from './lib/email_origin';
+import { countryCode } from '../shared/country-currency.js';
+import { formatCountry, formatPlatform, platformLabels } from '../shared/sale-format.js';
+import { platformFields } from '../shared/platform.js';
 import { emailStep } from '../shared/email-calendar.js';
 import { formatMoney } from '../shared/currencies.js';
 import { findLanguage } from '../shared/languages.js';
@@ -13,10 +16,15 @@ export async function queueSaleAlert(ctx: MutationCtx, transactionId: Id<'transa
   await ctx.scheduler.runAfter(0, internal.discord.notifySale, { transactionId });
 }
 
-// What the Discord and Pushover alerts say about a sale: the offer, the market it was sold in
-// (the store's language), what the buyer paid in their currency and, when that is not the
-// store's, what the order comes to in the store's. Never expose the email ID or contact.
-export type Sale = { status: string; test: boolean; credit?: Pick<EmailCredit, 'flow' | 'kind' | 'step'>; offerName: string; language: string; currency: string; total: number; base?: { amount: number; currency: string } };
+// Keep contact details and raw browser data out of both notifications.
+export type Sale = Pick<Doc<'orders'>, 'country' | 'deviceType' | 'operatingSystem' | 'browser' | 'currency' | 'total'> & {
+  status: string;
+  test: boolean;
+  credit?: Pick<EmailCredit, 'flow' | 'kind' | 'step'>;
+  offerName: string;
+  language: string;
+  base?: { amount: number; currency: string };
+};
 
 // Read from the order's own copy, so a store edited or removed later does not change the alert.
 export const sale = internalQuery({
@@ -32,6 +40,8 @@ export const sale = internalQuery({
       ...(credit ? { credit: { flow: credit.flow, kind: credit.kind, step: credit.step } } : {}),
       offerName: (await ctx.db.get(order.offerId))?.name ?? '',
       language: order.storeLanguage ?? (await ctx.db.get(order.storeId))?.language ?? '',
+      country: order.country,
+      ...platformFields(order),
       currency: order.currency,
       total: order.total,
       ...(order.base ? { base: { amount: order.base.amount, currency: order.base.currency } } : {}),
@@ -62,11 +72,31 @@ export function saleTitle({ test, credit }: Pick<Sale, 'test' | 'credit'>) {
   return `♻️ Venta ${kind} por email (${flow}${label ? ` · ${label}` : ''})`;
 }
 
-// Only the offer, the market, the amounts and whether an email recovered it: no product or buyer
-// text reaches the channel.
+// Regional indicator symbols A–Z form the flag for a two-letter ISO country code.
+function countryFlag(code: string) {
+  return Array.from(code, letter => String.fromCodePoint(0x1f1e6 + letter.charCodeAt(0) - 65)).join('');
+}
+
 export function saleMessage(sale: Omit<Sale, 'status'>) {
-  const headline = sale.test || sale.credit ? saleTitle(sale) : '🔥 NUEVA VENTA 🔥';
-  return { content: `${headline} - ${saleLabel(sale, ' - ')}`, allowed_mentions: { parse: [] as string[] } };
+  const headline = sale.test ? saleTitle(sale) : '🔥 NUEVA VENTA 🔥';
+  const market = findLanguage(sale.language);
+  const offer = [sale.offerName.trim(), market?.flag].filter(Boolean).join(' ');
+  const country = countryCode(sale.country);
+  const flag = country && countryFlag(country);
+  const paid = formatMoney(sale.total, sale.currency);
+  const price = sale.base ? formatMoney(sale.base.amount, sale.base.currency) : paid;
+  const content = [headline, offer, flag ? `en ${flag} a ${price}` : price].filter(Boolean).join(' - ');
+
+  const fields = [];
+  const marketName = marketLabel(sale.language);
+  if (marketName) fields.push({ name: 'Mercado', value: marketName, inline: true });
+  if (country) fields.push({ name: 'País del comprador', value: `${flag} ${formatCountry(country)}`, inline: true });
+  fields.push({ name: 'Cobrado', value: paid, inline: true });
+  const device = sale.operatingSystem || sale.browser ? formatPlatform(sale) : sale.deviceType && platformLabels.devices[sale.deviceType];
+  if (device) fields.push({ name: 'Dispositivo', value: device, inline: true });
+  if (sale.credit && !sale.test) fields.push({ name: 'Recuperación', value: saleTitle(sale), inline: false });
+
+  return { content, embeds: [{ color: sale.test ? 0xf59e0b : 0x22c55e, fields }], allowed_mentions: { parse: [] as string[] } };
 }
 
 // Best effort: a failed alert is logged and never affects the payment or the delivery email.

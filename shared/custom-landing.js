@@ -317,11 +317,11 @@ export const CUSTOM_CHECKOUT_MESSAGE = 'ateneo:checkout';
 export const CUSTOM_SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape-sandbox';
 
 // Only generated for the published storefront. Run before any seller script,
-// separately from link handling. Neither messages nor rejected values cross the sandbox.
+// separately from link handling. Only bounded error text crosses the sandbox, never a rejected object.
 export const LANDING_ERROR_MESSAGE = 'ateneo:landing-error';
 const ERROR_LISTENER = `<script>(function(){
 var remaining=5,lastBridge=-Infinity;
-function notify(kind,line,column){
+function notify(kind,line,column,error,fallback){
   if(remaining<=0)return;
   if(kind==='webview-postmessage'){
     var now=Date.now();
@@ -329,7 +329,13 @@ function notify(kind,line,column){
     lastBridge=now;
   }
   remaining--;
-  try{parent.postMessage({type:'${LANDING_ERROR_MESSAGE}',kind:kind,line:line||0,column:column||0},'*');}
+  try{
+    var message=typeof error==='string'?error:error&&error.message;
+    var name=error&&error.name;
+    parent.postMessage({type:'${LANDING_ERROR_MESSAGE}',kind:kind,line:line||0,column:column||0,
+      message:typeof message==='string'?message.slice(0,4000):fallback,
+      name:typeof name==='string'?name.slice(0,80):undefined},'*');
+  }
   catch(e){/* A broken diagnostic channel must not trigger another error. */}
 }
 function isBridgeError(value){
@@ -339,10 +345,10 @@ function isBridgeError(value){
   }catch(e){return false;}
 }
 window.addEventListener('error',function(e){
-  notify(isBridgeError(e.message)||isBridgeError(e.error)?'webview-postmessage':'script',e.lineno,e.colno);
+  notify(isBridgeError(e.message)||isBridgeError(e.error)?'webview-postmessage':'script',e.lineno,e.colno,e.error,e.message);
 });
 window.addEventListener('unhandledrejection',function(e){
-  notify(isBridgeError(e.reason)?'webview-postmessage':'promise',0,0);
+  notify(isBridgeError(e.reason)?'webview-postmessage':'promise',0,0,e.reason);
 });
 })();</script>`;
 

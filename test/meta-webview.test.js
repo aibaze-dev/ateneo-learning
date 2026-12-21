@@ -29,7 +29,7 @@ it.each([true, false])('leaves native Meta logging intact and opens checkout onc
   handlers.error?.(error);
   expect(error.preventDefault).not.toHaveBeenCalled();
   if (monitor) expect(parent.postMessage).toHaveBeenCalledWith({
-    type: LANDING_ERROR_MESSAGE, kind: 'webview-postmessage', line: 2, column: 7,
+    type: LANDING_ERROR_MESSAGE, kind: 'webview-postmessage', line: 2, column: 7, message: gone,
   }, '*');
   expect(parent.postMessage).toHaveBeenCalledTimes(monitor ? 1 : 0);
 
