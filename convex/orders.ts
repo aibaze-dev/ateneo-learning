@@ -1,3 +1,4 @@
+import { platformFields } from '../shared/platform.js';
 import { internalQuery, query, type Doc, type QueryCtx } from './lib/functions';
 import { v } from 'convex/values';
 import { requireAdmin } from './lib/permissions';
@@ -48,6 +49,7 @@ export const recentSales = query({
         currency: 'USD',
         isPostPurchase: Boolean(order.parentOrderId),
         buyer: order.buyer ?? null,
+        ...platformFields(order),
         country: order.country ?? null,
         items: order.items.map(item => ({ name: item.name, role: item.role })),
       };
@@ -82,6 +84,7 @@ export const list = query({
         downsell: Boolean(order.downsell),
         finalDownsell: Boolean(order.finalDownsell),
         buyer: order.buyer ?? null,
+        ...platformFields(order),
         country: order.country ?? null,
         attribution: order.attribution ?? null,
         status: order.status,

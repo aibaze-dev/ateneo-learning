@@ -2,10 +2,12 @@ import { v } from 'convex/values';
 import { marketName, publicStoreName } from './lib/sale';
 import { internal } from './_generated/api';
 import { internalAction, internalMutation, internalQuery, mutation, query } from './lib/functions';
+import { emailKey } from './lib/buyer_email';
+import { paidDeliveries, type Delivery } from './lib/deliveries';
 import { requireAdmin } from './lib/permissions';
 import { checkoutRecord } from './lib/landing_records';
 import { purchaseContent } from './lib/purchase';
-import type { Doc, QueryCtx } from './lib/functions';
+import type { Doc, Id, QueryCtx } from './lib/functions';
 import { cleanText, fail } from './lib/validation';
 import { hashIp } from './lib/analytics_ip';
 import { clientIp } from './lib/request_ip';
@@ -23,7 +25,7 @@ const EMAIL_LIMIT = 3; // per email, every 10 minutes
 const EMAIL_WINDOW_MS = 10 * 60_000;
 const IP_LIMIT = 10; // per network address, every hour
 const IP_WINDOW_MS = 60 * 60_000;
-// Recent orders searched for one bought with the same email.
+// Only orders predating buyerEmailKey need a bounded search.
 const ORDER_SCAN = 500;
 
 // ---------------------------------------------------------------------------------------
@@ -95,6 +97,11 @@ export const page = query({
   },
 });
 
+function paidByEmail(ctx: QueryCtx, storeId: Id<'stores'>, email: string) {
+  return ctx.db.query('orders').withIndex('by_store_status_email', q =>
+    q.eq('storeId', storeId).eq('status', 'paid').eq('buyerEmailKey', emailKey(email)));
+}
+
 export const create = mutation({
   // `website` is a field hidden from people: bots that fill it get a silent success.
   args: { subdomain: v.string(), email: v.string(), message: v.string(), website: v.optional(v.string()) },
@@ -117,8 +124,13 @@ export const create = mutation({
       if (sameIp.length >= IP_LIMIT) fail('Demasiados mensajes. Probá de nuevo más tarde.');
     }
 
-    const orders = await ctx.db.query('orders').withIndex('by_store', q => q.eq('storeId', storeId)).order('desc').take(ORDER_SCAN);
-    const order = orders.find(row => row.status === 'paid' && row.buyer?.email?.trim().toLowerCase() === address);
+    let order = await paidByEmail(ctx, storeId, address).order('desc').first();
+    if (!order) {
+      // Older orders have no normalized email in the index.
+      const legacy = await ctx.db.query('orders').withIndex('by_store_status_email', q =>
+        q.eq('storeId', storeId).eq('status', 'paid').eq('buyerEmailKey', undefined)).order('desc').take(ORDER_SCAN);
+      order = legacy.find(row => emailKey(row.buyer?.email) === emailKey(address)) ?? null;
+    }
     const requestId = await ctx.db.insert('contactRequests', { storeId, email: address, message: text, status: 'open', ...(order ? { orderId: order._id } : {}), ...(ipHash ? { ipHash } : {}) });
     // The key the buyer's browser keeps to open this chat again.
     const chat = await chatKey(requestId);
@@ -206,6 +218,35 @@ export const list = query({
     }));
     // The conversation with the latest message first, wherever it started.
     return items.sort((a, b) => b.lastAt - a.lastAt);
+  },
+});
+
+// Only the panel can look up a conversation's purchases. The public chat key never grants access.
+export const deliveries = query({
+  args: { id: v.id('contactRequests') },
+  handler: async (ctx, { id }) => {
+    await requireAdmin(ctx);
+    const request = await ctx.db.get(id);
+    if (!request) return [];
+    const orders = await paidByEmail(ctx, request.storeId, request.email).collect();
+    // A legacy request may point to either half of a purchase made before buyerEmailKey existed.
+    if (request.orderId && !orders.some(order => order._id === request.orderId)) {
+      const linked = await ctx.db.get(request.orderId);
+      if (linked && !linked.buyerEmailKey) {
+        const parent = linked.parentOrderId ? await ctx.db.get(linked.parentOrderId) : linked;
+        if (parent) orders.push(parent);
+        const children = await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', linked.parentOrderId ?? linked._id)).collect();
+        orders.push(...children.filter(child => !child.buyerEmailKey));
+      }
+    }
+    const links = new Map<string, Omit<Delivery, 'coverUrl'>>();
+    for (const order of orders) {
+      if (order.storeId !== request.storeId || order.status !== 'paid' || emailKey(order.buyer?.email) !== emailKey(request.email)) continue;
+      for (const { productName, role, title, url, kind } of await paidDeliveries(ctx, order)) {
+        links.set(JSON.stringify([role, productName, title, url]), { productName, role, title, url, kind });
+      }
+    }
+    return [...links.values()];
   },
 });
 

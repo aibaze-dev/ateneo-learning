@@ -1,3 +1,4 @@
+import { createPlatformReport, platformFields } from '../shared/platform.js';
 import { forStore, isLive, liveStore } from './lib/landing_records';
 import { ConvexError, v } from 'convex/values';
 import { type FunctionReturnType, makeFunctionReference, paginationOptsValidator } from 'convex/server';
@@ -10,11 +11,11 @@ import business from '../src/config/businessData.json';
 import type { ActionCtx } from './_generated/server';
 import { addRevenue, incomeSubtotal, paymentAmounts, adBalance, offerBalance as sumMarkets } from '../shared/profitability.js';
 import { cleanAttribution } from '../shared/attribution.js';
-import { attribution as attributionArg, deviceType, saleOrigin, viewPage } from './schema';
+import { attribution as attributionArg, platform, saleOrigin, viewPage } from './schema';
 
 export const recordView = mutation({
-  args: { subdomain: v.string(), page: viewPage, eventId: v.string(), deviceType, origin:v.optional(saleOrigin), attribution: v.optional(attributionArg) },
-  handler: async (ctx, { subdomain, page, eventId, deviceType, origin, attribution }) => {
+  args: { subdomain: v.string(), page: viewPage, eventId: v.string(), ...platform, origin:v.optional(saleOrigin), attribution: v.optional(attributionArg) },
+  handler: async (ctx, { subdomain, page, eventId, origin, attribution, ...visitor }) => {
     if (!/^[a-z0-9-]{1,63}$/.test(subdomain) || !/^[a-zA-Z0-9-]{16,64}$/.test(eventId)) return null;
     const store=await liveStore(ctx,subdomain);
     if(!store)return null;
@@ -33,7 +34,7 @@ export const recordView = mutation({
     if (recent.length >= 120) return null;
     const day = dateKey(now, business.timeZone);
     const campaign = cleanAttribution(attribution);
-    await ctx.db.insert('pageViews', { storeId: store._id, page, deviceType, day, ipHash, ...(ip ? { ip } : {}), eventId, origin:origin ?? 'direct', ...(campaign ? { attribution: campaign } : {}) });
+    await ctx.db.insert('pageViews', { storeId: store._id, page, ...visitor, day, ipHash, ...(ip ? { ip } : {}), eventId, origin:origin ?? 'direct', ...(campaign ? { attribution: campaign } : {}) });
     return { status: 'recorded' as const, day };
   },
 });
@@ -91,7 +92,7 @@ export const readPurchases = internalQuery({
       return {
         day, paidAt: transaction.paidAt, usd, currency: transaction.currency,
         items: detail ? itemBreakdown(order, usd) : null,
-        postPurchase: Boolean(order.parentOrderId), deviceType: order.deviceType, attribution: order.attribution,
+        postPurchase: Boolean(order.parentOrderId), ...platformFields(order), attribution: order.attribution,
       };
     }));
     return { ...result, page: dates.filter(row => row !== null) };
@@ -154,7 +155,7 @@ export const offerBalance = action({
     const markets = [];
     // Reuse the payments already read for the balance. Spend has no daily dates.
     const days = new Map<string, ReturnType<typeof income>>();
-    const recent: { storeId: Id<'stores'>; language: string; paidAt: number; usd: number | null; postPurchase: boolean }[] = [];
+    const recent: (Pick<Doc<'orders'>, 'deviceType' | 'operatingSystem' | 'browser'> & { storeId: Id<'stores'>; language: string; paidAt: number; usd: number | null; postPurchase: boolean })[] = [];
     for (const { offerId: owner, storeId, language, from, spend, updatedAt, clicks, impressions } of inputs.stores) {
       const net = income();
       for await (const page of purchasePages(ctx, { storeId, from, to, before })) {
@@ -168,7 +169,7 @@ export const offerBalance = action({
           const { paidAt, usd, postPurchase } = row;
           // Todo Ateneo already streams the latest payments through orders:recentSales.
           if (offerId && (recent.length < 20 || paidAt > recent[19].paidAt)) {
-            recent.push({ storeId, language, paidAt, usd, postPurchase });
+            recent.push({ storeId, language, paidAt, usd, postPurchase, ...platformFields(row) });
             recent.sort((a, b) => b.paidAt - a.paidAt);
             recent.splice(20);
           }
@@ -212,6 +213,7 @@ export const offerDetail = action({
     const before = Math.min(asOf, Date.now());
     const to = dateKey(before, business.timeZone);
     const inputs = await ctx.runQuery(inputsRef, { offerId, storeId });
+    const platforms = createPlatformReport();
     const detail = {
       landing: 0, checkout: 0, missingLanding: false, missingCheckout: false,
       purchases: 0, withExtras: 0, withPost: 0,
@@ -222,6 +224,7 @@ export const offerDetail = action({
       const people = { landing: new Set<string>(), checkout: new Set<string>() };
       for await (const page of viewPages(ctx, { ...range, from: '' })) {
         for (const view of page) {
+          platforms.visit(view, view.ipHash && !people.landing.has(view.ipHash) && !people.checkout.has(view.ipHash));
           if (view.ipHash) people[view.page].add(view.ipHash);
           else markMissingPerson(detail, view.page);
         }
@@ -231,7 +234,9 @@ export const offerDetail = action({
       const principals = new Set<Id<'orders'>>();
       const parents = new Set<Id<'orders'>>();
       for await (const page of purchasePages(ctx, { ...range, detail: true })) {
-        for (const { items, usd } of page) {
+        for (const row of page) {
+          platforms.payment(row);
+          const { items, usd } = row;
           if (!items) continue;
           if (items.parent) {
             parents.add(items.parent);
@@ -250,7 +255,7 @@ export const offerDetail = action({
       for (const parent of parents) if (principals.has(parent)) detail.withPost++;
     }
     return {
-      ...detail, mainUsd: incomeSubtotal(main), extraUsd: incomeSubtotal(extras), postUsd: incomeSubtotal(post),
+      ...detail, ...platforms.data, mainUsd: incomeSubtotal(main), extraUsd: incomeSubtotal(extras), postUsd: incomeSubtotal(post),
       partialMain: main.partialIncome, partialExtras: extras.partialIncome, partialPost: post.partialIncome,
     };
   },
@@ -302,7 +307,7 @@ export const readActivityTimes = internalQuery({
     const times = await Promise.all(result.page.map(async row => {
       const order = await ctx.db.get(row.orderId);
       return order?.status === 'paid' && order.storeId === storeId
-        ? { storeId: order.storeId, at: row.paidAt, usd: paymentAmounts(order, row).usd, postPurchase: Boolean(order.parentOrderId), deviceType: order.deviceType, attribution: order.attribution } : null;
+        ? { storeId: order.storeId, at: row.paidAt, usd: paymentAmounts(order, row).usd, postPurchase: Boolean(order.parentOrderId), ...platformFields(order), attribution: order.attribution } : null;
     }));
     return { ...result, page: times.filter(row => row !== null) };
   },
@@ -335,8 +340,8 @@ export const rollingActivity = action({
         cursor = result.continueCursor;
       }
     }
-    const { total, buckets, sources, devices } = report.finish();
+    const { total, buckets, sources, devices, systems, browsers } = report.finish();
     const hours = buckets.map(({ key, ...counts }) => ({ ...counts, start: key, end: Math.min(end, key + hour), visits: counts.views }));
-    return { asOf, hours, total, sources, devices, day: day ?? null };
+    return { asOf, hours, total, sources, devices, systems, browsers, day: day ?? null };
   },
 });

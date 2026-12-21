@@ -1,4 +1,5 @@
-import { lazy, Suspense, useLayoutEffect } from 'react';
+import { lazyScreen } from '@/lib/stale-build.js';
+import { Suspense, useLayoutEffect } from 'react';
 import { BrowserRouter, Link, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { loadPanelLanguages } from './lib/lazy-locale.js';
 import Storefront from './storefront/Storefront.jsx';
@@ -6,14 +7,11 @@ import { resolveSubdomain } from './lib/site.js';
 import { Button } from './components/ui/button';
 import { InternalThemeProvider } from './components/InternalTheme.jsx';
 import { PageSkeleton } from './components/Field.jsx';
-import { reloadOnStaleBuild } from './lib/stale-build.js';
-
-reloadOnStaleBuild();
 
 // Public landings ship in the first download; the panel and the access page are fetched only
 // when their route is opened.
-const AccessPage = lazy(() => import('./components/AccessPage.jsx'));
-const Panel = lazy(async () => {
+const AccessPage = lazyScreen(() => import('./components/AccessPage.jsx'));
+const Panel = lazyScreen(async () => {
   // Panel actions can read any language outside render (translation, previews).
   const [panel] = await Promise.all([import('./panel/Panel.jsx'), loadPanelLanguages()]);
   return panel;

@@ -15,6 +15,8 @@
 | Variable | `VITE_SITE_URL` | URL pública HTTPS base de las tiendas |
 | Variable | `VITE_STRIPE_PUBLISHABLE_KEY` | Clave publicable de Stripe Live (`pk_live_…`) |
 
+Para [Sentry](../README.md#sentry-en-el-recorrido-del-comprador), agregá la variable `VITE_SENTRY_DSN` en `production`. Si querés subir mapas de código, agregá también las variables `SENTRY_ORG` y `SENTRY_PROJECT` y el secreto `SENTRY_AUTH_TOKEN`.
+
 Los nombres de todas las variables del proyecto están en `.env.example`. Static Hosting obtiene `VITE_CONVEX_URL` durante el build. Las credenciales del backend quedan en Convex. Reservá el `.env` local para desarrollo.
 
 ## Verificación

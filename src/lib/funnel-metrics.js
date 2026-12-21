@@ -17,6 +17,7 @@ export function funnelMetrics(row = {}, ads = {}) {
   return {
     ...metrics, landingPeople, checkoutPeople, purchases, incomePerPerson, costPerPerson,
     ctr: ratio(clicks, impressions),
+    cpc: ratio(spend, clicks),
     cpm: ratio(spend == null ? null : spend * 1000, impressions),
     landingRate: ratio(landing, clicks),
     checkoutRate: ratio(checkout, landing),
@@ -25,5 +26,16 @@ export function funnelMetrics(row = {}, ads = {}) {
     checkoutCost: ratio(spend, checkout),
     targetConversion: ratio(costPerPerson, metrics.ticket),
     maxPersonCost: purchases > 0 ? incomePerPerson : null,
+  };
+}
+
+// A gap in the chart means there were visits but no usable person identifier.
+export function chartCounts(row) {
+  const count = (people, views) => views > 0 && people === 0 ? null : people;
+  return {
+    ...row,
+    uniques: count(row.uniques, row.views),
+    landingUniques: count(row.landingUniques, row.landingViews),
+    checkoutUniques: count(row.checkoutUniques, row.checkoutViews),
   };
 }

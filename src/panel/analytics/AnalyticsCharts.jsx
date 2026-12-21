@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { Activity, BarChart3, CalendarDays, ChartNoAxesColumnIncreasing } from 'lucide-react';
 import { Area, Bar, BarChart, Brush, CartesianGrid, Cell, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { chartCounts } from '@/lib/funnel-metrics.js';
 import { formatCompact, formatDay, formatNumber } from '@/lib/format.js';
 
 const shortDate = day => `${day.slice(8)}/${day.slice(5, 7)}`;
@@ -33,20 +34,14 @@ function ChartHeading({ icon: Icon, title, subtitle, children }) {
   </div>;
 }
 
-export default function AnalyticsCharts({ data }) {
+export default function AnalyticsCharts({ days, total }) {
   const id = useId();
-  const first = data.days[0]?.day, last = data.days.at(-1)?.day;
+  const first = days[0]?.day, last = days.at(-1)?.day;
   const series = [{ label: 'Landing', color: colors.landing }, { label: 'Checkout', color: colors.checkout }];
-  // An unavailable estimate must not look like a day with no visitors.
-  const days = data.days.map(day => ({
-    ...day,
-    uniques: day.views > 0 && day.uniques === 0 ? null : day.uniques,
-    landingUniques: day.landingViews > 0 && day.landingUniques === 0 ? null : day.landingUniques,
-    checkoutUniques: day.checkoutViews > 0 && day.checkoutUniques === 0 ? null : day.checkoutUniques,
-  }));
+  const { landingUniques, checkoutUniques } = chartCounts(total);
   const comparison = [
-    { page: 'Landing', people: data.total.landingViews > 0 && data.total.landingUniques === 0 ? null : data.total.landingUniques, color: colors.landing },
-    { page: 'Checkout', people: data.total.checkoutViews > 0 && data.total.checkoutUniques === 0 ? null : data.total.checkoutUniques, color: colors.checkout },
+    { page: 'Landing', people: landingUniques, color: colors.landing },
+    { page: 'Checkout', people: checkoutUniques, color: colors.checkout },
   ];
 
   return <div className="space-y-6">
@@ -55,25 +50,25 @@ export default function AnalyticsCharts({ data }) {
         <ChartHeading icon={Activity} title="Cuánta gente vino" subtitle="Personas estimadas y compras pagadas por día." />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Legend items={[...series, { label: 'En el mercado', color: colors.total, dashed: true }, { label: 'Compras pagadas', color: colors.purchases }]} />
-          {first && <p className="flex items-center gap-2 text-xs text-muted-foreground"><CalendarDays className="size-3.5" aria-hidden="true" />{shortDate(first)} — {shortDate(last)} · {data.days.length} {data.days.length === 1 ? 'día' : 'días'}</p>}
+          {first && <p className="flex items-center gap-2 text-xs text-muted-foreground"><CalendarDays className="size-3.5" aria-hidden="true" />{shortDate(first)} — {shortDate(last)} · {days.length} {days.length === 1 ? 'día' : 'días'}</p>}
         </div>
       </div>
       <div className="p-3 pt-6 sm:p-6" aria-label="Timeline de personas y compras. Valores disponibles en Ver personas y compras por día.">
-        <ResponsiveContainer width="100%" height={data.days.length > 31 ? 350 : 310} minWidth={0}>
+        <ResponsiveContainer width="100%" height={days.length > 31 ? 350 : 310} minWidth={0}>
           <ComposedChart key={`${first}-${last}`} data={days} margin={{ top: 8, right: 12, bottom: 8, left: 0 }} accessibilityLayer>
             <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 5" />
             <XAxis {...axis} dataKey="day" tickFormatter={shortDate} minTickGap={32} padding={{ left: 12, right: 12 }} />
             <YAxis {...axis} width={42} allowDecimals={false} tickFormatter={formatCompact} domain={[0, 'auto']} />
             <Tooltip content={<ChartTooltip dates />} cursor={{ stroke: 'var(--muted-foreground)', strokeDasharray: '3 4' }} />
-            <Area type="monotoneX" dataKey="uniques" name={'En el mercado'} color={colors.total} stroke={colors.total} strokeDasharray="5 4" strokeWidth={2} fill={colors.total} fillOpacity={0.07} dot={data.days.length === 1 ? { r: 4 } : false} activeDot={{ r: 5, stroke: 'var(--card)', strokeWidth: 2 }} isAnimationActive={false} />
-            <Line type="monotoneX" dataKey="landingUniques" name="Landing" color={colors.landing} stroke={colors.landing} strokeWidth={2.5} dot={data.days.length < 8 ? { r: 3, strokeWidth: 0 } : false} activeDot={{ r: 5, stroke: 'var(--card)', strokeWidth: 2 }} isAnimationActive={false} />
-            <Line type="monotoneX" dataKey="checkoutUniques" name="Checkout" color={colors.checkout} stroke={colors.checkout} strokeWidth={2.5} strokeDasharray="2 3" dot={data.days.length < 8 ? { r: 3, strokeWidth: 0 } : false} activeDot={{ r: 5, stroke: 'var(--card)', strokeWidth: 2 }} isAnimationActive={false} />
+            <Area type="monotoneX" dataKey="uniques" name={'En el mercado'} color={colors.total} stroke={colors.total} strokeDasharray="5 4" strokeWidth={2} fill={colors.total} fillOpacity={0.07} dot={days.length === 1 ? { r: 4 } : false} activeDot={{ r: 5, stroke: 'var(--card)', strokeWidth: 2 }} isAnimationActive={false} />
+            <Line type="monotoneX" dataKey="landingUniques" name="Landing" color={colors.landing} stroke={colors.landing} strokeWidth={2.5} dot={days.length < 8 ? { r: 3, strokeWidth: 0 } : false} activeDot={{ r: 5, stroke: 'var(--card)', strokeWidth: 2 }} isAnimationActive={false} />
+            <Line type="monotoneX" dataKey="checkoutUniques" name="Checkout" color={colors.checkout} stroke={colors.checkout} strokeWidth={2.5} strokeDasharray="2 3" dot={days.length < 8 ? { r: 3, strokeWidth: 0 } : false} activeDot={{ r: 5, stroke: 'var(--card)', strokeWidth: 2 }} isAnimationActive={false} />
             <Bar dataKey="purchases" name="Compras pagadas" fill={colors.purchases} radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} />
-            {data.days.length > 31 && <Brush dataKey="day" ariaLabel="Ajustar inicio o fin del timeline con las flechas" height={32} travellerWidth={12} stroke="var(--muted-foreground)" fill="var(--muted)" tickFormatter={shortDate} />}
+            {days.length > 31 && <Brush dataKey="day" ariaLabel="Ajustar inicio o fin del timeline con las flechas" height={32} travellerWidth={12} stroke="var(--muted-foreground)" fill="var(--muted)" tickFormatter={shortDate} />}
           </ComposedChart>
         </ResponsiveContainer>
       </div>
-      <p className="border-t px-5 py-3 text-xs leading-5 text-muted-foreground sm:px-6">{data.days.length > 31 && 'Mové los extremos del selector inferior para acercar el timeline. '}Las compras se cuentan por fecha de pago confirmado, incluidas las post-compra. No incluyen pendientes, rechazadas, reembolsadas ni cobros en revisión. Las personas se cuentan una vez entre landing y checkout.</p>
+      <p className="border-t px-5 py-3 text-xs leading-5 text-muted-foreground sm:px-6">{days.length > 31 && 'Mové los extremos del selector inferior para acercar el timeline. '}Las compras se cuentan por fecha de pago confirmado, incluidas las post-compra. No incluyen pendientes, rechazadas, reembolsadas ni cobros en revisión. Las personas se cuentan una vez entre landing y checkout.</p>
     </section>
 
     <div className="grid gap-6 xl:grid-cols-2">

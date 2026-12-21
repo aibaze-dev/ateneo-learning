@@ -39,7 +39,7 @@ Al terminar la subida, `scripts/verify-deploy.mjs` compara por SHA-256 el HTML p
 
 Para comprobar el sitio sin publicar: `pnpm run deploy:verify`. Carga `.env` y compara el sitio con el `dist` local; no reconstruye ni modifica nada.
 
-Cada deploy borra los archivos del anterior. Si una página abierta antes pide un chunk que ya no existe, `src/lib/stale-build.js` la recarga una vez. Una pestaña abierta conserva el JavaScript que ya cargó: después de un deploy hay que recargarla por completo.
+Cada deploy borra los archivos del anterior. Si falla la carga de una pantalla o un idioma requerido, `src/lib/stale-build.js` permite una recarga por minuto y por pestaña. Sin acceso al almacenamiento de sesión se evita el reintento automático. Las descargas de Sentry y Clarity y las precargas en segundo plano quedan fuera de ese mecanismo, incluso si el navegador omite la URL del archivo que falló.
 
 El componente `@convex-dev/static-hosting` construye Vite, despliega Convex y sube `dist`. La app queda en `https://<deployment>.convex.site`. El router registra `/api/auth/*` antes del catch-all del sitio. No agregar `httpPrefix` al componente: duplicaría el prefijo de auth. Las HTTP actions nuevas declaran su ruta `/api/...`. Las queries y mutations del cliente usan la URL `.convex.cloud`.
 
@@ -397,6 +397,7 @@ En **Recuperación de ventas** (`/panel/tiendas/:storeId/fallidos`), elegí Carr
 Cada consulta del formulario público `/soporte` (`convex/contact_requests.ts`, `src/storefront/SupportPage.jsx`, `src/panel/sales/SupportInboxPage.jsx`) abre una conversación tipo chat, en vivo de los dos lados. El primer mensaje queda en `contactRequests` y los siguientes en `contactReplies`.
 
 - **Acceso del comprador.** No tiene cuenta. Cada conversación tiene una clave `<id>.<HMAC del id>` derivada de `SUPPORT_CHAT_SECRET` (o `BETTER_AUTH_SECRET`); no se guarda ningún secreto en la base. El navegador la guarda en `localStorage` y cada email de respuesta la lleva en el botón (`/soporte?chat=<clave>`), así que se abre desde cualquier dispositivo. Cambiar el secreto invalida todas las claves.
+- **Entregables en el panel.** La primera consulta muestra los enlaces al costado del chat. En las demás se abren con «Entregables» o al responder. Solo un administrador puede consultar los archivos y enlaces de compras pagadas con ese email en el mismo mercado, incluidas las postcompras. Cada enlace se puede abrir o copiar. El email del formulario no está verificado y los enlaces no se agregan al chat automáticamente.
 - **Límites.** 5 mensajes del comprador cada 10 minutos y 30 por conversación. Un mensaje suyo reabre una conversación resuelta.
 - **Respuestas** (`contact_requests.reply`, solo administradores): quedan en el chat y, con `RESEND_API_KEY` y `EMAIL_FROM`, también se envían por email (`Idempotency-Key` por respuesta, hasta 5 intentos). Sin esas variables quedan «Solo en el chat». «Reintentar el email» reenvía solo el email de esa respuesta. No hay aviso por email al administrador: se ve en el panel y en el contador.
 - Toda la página `/soporte` sigue el idioma del mercado; solo los mensajes que escribe cada uno quedan como se escribieron. El botón del email necesita `SITE_URL`.
@@ -409,11 +410,13 @@ Antes de subir, el panel reduce las fotos JPG y PNG y las convierte a WebP (`src
 
 ## Analíticas
 
-`/panel/tiendas/:storeId/analiticas` abre en «Últimas 3 horas». Arriba muestra el CPA y el ROAS estimado de todo el historial; el cuadro de ROAS permite editar el gasto total del mercado. Siguen «Audiencia en vivo», la audiencia del período y el gráfico de personas y compras pagadas. Períodos: últimas 3 o 12 horas (intervalos de una hora, se actualizan cada minuto), hoy, 7 días, 30 días, todo el historial o personalizado (hasta 366 días). Las campañas, los anuncios y Meta Ads aparecen más abajo.
+`/panel/tiendas/:storeId/analiticas` muestra primero el **balance histórico del mercado** en USD. Las tarjetas de ingresos netos, gasto publicitario, balance, ROAS y CPA usan los mismos cálculos que la fila del mercado en Analíticas generales. El balance equivale a la ganancia de esa fila. «Editar gasto» permite previsualizar el resultado antes de guardar y «Ver embudo y extras» abre el mismo detalle histórico. Debajo aparece «Audiencia en vivo».
+
+**Visitas del período** abre en «Últimas 3 horas». Se pueden elegir las últimas 3 o 12 horas, hoy, 7 días, 30 días, todo el historial o un rango personalizado de hasta 366 días. Los períodos por horas y «Hoy» se actualizan cada minuto. Las tarjetas cuentan personas únicas en el mercado, en la landing o el quiz y en el checkout, además de ventas principales. El gráfico de actividad y el desglose por dispositivo cuentan también los pagos de postcompra. En «Embudo y anuncios», elegir una campaña filtra juntos el embudo y la tabla de atribución. El período no modifica el balance histórico ni los totales de Meta Ads, porque el gasto se carga acumulado.
 
 **Personas, no visitas.** Analíticas y «Contactos y respuestas» muestran personas. Una persona es un `ipHash` distinto de la tienda: recargar, volver otro día o abrir el quiz en otro navegador no suma otra. Es una estimación basada en IP, no una identificación exacta. Cada persona cuenta una sola vez en el período, en el dispositivo y en el enlace de anuncio de su primera visita. Las vistas sin `ipHash` no cuentan como persona; si hay actividad sin ningún identificador, la pantalla muestra «—». La conversión es compras principales ÷ personas que vieron la landing. «Audiencia en vivo» cuenta sesiones abiertas, no personas: la presencia no guarda IP.
 
-**Registro de visitas** (`pageViews`, `analytics:recordView`): un documento por vista con `storeId`, `page` (`landing` o `checkout`), `origin`, `day`, `ipHash`, `ip`, `eventId`, `deviceType` y, si vino de un anuncio, `attribution`. No guarda user agent, email ni referrer. Solo se registran visitas de tiendas activas con algo publicado; una vista de `landing` exige que el quiz o la landing custom de su origen esté publicado. La IP sale de `ctx.meta.getRequestMetadata()`, se normaliza y se convierte en HMAC-SHA256 con un contexto por tienda. La clave es `ANALYTICS_IP_SECRET` o, si falta, `BETTER_AUTH_SECRET`; cambiarla durante el historial cambia los códigos y puede contar dos veces a una misma IP. Se descartan ráfagas por encima de 120 vistas por tienda, IP y minuto. Los días usan `businessData.json.timeZone`.
+**Registro de visitas** (`pageViews`, `analytics:recordView`): un documento por vista con `storeId`, `page` (`landing` o `checkout`), `origin`, `day`, `ipHash`, `ip`, `eventId`, `deviceType`, `operatingSystem`, `browser` y, si vino de un anuncio, `attribution`. No guarda user agent, email ni referrer. Solo se registran visitas de tiendas activas con algo publicado; una vista de `landing` exige que el quiz o la landing custom de su origen esté publicado. La IP sale de `ctx.meta.getRequestMetadata()`, se normaliza y se convierte en HMAC-SHA256 con un contexto por tienda. La clave es `ANALYTICS_IP_SECRET` o, si falta, `BETTER_AUTH_SECRET`; cambiarla durante el historial cambia los códigos y puede contar dos veces a una misma IP. Se descartan ráfagas por encima de 120 vistas por tienda, IP y minuto. Los días usan `businessData.json.timeZone`.
 
 **Una vista por navegador, tienda, página y día** (`src/storefront/visit-tracking.js`): `localStorage` guarda un UUID del navegador y una marca por tienda y página con `{ day, eventId, confirmed }`. El `eventId` es un SHA-256 determinista de navegador, tienda, página y fecha; el UUID no se envía al backend. Ante una respuesta perdida, el frontend reenvía el mismo evento y el índice `by_store_event` evita la segunda escritura. Web Locks coordina pestañas del mismo origen. Borrar el almacenamiento o cambiar de navegador reinicia esa identidad: no es una protección contra manipulación. El editor y las vistas previas no registran visitas.
 
@@ -421,7 +424,9 @@ Antes de subir, el panel reduce las fotos JPG y PNG y las convierte a WebP (`src
 
 **IP para ubicación.** `pageViews.ip`, `quizSessions.ip` y `orders.ip` guardan la IP normalizada tal como la vio Convex, para obtener ciudad o estado más adelante con un servicio todavía no elegido. No sale del servidor. Es un dato personal: conviene mencionarlo en la política de privacidad y definir cuánto se conserva.
 
-**Dispositivos.** Visitas y órdenes guardan `deviceType` (`desktop`, `tablet` o `mobile`). «Personas y compras por dispositivo» muestra los conteos y su porcentaje; los registros sin categoría figuran como «Sin identificar».
+**Dispositivos.** Cada visita y cada pedido nuevo pueden guardar `deviceType`, `operatingSystem` y `browser`. La clasificación ocurre en el navegador con `src/storefront/device-type.js`. Las campañas y los parámetros UTM no deciden el navegador. Los reintentos de un pedido conservan sus categorías. Una compra recuperada que abre otro pedido o una postcompra usa su propio dispositivo. Ventas y ventas recientes muestran etiquetas como «iPhone · Safari» o «Android · Facebook». Los datos históricos o ambiguos quedan como «Sin identificar» en cada dimensión faltante.
+
+En «Personas y compras» se puede elegir Sistema, Dispositivo o Navegador. La primera visita por IP y mercado en el período determina el grupo de cada persona estimada. Una misma persona puede contar en dos mercados. Cada pedido principal pagado cuenta una vez en su fecha de pago, incluso con extras o descuentos. El porcentaje es la cantidad de compras principales del grupo dividida por todas las compras principales del mismo filtro, incluidas las de plataforma desconocida. Las postcompras se mantienen en pagos e ingresos. Sin compras principales se omite el porcentaje. Los informes por día, por hora y los detalles por oferta y global usan el mismo criterio.
 
 **Compras.** Se cuentan órdenes y transacciones pagadas por `transactions.paidAt`, en la zona horaria de negocio; las post-compra cuentan como pagos separados. `OrderStatusBadge` comparte colores e íconos de estado entre las pantallas del panel.
 
@@ -435,13 +440,15 @@ Antes de subir, el panel reduce las fotos JPG y PNG y las convierte a WebP (`src
 
 **Todo Ateneo** carga el mismo balance histórico al abrir la pestaña o pulsar «Actualizar». Con `offerId: null`, `analytics:offerBalance` calcula el total y el gráfico de todos los mercados y agrupa las filas por oferta. Calcula cada indicador sobre los importes y recuentos de los mercados incluidos. Si faltan datos, marca el balance afectado y el total. «Ver oferta» abre la pestaña «Por oferta» con sus mercados. El embudo y los adicionales se pueden consultar para una oferta o para todo Ateneo. «Audiencia en vivo» y los últimos 20 pagos confirmados (`orders:recentSales`) se actualizan de forma independiente. El detalle de cada pago muestra el comprador, el país disponible y los productos.
 
+**Meta de facturación.** En «Todo Ateneo», la barra rosa compara los ingresos históricos netos de devoluciones con una meta de USD 5.000. Al superar la meta, la barra queda llena y el porcentaje sigue creciendo. Si faltan importes en USD, el avance se marca como parcial o se omite cuando no hay ningún importe conocido.
+
 **Gráficos** (`src/panel/analytics/AnalyticsCharts.jsx`, Recharts): timeline, barras por día y barras horizontales para comparar landing y checkout. Tooltips con valores exactos, escalas desde cero, días sin visitas incluidos y tabla diaria como alternativa accesible.
 
 Los informes exigen `requireAdmin`. El servidor lee por lotes de hasta 100 pedidos, 1000 visitas o 250 registros de actividad según la consulta. El costo de lectura crece con las vistas del período. No hay purga automática ni datos retroactivos.
 
 ### Meta Ads
 
-La tabla `adTotals` guarda los totales de Meta desde que empezó cada tienda, cargados a mano: una fila para toda la tienda (`campaign: ''`) y una por campaña, con `spend` (`{ amount, currency }`, en unidades menores), `impressions` y `clicks`. `ad_totals:list` y `ad_totals:save` exigen `requireAdmin`. `save` escribe la fila entera, borra una fila sin datos y rechaza el guardado si `updatedAt` cambió desde que se empezó a editar. Los costos y el ROAS toman el historial completo del mercado o de la campaña. Meta informa clics, no personas, así que «Personas por clic» baja cuando alguien hace clic varias veces.
+La tabla `adTotals` guarda los totales de Meta desde que empezó cada tienda, cargados a mano: una fila para toda la tienda (`campaign: ''`) y una por campaña, con `spend` (`{ amount, currency }`, en unidades menores), `impressions` y `clicks`. `ad_totals:list` y `ad_totals:save` exigen `requireAdmin`. `save` escribe la fila entera, borra una fila sin datos y rechaza el guardado si `updatedAt` cambió desde que se empezó a editar. Los costos y el ROAS toman el historial completo del mercado o de la campaña. El selector de Meta Ads permite consultar el balance histórico de una campaña usando su propio gasto. El CTR divide clics por impresiones, el CPC divide gasto por clics y el CPM mide el gasto por mil impresiones. «Personas por clic» baja cuando alguien hace clic varias veces.
 
 **Importes en USD.** Las tarjetas, las series temporales, las campañas, la comparación y las ventas individuales de Analíticas usan ingresos netos al valor original en USD. El CPA divide el gasto por compras principales. El ticket medio y el CPA máximo dividen el ingreso neto por esas compras. El margen divide la ganancia por el ingreso neto.
 
@@ -500,6 +507,12 @@ El servidor usa la IP y el agente de usuario de la solicitud de checkout, las co
 
 El webhook verificado de Stripe encola un envío por píxel al confirmar la compra, incluso si el visitante no vuelve. El envío se hace fuera del cobro. Los errores transitorios se reintentan tras 1, 5 y 30 minutos con el mismo ID. Para los píxeles que Meta ya confirmó, se omite la copia del navegador al reabrir la entrega después de 47 horas, con margen para la [ventana de deduplicación de 48 horas](https://developers.facebook.com/documentation/ads-commerce/conversions-api/deduplicate-pixel-and-server-events).
 
+### Navegador de Instagram y Facebook en Android
+
+La tienda y el iframe de la landing observan los errores que el navegador expone a JavaScript. Las interfaces nativas de Meta, `window.postMessage` y el canal de compra `parent.postMessage` permanecen intactos. Si el navegador informa `Error invoking postMessage: Java object is gone`, Sentry lo clasifica con `signal:webview-postmessage`. El monitoreo no cancela la excepción. Si la aplicación la consume internamente o cierra la vista antes de enviar el evento, puede faltar el registro.
+
+Para verificar el aislamiento, ejecutar `pnpm test test/meta-webview.test.js test/optional-monitoring.test.js test/stale-build.test.js`. En un Android físico, abrir la landing desde Facebook o Instagram, probar el paso al checkout y volver atrás o cerrar el navegador interno. El fallo es intermitente.
+
 ### Microsoft Clarity
 
 Grabaciones de sesión y mapas de calor del embudo público. El ID del proyecto está en `src/config/trackingData.json` (`clarityProjectId`); es público. Con el campo vacío, Clarity queda apagado.
@@ -508,6 +521,20 @@ Grabaciones de sesión y mapas de calor del embudo público. El ID del proyecto 
 - **Última prioridad** (`src/lib/clarity.js`): espera el evento `load`, después 3 segundos y recién entonces el primer momento libre del navegador. El paquete se importa en ese momento, en un chunk aparte. Las visitas más cortas no se graban.
 - **Etiquetas**: `store` (subdominio) y, si la visita vino de un anuncio, `campaign` y `ad`.
 - No implementado: aviso de cookies y señal de consentimiento (`consentV2`), que Clarity exige para visitantes de Europa y Reino Unido.
+
+### Sentry en el recorrido del comprador
+
+`src/lib/sentry.js` escucha errores de la tienda pública desde el arranque. Carga `@sentry/react` en segundo plano o al primer error. El panel, el acceso, las vistas previas, soporte y el backend quedan fuera. Si se bloquea la descarga, la compra puede continuar. La cola temporal admite diez eventos saneados. Se filtran repeticiones durante cinco segundos.
+
+- Buscar por `market`, `stage`, `cause`, `source`, `priority`, `browser`, `operatingSystem` y `visibility`. Los fallos que bloquean el render, el quiz, el pago o la entrega llevan `priority=blocking`. Los rechazos bancarios normales no se reportan a Sentry. El error de WebView «Java object is gone» se clasifica como `webview-postmessage` o `landing-webview-postmessage` y tiene prioridad diagnóstica. Filtrar por `signal:webview-postmessage` para verlo en la tienda y en el iframe, incluso si aparece dentro de un fallo de pago ya capturado. Un fallo bloqueante conserva su causa y su prioridad. El mensaje por sí solo no permite atribuir la causa ni saber si hubo un pago.
+- La landing personalizada agrega un listener al principio del documento público generado. Admite cinco mensajes `ateneo:landing-error` del iframe activo con categoría y posición. El padre añade la versión publicada. El sandbox, el mensaje `ateneo:checkout`, el borrador y el HTML guardado se conservan. No hace falta republicar la landing.
+- Solo se envían códigos técnicos, categorías y posiciones de archivos propios o del iframe. Se excluyen el texto libre de errores, la URL de navegación, credenciales, datos de contacto, grabaciones, trazas de rendimiento y contexto de Stripe. Mantener activo el descarte de IP en Sentry. El servicio puede inferir ubicación aproximada al recibir una solicitud.
+
+**Compilación y activación**
+
+1. En local, configurar `VITE_SENTRY_DSN` en `.env.local`. El entorno por defecto es `development`. Para desactivar la captura, vaciar el DSN y recompilar.
+2. En GitHub Actions, entorno `production`, definir la variable `VITE_SENTRY_DSN` del proyecto React para capturar errores. El workflow fija `VITE_SENTRY_ENVIRONMENT=production` y `SENTRY_RELEASE` al SHA del commit. Revisar las incidencias en Sentry. Para ver las que bloquean una compra, filtrar por `environment:production priority:blocking`.
+3. Para ver el archivo y la línea originales en las trazas, agregar en el mismo entorno las variables `SENTRY_ORG=ateneo-z2` y `SENTRY_PROJECT=ateneo-learning` y el secreto `SENTRY_AUTH_TOKEN`. Vite sube los mapas a Sentry y los borra de la compilación. Si falta alguno de los tres valores, el DSN sigue habilitando la captura de errores sin mapas. `scripts/check-public-build.mjs` impide publicar si queda un archivo `.map` en `dist`. Publicar los validadores de Convex antes de servir el cliente nuevo. El esquema admite pedidos y visitas anteriores.
 
 ## Carga de las páginas públicas
 

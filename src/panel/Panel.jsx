@@ -1,8 +1,9 @@
-const LandingsPage = lazy(() => import('./market/LandingsPage.jsx'));
-const QuizEditor = lazy(() => import('./quiz/QuizEditor.jsx'));
-const CustomLandingPage = lazy(() => import('./market/CustomLandingPage.jsx'));
-const QuizContacts = lazy(() => import('./quiz/QuizContacts.jsx'));
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+const LandingsPage = lazyScreen(() => import('./market/LandingsPage.jsx'));
+const QuizEditor = lazyScreen(() => import('./quiz/QuizEditor.jsx'));
+const CustomLandingPage = lazyScreen(() => import('./market/CustomLandingPage.jsx'));
+const QuizContacts = lazyScreen(() => import('./quiz/QuizContacts.jsx'));
+import { lazyScreen } from '@/lib/stale-build.js';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, matchPath, useLocation, useNavigate } from 'react-router-dom';
 import { useConvexAuth, useMutation, useQuery } from 'convex/react';
 import { DropdownMenu } from 'radix-ui';
@@ -35,9 +36,9 @@ import StoreDashboardPage from './market/StoreDashboardPage.jsx';
 import OfferCheckoutPage from './checkout/OfferCheckoutPage.jsx';
 import ChangePasswordDialog from './ChangePasswordDialog.jsx';
 import './panel.css';
-const StoreAnalyticsPage = lazy(() => import('./analytics/StoreAnalyticsPage.jsx'));
-const SupportInboxPage = lazy(() => import('./sales/SupportInboxPage.jsx'));
-const RecoveryPage = lazy(() => import('./sales/RecoveryPage.jsx'));
+const StoreAnalyticsPage = lazyScreen(() => import('./analytics/StoreAnalyticsPage.jsx'));
+const SupportInboxPage = lazyScreen(() => import('./sales/SupportInboxPage.jsx'));
+const RecoveryPage = lazyScreen(() => import('./sales/RecoveryPage.jsx'));
 
 const OFFER_NAV = { id: 'offer', label: 'Oferta', items: [
   { path: '', label: 'Inicio y mercados', icon: LayoutDashboard },

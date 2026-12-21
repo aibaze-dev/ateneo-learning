@@ -1,3 +1,4 @@
+import { browsers, deviceTypes, operatingSystems } from '../shared/platform.js';
 import { POST_OPTION_FIELDS, POPUP_OPTION_FIELDS } from '../shared/purchase-copy.js';
 import { CHECKOUT_BOOST_COLORS, CHECKOUT_BOOST_FLAGS, CHECKOUT_BOOST_NUMBERS, CHECKOUT_FLAGS } from '../shared/checkout-copy.js';
 import { ATTRIBUTION_FIELDS } from '../shared/attribution.js';
@@ -11,7 +12,12 @@ export const metaContext = v.object({
   userAgent: v.string(), ip: v.optional(v.string()), url: v.string(), browser: metaBrowser,
 });
 
-export const deviceType = v.optional(v.union(v.literal('desktop'), v.literal('tablet'), v.literal('mobile')));
+const category = <T extends string>(values: readonly T[]) => v.optional(v.union(...values.map(value => v.literal(value))));
+export const platform = {
+  deviceType: category(deviceTypes),
+  operatingSystem: category(operatingSystems),
+  browser: category(browsers),
+};
 
 // Where a visit or a sale started: the quiz, the custom landing or the checkout alone.
 export const saleOrigin = v.union(v.literal('quiz'), v.literal('custom'), v.literal('direct'));
@@ -181,7 +187,7 @@ export default defineSchema({
   // `ip` is the visitor's address as Convex saw it, kept to look up city/region later.
   // `ipHash` stays the store-scoped identity used for unique counts and rate limits.
   pageViews: defineTable({
-    deviceType,
+    ...platform,
     storeId: v.id('stores'),
     page: viewPage,
     origin: v.optional(saleOrigin),
@@ -310,7 +316,7 @@ export default defineSchema({
 
   // Items are a copy of what was sold; never rebuild a purchase from the current store.
   orders: defineTable({
-    deviceType,
+    ...platform,
     storeLanguage: v.optional(storeLanguage),
     storeId: v.id('stores'),
     // The store's offer: an app sold in several markets finds its buyer in any of them.

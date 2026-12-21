@@ -13,6 +13,17 @@ export function formatUsdSubtotal(income, partial) {
 export const formatIncome = row => formatUsdSubtotal(incomeSubtotal(row), row.partialIncome);
 export const formatRoas = value => value == null ? '—' : formatDecimal(value) + '×';
 export const formatPeople = (value, partial) => partial ? (value ? formatNumber(value) + ' (parcial)' : '—') : formatNumber(value);
+
+export function formatBalanceValue(row, key) {
+  const amount = row[key];
+  if (amount == null) return '—';
+  if (key === 'purchases' || key === 'clicks') return formatNumber(amount);
+  if (key === 'margin') return formatRate(amount);
+  if (key === 'roas') return formatRoas(amount);
+  // Allow the currency code to wrap on narrow balance cards.
+  return formatUsd(amount).replace(/\s/, ' ');
+}
+
 const digits = currencyDigits;
 
 // Strict on purpose: no thousands separators and no more decimals than the currency has.
@@ -103,3 +114,13 @@ export function errorText(error, fallback = 'No se pudo completar la acción. Vo
 export const STATUS_LABELS = { pending: 'Pendiente', paid: 'Pagado', expired: 'Vencido', refunded: 'Reembolsado', failed: 'Rechazado', needs_review: 'Revisar cobro' };
 export const EMAIL_LABELS = { pending: 'Email de entrega en cola', sent: 'Email de entrega enviado', failed: 'El email de entrega falló', skipped: 'Email de entrega no enviado' };
 export const EMAIL_ERRORS = { not_configured: 'falta configurar Resend', no_recipient: 'sin email del comprador', status_changed: 'la compra cambió de estado' };
+
+export const platformLabels = {
+  devices: { mobile: 'Celular', desktop: 'Computadora', tablet: 'Tablet' },
+  systems: { ios: 'iPhone', ipados: 'iPad', android: 'Android', windows: 'Windows', macos: 'macOS', chromeos: 'ChromeOS', linux: 'Linux', other: 'Otro' },
+  browsers: { facebook: 'Facebook', instagram: 'Instagram', chrome: 'Chrome', safari: 'Safari', edge: 'Edge', firefox: 'Firefox', other: 'Otro' },
+};
+
+export function formatPlatform({ operatingSystem, browser }) {
+  return [platformLabels.systems[operatingSystem], platformLabels.browsers[browser]].filter(Boolean).join(' · ') || 'Sin identificar';
+}

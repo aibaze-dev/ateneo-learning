@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazyScreen } from '@/lib/stale-build.js';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { Check, Gift, Info, Star, Target, VolumeX } from 'lucide-react';
 import { useVisitorMoney } from './visitor-prices.js';
 import { createConfetti, tint } from './confetti.js';
@@ -8,7 +9,7 @@ import { QUIZ_COPY, quizText } from '../../shared/quiz-copy.js';
 
 
 // The chart library is large and only result pages with a chart block need it.
-const QuizChart = lazy(() => import('./QuizChart.jsx'));
+const QuizChart = lazyScreen(() => import('./QuizChart.jsx'));
 const CHART_HEIGHT = 220;
 
 // "*word*" in a title is highlighted with the accent color.

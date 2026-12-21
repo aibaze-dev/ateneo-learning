@@ -59,6 +59,7 @@ it('loads the selected offer on demand, ignores stale results and defers Todo At
   expect(document.body.textContent).toContain(formatMoney(1500, 'USD').replace(/\s/, ' '));
   expect(document.body.textContent).toContain('2,5×');
   expect(document.body.textContent).not.toContain('Balance incompleto');
+  expect(document.querySelector('[role="progressbar"]')).toBeNull();
   expect(details).not.toHaveBeenCalled();
   const toggle = document.querySelector('[aria-label="Ver detalle de Español"]');
   const detail = { purchases: 1, mainUsd: 1600, extraUsd: 400, postUsd: 500, landing: 7, checkout: 3, withExtras: 1, withPost: 1 };
@@ -103,6 +104,36 @@ it('loads the selected offer on demand, ignores stale results and defers Todo At
   expect(document.querySelector('select').value).toBe('a');
   expect(document.body.textContent).toContain('Desglose por mercado');
   expect(document.body.textContent).not.toContain('Audiencia en vivo');
+});
+
+it('tracks historical net revenue against the USD 5,000 goal and caps only the bar', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  const offers = [{ _id: 'a', name: 'Primera' }];
+  const report = (income, partialIncome = false) => {
+    const total = offerBalance([adBalance({ revenue: { USD: income }, partialIncome }, null)]);
+    return { total, asOf: Date.now(), offers: [{ ...total, offerId: 'a' }] };
+  };
+  load.mockResolvedValueOnce(report(250_000)).mockResolvedValueOnce(report(600_000))
+    .mockResolvedValueOnce(report(0)).mockResolvedValueOnce(report(125_000, true)).mockResolvedValueOnce(report(null, true));
+  await act(async () => root.render(createElement(MemoryRouter, null, createElement(StoreAnalyticsPage, { globalView: true, offers }))));
+  const button = name => [...document.querySelectorAll('button')].find(node => node.textContent === name);
+  const refresh = () => act(async () => button('Actualizar').click());
+  const bar = () => document.querySelector('[role="progressbar"]');
+  await act(async () => { button('Todo Ateneo').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+  expect(bar().parentElement.textContent).toContain(formatMoney(500_000, 'USD'));
+  expect(bar().getAttribute('aria-valuenow')).toBe('50');
+  await refresh();
+  expect(bar().firstElementChild.style.width).toBe('100%');
+  expect(bar().parentElement.textContent).toMatch(/120\s*%/);
+  await refresh();
+  expect(bar().getAttribute('aria-valuenow')).toBe('0');
+  await refresh();
+  expect(bar().getAttribute('aria-valuenow')).toBe('25');
+  expect(bar().getAttribute('aria-valuetext')).toContain('Parcial');
+  await refresh();
+  expect(bar()).toBeNull();
+  expect(document.body.textContent).toContain('Falta valor en USD');
 });
 
 it('edits several market spends, preserves drafts after an error and refreshes the selected offer after saving', async () => {

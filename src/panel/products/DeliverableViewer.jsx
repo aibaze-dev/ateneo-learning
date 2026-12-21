@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Check, Copy, Download, Eye, FileArchive, FileText, FileWarning, Link2, LoaderCircle } from 'lucide-react';
+import { ArrowUpRight, Download, Eye, FileArchive, FileText, FileWarning, Link2, LoaderCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInternalThemeClass } from '@/components/InternalTheme.jsx';
+import CopyLinkButton from '@/components/CopyLinkButton.jsx';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { deliverableSummary } from './ProductParts.jsx';
@@ -24,19 +25,6 @@ function useContentType(url, enabled) {
   return type;
 }
 
-function CopyButton({ value, label }) {
-  const [state, setState] = useState('idle');
-  async function copy() {
-    try { await navigator.clipboard.writeText(value); setState('copied'); }
-    catch { setState('failed'); }
-  }
-  return <>
-    <Button type="button" variant="outline" onClick={copy}>{state === 'copied' ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}{state === 'copied' ? 'Copiado' : 'Copiar enlace'}<span className="sr-only"> de {label}</span></Button>
-    <span role="status" className="sr-only">{state === 'copied' ? 'Enlace copiado.' : ''}</span>
-    {state === 'failed' && <p role="alert" className="basis-full text-xs text-muted-foreground">No se pudo copiar. Seleccioná el enlace y copialo manualmente.</p>}
-  </>;
-}
-
 function Preview({ item, index }) {
   const url = safeUrl(item.url);
   const contentType = useContentType(url, item.kind !== 'link' && Boolean(url));
@@ -54,7 +42,7 @@ function Preview({ item, index }) {
     <span className="product-step" aria-hidden="true"><Link2 /></span>
     <p className="font-medium">{title}</p>
     <p className="max-w-lg rounded-lg bg-muted px-3 py-2 font-mono text-xs break-all select-all">{url}</p>
-    <div className="flex flex-wrap justify-center gap-2 pt-2">{open}<CopyButton value={url} label={title} /></div>
+    <div className="flex flex-wrap justify-center gap-2 pt-2">{open}<CopyLinkButton value={url} label={title} /></div>
   </div>;
 
   if (mode === 'checking') return <div className="product-viewer-empty" role="status">

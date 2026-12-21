@@ -7,6 +7,8 @@ import { getFunctionName } from 'convex/server';
 import { shownCheckout } from '../shared/checkout-content.js';
 import { checkoutConfig } from '../shared/checkout-copy.js';
 
+const reportBuyerError = vi.hoisted(() => vi.fn());
+vi.mock('../src/lib/sentry.js', () => ({ reportBuyerError }));
 const start = vi.fn();
 const update = vi.fn();
 const save = vi.fn(async () => {});
@@ -53,6 +55,7 @@ const pay = '.checkout-pay';
 let root;
 
 beforeEach(() => {
+  reportBuyerError.mockClear();
   vi.useFakeTimers();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   start.mockReset().mockResolvedValue(first);
@@ -177,6 +180,7 @@ it('waits for the cart selected while Stripe was loading', async () => {
 it('retries a failed session with the same attempt when the cart has not changed', async () => {
   start.mockRejectedValueOnce(new Error('offline'));
   await open();
+  expect(reportBuyerError).toHaveBeenCalledExactlyOnceWith('checkout-session', expect.any(Error));
   expect(find(pay).disabled).toBe(true);
   await retry();
   await act(async () => vi.advanceTimersByTimeAsync(300));
@@ -267,4 +271,15 @@ it('opens a returned cart with the selected extras and shares the pending attemp
   await tab('three', 4);
   expect(start.mock.calls[2][0].attemptId).toBe(firstCall.attemptId);
   expect(start.mock.calls[3][0].attemptId).not.toBe(firstCall.attemptId);
+});
+
+it('reports technical confirmation failures without passing Stripe details or normal declines', async () => {
+  await open();
+  checkout.confirm.mockResolvedValueOnce({ type: 'error', error: { type: 'card_error', message: 'Declined' } });
+  await click(pay);
+  expect(reportBuyerError).not.toHaveBeenCalled();
+  checkout.confirm.mockResolvedValueOnce({ type: 'error', error: { type: 'api_error', message: 'Sensitive details' } });
+  await click(pay);
+  expect(reportBuyerError).toHaveBeenCalledExactlyOnceWith('stripe-confirm', expect.any(Error));
+  expect(reportBuyerError.mock.calls[0][1].message).toBe('');
 });

@@ -1,3 +1,4 @@
+import { createPlatformReport } from './platform.js';
 import { addRevenue } from './profitability.js';
 import { MAX_SOURCE_ROWS, OTHER_SOURCES, createSourceRow, sourceKey } from './attribution.js';
 
@@ -44,11 +45,6 @@ export function createReport(from, to) {
   } };
 }
 
-export function createDeviceCounts() {
-  const counts = () => ({ views: 0, people: 0, purchases: 0 });
-  return { mobile: counts(), desktop: counts(), tablet: counts(), unknown: counts() };
-}
-
 export function markMissingPerson(target, page) {
   if (page === 'landing') target.missingLanding = true;
   else target.missingCheckout = true;
@@ -57,7 +53,7 @@ export function markMissingPerson(target, page) {
 export function createIntervalReport(keys, viewKey, paymentKey) {
   const bucket = () => ({ views: 0, landingViews: 0, checkoutViews: 0, unknownIpViews: 0, purchases: 0, checkoutPurchases: 0, revenue: {}, ips: new Set(), landingIps: new Set(), checkoutIps: new Set() });
   const total = bucket();
-  const devices = createDeviceCounts();
+  const platforms = createPlatformReport();
   const buckets = new Map(keys.map(key => [key, bucket()]));
   const recent = [];
   // Visits and purchases of the whole range by ad link; '' gathers those without campaign.
@@ -73,7 +69,6 @@ export function createIntervalReport(keys, viewKey, paymentKey) {
   // The people of the devices, or of the links, then add up to the people of the range.
   const addPerson = (row, source) => {
     if (!row.ipHash) return markMissingPerson(source, row.page);
-    if (!total.ips.has(row.ipHash)) devices[row.deviceType ?? 'unknown'].people++;
     if (!total[`${row.page}Ips`].has(row.ipHash)) source[`${row.page}People`]++;
   };
   const addTo = (target, row) => {
@@ -89,7 +84,7 @@ export function createIntervalReport(keys, viewKey, paymentKey) {
       for (const row of rows) {
         const interval = buckets.get(viewKey(row));
         if (!interval) continue;
-        devices[row.deviceType ?? 'unknown'].views++;
+        platforms.visit(row, row.ipHash && !total.ips.has(row.ipHash));
         const source = sourceOf(row);
         addPerson(row, source);
         addTo(total, row); addTo(interval, row);
@@ -103,7 +98,7 @@ export function createIntervalReport(keys, viewKey, paymentKey) {
       for (const row of rows) {
         const interval = buckets.get(paymentKey(row));
         if (!interval) continue;
-        devices[row.deviceType ?? 'unknown'].purchases++;
+        platforms.payment(row);
         for (const target of [interval, total]) {
           target.purchases++;
           if (!row.postPurchase) target.checkoutPurchases++;
@@ -116,7 +111,7 @@ export function createIntervalReport(keys, viewKey, paymentKey) {
       }
     },
     finish() {
-      return { devices, total: serialize(total), buckets: [...buckets].map(([key, value]) => ({ key, ...serialize(value) })), recent, sources: [...sources.values()] };
+      return { ...platforms.data, total: serialize(total), buckets: [...buckets].map(([key, value]) => ({ key, ...serialize(value) })), recent, sources: [...sources.values()] };
     },
   };
 }

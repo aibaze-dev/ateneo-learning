@@ -1,5 +1,9 @@
 import { fromMinor, toMinor } from './format.js';
 
+export function campaignLabel({ name, id }) {
+  return id && id !== name ? name + ' · ' + id : name;
+}
+
 // Form of the Meta Ads totals saved per store and campaign (convex/ad_totals.ts).
 // Every field is the text the admin typed; '' means "not entered". Landing page views are not
 // typed: they are the store's own landing and quiz page views.

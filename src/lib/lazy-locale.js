@@ -1,10 +1,12 @@
+import { loadRequired } from './stale-build.js';
+
 // Production-only loaders registered by Vite when it imports the locale catalog.
 // A page may need a second language (e.g. an older order or the visitor's browser).
 const loaders = [];
 
 export function lazyLocale(meta, load) {
   let copy, request, failure;
-  const ready = () => request ??= load().then(
+  const ready = () => request ??= loadRequired(load).then(
     module => { copy = module.default; },
     error => { failure = error; throw error; },
   );

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { reportBuyerError } from '@/lib/sentry.js';
+import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { trackPageView, trackViewContent } from '@/lib/pixel.js';
-import { CUSTOM_CHECKOUT_MESSAGE, CUSTOM_SANDBOX, customDocument, customPriceValues } from '../../shared/custom-landing.js';
+import { CUSTOM_CHECKOUT_MESSAGE, LANDING_ERROR_MESSAGE, CUSTOM_SANDBOX, customDocument, customPriceValues } from '../../shared/custom-landing.js';
 import { useStorePresence } from './useStorePresence.js';
 import { useViewTracking } from './useViewTracking.js';
 import { CHECKOUT_PATH } from './store-paths.js';
@@ -9,21 +10,36 @@ import { useVisitorPrices } from './visitor-prices.js';
 import { COUNTRY_WAIT_MS } from './visitor-country.js';
 import { useStoreDocument } from './useStoreDocument.js';
 
+export function landingError(data, version) {
+  if (data?.type !== LANDING_ERROR_MESSAGE || !['script', 'promise', 'webview-postmessage'].includes(data.kind)) return null;
+  const { line, column } = data;
+  if (![line, column].every(n => Number.isInteger(n) && n >= 0 && n <= 10000000)) return null;
+  return { line, column, version };
+}
+
 // The pasted HTML runs in a sandboxed frame: its scripts work, but without Ateneo's origin they
 // reach no session, cookie or checkout, and no CSS crosses in either direction. Its links to
 // /checkout only ask this page, by message, to open the checkout.
 // `money` writes its prices for a visitor who reads another currency; the panel passes none.
-export function CustomFrame({ html, language, price, compareAtPrice, currency, money, title, onCheckout, className = '', style }) {
+export function CustomFrame({ monitor = false, version, html, language, price, compareAtPrice, currency, money, title, onCheckout, className = '', style }) {
   const frame = useRef(null);
-  const page = useMemo(() => customDocument({ html, language, values: customPriceValues({ price, compareAtPrice: compareAtPrice ?? undefined, currency, money }) }), [html, language, price, compareAtPrice, currency, money]);
-  useEffect(() => {
+  const page = useMemo(() => customDocument({ html, language, monitor, values: customPriceValues({ price, compareAtPrice: compareAtPrice ?? undefined, currency, money }) }), [html, language, price, compareAtPrice, currency, money, monitor]);
+  const budget = useRef(5);
+  // postMessage is asynchronous. Register during the same commit that mounts
+  // srcDoc, before the first queued message can reach the parent.
+  useLayoutEffect(() => {
     const listen = event => {
-      if (event.source !== frame.current?.contentWindow || event.data?.type !== CUSTOM_CHECKOUT_MESSAGE) return;
-      onCheckout?.();
+      if (!frame.current || event.source !== frame.current.contentWindow) return;
+      if (event.data?.type === CUSTOM_CHECKOUT_MESSAGE) return onCheckout?.();
+      if (!monitor || budget.current <= 0) return;
+      const detail = landingError(event.data, version);
+      if (!detail) return;
+      budget.current--;
+      reportBuyerError('landing-' + event.data.kind, null, detail);
     };
     window.addEventListener('message', listen);
     return () => window.removeEventListener('message', listen);
-  }, [onCheckout]);
+  }, [onCheckout, monitor, version]);
   return <iframe ref={frame} title={title} srcDoc={page} sandbox={CUSTOM_SANDBOX} className={className} style={{ display: 'block', width: '100%', border: 0, ...style }} />;
 }
 
@@ -56,7 +72,7 @@ export default function CustomPage({ view, waiting = null }) {
   }, [view.store.metaPixelIds, prices]);
   if (!prices) return waiting;
   return <div style={{ position: 'fixed', inset: 0 }}>
-    <CustomFrame key={view.landingBriefId} html={view.html} language={view.store.language} price={view.price} compareAtPrice={view.compareAtPrice} currency={view.store.currency} money={prices.money}
+    <CustomFrame monitor={Boolean(import.meta.env.VITE_SENTRY_DSN)} version={view.landingBriefId} key={view.landingBriefId} html={view.html} language={view.store.language} price={view.price} compareAtPrice={view.compareAtPrice} currency={view.store.currency} money={prices.money}
       title={view.productName || view.store.name} style={{ height: '100dvh' }}
       onCheckout={() => navigate(CHECKOUT_PATH, { state: { origin: 'custom', landingBriefId: view.landingBriefId } })} />
   </div>;

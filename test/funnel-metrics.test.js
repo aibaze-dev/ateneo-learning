@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { adBalance } from '../shared/profitability.js';
-import { funnelMetrics } from '../src/lib/funnel-metrics.js';
+import { chartCounts, funnelMetrics } from '../src/lib/funnel-metrics.js';
 
 function measure({ revenue, spend, ...row }) {
   const data = { ...row, revenue: { USD: revenue }, partialIncome: revenue == null };
@@ -53,4 +53,19 @@ it('withholds only the rates and costs affected by unidentified people', () => {
   expect(funnelMetrics({ ...row, missingCheckout: true }, ads)).toMatchObject({
     checkoutRate: null, purchaseRate: null, checkoutCost: null, landingRate: 1, conversion: 1 / 3000,
   });
+});
+
+it('calculates CPC only for known spend and positive clicks', () => {
+  const balance = { spend: 1234 };
+  expect(funnelMetrics({}, { balance, clicks: 20 }).cpc).toBe(61.7);
+  expect(funnelMetrics({}, { balance, clicks: 0 }).cpc).toBeNull();
+  expect(funnelMetrics({}, { balance: { ...balance, partialSpend: true }, clicks: 20 }).cpc).toBeNull();
+});
+
+it('keeps chart gaps, measured zeros and principal sales distinct without changing the report', () => {
+  const counts = { views: 3, uniques: 1, landingViews: 2, landingUniques: 1, checkoutViews: 1, checkoutUniques: 0, checkoutPurchases: 0 };
+  expect(chartCounts(counts)).toEqual({ ...counts, checkoutUniques: null });
+  expect(counts.checkoutUniques).toBe(0);
+  expect(chartCounts({ ...counts, checkoutViews: 0 }).checkoutUniques).toBe(0);
+  expect(chartCounts({ ...counts, uniques: 0 }).uniques).toBeNull();
 });
