@@ -2,7 +2,7 @@
 // the Convex runtime, and pins the API version these parameters were written against.
 import type { PAYMENT_LOCALES } from '../../shared/languages.js';
 
-import { paymentDeclined } from '../../shared/checkout-session.js';
+import { paymentDeclined, sessionEnded } from '../../shared/checkout-session.js';
 import { stripeAmount } from '../../shared/currencies.js';
 
 const API = 'https://api.stripe.com/v1';
@@ -60,6 +60,23 @@ export async function readCheckoutCart(secretKey: string, cart: SessionCart) {
     method: 'GET', headers: { Authorization: `Bearer ${secretKey}`, 'Stripe-Version': API_VERSION },
   });
   return verifiedCart(response, cart);
+}
+
+// A redirect can return while authorization is still outstanding. Inspect the
+// intent attached to this exact session, never one supplied by the browser.
+export async function retryableCheckout(secretKey: string, cart: SessionCart & { orderId: string }) {
+  const response = await fetch(sessionUrl(cart.sessionId) + '?expand[]=payment_intent', {
+    method: 'GET', headers: { Authorization: `Bearer ${secretKey}`, 'Stripe-Version': API_VERSION },
+  });
+  const session = await verifiedCart(response, cart);
+  const intent = session?.payment_intent;
+  if (!session?.client_secret || session.mode !== 'payment' || session.ui_mode !== 'elements' ||
+      session.client_reference_id !== cart.orderId || session.payment_status !== 'unpaid' ||
+      !Number.isFinite(session.expires_at) || sessionEnded(session.expires_at * 1000) ||
+      !intent?.id || intent.status !== 'requires_payment_method' || intent.amount_received !== 0 ||
+      intent.metadata?.orderId !== cart.orderId || intent.currency !== session.currency ||
+      intent.amount !== session.amount_total) return null;
+  return { clientSecret: session.client_secret as string, intentId: intent.id as string };
 }
 
 // Replace the entire cart on the open Elements session, keeping its Payment Element mounted.

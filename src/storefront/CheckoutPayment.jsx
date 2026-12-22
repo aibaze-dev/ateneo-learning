@@ -16,6 +16,7 @@ import { CheckoutEmail } from './CheckoutEmail.jsx';
 import { EMAIL_PATTERN, NAME_MAX } from '../../shared/limits.js';
 import { confirmCheckout, matchesCheckout } from './confirm-checkout.js';
 import { returnAttempt, startCart } from './return-attempt.js';
+import { session as tabStore, storageKeys } from './storage.js';
 import { attributionArgs } from './attribution.js';
 import { detectPlatform } from './device-type.js';
 import { countryArgs } from './visitor-country.js';
@@ -180,7 +181,7 @@ function PayLabel({ copy, totalLabel, processing, loading = processing, labelRef
 
 // `total` and `currency` are what the page shows the buyer it charges: the session is only
 // confirmed when it charges exactly that.
-function PaymentForm({ sessionId, orderId, cart, extras, metaCapi, buyer, total, currency, totalLabel, onPayingChange, pixelIds, flow, payRef, copy = CHECKOUT_DEFAULTS }) {
+function PaymentForm({ sessionId, orderId, cart, redirectProof = cart?.attemptId, beforeConfirm, extras, metaCapi, buyer, total, currency, totalLabel, onPayingChange, pixelIds, flow, payRef, copy = CHECKOUT_DEFAULTS }) {
   const state = useCheckoutElements();
   const sync = useCartSync(state.type === 'success' ? state.checkout : null, sessionId, orderId, cart);
   // Without buyer details (post-purchase) the email comes from the session; asked only if missing.
@@ -201,7 +202,8 @@ function PaymentForm({ sessionId, orderId, cart, extras, metaCapi, buyer, total,
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const changed = state.type === 'success' && !sync.pending && !matchesCheckout(state.checkout, { total, currency });
-  const blocked = sync.pending || changed || loadError || state.type !== 'success' || !ready;
+  const blocked = sync.pending || changed || loadError || state.type !== 'success' || !ready ||
+    (beforeConfirm && state.checkout.status?.type !== 'open');
   const elementTrace = useRef(null);
   const paymentMethod = useRef();
   useLayoutEffect(() => {
@@ -233,13 +235,20 @@ function PaymentForm({ sessionId, orderId, cart, extras, metaCapi, buyer, total,
     let step;
     function advance(next) {
       step = next;
+      if (next === 'confirm' && redirectProof) tabStore.set(storageKeys.redirectProof(sessionId), redirectProof);
       buyerStep('payment.' + next, { trace });
     }
     try {
       advance('refresh_meta');
       refreshMeta.current?.();
       advance('prepare');
-      const result = await confirmCheckout(state.checkout, buyer, { total, currency }, email, copy, advance);
+      const confirm = () => confirmCheckout(state.checkout, buyer, { total, currency }, email, copy, advance, beforeConfirm);
+      // A duplicated tab may share the proof. Never queue a second submission
+      // behind the first. Stripe's single session remains the cross-device guard.
+      const result = beforeConfirm && navigator.locks?.request
+        ? await navigator.locks.request(`checkout-retry:${orderId}`, { ifAvailable: true }, lock => lock ? confirm() : null)
+        : await confirm();
+      if (!result) return;
       if (result.type === 'error') {
         if (result.localError === 'changed') {
           reportBuyerError('stripe-total', new Error('Checkout amount or currency mismatch'), { trace, orderId });
@@ -361,7 +370,7 @@ export default function CheckoutPayment({ view, via, selected, extras, total, cu
 // `askContact` shows the personal details form; without it the session already knows the buyer.
 // With `sessionId`, `expiresAt` and `onRenew`, an expired session is replaced by a button that
 // asks the page for a new one.
-export function SessionPayment({ clientSecret, sessionId, orderId, metaCapi, expiresAt, onRenew, total, currency, totalLabel, askContact = false, initialBuyer, pixelIds, flow, onPayingChange = () => {}, copy = CHECKOUT_DEFAULTS, accentColor }) {
+export function SessionPayment({ clientSecret, sessionId, orderId, redirectProof, beforeConfirm, metaCapi, expiresAt, onRenew, total, currency, totalLabel, askContact = false, initialBuyer, pixelIds, flow, onPayingChange = () => {}, copy = CHECKOUT_DEFAULTS, accentColor }) {
   const [buyer, setBuyer] = useBuyer(initialBuyer);
   const [paying, setPayingState] = useState(false);
   const clock = useSessionClock(sessionId ? { sessionId, expiresAt } : null);
@@ -373,7 +382,7 @@ export function SessionPayment({ clientSecret, sessionId, orderId, metaCapi, exp
   return <div className="space-y-8 rounded-xl border bg-card p-5 sm:p-6">
     {askContact && <PersonalDetails buyer={buyer} setBuyer={setBuyer} disabled={paying} formId="checkout-payment" onBlur={saveDraft} copy={copy} />}
     {ended ? <SessionExpired copy={copy} onRenew={onRenew} heading={false} /> : <CheckoutElementsProvider key={clientSecret} stripe={stripe} options={{ clientSecret, elementsOptions: { appearance: stripeAppearance(accentColor) }, adaptivePricing: ADAPTIVE_PRICING }}>
-      <PaymentForm orderId={orderId} sessionId={sessionId} metaCapi={metaCapi} copy={copy} total={total} currency={currency} buyer={askContact ? buyer : null} totalLabel={totalLabel} onPayingChange={setPaying} pixelIds={pixelIds} flow={flow} />
+      <PaymentForm orderId={orderId} sessionId={sessionId} redirectProof={redirectProof} beforeConfirm={beforeConfirm} metaCapi={metaCapi} copy={copy} total={total} currency={currency} buyer={askContact ? buyer : null} totalLabel={totalLabel} onPayingChange={setPaying} pixelIds={pixelIds} flow={flow} />
     </CheckoutElementsProvider>}
   </div>;
 }

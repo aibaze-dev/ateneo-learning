@@ -5,7 +5,8 @@ import { recoveryCopy, popupOptions, postLabels, backPopupConfig, offerProductTe
 import { checkoutConfig, checkoutText } from '../../shared/checkout-copy.js';
 import { viewLanguage } from '../../shared/purchase-notices.js';
 import { readQuizToken } from './quiz-session.js';
-import { PurchaseResult } from '@/storefront/PostPurchaseContent.jsx';
+import { OrderSummary, PurchaseLanding, PurchaseResult, PurchaseSection } from '@/storefront/PostPurchaseContent.jsx';
+import { paidTotal } from '../../shared/currencies.js';
 import { Video } from './PurchaseVideo.jsx';
 import { openedFromEmail, videoSource } from '../../shared/post-purchase.js';
 import { purchaseTheme } from '../../shared/purchase-theme.js';
@@ -16,7 +17,7 @@ import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react
 import { useAction, useConvexAuth, useMutation, useQuery } from 'convex/react';
 import { ArrowRight, Check, ChevronDown, Gift, LoaderCircle, LockKeyhole, Plus, ShieldCheck, Zap } from 'lucide-react';
 import { api } from '@/lib/api.js';
-import { sessionExpiresAt } from '../../shared/checkout-session.js';
+import { sessionDeadline, sessionExpiresAt } from '../../shared/checkout-session.js';
 import { pixelAmount } from '../../shared/pixels.js';
 import { useVisitorPrices } from './visitor-prices.js';
 import { metaArgs, reportPurchase, trackInitiateCheckout, trackPageView, trackViewContent } from '@/lib/pixel.js';
@@ -315,7 +316,7 @@ export function DownsellOffer({ view, via, cartReturn }) {
       }) });
       trackInitiateCheckout(store.metaPixelIds, store.id, pixelAmount(result.total, result.currency));
       buyerStep('session.ready', { trace, orderId: result.orderId });
-      setPayment(result);
+      setPayment({ ...result, attemptId: attempt.id });
     } catch (failure) {
       reportBuyerError('offer-session', failure, { trace });
       if (attempt) attempt.failed = true;
@@ -439,7 +440,7 @@ export function DownsellOfferView({ view, initialFinal = false, restored = false
       {preview ? <CheckoutPaymentPreview copy={checkout} session totalLabel={totalLabel(price)} onPay={onPreviewPay && (() => onPreviewPay(price))} />
         : <SessionPayment metaCapi={store.metaCapi} pixelIds={store.metaPixelIds} flow={store.id} copy={checkout}
             accentColor={view.content?.style?.accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret}
-            orderId={payment.orderId} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={() => onPay(useFinal, true)}
+            orderId={payment.orderId} sessionId={payment.sessionId} redirectProof={payment.attemptId} expiresAt={payment.expiresAt} onRenew={() => onPay(useFinal, true)}
             total={current.total} currency={current.currency} totalLabel={totalLabel(price)} askContact initialBuyer={initialBuyer} />}
     </main> : <main className="offer-dialog main-invitation" aria-label={copy.pageTitle}>
       <div className="offer-intro">
@@ -553,6 +554,9 @@ function PurchaseThankYou({ sessionId, via, subdomain, fromEmail }) {
   const presentation = delivery?.presentation ?? { accentColor: context?.content?.style?.accentColor, ...context?.content?.footer, language: context?.store?.language ?? '' };
   useStoreDocument({ language: presentation.language, title: presentation.brandName || delivery?.storeName || context?.store?.name });
   const paid = delivery?.status === 'paid';
+  useEffect(() => {
+    if (delivery && delivery.status !== 'pending') tabStore.remove(storageKeys.redirectProof(sessionId));
+  }, [delivery?.status, sessionId]);
   useEmailClick(subdomain, 'post', !preview && paid && phase === 'done' && Boolean(delivery.postPurchaseOffer));
   useEffect(() => {
     if (!preview && paid && !delivery.deliveries?.length) reportBuyerError('delivery-empty', new Error());
@@ -562,8 +566,65 @@ function PurchaseThankYou({ sessionId, via, subdomain, fromEmail }) {
   const cover = deliveries.find(link => link.role === 'main' && link.coverUrl)?.coverUrl ?? deliveries.find(link => link.coverUrl)?.coverUrl ?? '';
   const celebrating = paid && phase === 'celebrating';
   const entrance = !paid || celebrating ? '' : `is-entering${handoff ? ' is-handoff' : ''}`;
+  if (!preview && delivery?.status === 'pending' && delivery.subdomain === subdomain && stripeKey) {
+    const proof = tabStore.get(storageKeys.redirectProof(sessionId));
+    if (proof) return <RedirectReturn sessionId={sessionId} proof={proof} delivery={delivery} presentation={presentation} supportChat={supportChat} />;
+  }
   return <PurchaseResult status={sessionId && delivery === undefined ? 'loading' : delivery?.status ?? 'missing'} presentation={presentation} storeName={delivery?.storeName ?? context?.store?.name} emailed={delivery?.emailed} deliveries={deliveries} order={paid ? { items: delivery.items, total: delivery.total, currency: delivery.currency } : null} entrance={entrance} supportChat={supportChat}
     offer={paid && delivery.postPurchaseOffer && <PostPurchaseOffer pixelIds={delivery.metaPixelIds} flow={delivery.purchaseEventId} key={delivery.postPurchaseOffer.currency} offer={delivery.postPurchaseOffer} sessionId={sessionId} via={via} paid={delivery.currency} accentColor={presentation.accentColor} ready={phase === 'done'} fromEmail={fromEmail} test={preview} />}>
     {paid && phase !== 'done' && <PurchaseCelebration productName={product?.name ?? ''} coverUrl={cover} presentation={presentation} onExitStart={() => { setHandoff(true); setPhase('leaving'); }} onDone={finishCelebration} />}
   </PurchaseResult>;
+}
+
+// Mounted only while the delivery subscription is pending. A webhook always
+// takes precedence, including while the buyer is editing the retry form.
+function RedirectReturn({ sessionId, proof, delivery, presentation, supportChat }) {
+  const resume = useAction(api.checkout.resumeRedirect);
+  const { subdomain, total, currency, isPostPurchase, storeName } = delivery;
+  const [retry, setRetry] = useState(null);
+  const active = useRef(false);
+  const check = () => resume({ sessionId, subdomain, proof }).catch(() => null);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+  useEffect(() => {
+    let stopped = false;
+    let timer;
+    setRetry(null);
+    check().then(result => {
+      if (stopped || !result || result.sessionId !== sessionId || result.total !== total || result.currency !== currency) return;
+      const remaining = sessionDeadline(result.expiresAt) - Date.now();
+      if (remaining <= 0) return;
+      setRetry(result);
+      timer = setTimeout(() => setRetry(null), remaining);
+    });
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [sessionId, subdomain, proof, total, currency]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!retry) return <PurchaseResult status="pending" presentation={presentation} storeName={storeName} supportChat={supportChat} />;
+  async function beforeConfirm() {
+    const current = await check();
+    if (!active.current || !current || current.sessionId !== sessionId || current.orderId !== retry.orderId ||
+        current.intentId !== retry.intentId || current.clientSecret !== retry.clientSecret ||
+        current.revision !== retry.revision || current.total !== total || current.currency !== currency ||
+        Date.now() >= sessionDeadline(retry.expiresAt)) {
+      setRetry(null);
+      return false;
+    }
+    return true;
+  }
+  const labels = postLabels(presentation);
+  const copy = checkoutConfig({ content: presentation });
+  return <PurchaseLanding presentation={presentation} storeName={storeName} title={labels.failedTitle} subtitle={copy.retryPayment}>
+    <PurchaseSection>
+      <div className="checkout-page space-y-6">
+        <OrderSummary order={delivery} labels={{ ...labels, summaryTotal: copy.total }} />
+        {isPostPurchase && <p>{labels.paymentNote}</p>}
+        <SessionPayment clientSecret={retry.clientSecret} sessionId={sessionId} orderId={retry.orderId} beforeConfirm={beforeConfirm}
+          total={total} currency={currency} totalLabel={paidTotal(delivery)} askContact={!isPostPurchase} initialBuyer={retry.buyer}
+          copy={copy} accentColor={presentation.accentColor} />
+      </div>
+    </PurchaseSection>
+  </PurchaseLanding>;
 }

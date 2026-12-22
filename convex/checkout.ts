@@ -4,9 +4,9 @@ import { checkoutRecord, verifiedLandingBriefId } from './lib/landing_records';
 import { authorizedSession } from './quizzes';
 import { ConvexError, v } from 'convex/values';
 import { internal } from './_generated/api';
-import { action, internalMutation, mutation, query, type Doc, type Id, type MutationCtx } from './lib/functions';
+import { action, internalMutation, internalQuery, mutation, query, type Doc, type Id, type MutationCtx, type QueryCtx } from './lib/functions';
 import { buildDownsellOrder, buildInitialOrder, buildPostPurchaseOrder, loadProducts, saleProducts } from './lib/pricing';
-import { createEmbeddedCheckoutSession, readCheckoutCart, updateCheckoutItems, type LineItem } from './lib/stripe';
+import { createEmbeddedCheckoutSession, readCheckoutCart, retryableCheckout, updateCheckoutItems, type LineItem } from './lib/stripe';
 import { queueEmail } from './emails';
 import { schedulePostPaymentHelp, schedulePostPurchaseEmails } from './post_purchase_emails';
 import { POST_PURCHASE_PATH } from '../shared/post-purchase.js';
@@ -18,7 +18,7 @@ import { fail } from './lib/validation';
 import { liveSale, type Sale } from './lib/sale';
 import { buyerFields } from './lib/buyer_email';
 import { emailOrigin } from './lib/email_origin';
-import { hasBought } from './lib/buyer_orders';
+import { BOUGHT_STATUSES, buyerOrders, hasBought } from './lib/buyer_orders';
 import { queueMetaPurchase } from './meta';
 import { pixelIds } from '../shared/pixels.js';
 import { activeCapiPixels, capiPixels, checkoutContext } from './lib/meta';
@@ -356,6 +356,53 @@ export const start = action({
   },
 });
 
+// The return URL alone must never unlock the payment form or the buyer's draft.
+// A post-purchase session can be shared by several attempts on the same receipt.
+const redirectArgs = { sessionId: v.string(), subdomain: v.string(), proof: v.string() };
+export const redirectCart = internalQuery({
+  args: redirectArgs,
+  handler: async (ctx, { sessionId, subdomain, proof }) => {
+    const tx = await ctx.db.query('transactions').withIndex('by_session', q => q.eq('stripeCheckoutSessionId', sessionId)).first();
+    if (!tx || tx.status !== 'pending' || tx.pendingCart || tx.stripePaymentIntentId ||
+        !tx.stripeSessionExpiresAt || sessionEnded(tx.stripeSessionExpiresAt)) return null;
+    const order = await ctx.db.get(tx.orderId);
+    if (!order || order.status !== 'pending' || order.currency !== tx.currency || order.total !== tx.amount) return null;
+    if (order.parentOrderId) {
+      const parent = await ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', order.parentOrderId!)).first();
+      if (parent?.status !== 'paid' || parent.stripeCheckoutSessionId !== proof || await offerAlreadyBought(ctx, order)) return null;
+    } else {
+      if (order.attemptId !== proof) return null;
+      if (order.buyerEmailKey && (await buyerOrders(ctx, order.offerId, order.buyerEmailKey, [...BOUGHT_STATUSES])).some(other => !other.parentOrderId)) return null;
+    }
+    const store = await ctx.db.get(order.storeId);
+    if (store?.subdomain !== subdomain) return null;
+    return {
+      sessionId, orderId: order._id, currency: order.currency, total: order.total,
+      revision: tx.cartRevision, expiresAt: tx.stripeSessionExpiresAt,
+      buyer: order.parentOrderId ? undefined : order.buyer,
+    };
+  },
+});
+
+// Read-only, including on repeated clicks. Never fall back to starting an order.
+export const resumeRedirect = action({
+  args: redirectArgs,
+  handler: async (ctx, args): Promise<(StartedSession & { intentId: string; revision?: string; buyer?: Doc<'orders'>['buyer'] }) | null> => {
+    const key = process.env.STRIPE_SECRET_KEY;
+    if (!key || !args.proof) return null;
+    const read = () => ctx.runQuery(internal.checkout.redirectCart, args);
+    const cart = await read();
+    if (!cart) return null;
+    const session = await retryableCheckout(key, cart).catch(() => null);
+    if (!session) return null;
+    // A webhook or an edit in another tab may have landed during the Stripe GET.
+    const current = await read();
+    if (!current || current.orderId !== cart.orderId || current.revision !== cart.revision ||
+        current.total !== cart.total || current.currency !== cart.currency) return null;
+    return { ...current, ...session };
+  },
+});
+
 const extrasArgs = { sessionId: v.string(), attemptId, upsellProductIds: v.array(v.id('products')) };
 type Cart = NonNullable<Doc<'transactions'>['pendingCart']>;
 
@@ -515,7 +562,7 @@ async function deferredRefund(ctx: MutationCtx, paymentIntentId: string | undefi
 
 // A post-purchase offer can be bought once. Two tabs can still end up paying two separate
 // orders for it, so the second one is held for review (and refunded) instead of delivered.
-async function offerAlreadyBought(ctx: MutationCtx, order: Doc<'orders'> | null) {
+async function offerAlreadyBought(ctx: QueryCtx, order: Doc<'orders'> | null) {
   if (!order?.parentOrderId) return false;
   const siblings = await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', order.parentOrderId)).collect();
   const others = siblings.filter(sibling => sibling._id !== order._id);

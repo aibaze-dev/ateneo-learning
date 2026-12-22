@@ -7,18 +7,23 @@ import { translateButton } from './translate-button.js';
 import { getFunctionName } from 'convex/server';
 import { shownCheckout } from '../shared/checkout-content.js';
 import { checkoutConfig } from '../shared/checkout-copy.js';
+import { storageKeys } from '../src/storefront/storage.js';
 import ErrorBoundary from '../src/components/ErrorBoundary.jsx';
 
 const capture = vi.hoisted(() => vi.fn());
 vi.mock('../src/lib/sentry-client.js', () => ({ createSender: () => capture }));
 const start = vi.fn();
+const resume = vi.fn();
+let delivery;
 const update = vi.fn();
 const save = vi.fn(async () => {});
 const session = total => ({ currency: 'usd', total: { total: { minorUnitsAmount: total } } });
 let checkout, loadFailure, elementFailure, changePayment;
 vi.mock('convex/react', () => ({
-  useAction: ref => ({ 'checkout:start': start, 'checkout:updateExtras': update })[getFunctionName(ref)],
-  useMutation: () => save, useQuery: () => undefined,
+  useAction: ref => ({ 'checkout:start': start, 'checkout:updateExtras': update, 'checkout:resumeRedirect': resume })[getFunctionName(ref)],
+  useMutation: () => save, useQuery: ref => getFunctionName(ref) === 'storefront:getDelivery' ? delivery : undefined,
+  useConvexAuth: () => ({ isAuthenticated: false, isLoading: false }),
+  useConvexConnectionState: () => ({ isWebSocketConnected: false }),
 }));
 vi.mock('@stripe/stripe-js/pure', () => ({ loadStripe: () => Promise.resolve(null) }));
 vi.mock('@stripe/react-stripe-js/checkout', () => ({
@@ -37,7 +42,7 @@ vi.stubEnv('VITE_SENTRY_DSN', 'https://abc@ingest.sentry.io/1');
 window.history.replaceState({}, '', '/l/fixture/checkout');
 const { startBuyerMonitoring, reportBuyerError } = await import('../src/lib/sentry.js');
 startBuyerMonitoring();
-const { CheckoutView } = await import('../src/storefront/CheckoutPages.jsx');
+const { CheckoutView, ThankYou } = await import('../src/storefront/CheckoutPages.jsx');
 const { SessionPayment } = await import('../src/storefront/CheckoutPayment.jsx');
 vi.unstubAllEnvs();
 const view = {
@@ -64,6 +69,9 @@ let now = Date.now();
 
 beforeEach(() => {
   capture.mockClear();
+  delivery = undefined;
+  resume.mockReset();
+  sessionStorage.removeItem(storageKeys.redirectProof(first.sessionId));
   vi.useFakeTimers();
   vi.setSystemTime(now += 10000); // Each checkout starts outside the previous deduplication window.
   loadFailure = elementFailure = undefined;
@@ -107,6 +115,95 @@ it('can pay the main offer without extras or a cart refresh', async () => {
   expect(start).toHaveBeenCalledOnce();
   expect(checkout.runServerUpdate).not.toHaveBeenCalled();
   expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith({ email: 'ana@example.com' });
+  expect(sessionStorage.getItem(storageKeys.redirectProof(first.sessionId))).toBe(start.mock.calls[0][0].attemptId);
+});
+
+async function returnPage() {
+  await act(async () => root.render(createElement(MemoryRouter, { initialEntries: ['/post-purchase?session_id=' + first.sessionId] },
+    createElement(ThankYou, { subdomain: 'fixture', via: 'path' }))));
+}
+
+function prepareReturn() {
+  const retry = { ...first, intentId: 'pi_1', expiresAt: Date.now() + 120000, buyer: { name: 'Ana', email: 'ana@example.com' } };
+  delivery = { status: 'pending', subdomain: 'fixture', presentation: { language: 'es' }, metaPixelIds: [],
+    currency: first.currency, total: first.total, items: [{ name: 'Guía', price: first.total, role: 'main' }] };
+  sessionStorage.setItem(storageKeys.redirectProof(first.sessionId), 'attempt');
+  checkout.status = { type: 'open' };
+  resume.mockResolvedValue(retry);
+  return retry;
+}
+
+it('resumes only on explicit submit, rechecks and confirms once on double submit', async () => {
+  prepareReturn();
+  await returnPage();
+  expect(resume).toHaveBeenCalledExactlyOnceWith({ sessionId: first.sessionId, subdomain: 'fixture', proof: 'attempt' });
+  expect(checkout.confirm).not.toHaveBeenCalled();
+  expect(find('input[name=email]').value).toBe('ana@example.com');
+  expect(find('h1').textContent).toContain('Tu pago no se completó');
+  expect(document.body.textContent).not.toContain('Total pagado');
+  await act(async () => { submit(); submit(); });
+  expect(resume).toHaveBeenCalledTimes(2);
+  expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith({ email: 'ana@example.com' });
+  expect(start).not.toHaveBeenCalled();
+  expect(update).not.toHaveBeenCalled();
+});
+
+it('does not queue a retry when another tab is already confirming', async () => {
+  prepareReturn();
+  const request = vi.fn(async (_name, _options, callback) => callback(null));
+  vi.stubGlobal('navigator', { locks: { request } });
+  await returnPage();
+  await act(async () => { submit(); });
+  expect(request).toHaveBeenCalledWith('checkout-retry:' + first.orderId, { ifAvailable: true }, expect.any(Function));
+  expect(checkout.confirm).not.toHaveBeenCalled();
+  expect(resume).toHaveBeenCalledOnce();
+});
+
+it('keeps an additional purchase separate and rechecks before paying without a name update', async () => {
+  prepareReturn();
+  delivery.isPostPurchase = true;
+  checkout.email = 'ana@example.com';
+  await returnPage();
+  expect(find('input[name=email]')).toBeNull();
+  resume.mockResolvedValueOnce(null);
+  await act(async () => { submit(); });
+  expect(checkout.updateIndividualName).not.toHaveBeenCalled();
+  expect(checkout.confirm).not.toHaveBeenCalled();
+  expect(find(pay)).toBeNull();
+});
+
+it.each(['unavailable', 'different intent', 'cart edited', 'payment arrived'])('stops before confirming if the recheck is %s', async reason => {
+  const retry = prepareReturn();
+  await returnPage();
+  const pending = Promise.withResolvers();
+  resume.mockReturnValueOnce(pending.promise);
+  await act(async () => { submit(); });
+  expect(find(pay).disabled).toBe(true);
+  if (reason === 'payment arrived') {
+    delivery = { ...delivery, status: 'needs_review' };
+    await returnPage();
+  }
+  await act(async () => {
+    if (reason === 'unavailable') pending.reject(new Error('offline'));
+    else pending.resolve({ ...retry, ...(reason === 'different intent' && { intentId: 'pi_2' }), ...(reason === 'cart edited' && { revision: 'new' }) });
+  });
+  expect(checkout.confirm).not.toHaveBeenCalled();
+  expect(find(pay)).toBeNull();
+  expect(start).not.toHaveBeenCalled();
+});
+
+it('does not offer another checkout on expiration, or trust the URL by itself', async () => {
+  prepareReturn();
+  await returnPage();
+  expect(find(pay)).not.toBeNull();
+  await act(async () => vi.advanceTimersByTimeAsync(61000));
+  expect(find(pay)).toBeNull();
+  expect(start).not.toHaveBeenCalled();
+  sessionStorage.removeItem(storageKeys.redirectProof(first.sessionId));
+  await act(async () => root.render(null));
+  await returnPage();
+  expect(resume).toHaveBeenCalledOnce();
+  expect(find(pay)).toBeNull();
 });
 
 it.each([
