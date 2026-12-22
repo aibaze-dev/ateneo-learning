@@ -123,7 +123,7 @@ export default function PostPurchaseModal({ offer, pixelIds, flow, sessionId, vi
         onAccept={accept} onDecline={dismiss} Title={DialogTitle} Description={DialogDescription}
         payment={payment?.stage === stage ? <>
           {fromEmail && offer.buyer && <p className="text-sm break-words" data-clarity-mask="true">{[offer.buyer.name, offer.buyer.email].filter(Boolean).join(' · ')}</p>}
-          <SessionPayment metaCapi={offer.metaCapi} pixelIds={pixelIds} flow={flow} copy={checkoutConfig({ content: offer.content, store: { language: offer.content?.language || undefined } })} accentColor={accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret} orderId={payment.orderId} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={renew} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} onPayingChange={setPaying} />
+          <SessionPayment redirectProof={sessionId} metaCapi={offer.metaCapi} pixelIds={pixelIds} flow={flow} copy={checkoutConfig({ content: offer.content, store: { language: offer.content?.language || undefined } })} accentColor={accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret} orderId={payment.orderId} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={renew} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} onPayingChange={setPaying} />
         </> : null} />}
     </DialogContent>
   </Dialog>;

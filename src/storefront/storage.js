@@ -16,6 +16,7 @@ export const storageKeys = {
   supportEmail: subdomain => `support-email:${String(subdomain).toLowerCase()}`,
   // sessionStorage: lasts while the tab is open.
   presence: subdomain => `ebook_presence_${subdomain}`,
+  redirectProof: sessionId => `checkout-redirect:${sessionId}`,
   visitorCountry: 'visitor_country',
   checkoutCountdown: subdomain => `checkout-simulation:v2:${subdomain}`,
   urgency: (subdomain, length) => `checkout-boost:urgency:${subdomain}:${length}`,
