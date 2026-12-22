@@ -5,6 +5,7 @@ import { escapeHtml, safeUrl, type EmailMessage } from './resend';
 import type { RecoveryCopy } from './recovery_ai';
 import { purchaseTheme, DEFAULT_ACCENT } from '../../shared/purchase-theme.js';
 import { attributionMetadata } from '../../shared/attribution.js';
+import { checkoutDefaults } from '../../shared/checkout-copy.js';
 import { emailStep, POST_HELP_STEP } from '../../shared/email-calendar.js';
 import { RECOVERY_CAMPAIGN } from '../../shared/recovery.js';
 import { FROM_EMAIL, POST_PURCHASE_PATH, UNSUBSCRIBE_PATH } from '../../shared/post-purchase.js';
@@ -41,7 +42,7 @@ export type EmailContext = {
 export type SupportReply = { to: string; reply: string; question: string; storeName: string; language?: string; presentation?: Presentation; supportUrl?: string };
 type Unsubscribe = { page: string; post: string };
 export type Recovery = {
-  step?: number; percent?: number; unsubscribe?: Unsubscribe;
+  step?: number; percent?: number; unsubscribe?: Unsubscribe; declineSupportUrl?: string;
   to: string; name: string; storeName: string; language?: string; presentation?: Presentation;
   checkoutUrl: string; items: { name: string; role?: string; coverUrl?: string }[]; copy?: RecoveryCopy;
 };
@@ -439,7 +440,16 @@ export function recoveryEmail(data: Recovery): Message {
   const look = dress(data);
   const { c, store } = look;
   const lang = data.language && Object.hasOwn(RECOVERY_COPY, data.language) ? data.language : 'en';
-  const copy = recoveryCopy(lang) as Labels;
+  const help = data.declineSupportUrl && safeUrl(data.declineSupportUrl) ? data.declineSupportUrl : '';
+  const labels = postLabels({}, lang) as Labels;
+  const checkout = checkoutDefaults(lang);
+  const copy: Labels = {
+    ...recoveryCopy(lang),
+    ...(help && {
+      title: labels.failedTitle, subject: labels.failedTitle, intro: checkout.retryPayment,
+      preheader: checkout.retryPayment, button: checkout.retry,
+    }),
+  };
   const name = data.name.trim();
   // Personal texts from Claude (recovery_ai.ts) replace the fixed ones. They read as a letter
   // in the white body (greeting first, then one or two paragraphs); the hero keeps only the title.
@@ -476,7 +486,8 @@ ${letter.html}${rows ? `${kicker(copy.summaryTitle, letter.summaryMargin)}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed"><col width="56"><col>${rows}</table>` : ''}
 ${url ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:26px"><tr><td>${back('solid')}</td></tr></table>` : ''}
 ${letter.after}
-</td></tr>`,
+</td></tr>
+${help ? `<tr><td>${support(help, labels, c)}</td></tr>` : ''}`,
   });
 
   const text = [
@@ -485,6 +496,7 @@ ${letter.after}
     ...(discount ? [discount, ''] : []), ...letter.text,
     ...(items.length ? [copy.summaryTitle.toUpperCase(), ...items.map(item => `- ${item.name}${item.role === 'bonus' ? ` (${copy.free})` : ''}`), ''] : []),
     ...(url ? [`${copy.button}: ${url}`, ''] : []),
+    ...(help ? [labels.supportTitle, `${labels.supportLink}: ${help}`, ''] : []),
     ...letter.ps, copy.note, ...stop.text,
   ].join('\n');
   return { to: data.to ? [data.to] : [], subject, html, text, headers: stop.headers };

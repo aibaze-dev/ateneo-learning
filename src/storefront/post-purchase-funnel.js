@@ -1,3 +1,4 @@
+import { postPurchaseStage } from '../../shared/post-purchase.js';
 import { popupOptions } from '../../shared/purchase-copy.js';
 import { session, storageKeys } from './storage.js';
 // Steps of the post-purchase offer on the buyer's page (/post-purchase). Pure, so the rules can
@@ -66,8 +67,15 @@ export const funnelStore = {
   },
 };
 
-// Price, discount and title of each step of the post-purchase offer.
-export { postPurchaseStage } from '../../shared/post-purchase.js';
+export { postPurchaseStage };
+
+// The page, dialog and payment summary share the same prices after local rounding.
+export function postPurchaseAmounts(offer, stage, money) {
+  const { price, percent, reference } = postPurchaseStage(offer, stage);
+  const total = money.named?.(price) ?? money(price);
+  const previous = reference > price ? (money.previous ? money.previous(reference, price) : money(reference)) : null;
+  return { percent, total, previous };
+}
 
 // How far the wheel turns, in degrees, for the pointer at the top to end on slice `index`.
 // `random` (0 to 1) moves the stop inside the slice, never past its edges.

@@ -1,4 +1,5 @@
 import { reportBuyerError } from '@/lib/sentry.js';
+import { scriptActivity } from '../../shared/script-activity.js';
 import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { trackPageView, trackViewContent } from '@/lib/pixel.js';
@@ -14,7 +15,8 @@ export function landingError(data, version) {
   if (data?.type !== LANDING_ERROR_MESSAGE || !['script', 'promise', 'webview-postmessage'].includes(data.kind)) return null;
   const { line, column } = data;
   if (![line, column].every(n => Number.isInteger(n) && n >= 0 && n <= 10000000)) return null;
-  return { line, column, version };
+  const activity = data.kind === 'script' && scriptActivity(data.activity);
+  return { line, column, version, ...(activity && { activity }) };
 }
 
 // The pasted HTML runs in a sandboxed frame: its scripts work, but without Ateneo's origin they

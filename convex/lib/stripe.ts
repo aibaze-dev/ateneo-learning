@@ -2,6 +2,7 @@
 // the Convex runtime, and pins the API version these parameters were written against.
 import type { PAYMENT_LOCALES } from '../../shared/languages.js';
 
+import { paymentDeclined } from '../../shared/checkout-session.js';
 import { stripeAmount } from '../../shared/currencies.js';
 
 const API = 'https://api.stripe.com/v1';
@@ -18,7 +19,7 @@ function setLineItems(body: URLSearchParams, items: LineItem[], currency: string
   });
 }
 
-type SessionCart = { sessionId: string; revision: string; currency: string; total: number };
+type SessionCart = { sessionId: string; revision?: string; currency: string; total: number };
 const sessionUrl = (id: string) => `${API}/checkout/sessions/${encodeURIComponent(id)}`;
 
 async function verifiedCart(response: Response, cart: SessionCart) {
@@ -29,7 +30,31 @@ async function verifiedCart(response: Response, cart: SessionCart) {
   return session;
 }
 
-// An edited session must be retrieved: reusing its creation key with new prices is invalid.
+// A decline does not close Checkout. Recheck both the open session and the
+// failed intent before offering another payment, even on a Resend retry.
+export async function stillDeclined(orderId: string, sessionId: string, intentId: string) {
+  const key = process.env.STRIPE_SECRET_KEY;
+  if (!key) return null;
+  const read = async (url: string) => {
+    const response = await fetch(url, { headers: { Authorization: `Bearer ${key}`, 'Stripe-Version': API_VERSION } });
+    if (!response.ok) throw new Error('Stripe status unavailable');
+    return response.json();
+  };
+  try {
+    const [session, intent] = await Promise.all([
+      read(sessionUrl(sessionId)), read(`${API}/payment_intents/${encodeURIComponent(intentId)}`),
+    ]);
+    return session.id === sessionId && session.client_reference_id === orderId &&
+      session.status === 'open' && session.payment_status === 'unpaid' &&
+      (!session.payment_intent || session.payment_intent === intentId) &&
+      intent.id === intentId && intent.metadata?.orderId === orderId &&
+      intent.status === 'requires_payment_method' && paymentDeclined(intent.last_payment_error);
+  } catch {
+    return null;
+  }
+}
+
+// Retrieve linked sessions by ID. Prices or creation metadata may have changed since the original POST.
 export async function readCheckoutCart(secretKey: string, cart: SessionCart) {
   const response = await fetch(sessionUrl(cart.sessionId), {
     method: 'GET', headers: { Authorization: `Bearer ${secretKey}`, 'Stripe-Version': API_VERSION },
@@ -38,7 +63,7 @@ export async function readCheckoutCart(secretKey: string, cart: SessionCart) {
 }
 
 // Replace the entire cart on the open Elements session, keeping its Payment Element mounted.
-export async function updateCheckoutItems(secretKey: string, cart: SessionCart, items: LineItem[]) {
+export async function updateCheckoutItems(secretKey: string, cart: Required<SessionCart>, items: LineItem[]) {
   const body = new URLSearchParams({ 'metadata[cartRevision]': cart.revision });
   setLineItems(body, items, cart.currency);
   const response = await fetch(sessionUrl(cart.sessionId), {
@@ -73,6 +98,7 @@ export async function createEmbeddedCheckoutSession(secretKey: string, input: {
     return_url: input.returnUrl,
     client_reference_id: input.orderId,
     'metadata[orderId]': input.orderId,
+    'payment_intent_data[metadata][orderId]': input.orderId,
     expires_at: String(input.expiresAt),
     // The order already is in the buyer's currency, at the store's own price: Stripe converts nothing.
     'adaptive_pricing[enabled]': 'false',

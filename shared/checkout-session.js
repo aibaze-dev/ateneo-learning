@@ -25,3 +25,10 @@ export function sessionEnded(expiresAt, now = Date.now()) {
   const deadline = sessionDeadline(expiresAt);
   return deadline !== null && now >= deadline;
 }
+
+// Checkout Elements wraps decline codes. Stripe webhooks use the API error shape.
+// A generic paymentFailed can also mean authentication or connectivity trouble.
+export function paymentDeclined(error) {
+  const decline = error?.paymentFailed?.declineCode ?? error?.decline_code;
+  return error?.code === 'card_declined' || (typeof decline === 'string' && Boolean(decline.trim()));
+}

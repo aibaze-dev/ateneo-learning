@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { PostPurchasePitch } from '../src/storefront/PostPurchasePage.jsx';
 import PostPurchaseOfferCard from '../src/storefront/PostPurchaseOfferCard.jsx';
+import { visitorPrices } from '../src/storefront/visitor-prices.js';
 import { wheelCopy } from '../shared/purchase-copy.js';
 import { LOCALES } from '../shared/locales/index.js';
 
@@ -58,6 +59,23 @@ describe('first post-purchase dialog', () => {
     offer: { ...offer, coverUrl: '/cover.webp', content: { ...offer.content, ...content } },
     ...props,
   }));
+
+  it('shows the market reference until a discount replaces it with the initial selling price', () => {
+    const product = { ...offer, compareAtPrice: 5900, finalPrice: 1620, finalPercent: 40 };
+    for (const [stage, reference, price] of [['offer', 5900, 2700], ['downsell', 2700, 1890], ['final', 2700, 1620]]) {
+      const props = { offer: product, stage };
+      for (const html of [pitch({ ...props, showWheel: false }), render({}, props), render({}, { ...props, payment: 'Stripe' })]) {
+        expect(html).toContain('>' + money(reference) + '</del>');
+        expect(html).toContain(money.named(price));
+        if (stage !== 'offer') expect(html).not.toContain(money(5900));
+      }
+    }
+  });
+
+  it('omits the comparison if both amounts round to the same local price', () => {
+    const { money } = visitorPrices({ currency: 'EUR', rate: 0.92 });
+    expect(render({}, { offer: { ...offer, compareAtPrice: 2701 }, money })).not.toContain('<del');
+  });
 
   it('confirms the purchase and presents a separate full-price offer with an immediate opt-out', () => {
     const html = render();

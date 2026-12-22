@@ -299,6 +299,7 @@ export default {
     "expiredError": "A fizetésre rendelkezésre álló idő lejárt. Nem vontunk le pénzt a számlájáról.",
     "renew": "Tovább a fizetéshez",
     "confirmError": "Nem sikerült megerősíteni a fizetést. Ellenőrizze az adatait, majd próbálja újra.",
+    "retryPayment": "Próbáljon meg másik kártyát vagy más fizetési módot használni.",
     "changedError": "Az ajánlat megváltozott. Fizetés előtt frissítse az oldalt, és ellenőrizze a végösszeget.",
     "emailError": "Adja meg az e-mail-címét.",
     "nameError": "Adja meg a nevét.",

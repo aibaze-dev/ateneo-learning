@@ -10,6 +10,25 @@ describe('post-purchase offer', () => {
   const startPost = (t, parentSessionId, attemptId = attempt()) =>
     t.action(api.checkout.startPostPurchase, { parentSessionId, attemptId, via: 'path' });
 
+  it('validates a market comparison price and keeps it separate from the amount charged', async () => {
+    const { t, admin, storeId, offerId, prices, ids } = await campaign();
+    const save = reference => admin.mutation(api.stores.setPrices, {
+      id: storeId, prices: repriced(prices, ids.post, { reference }),
+    });
+    await expect(save(4700)).rejects.toThrow('mayor al precio de venta');
+    await save(7900);
+    const preview = await admin.query(api.offer_checkout.preview, { offerId, storeId });
+    expect(preview.sale.postPurchase).toMatchObject({ price: 4700, compareAtPrice: 7900 });
+    mockStripe();
+    await start(t);
+    await sendWebhook(t, paidSession('cs_test_1', 2700));
+    const delivery = () => t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' });
+    expect((await delivery()).postPurchaseOffer).toMatchObject({ price: 4700, compareAtPrice: 7900 });
+    expect((await startPost(t, 'cs_test_1')).total).toBe(4700);
+    await admin.mutation(api.stores.setPrices, { id: storeId, prices });
+    expect((await delivery()).postPurchaseOffer.compareAtPrice).toBeUndefined();
+  });
+
   it('is a second order linked to the first one that never alters the first purchase', async () => {
     const { t } = await campaign();
     const stripe = mockStripe();
@@ -72,7 +91,8 @@ describe('post-purchase offer', () => {
     const first = await startPost(t, 'cs_test_1');
     expect(await startPost(t, 'cs_test_1')).toEqual(first);
     expect((await rows(t, 'orders')).filter(order => order.parentOrderId)).toHaveLength(1);
-    expect(new Set(stripe.requests.slice(1).map(request => request.headers['Idempotency-Key'])).size).toBe(1);
+    expect(stripe.requests.slice(1).map(request => request.method)).toEqual(['POST', 'GET']);
+    expect(stripe.requests[2].url).toBe('https://api.stripe.com/v1/checkout/sessions/' + first.sessionId);
   });
 
   it('rechecks the current price and availability before reusing an open post checkout', async () => {

@@ -299,6 +299,7 @@ export default {
     "expiredError": "Čas na zaplacení vypršel. Z účtu vám nebyla stržena žádná částka.",
     "renew": "Pokračovat k platbě",
     "confirmError": "Platbu se nepodařilo potvrdit. Zkontrolujte své údaje a zkuste to znovu.",
+    "retryPayment": "Zkuste jinou kartu nebo jiný způsob platby.",
     "changedError": "Nabídka se změnila. Před zaplacením obnovte stránku a zkontrolujte celkovou částku.",
     "emailError": "Zadejte svou e-mailovou adresu.",
     "nameError": "Zadejte své jméno.",

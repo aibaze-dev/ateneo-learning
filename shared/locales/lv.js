@@ -299,6 +299,7 @@ export default {
     "expiredError": "Maksājumam atvēlētais laiks ir beidzies. Nauda no jūsu konta nav norakstīta.",
     "renew": "Turpināt apmaksu",
     "confirmError": "Neizdevās apstiprināt maksājumu. Pārbaudiet datus un mēģiniet vēlreiz.",
+    "retryPayment": "Izmēģiniet citu karti vai citu maksājuma veidu.",
     "changedError": "Piedāvājums ir mainījies. Pirms apmaksas atsvaidziniet lapu un pārbaudiet kopējo summu.",
     "emailError": "Ievadiet savu e-pasta adresi.",
     "nameError": "Ievadiet savu vārdu.",

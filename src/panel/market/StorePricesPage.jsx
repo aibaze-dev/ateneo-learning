@@ -20,7 +20,7 @@ const AMOUNTS = {
   main: { price: 'Precio', reference: 'Precio tachado (opcional)' },
   bonus: { reference: 'Valor de referencia (opcional)', note: 'Se incluyen sin costo. El valor es informativo y nunca se cobra.' },
   upsell: { price: 'Precio', reference: 'Precio tachado (opcional)', note: 'Un extra sin precio no se ofrece en este mercado.' },
-  post_purchase: { price: 'Precio', note: 'Sin precio, este mercado no muestra la oferta post-compra.' },
+  post_purchase: { price: 'Precio', reference: 'Precio tachado (opcional)', note: 'Sin precio, este mercado no muestra la oferta post-compra.' },
 };
 
 // The price table of one store: every product of its offer, in the base currency.

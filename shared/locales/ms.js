@@ -299,6 +299,7 @@ export default {
     "expiredError": "Sesi pembayaran telah tamat. Tiada wang ditolak daripada akaun anda.",
     "renew": "Teruskan ke pembayaran",
     "confirmError": "Kami tidak dapat mengesahkan pembayaran anda. Semak maklumat anda dan cuba lagi.",
+    "retryPayment": "Cuba gunakan kad lain atau kaedah pembayaran lain.",
     "changedError": "Tawaran telah berubah. Muat semula halaman dan semak jumlah keseluruhan sebelum membuat pembayaran.",
     "emailError": "Masukkan alamat e-mel anda.",
     "nameError": "Masukkan nama anda.",

@@ -277,6 +277,7 @@ export default {
     expiredError: 'Sua sessão de pagamento expirou. Nada foi cobrado.',
     renew: 'Continuar para o pagamento',
     confirmError: 'Não foi possível confirmar seu pagamento. Confira seus dados e tente de novo.',
+    retryPayment: 'Tente usar outro cartão ou outra forma de pagamento.',
     changedError: 'A oferta mudou. Atualize a página para conferir o total antes de pagar.',
     emailError: 'Digite seu e-mail.',
     nameError: 'Digite seu nome.',

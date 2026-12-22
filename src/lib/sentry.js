@@ -1,5 +1,6 @@
 import { appFrames, exceptionDetails } from './error-details.js';
 import { webviewPostMessage } from '../../shared/platform.js';
+import { observeScripts, scriptActivity, scriptHosts } from '../../shared/script-activity.js';
 import { detectPlatform } from '../storefront/device-type.js';
 import { runLast } from './clarity.js';
 import { resolveSubdomain } from './site.js';
@@ -34,6 +35,10 @@ function documentTags() {
 // Only known technical categories can enter tags, titles and fingerprints.
 const stripeTypes = new Set(['api_error', 'api_connection_error', 'authentication_error',
   'invalid_request_error', 'idempotency_error', 'rate_limit_error']);
+const paymentMethods = new Set([
+  'card', 'link', 'klarna', 'affirm', 'afterpay_clearpay', 'paypal', 'apple_pay', 'google_pay',
+  'ideal', 'bancontact', 'sepa_debit', 'us_bank_account', 'cashapp', 'pix', 'boleto', 'oxxo',
+]);
 const stripeCodes = new Set([
   'amount_too_large', 'amount_too_small', 'api_key_expired', 'authentication_failure',
   'checkout_session_expired', 'idempotency_key_in_use', 'livemode_mismatch', 'lock_timeout',
@@ -47,6 +52,29 @@ const stripeCodes = new Set([
   'testmode_charges_only', 'three_d_secure_authentication_upstream_error', 'paymentFailed',
 ]);
 
+// Checkout can return only a localized message and code: null. Match whole
+// field validations, never a generic word like "card" or "incomplete".
+const cardValidationCodes = new Set([
+  'validation_error', 'incomplete_number', 'incomplete_expiry', 'incomplete_cvc', 'incomplete_zip',
+  'invalid_number', 'invalid_expiry_month', 'invalid_expiry_year', 'invalid_cvc', 'invalid_zip',
+  'incorrect_number', 'incorrect_cvc', 'expired_card',
+]);
+const cardValidationMessages = [
+  /^(?:el (?:número|código de seguridad)|la fecha de (?:caducidad|vencimiento|expiración)) de (?:tu|su|la) tarjeta (?:está incomplet|es incorrect|es inválid|no es válid)[oa]\.?$/i,
+  /^el código de seguridad está incompleto\.?$/i,
+  /^votre (?:numéro de carte|code de sécurité|date d'expiration) est (?:incomplet|incomplète|incorrecte?|invalide)\.?$/i,
+  /^(?:le code de sécurité|la date d'expiration) de votre carte est (?:incomplet|incomplète|incorrecte?|invalide)\.?$/i,
+  /^your card(?: number|'s (?:expiration date|expiry date|security code)) is (?:incomplete|incorrect|invalid|not valid)\.?$/i,
+  /^your card's expiration year is in the past\.?$/i,
+  /^(?:o (?:número|código de segurança)|a data de validade) do (?:seu )?cartão (?:está|é) (?:incomplet|incorret|inválid)[oa]\.?$/i,
+];
+const connectionMessages = [
+  /problemas de conexión con nuestro proveedor de servicios de pago/i,
+  /trouble connecting to (?:our )?payments? (?:provider|processor)/i,
+  /problèmes de connexion (?:avec|à) notre (?:prestataire|fournisseur) de services de paiement/i,
+  /problemas de conexão com nosso provedor de (?:serviços de )?pagamento/i,
+];
+
 function confirmationTags(error, context = {}) {
   const { step, livemode, returned } = context;
   const { type, code } = error ?? {};
@@ -56,15 +84,22 @@ function confirmationTags(error, context = {}) {
     const decline = error.paymentFailed?.declineCode;
     if (typeof decline === 'string' && decline.trim()) return null;
   } else if (type === 'card_error' || type === 'validation_error' || code === 'card_declined') return null;
+  const message = typeof error?.message === 'string' ? error.message.trim().replaceAll('’', "'") : '';
+  if (returned && step === 'confirm' && !type) {
+    if (cardValidationCodes.has(code)) return null;
+    if (code == null && cardValidationMessages.some(pattern => pattern.test(message))) return null;
+  }
   const fetchFailed = error?.name === 'TypeError' &&
-    ['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.'].includes(error.message);
+    ['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.'].includes(message);
+  const connection = type === 'api_connection_error' || connectionMessages.some(pattern => pattern.test(message));
+  const signal = fetchFailed ? 'fetch-failed' : connection ? 'stripe-connection' : undefined;
   return {
     stripe_step: ['refresh_meta', 'prepare', 'update_name', 'confirm'].includes(step) ? step : 'unknown',
     stripe_mode: livemode === true ? 'live' : livemode === false ? 'test' : 'unknown',
     stripe_failure: returned ? 'returned' : 'thrown',
     stripe_type: stripeTypes.has(type) ? type : 'unknown',
     stripe_code: stripeCodes.has(code) ? code : code == null ? 'none' : 'unknown',
-    ...(fetchFailed && { signal: 'fetch-failed' }),
+    ...(signal && { signal }),
   };
 }
 
@@ -124,6 +159,7 @@ export function startBuyerMonitoring() {
         id: globalThis.crypto?.randomUUID?.(),
         mode: context.livemode === true ? 'live' : context.livemode === false ? 'test' : undefined,
         labelDom: context.labelDom,
+        method: paymentMethods.has(context.method) ? context.method : undefined,
       };
     }
     if (trace.payment && action?.startsWith('payment.')) trace.payment.step = action.slice(8);
@@ -132,6 +168,7 @@ export function startBuyerMonitoring() {
     return trace;
   };
   syncRoute();
+  const scripts = observeScripts(document, scriptHosts, () => currentRoute()?.market);
   report = (code, error, context, browserEvent) => {
     if (!syncRoute()) return;
     const trace = context?.trace ?? current;
@@ -190,10 +227,18 @@ export function startBuyerMonitoring() {
       queue.splice(index, 1);
     }
     bucket.set(group, now);
+    const script = code === 'javascript' || code === 'landing-script';
+    if (script) {
+      if (detail?.activity) extra.frameActivity = detail.activity;
+      extra.storefrontActivity = scriptActivity(scripts.snapshot(browserEvent?.filename));
+    }
     addBreadcrumb(trace, 'error.' + code);
     if (displayingError && code === 'render') finishPayment(trace);
     const fingerprint = [route.stage, source, code];
-    if (!bridgeWarning) {
+    if (stripe.signal === 'stripe-connection') {
+      // Group by the Stripe operation and failure, independent of locale or capture stack.
+      fingerprint.push(...diagnosis);
+    } else if (!bridgeWarning) {
       fingerprint.push(kind, ...diagnosis);
       if (domOperation) fingerprint.push(domOperation, extra.component || 'unknown');
       if (detail) fingerprint.push(route.market, ...position.map(String));
@@ -211,10 +256,12 @@ export function startBuyerMonitoring() {
         ...(extra.stripe_request_id && { stripe_request_id: extra.stripe_request_id }),
         ...(attempt && { payment_attempt: attempt, payment_step: stripe.stripe_step ?? active?.step }),
         ...(active?.labelDom && { pay_label_dom: active.labelDom }),
+        ...(active?.method && { payment_method: active.method }),
         ...(domOperation && { dom_operation: domOperation }),
         ...(extra.component && { component: extra.component }),
         online: String(navigator.onLine), browser_language: navigator.language,
         ...(trace === current ? documentTags() : trace.document),
+        ...(script && message === 'Script error.' && { signal: 'script-error' }),
         ...(bridge && { signal: 'webview-postmessage' }),
       },
       exception: { values: [{ type: kind, value, ...(frames.length && { stacktrace: { frames } }) }] },
@@ -245,6 +292,7 @@ export function startBuyerMonitoring() {
       queue.length = 0;
       window.removeEventListener('error', onError);
       window.removeEventListener('unhandledrejection', onRejection);
+      scripts.stop();
       record = report = undefined;
     });
   }

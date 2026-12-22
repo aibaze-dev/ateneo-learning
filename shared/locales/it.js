@@ -299,6 +299,7 @@ export default {
     "expiredError": "La sessione di pagamento è scaduta. Non ti è stato addebitato alcun importo.",
     "renew": "Vai al pagamento",
     "confirmError": "Non siamo riusciti a confermare il pagamento. Controlla i dati e riprova.",
+    "retryPayment": "Prova con un’altra carta o un altro metodo di pagamento.",
     "changedError": "L’offerta è cambiata. Aggiorna la pagina e controlla il totale prima di pagare.",
     "emailError": "Inserisci il tuo indirizzo email.",
     "nameError": "Inserisci il tuo nome.",

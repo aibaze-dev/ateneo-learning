@@ -2,6 +2,10 @@
 
 Ateneo vende ebooks y apps con campañas de anuncios: una entrada (quiz o landing custom), un checkout con Stripe, ofertas de post-compra y la entrega después del pago. Es de uso personal de su dueño: un único usuario interno, una única cuenta de Stripe y compradores sin cuenta. Stack: React/Vite, Convex (backend y hosting estático), Better Auth.
 
+## Errores de producción
+
+Para priorizar issues de Sentry o investigar uno por enlace, ID o síntoma, usá la skill [ateneo-sentry](.agents/skills/ateneo-sentry/SKILL.md) con la CLI autenticada.
+
 ## Antes de editar
 
 - [context.md](context.md): para qué es el producto y las decisiones acordadas. Si un cambio contradice una decisión, preguntá antes.

@@ -268,6 +268,7 @@ export default {
     expiredError: 'Sesja płatności wygasła. Nie pobrano żadnej opłaty.',
     renew: 'Przejdź do płatności',
     confirmError: 'Nie udało się potwierdzić płatności. Sprawdź dane i spróbuj ponownie.',
+    retryPayment: 'Spróbuj użyć innej karty lub innej metody płatności.',
     changedError: 'Oferta uległa zmianie. Odśwież stronę, aby sprawdzić kwotę przed płatnością.',
     emailError: 'Wpisz swój adres e-mail.',
     nameError: 'Wpisz swoje imię.',

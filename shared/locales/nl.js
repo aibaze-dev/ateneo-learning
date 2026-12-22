@@ -299,6 +299,7 @@ export default {
     "expiredError": "Uw betaalsessie is verlopen. Er is geen bedrag afgeschreven.",
     "renew": "Doorgaan naar betalen",
     "confirmError": "We konden uw betaling niet bevestigen. Controleer uw gegevens en probeer het opnieuw.",
+    "retryPayment": "Probeer een andere kaart of een andere betaalmethode.",
     "changedError": "De aanbieding is gewijzigd. Vernieuw de pagina en controleer het totaalbedrag voordat u betaalt.",
     "emailError": "Vul uw e-mailadres in.",
     "nameError": "Vul uw naam in.",

@@ -268,6 +268,7 @@ export default {
     expiredError: 'Atsiskaitymo sesija baigėsi. Jokia suma nenuskaičiuota.',
     renew: 'Tęsti mokėjimą',
     confirmError: 'Nepavyko patvirtinti mokėjimo. Patikrinkite duomenis ir bandykite dar kartą.',
+    retryPayment: 'Išbandykite kitą kortelę arba kitą mokėjimo būdą.',
     changedError: 'Pasiūlymas pasikeitė. Įkelkite puslapį iš naujo ir prieš mokėdami peržiūrėkite sumą.',
     emailError: 'Įveskite el. pašto adresą.',
     nameError: 'Įveskite vardą.',

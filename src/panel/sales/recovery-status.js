@@ -34,6 +34,7 @@ const REASONS = {
   late: 'pasó la hora y no salió',
   stuck: 'quedó a medio enviar',
   network: 'no se pudo conectar con Resend',
+  stripe_unavailable: 'no se pudo verificar el estado del pago en Stripe',
   validation_error: 'Resend rechazó los datos del email',
   invalid_to_address: 'la dirección de email no es válida',
   invalid_api_key: 'la clave de Resend no es válida',

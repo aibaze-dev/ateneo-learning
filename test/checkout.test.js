@@ -117,7 +117,7 @@ describe('checkout', () => {
     expect(await t.action(api.checkout.start, args)).toEqual(first);
     expect(await rows(t, 'orders')).toHaveLength(1);
     expect(stripe.requests[0].body).toMatchObject({ ui_mode: 'elements', locale: 'en', 'name_collection[individual][enabled]': 'true', 'line_items[1][price_data][unit_amount]': '900' });
-    expect(stripe.requests[0].headers['Idempotency-Key']).toBe(stripe.requests[1].headers['Idempotency-Key']);
+    expect(stripe.requests[1]).toMatchObject({ method: 'GET', url: 'https://api.stripe.com/v1/checkout/sessions/' + first.sessionId });
   });
 
   it('sells a Lithuanian store to a buyer in euros: Stripe in Lithuanian, the price converted, order in the store language', async () => {
@@ -158,7 +158,7 @@ describe('checkout', () => {
     expect(await start(t, [ids.upsellA], attemptId)).toEqual(first);
     expect(await rows(t, 'orders')).toHaveLength(1);
     expect(await rows(t, 'transactions')).toHaveLength(1);
-    expect(new Set(stripe.requests.map(request => request.headers['Idempotency-Key'])).size).toBe(1);
+    expect(stripe.requests.map(request => request.method)).toEqual(['POST', 'GET']);
   });
 
   it('keeps the sold prices and links when the store or product changes afterwards', async () => {
@@ -195,12 +195,13 @@ describe('checkout retries', () => {
     await expect(start(t, [], attemptId)).rejects.toThrow();
     await expect(start(t, [], attemptId)).rejects.toThrow();
     expect(await retryStart(t, attemptId)).toMatchObject({ clientSecret: 'secret_1', sessionId: 'cs_test_1' });
-    // Once a session is linked, retries reuse its key instead of opening another session.
+    // Once linked, a retry retrieves the session by ID.
     expect(await retryStart(t, attemptId)).toMatchObject({ clientSecret: 'secret_1', sessionId: 'cs_test_1' });
     expect(await rows(t, 'orders')).toHaveLength(1);
-    expect(stripe.requests.map(request => request.headers['Idempotency-Key'])).toEqual([
-      expect.stringMatching(/^order-[^-]+$/), expect.stringMatching(/^order-[^-]+$/), expect.stringMatching(/-retry-1$/), expect.stringMatching(/-retry-1$/),
-    ]);
+    const [first, replay, retry, linked] = stripe.requests;
+    expect(replay.headers['Idempotency-Key']).toBe(first.headers['Idempotency-Key']);
+    expect(retry.headers['Idempotency-Key']).toBe(first.headers['Idempotency-Key'] + '-retry-1');
+    expect(linked.method).toBe('GET');
     await sendWebhook(t, paidSession('cs_test_1', 2700));
     expect((await rows(t, 'orders'))[0].status).toBe('paid');
   });
@@ -211,8 +212,9 @@ describe('checkout retries', () => {
     const attemptId = attempt();
     expect(await start(t, [], attemptId)).toMatchObject({ clientSecret: 'secret_1', sessionId: 'cs_test_1' });
     stripe.forget();
-    await expect(start(t, [], attemptId)).rejects.toThrow();
-    await expect(retryStart(t, attemptId)).rejects.toThrow();
+    expect((await start(t, [], attemptId)).sessionId).toBe('cs_test_1');
+    expect((await retryStart(t, attemptId)).sessionId).toBe('cs_test_1');
+    expect(stripe.requests.map(request => request.method)).toEqual(['POST', 'GET', 'GET']);
     const [transaction] = await rows(t, 'transactions');
     expect(transaction).toMatchObject({ stripeCheckoutSessionId: 'cs_test_1' });
     expect(transaction.sessionAttempt).toBeUndefined();

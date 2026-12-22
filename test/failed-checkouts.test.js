@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, internal } from './api';
-import { backend, signedIn, openStore, openCheckout, rows, startCheckout, mockStripe, mockResend, claudeReply, sendWebhook, stripeEvent, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, openStore, openCheckout, rows, startCheckout, mockStripe, mockResend, claudeReply, paidSession, sendWebhook, stripeEvent, WEBHOOK_SECRET } from './helpers';
 import { quizProfile } from '../convex/lib/recovery_profile';
 import { checkRecoveryCopy } from '../convex/lib/recovery_ai';
 
@@ -254,6 +254,198 @@ describe('automatic recovery emails', () => {
   const list = async () => (await admin.query(api.recovery.automation, { storeId: mine.storeId })).rows;
 
   const mail = () => t.run(ctx => ctx.db.query('recoveryEmails').collect());
+  async function cardAttempt() {
+    vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_only');
+    const stripe = mockStripe();
+    const { sessionId, orderId } = await startCheckout(t, { subdomain: 'automatica', elements: true });
+    expect(stripe.requests[0].body['payment_intent_data[metadata][orderId]']).toBe(orderId);
+    await t.mutation(api.checkout.saveBuyerDraft, { sessionId, ...ana });
+    const intent = {
+      id: 'pi_test_1', metadata: { orderId }, amount: 1000, currency: 'usd',
+      status: 'requires_payment_method', last_payment_error: { code: 'card_declined' },
+    };
+    const session = { id: sessionId, status: 'open', payment_status: 'unpaid', client_reference_id: orderId, payment_intent: intent.id };
+    const previous = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url, init) => {
+      if (url === 'https://api.stripe.com/v1/payment_intents/' + intent.id) return Response.json(intent);
+      if (url === 'https://api.stripe.com/v1/checkout/sessions/' + sessionId) return Response.json(session);
+      return previous(url, init);
+    });
+    const decline = stripeEvent('payment_intent.payment_failed', intent);
+    return { sessionId, orderId, intent, session, decline };
+  }
+
+  it('replaces only the first cart email, supports a retry before expiry and deduplicates webhooks', async () => {
+    const { sessionId, orderId, decline } = await cardAttempt();
+    await pass(4 * MINUTE);
+    await sendWebhook(t, decline);
+    await sendWebhook(t, decline);
+    await sendWebhook(t, { ...decline, id: 'evt_repeated_attempt' });
+    expect(await planned()).toHaveLength(5);
+    expect((await rows(t, 'transactions'))[0].status).toBe('pending');
+    expect((await list())[0].emails[0]).toMatchObject({ label: 'Ayuda de pago · 10 min', dueAt: Date.now() + 10 * MINUTE });
+    await pass(9 * MINUTE);
+    expect(resend.emails).toHaveLength(0);
+    await pass(MINUTE);
+    expect(resend.emails).toHaveLength(1);
+    const { body } = resend.emails[0];
+    expect(body.subject).toBe('Your payment wasn’t completed');
+    for (const content of [body.text, body.html]) {
+      expect(content).toContain('Try another card or a different payment method.');
+      expect(content).toContain('/l/automatica/soporte');
+      expect(content).not.toContain('card_declined');
+    }
+    const [email] = await mail();
+    expect(email).toMatchObject({ orderId, copy: 'fixed', sequence: { step: 1 }, delivery: { status: 'sent' } });
+    const args = { subdomain: 'automatica', token: email.returnToken, flow: 'cart' };
+    expect(await t.query(api.email_returns.resolve, args)).toMatchObject({ buyer: ana, destination: 'checkout' });
+    await sendWebhook(t, stripeEvent('checkout.session.expired', { id: sessionId }));
+    await pass(30 * MINUTE);
+    expect(resend.emails).toHaveLength(1);
+    await pass(6 * HOUR);
+    expect(resend.emails).toHaveLength(2);
+    expect((await mail()).map(row => row.sequence.step)).toEqual([1, 4]);
+  });
+
+  it('blocks an existing help link while a new deferred payment is processing', async () => {
+    const { sessionId, decline } = await cardAttempt();
+    await sendWebhook(t, decline);
+    await pass(11 * MINUTE);
+    const [email] = await mail();
+    const args = { subdomain: 'automatica', token: email.returnToken, flow: 'cart' };
+    expect(await t.query(api.email_returns.resolve, args)).toMatchObject({ buyer: ana });
+    await sendWebhook(t, paidSession(sessionId, 1000, { payment_status: 'unpaid', customer_details: ana }));
+    expect(await t.query(api.email_returns.resolve, args)).toBeNull();
+    await expect(startCheckout(t, { subdomain: args.subdomain, returnToken: args.token })).rejects.toThrow();
+    await sendWebhook(t, stripeEvent('checkout.session.async_payment_failed', { id: sessionId }));
+    expect(await t.query(api.email_returns.resolve, args)).toMatchObject({ buyer: ana });
+    await pass(31 * MINUTE);
+    expect(resend.emails).toHaveLength(1);
+  });
+
+  it.each([5, 15])('moves unsent help to ten minutes after a deferred rejection at minute %i', async minute => {
+    const { sessionId, decline } = await cardAttempt();
+    await sendWebhook(t, decline);
+    const [original] = await list();
+    await sendWebhook(t, paidSession(sessionId, 1000, { payment_status: 'unpaid', customer_details: ana }));
+    await pass(minute * MINUTE);
+    const [skipped] = await mail();
+    if (minute > 10) expect(skipped.delivery).toMatchObject({ status: 'skipped', error: 'active_checkout' });
+    const failed = stripeEvent('checkout.session.async_payment_failed', { id: sessionId });
+    const dueAt = Date.now() + 10 * MINUTE;
+    await sendWebhook(t, failed);
+    await pass(6 * MINUTE);
+    await sendWebhook(t, { ...failed, id: 'evt_delayed_again' });
+    const [updated] = await list();
+    expect(updated.startedAt).toBe(original.startedAt);
+    expect(updated.emails[0].dueAt).toBe(dueAt);
+    expect(updated.emails.slice(1)).toEqual(original.emails.slice(1));
+    await pass(3 * MINUTE);
+    expect(resend.emails).toHaveLength(0);
+    await pass(MINUTE);
+    expect(resend.emails.map(row => row.body.subject)).toEqual(['Your payment wasn’t completed']);
+    const [help] = await mail();
+    if (skipped) expect(help._id).toBe(skipped._id);
+    expect(await t.query(api.email_returns.resolve, { subdomain: 'automatica', token: help.returnToken, flow: 'cart' })).toMatchObject({ buyer: ana });
+    await pass(6 * HOUR);
+    expect((await mail()).map(row => [row.sequence.step, row.delivery.status])).toEqual([[1, 'sent'], [4, 'sent']]);
+  });
+
+  it('keeps the rescheduled help ahead of a nearby commercial step', async () => {
+    const { sessionId, decline } = await cardAttempt();
+    await sendWebhook(t, decline);
+    await sendWebhook(t, paidSession(sessionId, 1000, { payment_status: 'unpaid' }));
+    await pass(6 * HOUR - 5 * MINUTE);
+    await sendWebhook(t, stripeEvent('checkout.session.async_payment_failed', { id: sessionId }));
+    await pass(5 * MINUTE);
+    expect(resend.emails).toHaveLength(0);
+    await pass(5 * MINUTE);
+    expect(resend.emails.map(row => row.body.subject)).toEqual(['Your payment wasn’t completed']);
+    expect((await mail()).find(row => row.sequence.step === 4).delivery.status).toBe('skipped');
+  });
+
+  it('keeps the same message and idempotency key when a deferred payment interrupts a Resend retry', async () => {
+    const { sessionId, decline } = await cardAttempt();
+    const provider = mockResend([500, 200]);
+    await sendWebhook(t, decline);
+    await pass(10 * MINUTE);
+    expect(provider.emails).toHaveLength(1);
+    await sendWebhook(t, paidSession(sessionId, 1000, { payment_status: 'unpaid' }));
+    await pass(2 * MINUTE);
+    expect((await mail())[0].delivery.error).toBe('active_checkout');
+    await sendWebhook(t, stripeEvent('checkout.session.async_payment_failed', { id: sessionId }));
+    await pass(10 * MINUTE);
+    expect(provider.emails).toHaveLength(2);
+    expect(provider.emails[1]).toEqual(provider.emails[0]);
+    expect(await mail()).toMatchObject([{ delivery: { status: 'sent', attempts: 2 } }]);
+  });
+
+  it('rechecks for another purchase before sending the rescheduled help', async () => {
+    const { sessionId, decline } = await cardAttempt();
+    await sendWebhook(t, decline);
+    await sendWebhook(t, paidSession(sessionId, 1000, { payment_status: 'unpaid' }));
+    await pass(20 * MINUTE);
+    await sendWebhook(t, stripeEvent('checkout.session.async_payment_failed', { id: sessionId }));
+    await order(t, mine, 'paid', ana);
+    await pass(11 * MINUTE);
+    expect(resend.emails).toHaveLength(0);
+    expect((await mail())[0].delivery.error).toBe('status_changed');
+  });
+
+  it('waits for Stripe on a verification failure and checks again before retrying', async () => {
+    const { decline, intent } = await cardAttempt();
+    await sendWebhook(t, decline);
+    vi.stubEnv('STRIPE_SECRET_KEY', '');
+    await pass(10 * MINUTE);
+    expect((await mail())[0].delivery).toMatchObject({ status: 'pending', error: 'stripe_unavailable' });
+    vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_only');
+    intent.status = 'succeeded';
+    await pass(2 * MINUTE);
+    expect((await mail())[0].delivery.status).toBe('skipped');
+    expect(resend.emails).toHaveLength(0);
+  });
+
+  it('allows the same session to succeed after a decline and suppresses help', async () => {
+    const { sessionId, decline } = await cardAttempt();
+    await sendWebhook(t, decline);
+    await sendWebhook(t, paidSession(sessionId, 1000, { customer_details: ana }));
+    await pass(11 * MINUTE);
+    expect((await rows(t, 'transactions'))[0].status).toBe('paid');
+    expect((await mail())[0].delivery.status).toBe('skipped');
+    expect(resend.emails.some(email => email.body.subject.includes('wasn’t completed'))).toBe(false);
+  });
+
+  it.each(['succeeded', 'processing', 'requires_action', 'new_email', 'new_checkout', 'complete'])('withholds payment help after %s', async change => {
+    const { decline, sessionId, intent, session } = await cardAttempt();
+    await sendWebhook(t, decline);
+    if (change === 'new_email') await t.mutation(api.checkout.saveBuyerDraft, { sessionId, ...ana, email: 'other@example.com' });
+    else if (change === 'new_checkout') await order(t, mine, 'pending', ana, { checkoutStartedAt: Date.now() });
+    else if (change === 'complete') session.status = 'complete';
+    else intent.status = change;
+    await pass(11 * MINUTE);
+    expect(resend.emails).toHaveLength(0);
+    expect((await mail())[0].delivery.status).toBe('skipped');
+  });
+
+  it('ignores non-declines, invalid signatures and unrelated intents', async () => {
+    const { intent, decline } = await cardAttempt();
+    expect((await sendWebhook(t, decline, { secret: 'wrong' })).status).toBe(400);
+    for (const changes of [{ metadata: {} }, { amount: 1 }, { status: 'processing' }, { last_payment_error: { code: 'processing_error' } }]) {
+      await sendWebhook(t, stripeEvent('payment_intent.payment_failed', { ...intent, ...changes }));
+    }
+    expect(await planned()).toHaveLength(0);
+  });
+
+  it('uses payment help for a confirmed delayed failure as well', async () => {
+    await abandon(ana, { type: 'checkout.session.async_payment_failed', extra: { checkoutStartedAt: Date.now() - 8 * HOUR } });
+    await pass(9 * MINUTE);
+    expect(resend.emails).toHaveLength(0);
+    await pass(MINUTE);
+    expect(resend.emails.map(row => row.body.subject)).toEqual(['Your payment wasn’t completed']);
+    await pass(31 * MINUTE);
+    expect(resend.emails).toHaveLength(1);
+  });
+
   it('sends five emails from the start of the checkout, only after a confirmed failure', async () => {
     vi.stubEnv('EMAIL_MARKETING_FROM', 'Tienda <hello@news.example.com>');
     const checkoutStartedAt = Date.now() - 31 * MINUTE;

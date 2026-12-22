@@ -22,7 +22,7 @@ export type Sale = Doc<'stores'> & {
     bonuses: { productId: Id<'products'>; referenceValue?: number }[];
     upsells: { productId: Id<'products'>; price: number; displayOrder: number; compareAtPrice?: number }[];
   };
-  postPurchase: { enabled: boolean; productId?: Id<'products'>; price: number; downsellPercent?: number };
+  postPurchase: { enabled: boolean; productId?: Id<'products'>; price: number; compareAtPrice?: number; downsellPercent?: number };
   downsell?: Doc<'offers'>['downsell'];
   tracking: Doc<'offers'>['tracking'];
 };
@@ -53,7 +53,7 @@ export async function resolveSale(ctx: QueryCtx, store: Doc<'stores'>): Promise<
   const mainPrice = main && prices.get(main._id)?.price;
   if (!main || !mainPrice) return null;
   const post = withRole(products, 'post_purchase')[0];
-  const postPrice = post && prices.get(post._id)?.price;
+  const postPrice = post && prices.get(post._id);
   // The video of the downsell page, as this store's language shows it.
   const shown = localized({ videoUrl: offer.downsell?.videoUrl }, await translationOf(ctx, offer, store.language));
   return {
@@ -70,9 +70,10 @@ export async function resolveSale(ctx: QueryCtx, store: Doc<'stores'>): Promise<
       }).map((upsell, displayOrder) => ({ ...upsell, displayOrder })),
     },
     postPurchase: {
-      enabled: Boolean(post && postPrice && soldIn(post, store, offer, priced)),
+      enabled: Boolean(post && postPrice?.price && soldIn(post, store, offer, priced)),
       productId: post?._id,
-      price: postPrice ?? 0,
+      price: postPrice?.price ?? 0,
+      compareAtPrice: postPrice?.reference,
       ...(offer.postPurchase.downsellPercent ? { downsellPercent: offer.postPurchase.downsellPercent } : {}),
     },
     downsell: offer.downsell && { enabled: offer.downsell.enabled, percent: offer.downsell.percent, ...(shown.videoUrl ? { videoUrl: shown.videoUrl } : {}) },

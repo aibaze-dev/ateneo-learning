@@ -299,6 +299,7 @@ export default {
     "expiredError": "Votre session de paiement a expiré. Aucun montant n’a été débité.",
     "renew": "Continuer vers le paiement",
     "confirmError": "Nous n’avons pas pu confirmer votre paiement. Vérifiez vos informations et réessayez.",
+    "retryPayment": "Essayez une autre carte ou un autre moyen de paiement.",
     "changedError": "L’offre a changé. Actualisez la page pour vérifier le montant total avant de payer.",
     "emailError": "Saisissez votre adresse e-mail.",
     "nameError": "Saisissez votre nom.",

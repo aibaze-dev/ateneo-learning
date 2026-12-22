@@ -299,6 +299,7 @@ export default {
     "expiredError": "Vrijeme za plaćanje je isteklo. Ništa vam nije naplaćeno.",
     "renew": "Nastavite na plaćanje",
     "confirmError": "Nismo uspjeli potvrditi plaćanje. Provjerite podatke i pokušajte ponovno.",
+    "retryPayment": "Pokušajte s drugom karticom ili drugim načinom plaćanja.",
     "changedError": "Ponuda se promijenila. Osvježite stranicu i provjerite ukupan iznos prije plaćanja.",
     "emailError": "Upišite svoju adresu e-pošte.",
     "nameError": "Upišite svoje ime i prezime.",

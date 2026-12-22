@@ -277,6 +277,7 @@ export default {
     expiredError: 'Your checkout session expired. Nothing was charged.',
     renew: 'Continue to payment',
     confirmError: 'We couldn’t confirm your payment. Check your details and try again.',
+    retryPayment: 'Try another card or a different payment method.',
     changedError: 'The offer has changed. Refresh the page to review your total before paying.',
     emailError: 'Enter your email address.',
     nameError: 'Enter your name.',

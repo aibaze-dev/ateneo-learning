@@ -216,11 +216,12 @@ export const prepare = internalMutation({
     const url = commercialUrl(sale.subdomain, link ?? row, sessionId);
     if (!url) return skip('not_configured');
     const stage = unlockedStage(order, sale.postPurchase);
-    const { price, percent } = postPurchaseStage(view, stage);
+    const { price, percent, reference } = postPurchaseStage(view, stage);
     const charge = await chargeFor(ctx, { items: [{ price }], total: price }, order.currency);
     const { total, currency } = charge;
-    const original = 'base' in charge ? localAmount(view.price, { currency, rate: charge.base.rate }) : view.price;
-    // A wheel invitation hasn't unlocked anything. Rounding can also erase a small saving.
+    const local = 'base' in charge ? { currency, rate: charge.base.rate } : null;
+    const original = localAmount(reference ?? price, local);
+    // A comparison price alone doesn't unlock a wheel prize.
     const discounted = percent > 0 && original > total;
     const message: PostPurchaseOffer = {
       to: row.to, name: order.buyer?.name ?? '', language: sale.language, step: row.step, includesHelp: row.includesHelp,
@@ -228,7 +229,7 @@ export const prepare = internalMutation({
       storeName: await publicStoreName(ctx, sale, content.footer?.brandName, order.items),
       presentation: purchasePresentation(content, sale.language),
       product: { name: view.name, description: view.description, coverUrl: view.coverUrl ?? '' },
-      price: { total, currency, ...(discounted ? { original } : {}) },
+      price: { total, currency, ...(original > total ? { original } : {}) },
       percent: discounted ? percent : 0,
       kind: discounted ? (stage === 'final' ? 'final' : 'won')
         : stage === 'offer' && !order.postPaymentStartedAt && view.downsellPercent && popupOptions(content).postDownsell ? 'spin' : 'offer',

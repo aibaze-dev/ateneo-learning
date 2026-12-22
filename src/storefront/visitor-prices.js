@@ -29,6 +29,12 @@ export function visitorPrices(local) {
   };
   const written = ({ total, currency: code }) => buyerAmount(total, code);
   const money = Object.assign(amount => (Array.isArray(amount) ? written(charge(amount)) : buyerAmount(one(amount), currency)), {
+    // Keep the comparison in the currency actually charged, including a fallback to USD.
+    previous: (reference, price) => {
+      const paid = charge(price);
+      const original = paid.currency === currency ? one(reference) : reference;
+      return original > paid.total ? buyerAmount(original, paid.currency) : null;
+    },
     minus: (high, low) => {
       const paid = charge(low);
       const from = listOf(high).reduce((total, price) => total + (paid.currency === currency ? one(price) : price), 0);

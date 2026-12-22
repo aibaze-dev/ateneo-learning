@@ -66,7 +66,7 @@ Cada tienda tiene su tabla en **Precios**, en USD:
 - producto principal: precio (obligatorio para vender) y precio tachado opcional, que tiene que ser mayor al precio;
 - extras: precio y precio tachado opcional. Un extra sin precio no se ofrece en esa tienda;
 - bonos: valor de referencia opcional. Es informativo y nunca se cobra;
-- post-compra: precio. Sin precio, esa tienda no muestra la oferta post-compra.
+- post-compra: precio y precio tachado opcional, mayor al de venta. Sin precio de venta, esa tienda no muestra la oferta post-compra.
 
 Cada mercado tiene sus propios precios, así que el mismo producto puede costar distinto en cada idioma. Un mercado nuevo arranca con la tabla del mercado original copiada; desde ahí es suya, y un cambio de precio en el original no llega a los mercados ya abiertos. Los descuentos de downsell son porcentajes de la oferta y valen para todos sus mercados. Los cambios de precio se aplican sin volver a publicar. El quiz de un mercado puede llevar su propio precio tachado, en USD; sin él usa el del producto principal de la tabla.
 

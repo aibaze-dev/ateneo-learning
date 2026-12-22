@@ -10,7 +10,7 @@ import { POST_PURCHASE_CONTENT, postPurchaseContent, videoSource } from '../../s
 import { usePreviewSection } from './PreviewEditing.jsx';
 import { WheelPrize } from './PostPurchaseWheel.jsx';
 import { Video } from './PurchaseVideo.jsx';
-import { postPurchaseStage } from './post-purchase-funnel.js';
+import { postPurchaseAmounts } from './post-purchase-funnel.js';
 import { storefrontCopy } from '../../shared/storefront-copy.js';
 
 export const PlainTitle = props => <h2 data-slot="dialog-title" className="text-2xl font-semibold tracking-tight" {...props} />;
@@ -59,8 +59,11 @@ export default function PostPurchaseOfferCard({ offer, currency, money = amount 
   const labels = postLabels(offer.content);
   const options = postOptions(offer.content);
   const defaults = POST_PURCHASE_CONTENT.postPurchase;
-  const { price, percent } = postPurchaseStage(offer, stage);
-  const total = money.named?.(price) ?? money(price);
+  const { previous, total, percent } = postPurchaseAmounts(offer, stage, money);
+  const prices = <p className="flex flex-wrap items-baseline gap-x-2">
+    {previous && <del className="text-sm text-muted-foreground">{previous}</del>}
+    <strong className="text-2xl">{total}</strong>
+  </p>;
   const discounted = stage !== 'offer';
   const final = stage === 'final';
   const title = final ? copy.finalTitle || defaults.finalTitle : discounted ? copy.downsellTitle || offer.name : offer.name;
@@ -80,10 +83,7 @@ export default function PostPurchaseOfferCard({ offer, currency, money = amount 
       <div>
         {discounted && options.showDiscount && <p className="text-xs font-bold uppercase text-primary">{purchaseText(labels, 'discount', { porcentaje: percent })}</p>}
         <Title ref={titleRef} tabIndex={-1}>{offer.name}</Title>
-        <p className="flex flex-wrap items-baseline gap-x-2">
-          {discounted && <del className="text-sm text-muted-foreground">{money(offer.price)}</del>}
-          <strong className="text-2xl">{total}</strong>
-        </p>
+        {prices}
       </div>
       <Description className={options.showPaymentNote ? 'text-sm' : 'sr-only'}>{options.showPaymentNote ? labels.paymentNote : labels.offerDescription}</Description>
     </div>
@@ -131,6 +131,7 @@ export default function PostPurchaseOfferCard({ offer, currency, money = amount 
     </div>
     <div className="offer-intro-decision">
       <div className="offer-intro-price">
+        {previous && <del>{previous}</del>}
         <strong>{total}</strong>
         {deadline && <OfferTimer deadline={deadline} label={storefrontCopy(offer.content?.language).offerCountdown} />}
       </div>
@@ -153,10 +154,7 @@ export default function PostPurchaseOfferCard({ offer, currency, money = amount 
       <div className="min-w-0 space-y-1">
         <p className="leading-snug font-semibold">{offer.name}</p>
         {!won && offer.description && <p className="text-sm text-muted-foreground">{offer.description}</p>}
-        <p className="flex flex-wrap items-baseline gap-x-2">
-          <del className="text-sm text-muted-foreground">{money(offer.price)}</del>
-          <strong className="text-2xl">{total}</strong>
-        </p>
+        {prices}
       </div>
     </div>
     {benefitList}

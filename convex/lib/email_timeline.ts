@@ -32,7 +32,8 @@ export async function emailTimeline(ctx: QueryCtx, order: Doc<'orders'>, flow: F
       : (!row || row.delivery.status === 'pending') && stopped ? stopped
       : combining ? 'combining' : undefined;
     return {
-      step, label, dueAt, emailId: row?._id ?? null,
+      step, label: cart && step === 1 ? (order.recoveryDecline ? 'Ayuda de pago · 10 min' : '40 min') : label,
+      dueAt, emailId: row?._id ?? null,
       status: omitted ? 'skipped' : row?.delivery.status ?? null,
       error: omitted ?? row?.delivery.error ?? '',
       updatedAt: row?.delivery.updatedAt ?? null, sentAt: row?.sentAt ?? null,
