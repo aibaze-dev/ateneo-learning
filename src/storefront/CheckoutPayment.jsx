@@ -11,7 +11,7 @@ import { Field, ErrorAlert } from '@/components/Field.jsx';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { sessionDeadline, sessionTimeLeft } from '../../shared/checkout-session.js';
+import { paymentDeclined, sessionDeadline, sessionTimeLeft } from '../../shared/checkout-session.js';
 import { CheckoutEmail } from './CheckoutEmail.jsx';
 import { EMAIL_PATTERN, NAME_MAX } from '../../shared/limits.js';
 import { confirmCheckout, matchesCheckout } from './confirm-checkout.js';
@@ -188,8 +188,14 @@ function PaymentForm({ sessionId, orderId, cart, extras, metaCapi, buyer, total,
   const askEmail = !buyer && state.type === 'success' && !state.checkout.email;
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(null);
+  const errorRef = useRef(null);
+  function showFailure(trace, error) {
+    const message = typeof error?.message === 'string' && error.message.trim() ? error.message : copy.confirmError;
+    setFailure({ trace, message, declined: paymentDeclined(error) });
+  }
   useEffect(() => {
     // A commit error can reach the boundary after passive effects have run.
+    if (failure?.declined) errorRef.current?.focus();
     if (failure?.trace) queueMicrotask(() => buyerStep('payment.displayed', { trace: failure.trace }));
   }, [failure]);
   const [ready, setReady] = useState(false);
@@ -197,7 +203,9 @@ function PaymentForm({ sessionId, orderId, cart, extras, metaCapi, buyer, total,
   const changed = state.type === 'success' && !sync.pending && !matchesCheckout(state.checkout, { total, currency });
   const blocked = sync.pending || changed || loadError || state.type !== 'success' || !ready;
   const elementTrace = useRef(null);
+  const paymentMethod = useRef();
   useLayoutEffect(() => {
+    paymentMethod.current = undefined;
     elementTrace.current = buyerStep('element.mount', { orderId });
   }, [orderId]);
   useEffect(() => {
@@ -221,7 +229,7 @@ function PaymentForm({ sessionId, orderId, cart, extras, metaCapi, buyer, total,
     const { livemode } = state.checkout;
     const label = labelRef.current;
     const labelDom = !label?.isConnected ? 'detached' : label.childElementCount ? 'wrapped' : 'plain';
-    const trace = buyerStep('payment.submit', { orderId, livemode, labelDom });
+    const trace = buyerStep('payment.submit', { orderId, livemode, labelDom, method: paymentMethod.current });
     let step;
     function advance(next) {
       step = next;
@@ -239,22 +247,30 @@ function PaymentForm({ sessionId, orderId, cart, extras, metaCapi, buyer, total,
           reportBuyerError('stripe-confirm', result.error, { trace, step, livemode, orderId, returned: true });
         }
         buyerStep('payment.returned_error', { trace });
-        const message = result.error?.message;
-        setFailure({ trace, message: typeof message === 'string' && message.trim() ? message : copy.confirmError });
+        showFailure(trace, result.error);
       } else buyerStep('payment.returned_success', { trace });
     } catch (error) {
       reportBuyerError('stripe-confirm', error, { trace, step, livemode, orderId });
       buyerStep('payment.thrown', { trace });
-      setFailure({ trace, message: copy.confirmError });
+      showFailure(trace, paymentDeclined(error) ? error : null);
     }
     finally { submitting.current = false; setBusy(false); onPayingChange(false); }
   }
   const loading = busy || (sync.pending && !sync.error);
   return <form id="checkout-payment" onSubmit={submit} className="space-y-6" aria-busy={loading}>
     <h2 className="flex items-center gap-3 text-2xl font-bold">{stepIcon(copy, CreditCard, buyer ? 2 : 0)}{copy.paymentTitle}</h2>
-    <ErrorAlert>{state.type === 'error' ? copy.loadError : failure?.message}</ErrorAlert>
+    {failure?.declined && state.type !== 'error'
+      ? <Alert ref={errorRef} tabIndex={-1} variant="destructive" className="scroll-mt-24">
+        <AlertDescription><span>{failure.message}</span><strong>{copy.retryPayment}</strong></AlertDescription>
+      </Alert>
+      : <ErrorAlert>{state.type === 'error' ? copy.loadError : failure?.message}</ErrorAlert>}
     {askEmail && <CheckoutEmail copy={copy} hint={copy.emailHint} value={email} disabled={busy} onChange={setEmail} />}
-    {state.type === 'success' && <PaymentElement options={PAYMENT_ELEMENT_OPTIONS} onChange={change => trackPaymentInfo(pixelIds, flow, total, currency, !buyer, change)} onReady={() => { buyerStep('element.ready', { trace: elementTrace.current }); setReady(true); }}
+    {state.type === 'success' && <PaymentElement options={PAYMENT_ELEMENT_OPTIONS}
+      onChange={change => {
+        paymentMethod.current = change.value?.type;
+        trackPaymentInfo(pixelIds, flow, total, currency, !buyer, change);
+      }}
+      onReady={() => { buyerStep('element.ready', { trace: elementTrace.current }); setReady(true); }}
       onLoadError={event => { reportBuyerError('stripe-element', event?.error, { trace: elementTrace.current, orderId }); setLoadError(true); }} />}
     {loadError && <ErrorAlert>{copy.methodError}</ErrorAlert>}
     {!ready && state.type !== 'error' && !loadError && <p role="status" className="text-sm text-muted-foreground">{copy.loading}</p>}

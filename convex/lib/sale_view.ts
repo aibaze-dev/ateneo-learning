@@ -20,6 +20,7 @@ export async function buildPostPurchaseView(ctx: QueryCtx, store: Sale, content?
   const { name, description } = storeProductCopy(product, store.language);
   return {
     ...metaSettings(store.tracking), name, description, coverUrl: storeProductCover(product, store.language), price: config.price, currency: BASE_CURRENCY,
+    compareAtPrice: compareAtPrice(config.price, config.compareAtPrice),
     content: { ...postPurchaseContent(content, store.language), language: store.language ?? '', postOptions: content?.postOptions ?? {}, popupOptions: content?.popupOptions ?? {}, checkout: content?.checkout ?? {} },
     ...(config.downsellPercent ? { downsellPercent: config.downsellPercent, downsellPrice: discounted(config.price, config.downsellPercent) } : {}),
     finalPercent: finalPostPurchasePercent(config), finalPrice: discounted(config.price, finalPostPurchasePercent(config)),

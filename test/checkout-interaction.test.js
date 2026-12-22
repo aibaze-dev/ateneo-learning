@@ -15,7 +15,7 @@ const start = vi.fn();
 const update = vi.fn();
 const save = vi.fn(async () => {});
 const session = total => ({ currency: 'usd', total: { total: { minorUnitsAmount: total } } });
-let checkout, loadFailure, elementFailure;
+let checkout, loadFailure, elementFailure, changePayment;
 vi.mock('convex/react', () => ({
   useAction: ref => ({ 'checkout:start': start, 'checkout:updateExtras': update })[getFunctionName(ref)],
   useMutation: () => save, useQuery: () => undefined,
@@ -25,7 +25,8 @@ vi.mock('@stripe/react-stripe-js/checkout', () => ({
   CheckoutElementsProvider: ({ children }) => children,
   useCheckoutElements: () => loadFailure ? { type: 'error', error: loadFailure } : { type: 'success', checkout },
   // An uncontrolled field loses its value on remount, just like the Stripe iframe.
-  PaymentElement: ({ onReady, onLoadError }) => {
+  PaymentElement: ({ onReady, onLoadError, onChange }) => {
+    changePayment = onChange;
     useEffect(() => { if (elementFailure) onLoadError({ error: elementFailure }); else onReady(); }, []);
     return createElement('input', { id: 'stripe-field' });
   },
@@ -302,6 +303,27 @@ it('opens a returned cart with the selected extras and shares the pending attemp
   expect(start.mock.calls[3][0].attemptId).not.toBe(firstCall.attemptId);
 });
 
+it('suggests another payment method only for a decline, keeps the form and clears the alert on retry', async () => {
+  await open();
+  const field = find('#stripe-field');
+  for (const error of [
+    { code: 'card_declined' },
+    { code: 'paymentFailed', paymentFailed: { declineCode: 'insufficient_funds' } },
+    { code: 'paymentFailed', paymentFailed: { declineCode: null } },
+    { type: 'validation_error' },
+  ]) {
+    checkout.confirm.mockResolvedValueOnce({ type: 'error', error: { ...error, message: 'Error' } });
+    await click(pay);
+    const alert = find('form [role="alert"]');
+    const declined = Boolean(error.code === 'card_declined' || error.paymentFailed?.declineCode);
+    expect(alert.textContent.includes('Prueba con otra tarjeta u otro método de pago.')).toBe(declined);
+    if (declined) expect(document.activeElement).toBe(alert);
+    expect(find('#stripe-field')).toBe(field);
+  }
+  await click(pay);
+  expect(find('form [role="alert"]')).toBeNull();
+});
+
 it('tracks each submit separately and skips validation and declines', async () => {
   await open();
   checkout.livemode = true;
@@ -338,6 +360,92 @@ it('tracks each submit separately and skips validation and declines', async () =
   expect(JSON.stringify(capture.mock.calls)).not.toMatch(/ana@|private|secret_1|cs_test_1/);
 });
 
+it('shows normal card validation to the buyer without reporting it to Sentry', async () => {
+  await open();
+  for (const error of [
+    { code: null, message: 'El número de tu tarjeta está incompleto.' },
+    { message: 'El número de tu tarjeta no es válido.' },
+    { message: 'Votre numéro de carte est incomplet.' },
+    { message: 'Your card’s expiration date is incomplete.' },
+    { message: 'El código de seguridad de tu tarjeta está incompleto.' },
+    { message: 'O número do seu cartão está incompleto.' },
+    { code: 'incomplete_cvc', message: 'CVC' },
+    { code: 'invalid_expiry_month', message: 'Expiry' },
+  ]) {
+    checkout.confirm.mockResolvedValueOnce({ type: 'error', error });
+    await click(pay);
+    expect(find('form [role="alert"]').textContent).toContain(error.message);
+    expect(find(pay).disabled).toBe(false);
+  }
+  expect(capture).not.toHaveBeenCalled();
+});
+
+it('keeps technical errors and ambiguous responses even when they mention card validation', async () => {
+  await open();
+  const message = 'Your card number is incomplete.';
+  for (const error of [
+    { type: 'api_error', message },
+    { code: 'paymentFailed', paymentFailed: { declineCode: null }, message },
+    { message: message + ' Could not load payment settings.' },
+  ]) {
+    checkout.confirm.mockResolvedValueOnce({ type: 'error', error });
+    await click(pay);
+  }
+  checkout.confirm.mockRejectedValueOnce(new Error(message));
+  await click(pay);
+  await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(4));
+  expect(capture.mock.calls.map(([event]) => event.tags.priority)).toEqual([
+    'blocking', 'diagnostic', 'diagnostic', 'blocking',
+  ]);
+});
+
+it('separates Stripe connectivity from other message-only errors across languages', async () => {
+  await open();
+  checkout.livemode = true;
+  const messages = [
+    'Estamos teniendo problemas de conexión con nuestro proveedor de servicios de pagos. Comprueba tu conexión a Internet.',
+    "We're having trouble connecting to our payment provider. Please check your internet connection.",
+    'Unable to confirm this session',
+  ];
+  for (const message of messages) {
+    checkout.confirm.mockResolvedValueOnce({ type: 'error', error: { code: null, message } });
+    await click(pay);
+    expect(find('form [role="alert"]').textContent).toContain(message);
+  }
+  await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(3));
+  const [connection, translated, unknown] = capture.mock.calls.map(([event]) => event);
+  expect(connection.tags).toMatchObject({
+    cause: 'stripe-confirm', signal: 'stripe-connection', stripe_step: 'confirm', stripe_mode: 'live',
+    stripe_failure: 'returned', priority: 'diagnostic', order_id: first.orderId,
+  });
+  expect(connection.exception.values[0].value).toBe(messages[0]);
+  expect(connection.fingerprint).toEqual(translated.fingerprint);
+  expect(connection.fingerprint).not.toEqual(unknown.fingerprint);
+  expect(unknown.tags).not.toHaveProperty('signal');
+});
+
+it('snapshots only a known method at submit and groups connection failures across payment methods', async () => {
+  await open();
+  const failure = { type: 'error', error: { message: 'Estamos teniendo problemas de conexión con nuestro proveedor de servicios de pagos.' } };
+  const pending = Promise.withResolvers();
+  checkout.confirm.mockReturnValueOnce(pending.promise).mockResolvedValue(failure);
+  changePayment({ value: { type: 'klarna', billingDetails: { name: 'Private Name' }, payment_method: { id: 'pm_private' } } });
+  await click(pay);
+  changePayment({ value: { type: 'card' } });
+  await act(async () => pending.resolve(failure));
+  await click(pay);
+  changePayment({ value: { type: 'private@example.com' } });
+  await click(pay);
+  await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(3));
+  const [klarna, card, other] = capture.mock.calls.map(([event]) => event);
+  expect(klarna.tags).toMatchObject({ payment_method: 'klarna', signal: 'stripe-connection' });
+  expect(card.tags.payment_method).toBe('card');
+  expect(card.tags.payment_attempt).not.toBe(klarna.tags.payment_attempt);
+  expect(card.fingerprint).toEqual(klarna.fingerprint);
+  expect(other.tags).not.toHaveProperty('payment_method');
+  expect(JSON.stringify(capture.mock.calls)).not.toMatch(/private/i);
+});
+
 it('distinguishes a rejected name update from a thrown confirmation in test mode', async () => {
   await open();
   checkout.livemode = false;
@@ -354,7 +462,7 @@ it('distinguishes a rejected name update from a thrown confirmation in test mode
   expect(name.tags).toMatchObject({
     order_id: first.orderId,
     stripe_mode: 'test', stripe_step: 'update_name', stripe_failure: 'thrown',
-    stripe_type: 'api_connection_error', stripe_code: 'none', stripe_stack: 'original',
+    stripe_type: 'api_connection_error', stripe_code: 'none', stripe_stack: 'original', signal: 'stripe-connection',
   });
   expect(name.exception.values[0]).toMatchObject({ type: 'TypeError', stacktrace: { frames: [{ lineno: 5, colno: 7 }] } });
   expect(confirm.tags.stripe_step).toBe('confirm');

@@ -299,6 +299,7 @@ export default {
     "expiredError": "Maksuistunto on vanhentunut. Sinulta ei ole veloitettu mitään.",
     "renew": "Siirry maksamaan",
     "confirmError": "Maksun vahvistaminen epäonnistui. Tarkista tietosi ja yritä uudelleen.",
+    "retryPayment": "Kokeile toista korttia tai muuta maksutapaa.",
     "changedError": "Tarjous on muuttunut. Päivitä sivu ja tarkista loppusumma ennen maksamista.",
     "emailError": "Kirjoita sähköpostiosoitteesi.",
     "nameError": "Kirjoita nimesi.",

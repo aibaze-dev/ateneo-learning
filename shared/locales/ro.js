@@ -299,6 +299,7 @@ export default {
     "expiredError": "Sesiunea dvs. de plată a expirat. Nu vi s-a debitat nicio sumă.",
     "renew": "Continuați spre plată",
     "confirmError": "Nu am putut confirma plata. Verificați datele și încercați din nou.",
+    "retryPayment": "Încercați un alt card sau o altă metodă de plată.",
     "changedError": "Oferta s-a schimbat. Reîncărcați pagina și verificați suma totală înainte de a plăti.",
     "emailError": "Introduceți adresa dvs. de e-mail.",
     "nameError": "Introduceți numele dvs.",

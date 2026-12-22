@@ -191,6 +191,7 @@
 .offer-intro-details ul { padding: 14px; border-radius: 16px; border: 1px solid var(--wheel-glow); background: #0003; text-align: left; }
 .offer-intro-details li svg { color: var(--wheel-light); stroke-width: 3; }
 .offer-intro-price { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 16px; }
+.offer-intro .offer-intro-price del { color: var(--purchase-on-night); font-size: 18px; }
 .offer-intro-price strong { font-size: clamp(30px, 8cqi, 40px); letter-spacing: -.035em; line-height: 1; font-weight: 950; }
 .post-offer-timer {
   display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; color: var(--wheel-light);

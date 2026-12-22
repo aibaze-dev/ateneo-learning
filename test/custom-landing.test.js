@@ -92,6 +92,29 @@ describe('the pasted HTML contract', () => {
     expect(page).toContain("window.open(link.href,'_blank','noopener')");
   });
 
+  it('prioritizes one cover and defers the other 16 images in the reference landing', () => {
+    const page = customDocument({ html: BIBLIA, language: 'es', values: customPriceValues({ price: 1700, currency: 'USD' }) });
+    const images = page.match(/<img\b[^>]*>/g);
+    expect(images).toHaveLength(17);
+    expect(images[0]).toContain('fetchpriority="high"');
+    expect(images[0]).not.toContain('loading=');
+    for (const img of images.slice(1)) expect(img.match(/loading="lazy"/g)).toHaveLength(1);
+  });
+
+  it('keeps explicit image hints and recognizes a hero after a logo', () => {
+    const marked = `<IMG SRC="cover" fetchPriority = 'HIGH'><img src="other" loading=eager><img loading="lazy" src="last">`;
+    const html = '<img src="logo" data-loading="done" alt="loading=lazy > logo">' + marked;
+    const page = customDocument({ html, language: 'es', values: { hasDiscount: true } });
+    expect(page).toContain('<img loading="lazy" src="logo" data-loading="done" alt="loading=lazy > logo">' + marked);
+  });
+
+  it('chooses the hero after removing discounts and ignores inert markup and script strings', () => {
+    const inert = `<!-- <img src="a"> --><script>const s = '<img src="b">'</script><template><img src="c"></template><img data-src="d">`;
+    const html = inert + '<span data-if="has_discount"><img src="discount"></span><picture><img srcset="cover 2x" /></picture><img src="bonus" />';
+    const page = customDocument({ html, language: 'es', values: { hasDiscount: false } });
+    expect(page).toContain(inert + '<picture><img fetchpriority="high" srcset="cover 2x" /></picture><img loading="lazy" src="bonus" />');
+  });
+
   it('asks the agent for the landing it already built, design untouched, under the store rules', () => {
     const images = [{ label: 'Portada de Biblia Clara', url: 'https://img.example/cover.webp' }];
     const upload = { url: 'https://example.convex.site/api/landings/assets', token: 'token-for-test' };

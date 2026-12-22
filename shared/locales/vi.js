@@ -299,6 +299,7 @@ export default {
     "expiredError": "Phiên thanh toán đã hết hạn. Tài khoản của bạn chưa bị trừ tiền.",
     "renew": "Tiếp tục thanh toán",
     "confirmError": "Chúng tôi không thể xác nhận thanh toán của bạn. Vui lòng kiểm tra thông tin và thử lại.",
+    "retryPayment": "Hãy thử dùng thẻ khác hoặc phương thức thanh toán khác.",
     "changedError": "Ưu đãi đã thay đổi. Hãy tải lại trang và kiểm tra tổng số tiền trước khi thanh toán.",
     "emailError": "Vui lòng nhập địa chỉ email của bạn.",
     "nameError": "Vui lòng nhập tên của bạn.",

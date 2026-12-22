@@ -13,7 +13,7 @@ import PostPurchaseWheel from './PostPurchaseWheel.jsx';
 import { Video } from './PurchaseVideo.jsx';
 import { usePreviewSection } from './PreviewEditing.jsx';
 import { useVisitorPrices } from './visitor-prices.js';
-import { canSpin, openingModal, postPurchaseStage, unlockedStage } from './post-purchase-funnel.js';
+import { canSpin, openingModal, postPurchaseAmounts, unlockedStage } from './post-purchase-funnel.js';
 
 // Whether `ref`'s element is out of sight, to repeat it in the bar. Seen until the browser says
 // otherwise, so the bar never flashes over a button already on screen.
@@ -45,8 +45,7 @@ export function PostPurchasePitch({ offer, currency, money = amount => buyerAmou
   const { postPurchase: copy, postPurchaseVideo: video, postPurchaseBenefits: benefits } = postPurchaseContent(offer.content);
   const labels = postLabels(offer.content);
   const options = postOptions(offer.content);
-  const { price, percent } = postPurchaseStage(offer, stage);
-  const total = money.named?.(price) ?? money(price);
+  const { previous, total, percent } = postPurchaseAmounts(offer, stage, money);
   const wheel = wheelCopy(offer.content?.language);
   const off = stage === 'final' && purchaseText(wheel, 'off', { porcentaje: percent });
   const won = stage === 'downsell';
@@ -56,7 +55,7 @@ export function PostPurchasePitch({ offer, currency, money = amount => buyerAmou
   const hasCover = options.showCover && Boolean(offer.coverUrl);
   const cta = stage === 'final' ? copy.finalCtaText : won ? copy.downsellCtaText : copy.ctaText;
   const blocked = !canPurchase || busy;
-  const prices = <>{percent > 0 && <del>{money(offer.price)}</del>}<strong>{total}</strong></>;
+  const prices = <>{previous && <del>{previous}</del>}<strong>{total}</strong></>;
   // When the wheel is out, the buyer gets the discounted checkout as soon as it stops.
   const purchase = <>
     <p className="offer-pitch-price">{prices}</p>

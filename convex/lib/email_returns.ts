@@ -47,7 +47,9 @@ export async function resolveCartReturn(ctx: QueryCtx, subdomain: string, token:
   const email = await ctx.db.query('recoveryEmails').withIndex('by_token', q => q.eq('returnToken', token)).first();
   if (!email?.sequence || (email.destination !== 'checkout' && email.destination !== 'offer')) return null;
   const order = await sentOrder(ctx, email);
-  if (!order?.buyer || (order.status !== 'expired' && order.status !== 'failed')) return null;
+  const openDecline = order?.status === 'pending' && order.recoveryDecline?.intentId &&
+    order.recoveryDecline.emailKey === email.emailKey && email.sequence.orderId === order._id && email.sequence.step === 1;
+  if (!order?.buyer || (!openDecline && order.status !== 'expired' && order.status !== 'failed')) return null;
   const sale = (await checkoutRecord(ctx, subdomain))?.store;
   if (!sale || sale._id !== order.storeId || sale.offerId !== order.offerId ||
       !order.items.some(item => item.role === 'main' && item.productId === sale.offer.mainProductId)) return null;

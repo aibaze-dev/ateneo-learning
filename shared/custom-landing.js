@@ -1,12 +1,12 @@
 import { webviewPostMessage } from './platform.js';
+import { observeScripts, scriptHosts } from './script-activity.js';
 import { currencyDigits, formatCurrency } from './currencies.js';
 import { storeLocale } from './languages.js';
 
 // Custom landing: an HTML page written elsewhere (by an agent) and pasted as is. Its contract is
 // the HTML's own: independent blocks with their <style> (and optional <script> and Google Fonts
 // <link>), buy buttons as <a href="/checkout">, four price variables filled with the store's
-// prices every time the page is shown, and {{amount:N}} for any other amount it states. Ateneo
-// adds nothing but the variables and the bridge that takes those buttons to the checkout.
+// prices every time the page is shown, and {{amount:N}} for any other amount it states.
 
 export const CUSTOM_VARIABLES = ['price', 'original_price', 'savings', 'currency'];
 export const CUSTOM_MAX_BYTES = 400 * 1024;
@@ -320,8 +320,9 @@ export const CUSTOM_SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape
 // separately from link handling. Only bounded error text crosses the sandbox, never a rejected object.
 export const LANDING_ERROR_MESSAGE = 'ateneo:landing-error';
 const ERROR_LISTENER = `<script>(function(){
-var remaining=5,lastBridge=-Infinity;
-function notify(kind,line,column,error,fallback){
+var remaining=5,lastBridge=-Infinity,observer;
+try{observer=(${observeScripts})(document,${JSON.stringify(scriptHosts)},function(){return true;});}catch(e){}
+function notify(kind,line,column,error,fallback,filename){
   if(remaining<=0)return;
   if(kind==='webview-postmessage'){
     var now=Date.now();
@@ -332,9 +333,13 @@ function notify(kind,line,column,error,fallback){
   try{
     var message=typeof error==='string'?error:error&&error.message;
     var name=error&&error.name;
-    parent.postMessage({type:'${LANDING_ERROR_MESSAGE}',kind:kind,line:line||0,column:column||0,
+    var data={type:'${LANDING_ERROR_MESSAGE}',kind:kind,line:line||0,column:column||0,
       message:typeof message==='string'?message.slice(0,4000):fallback,
-      name:typeof name==='string'?name.slice(0,80):undefined},'*');
+      name:typeof name==='string'?name.slice(0,80):undefined};
+    if(kind==='script'&&observer){
+      try{data.activity=observer.snapshot(filename);}catch(e){}
+    }
+    parent.postMessage(data,'*');
   }
   catch(e){/* A broken diagnostic channel must not trigger another error. */}
 }
@@ -345,15 +350,45 @@ function isBridgeError(value){
   }catch(e){return false;}
 }
 window.addEventListener('error',function(e){
-  notify(isBridgeError(e.message)||isBridgeError(e.error)?'webview-postmessage':'script',e.lineno,e.colno,e.error,e.message);
+  notify(isBridgeError(e.message)||isBridgeError(e.error)?'webview-postmessage':'script',e.lineno,e.colno,e.error,e.message,e.filename);
 });
 window.addEventListener('unhandledrejection',function(e){
   notify(isBridgeError(e.reason)?'webview-postmessage':'promise',0,0,e.reason);
 });
 })();</script>`;
 
+// Add hints before the frame starts fetching. Keep the seller's markup intact,
+// including quoted attribute values that happen to contain words like "loading".
+function withImageLoading(html) {
+  const images = [];
+  let skipUntil = 0;
+  for (const { name, start, end, attrs } of parseElements(html)) {
+    if (start < skipUntil) continue;
+    if (name === 'template' || name === 'noscript' || name === 'iframe') skipUntil = end;
+    if (name !== 'img') continue;
+    const fields = new Map();
+    for (const [, key, double, single, bare] of attrs.matchAll(/([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) {
+      fields.set(key.toLowerCase(), double ?? single ?? bare ?? '');
+    }
+    if (!fields.get('src') && !fields.get('srcset')) continue;
+    images.push({ at: start + 4, loading: fields.get('loading')?.toLowerCase(), priority: fields.get('fetchpriority')?.toLowerCase() });
+  }
+  // The first eligible image is the fallback when the author hasn't identified the hero.
+  const hero = images.find(img => img.priority === 'high')
+    ?? images.find(img => img.loading !== 'lazy' && img.priority !== 'low');
+  let result = '', from = 0;
+  for (const img of images) {
+    const primary = img === hero || img.priority === 'high';
+    if (primary ? img.priority != null : img.loading != null) continue;
+    result += html.slice(from, img.at) + (primary ? ' fetchpriority="high"' : ' loading="lazy"');
+    from = img.at;
+  }
+  return result + html.slice(from);
+}
+
 export function customDocument({ html, language, values, monitor = false }) {
-  return `<!doctype html><html lang="${escapeHtml(storeLocale(language))}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0}</style></head><body>${monitor ? ERROR_LISTENER : ''}${resolveCustomHtml(html, values)}${BRIDGE}</body></html>`;
+  const content = withImageLoading(resolveCustomHtml(html, values));
+  return `<!doctype html><html lang="${escapeHtml(storeLocale(language))}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0}</style></head><body>${monitor ? ERROR_LISTENER : ''}${content}${BRIDGE}</body></html>`;
 }
 
 // That document as the storefront holds it (CustomLanding.jsx), in one page that opens from a

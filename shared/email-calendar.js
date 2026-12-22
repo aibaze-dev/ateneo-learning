@@ -2,6 +2,7 @@ import { DAY_MS } from './analytics.js';
 
 const HOUR_MS = DAY_MS / 24;
 const PAYMENT_HELP_MS = 40 * 60_000;
+export const DECLINE_HELP_MS = 10 * 60_000;
 
 // Prevent back-to-back cart sends when a webhook arrives just before another step.
 export const CART_EMAIL_GAP_MS = 40 * 60_000;
@@ -11,7 +12,7 @@ export const ATTRIBUTION_WINDOW_MS = 7 * DAY_MS;
 // IDs travel in scheduled jobs, saved copies and reports. Their position here only
 // determines the display order. Delays start at checkout for cart, at payment for post.
 export const CART_STEPS = /** @type {const} */ ([
-  { step: 1, delayMs: PAYMENT_HELP_MS, fallback: 'subject', label: '40 min', promotion: false },
+  { step: 1, delayMs: PAYMENT_HELP_MS, fallback: 'subject', label: '10 o 40 min', promotion: false },
   { step: 4, delayMs: 6 * HOUR_MS, fallback: 'motivation', label: '6 h', promotion: false },
   { step: 2, delayMs: DAY_MS, fallback: 'questions', label: '24 h', promotion: false },
   { step: 5, delayMs: 3 * DAY_MS, fallback: 'benefits', label: '72 h', promotion: true },

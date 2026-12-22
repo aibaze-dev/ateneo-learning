@@ -351,6 +351,8 @@ export default defineSchema({
     country: v.optional(v.string()),
     // When this failed checkout started the person's automatic recovery emails (recovery.ts).
     recoveryStartedAt: v.optional(v.number()),
+    // Binds payment help to the original contact while the session is editable.
+    recoveryDecline: v.optional(v.object({ emailKey: v.string(), intentId: v.optional(v.string()) })),
     // Legacy count for carts without an explicit schedule. Absent meant two.
     recoverySteps: v.optional(v.number()),
     recoverySchedule: v.optional(v.array(v.object({ step: recoveryStep, dueAt: v.number() }))),

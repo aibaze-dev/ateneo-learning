@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
 import { claudeReply, mockStripe, mockResend, sendWebhook, stripeEvent, rows, startCheckout } from './helpers';
 import { buyerAmount, paidTotal } from '../shared/currencies.js';
-import { campaign, campaignEnv, attempt, start, paidSession } from './campaign-fixture';
+import { campaign, campaignEnv, attempt, start, paidSession, repriced } from './campaign-fixture';
 import { postPurchaseEmail } from '../convex/lib/email_templates.ts';
 import { STORE_LANGUAGE_CODES } from '../shared/languages.js';
 import { oldThanksRedirect } from '../src/storefront/store-paths.js';
@@ -255,6 +255,18 @@ describe('emails of the post-purchase offer', () => {
     expect(html).toContain('<del');
     expect(html).toContain(`>${amount}</strong>`);
     expect(html).not.toContain('USD');
+  });
+
+  it('shows the local comparison price without implying the wheel was won', async () => {
+    const { t, admin, storeId, prices, ids, resend } = await bought({ euroRate: 0.92 });
+    await admin.mutation(api.stores.setPrices, { id: storeId, prices: repriced(prices, ids.post, { reference: 7900 }) });
+    await pass(t, 12);
+    await pass(t, 12);
+    const { subject, html, text } = offers(resend)[1].body;
+    expect(subject).toBe('Your spin is still waiting');
+    expect(html).toContain('>' + buyerAmount(7200, 'EUR') + '</del>');
+    expect(text).toContain(paidTotal({ total: 4300, currency: 'EUR' }));
+    expect(text).not.toContain('30%');
   });
 
   it('omits a nominal discount when rounding leaves the payable price unchanged', async () => {

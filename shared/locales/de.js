@@ -299,6 +299,7 @@ export default {
     "expiredError": "Die Zahlungssitzung ist abgelaufen. Es wurde kein Betrag abgebucht.",
     "renew": "Weiter zur Zahlung",
     "confirmError": "Ihre Zahlung konnte nicht bestätigt werden. Überprüfen Sie Ihre Angaben und versuchen Sie es erneut.",
+    "retryPayment": "Versuchen Sie es mit einer anderen Karte oder einer anderen Zahlungsmethode.",
     "changedError": "Das Angebot hat sich geändert. Aktualisieren Sie die Seite und prüfen Sie den Gesamtbetrag, bevor Sie bezahlen.",
     "emailError": "Geben Sie Ihre E-Mail-Adresse ein.",
     "nameError": "Geben Sie Ihren Namen ein.",

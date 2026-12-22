@@ -64,7 +64,7 @@ const country = v.optional(v.string());
 
 type OpenOrder = {
   upsellProductIds?: Id<'products'>[];
-  edited?: { sessionId: string; revision: string; upsellProductIds: Id<'products'>[] };
+  linked?: { sessionId: string; revision?: string };
   paymentLocale: NonNullable<Doc<'transactions'>['paymentLocale']>;
   orderId: Id<'orders'>; transactionId: Id<'transactions'>; subdomain: string;
   currency: string; total: number; lineItems: LineItem[];
@@ -102,13 +102,12 @@ async function reopen(ctx: MutationCtx, order: Doc<'orders'>, subdomain: string,
   if (transaction.stripeCheckoutSessionId && transaction.stripeSessionExpiresAt === undefined) fail('Esta compra ya fue procesada. Recargá la página para empezar otra.');
   // Earlier transactions sent Spanish to Stripe. Retries must replay the same parameters.
   const session = await idempotencyKey(ctx, transaction, retry);
-  const selection = order.items.filter(item => item.role === 'upsell').map(item => item.productId);
-  const edited = transaction.cartRevision && transaction.stripeCheckoutSessionId ? {
+  const linked = transaction.stripeCheckoutSessionId ? {
     sessionId: transaction.stripeCheckoutSessionId, revision: transaction.cartRevision,
-    upsellProductIds: selection,
   } : undefined;
-  const upsellProductIds = order.returnEmailId ? selection : undefined;
-  return { edited, upsellProductIds, paymentLocale: transaction.paymentLocale ?? stripeLanguage(order.storeLanguage), orderId: order._id, transactionId: transaction._id, currency: order.currency, total: order.total, subdomain, lineItems: lineItems(order.items), idempotencyKey: session.key, expiresAt: session.expiresAt, attribution: order.attribution };
+  const upsellProductIds = order.returnEmailId || transaction.cartRevision
+    ? order.items.filter(item => item.role === 'upsell').map(item => item.productId) : undefined;
+  return { linked, upsellProductIds, paymentLocale: transaction.paymentLocale ?? stripeLanguage(order.storeLanguage), orderId: order._id, transactionId: transaction._id, currency: order.currency, total: order.total, subdomain, lineItems: lineItems(order.items), idempotencyKey: session.key, expiresAt: session.expiresAt, attribution: order.attribution };
 }
 
 function sameCharge(order: Doc<'orders'>, charge: Awaited<ReturnType<typeof chargeFor>>) {
@@ -309,9 +308,9 @@ function stripeSettings() {
 
 async function openSession(ctx: { runMutation: (ref: any, args: any) => Promise<any> }, order: OpenOrder, route: 'subdomain' | 'path', elements = false, browser?: NonNullable<Doc<'transactions'>['metaContext']>['browser']): Promise<StartedSession> {
   const { secretKey, site } = stripeSettings();
-  if (order.edited) {
-    const { sessionId, revision, upsellProductIds } = order.edited;
-    const { currency, total } = order;
+  if (order.linked) {
+    const { sessionId, revision } = order.linked;
+    const { currency, total, upsellProductIds } = order;
     const session = await readCheckoutCart(secretKey, { sessionId, revision, currency, total });
     if (!session?.client_secret || session.client_reference_id !== order.orderId) fail('No se pudo recuperar esta compra.');
     return { orderId: order.orderId, sessionId, clientSecret: session.client_secret, expiresAt: order.expiresAt * 1000, total, currency, upsellProductIds };
@@ -611,7 +610,19 @@ export const handleStripeEvent = internalMutation({
 
     let outcome: Outcome = 'ignored';
     const refundedAmount = fromStripeAmount(event.refundedAmount ?? 0, event.currency);
-    if (event.type.startsWith('checkout.session.') && event.sessionId) {
+    if (event.type === 'payment_intent.payment_failed' && event.orderId && event.paymentIntentId) {
+      // The same session can succeed on the next attempt. Never mark it failed.
+      const id = ctx.db.normalizeId('orders', event.orderId);
+      const order = id && await ctx.db.get(id);
+      if (order && !order.parentOrderId && order.status === 'pending' &&
+          event.currency?.toUpperCase() === order.currency && event.amountTotal === stripeAmount(order.total, order.currency)) {
+        const tx = await ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', order._id)).first();
+        if (tx?.status === 'pending' && tx.stripeCheckoutSessionId) {
+          await scheduleRecovery(ctx, order, event.paymentIntentId);
+          outcome = 'processed';
+        }
+      }
+    } else if (event.type.startsWith('checkout.session.') && event.sessionId) {
       const paidEvent = event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded';
       let transaction = await ctx.db.query('transactions')
         .withIndex('by_session', q => q.eq('stripeCheckoutSessionId', event.sessionId)).first();
@@ -624,6 +635,14 @@ export const handleStripeEvent = internalMutation({
       }
       if (transaction && paidEvent && event.paymentStatus === 'paid') {
         outcome = await applyPayment(ctx, transaction, event);
+      } else if (transaction?.status === 'pending' && event.type === 'checkout.session.completed' && event.paymentStatus === 'unpaid') {
+        // A new deferred payment is in flight. Revoke the earlier decline link
+        // until Stripe confirms the outcome, including links already delivered.
+        const order = await ctx.db.get(transaction.orderId);
+        if (order?.recoveryDecline?.intentId) {
+          await ctx.db.patch(order._id, { recoveryDecline: { emailKey: order.recoveryDecline.emailKey } });
+          outcome = 'processed';
+        }
       } else if (transaction && event.type === 'checkout.session.async_payment_failed' && transaction.status === 'pending') {
         // A delayed method (ACH, SEPA…) was declined. The session never expires after this.
         await setStatus(ctx, transaction, 'failed', {

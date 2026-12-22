@@ -299,6 +299,7 @@ export default {
     "expiredError": "La vostra sessió de pagament ha caducat. No se us ha cobrat res.",
     "renew": "Continuar cap al pagament",
     "confirmError": "No hem pogut confirmar el pagament. Reviseu les dades i torneu-ho a provar.",
+    "retryPayment": "Proveu amb una altra targeta o un altre mètode de pagament.",
     "changedError": "L’oferta ha canviat. Actualitzeu la pàgina per revisar l’import total abans de pagar.",
     "emailError": "Introduïu el vostre correu electrònic.",
     "nameError": "Introduïu el vostre nom.",

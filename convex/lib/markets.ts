@@ -34,7 +34,7 @@ export function cleanPrices(prices: Price[], products: Doc<'products'>[]) {
     }
     // A price above what Stripe charges is told apart below, with the basket it belongs to.
     const price = entry.price === undefined ? undefined : cleanAmount(entry.price, `Precio de «${name}»`, 1, Number.MAX_SAFE_INTEGER);
-    const reference = entry.reference === undefined || product.role === 'post_purchase' ? undefined : cleanAmount(entry.reference, `Precio de referencia de «${name}»`, 1, most);
+    const reference = entry.reference === undefined ? undefined : cleanAmount(entry.reference, `Precio de referencia de «${name}»`, 1, most);
     if (price !== undefined && reference !== undefined && reference <= price) fail('El precio de referencia debe ser mayor al precio de venta.');
     return price === undefined && reference === undefined ? [] : [{ productId: entry.productId, ...(price !== undefined ? { price } : {}), ...(reference !== undefined ? { reference } : {}) }];
   });

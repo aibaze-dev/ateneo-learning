@@ -123,6 +123,7 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
   const preview = mainProduct ? {
     postPurchaseOffer: store.postPurchase.enabled && postProduct ? {
       ...postProduct, price: store.postPurchase.price,
+      compareAtPrice: above(store.postPurchase.compareAtPrice, store.postPurchase.price),
       ...(store.postPurchase.downsellPercent ? { downsellPercent: store.postPurchase.downsellPercent, downsellPrice: discountedPrice(store.postPurchase.price, store.postPurchase.downsellPercent) } : {}),
       finalPercent: finalPostPurchasePercent(store.postPurchase), finalPrice: discountedPrice(store.postPurchase.price, finalPostPurchasePercent(store.postPurchase)),
     } : null,

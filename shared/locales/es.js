@@ -277,6 +277,7 @@ export default {
     expiredError: 'Tu sesión de pago venció. No se te cobró nada.',
     renew: 'Continuar al pago',
     confirmError: 'No pudimos confirmar tu pago. Revisa tus datos e inténtalo de nuevo.',
+    retryPayment: 'Prueba con otra tarjeta u otro método de pago.',
     changedError: 'La oferta cambió. Recarga la página para revisar tu total antes de pagar.',
     emailError: 'Escribe tu email.',
     nameError: 'Escribe tu nombre.',

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAction, useConvexAuth } from 'convex/react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, ChartColumn, ChevronDown, CircleAlert, Flag, RefreshCw } from 'lucide-react';
+import { ArrowUpRight, ChartColumn, ChevronDown, CircleAlert, Flag, Heart, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -33,9 +33,14 @@ function RevenueGoal({ total }) {
     : `${formatUsd(income)} de ${goal}${partialIncome ? ' · Parcial' : ''}`;
   return <div className="space-y-2 rounded-xl border bg-card p-3 tabular-nums @[36rem]:px-5 @[36rem]:py-4">
     <div className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 @[36rem]:grid-cols-[1fr_auto_auto]">
-      <h3 id="revenue-goal" className="flex items-center gap-2 text-sm font-semibold">
-        <Flag size={17} className="shrink-0 text-pink-700 dark:text-pink-300" aria-hidden="true" />Meta de facturación
-      </h3>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h3 id="revenue-goal" className="flex items-center gap-2 text-sm font-semibold">
+          <Flag size={17} className="shrink-0 text-pink-700 dark:text-pink-300" aria-hidden="true" />Meta de facturación
+        </h3>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-pink-50 px-2 py-1 text-xs font-semibold text-pink-700 dark:bg-pink-400/10 dark:text-pink-300">
+          <Heart size={14} className="revenue-goal-heart fill-current" aria-hidden="true" />¡Vamos, Melina!
+        </span>
+      </div>
       <span className="col-span-full row-start-2 text-xs text-foreground/80 @[36rem]:col-auto @[36rem]:row-auto @[36rem]:text-sm">{amounts}</span>
       <strong className="text-lg font-semibold text-pink-700 dark:text-pink-300 @[36rem]:text-xl">{percent}</strong>
     </div>

@@ -299,6 +299,7 @@ export default {
     "expiredError": "Tiden til at betale er udløbet. Der er ikke trukket penge fra din konto.",
     "renew": "Fortsæt til betaling",
     "confirmError": "Vi kunne ikke bekræfte din betaling. Tjek dine oplysninger, og prøv igen.",
+    "retryPayment": "Prøv et andet kort eller en anden betalingsmetode.",
     "changedError": "Tilbuddet er ændret. Opdater siden, og tjek det samlede beløb, før du betaler.",
     "emailError": "Indtast din e-mailadresse.",
     "nameError": "Indtast dit navn.",

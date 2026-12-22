@@ -4,6 +4,7 @@ import { registerStaticRoutes } from '@convex-dev/static-hosting';
 import { components, internal } from './_generated/api';
 import { authComponent, createAuth } from './auth';
 import { httpAction } from './lib/functions';
+import { paymentDeclined } from '../shared/checkout-session.js';
 import { timingSafeEqual } from './lib/stripe';
 import { FILE_ROUTE, MEDIA_ROUTE, storageUrl } from './lib/email_media';
 import { MEDIA } from '../shared/media.js';
@@ -161,18 +162,20 @@ http.route({
     const text = (value: unknown) => (typeof value === 'string' ? value : undefined);
     const session = event.type.startsWith('checkout.session.') ? event.data.object as Stripe.Checkout.Session : undefined;
     const charge = event.type === 'charge.refunded' ? event.data.object : undefined;
-    const intent = session?.payment_intent ?? charge?.payment_intent;
+    const failed = event.type === 'payment_intent.payment_failed' ? event.data.object : undefined;
+    const declined = failed?.status === 'requires_payment_method' && paymentDeclined(failed.last_payment_error) ? failed : undefined;
+    const intent = session?.payment_intent ?? charge?.payment_intent ?? declined;
     await ctx.runMutation(internal.checkout.handleStripeEvent, {
       eventId: event.id,
       type: event.type,
       livemode: typeof event.livemode === 'boolean' ? event.livemode : undefined,
       sessionId: text(session?.id),
-      orderId: text(session?.client_reference_id),
+      orderId: text(session?.client_reference_id ?? declined?.metadata?.orderId),
       cartRevision: text(session?.metadata?.cartRevision),
       paymentStatus: text(session?.payment_status),
       paymentIntentId: typeof intent === 'string' ? intent : text(intent?.id),
-      amountTotal: typeof session?.amount_total === 'number' ? session.amount_total : undefined,
-      currency: text(session?.currency ?? charge?.currency),
+      amountTotal: typeof session?.amount_total === 'number' ? session.amount_total : declined?.amount,
+      currency: text(session?.currency ?? charge?.currency ?? declined?.currency),
       email: text(session?.customer_details?.email),
       name: text(session?.customer_details?.name),
       refunded: charge ? charge.refunded === true : undefined,

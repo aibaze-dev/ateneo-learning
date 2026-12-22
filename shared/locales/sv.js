@@ -299,6 +299,7 @@ export default {
     "expiredError": "Betalningssessionen har gått ut. Inga pengar har dragits från ditt konto.",
     "renew": "Fortsätt till betalningen",
     "confirmError": "Det gick inte att bekräfta din betalning. Kontrollera dina uppgifter och försök igen.",
+    "retryPayment": "Prova ett annat kort eller ett annat betalsätt.",
     "changedError": "Erbjudandet har ändrats. Uppdatera sidan och kontrollera totalbeloppet innan du betalar.",
     "emailError": "Ange din e-postadress.",
     "nameError": "Ange ditt namn.",

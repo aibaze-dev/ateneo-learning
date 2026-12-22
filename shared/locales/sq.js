@@ -299,6 +299,7 @@ export default {
     "expiredError": "Koha për të kryer pagesën ka mbaruar. Nga llogaria juaj nuk është zbritur asnjë shumë.",
     "renew": "Vazhdoni te pagesa",
     "confirmError": "Nuk mundëm ta konfirmonim pagesën tuaj. Kontrolloni të dhënat dhe provoni përsëri.",
+    "retryPayment": "Provoni një kartë tjetër ose një mënyrë tjetër pagese.",
     "changedError": "Oferta ka ndryshuar. Rifreskoni faqen për të parë totalin para se të paguani.",
     "emailError": "Shkruani adresën tuaj të email-it.",
     "nameError": "Shkruani emrin tuaj.",

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Sentry de Ateneo Learning"
+  short_description: "Priorizá errores de producción e investigá un issue"
+  default_prompt: "Usá $ateneo-sentry para revisar si hay issues importantes en producción y qué conviene atender primero."

@@ -299,6 +299,7 @@ export default {
     "expiredError": "Makseseanss on aegunud. Teie kontolt ei ole raha maha võetud.",
     "renew": "Jätka maksmisega",
     "confirmError": "Teie makset ei õnnestunud kinnitada. Kontrollige andmeid ja proovige uuesti.",
+    "retryPayment": "Proovige teist kaarti või muud makseviisi.",
     "changedError": "Pakkumine on muutunud. Värskendage lehte ja kontrollige enne maksmist lõppsummat.",
     "emailError": "Sisestage oma e-posti aadress.",
     "nameError": "Sisestage oma nimi.",

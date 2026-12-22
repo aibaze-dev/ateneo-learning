@@ -49,9 +49,10 @@ export const UNSUBSCRIBE_PATH = 'baja';
 
 // The amount the buyer sees and the market panel reports at an unlocked stage.
 export function postPurchaseStage(offer, stage) {
-  if (stage === 'final') return { price: offer.finalPrice, percent: offer.finalPercent };
-  if (stage === 'downsell') return { price: offer.downsellPrice, percent: offer.downsellPercent };
-  return { price: offer.price, percent: 0 };
+  // The wheel and final discounts are relative to the initial selling price.
+  if (stage === 'final') return { price: offer.finalPrice, percent: offer.finalPercent, reference: offer.price };
+  if (stage === 'downsell') return { price: offer.downsellPrice, percent: offer.downsellPercent, reference: offer.price };
+  return { price: offer.price, percent: 0, reference: offer.compareAtPrice };
 }
 
 // The wheel shown after a «No». It always stops at the store's post-purchase discount, which is

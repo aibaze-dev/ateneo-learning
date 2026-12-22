@@ -299,6 +299,7 @@ export default {
     "expiredError": "Tíminn til að greiða er liðinn. Ekkert var skuldfært.",
     "renew": "Halda áfram í greiðslu",
     "confirmError": "Ekki tókst að staðfesta greiðsluna. Athugaðu upplýsingarnar og reyndu aftur.",
+    "retryPayment": "Prófaðu annað kort eða annan greiðslumáta.",
     "changedError": "Tilboðið hefur breyst. Endurhladdu síðuna og athugaðu heildarupphæðina áður en þú greiðir.",
     "emailError": "Sláðu inn netfangið þitt.",
     "nameError": "Sláðu inn nafnið þitt.",

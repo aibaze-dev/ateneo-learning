@@ -299,6 +299,7 @@ export default {
     "expiredError": "Ödeme oturumunuzun süresi doldu. Hesabınızdan para çekilmedi.",
     "renew": "Ödemeye devam edin",
     "confirmError": "Ödemenizi onaylayamadık. Bilgilerinizi kontrol edip tekrar deneyin.",
+    "retryPayment": "Başka bir kart veya farklı bir ödeme yöntemi deneyin.",
     "changedError": "Teklif değişti. Ödemeden önce toplam tutarı görmek için sayfayı yenileyin.",
     "emailError": "E-posta adresinizi girin.",
     "nameError": "Adınızı girin.",

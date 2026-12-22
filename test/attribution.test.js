@@ -256,18 +256,16 @@ describe('campaign stored with visits, quiz sessions and orders', () => {
     const stripe = mockStripe();
     const attemptId = crypto.randomUUID();
     await start(t, { attemptId, attribution: AD });
-    // A retry of the same attempt with another campaign replays the order's own.
+    // A retry with another campaign must keep the original session and attribution.
     await start(t, { attemptId, attribution: OTHER_AD });
     expect((await rows(t, 'orders')).map(order => order.attribution)).toEqual([AD]);
-    for (const request of stripe.requests) {
-      expect(request.body).toMatchObject({
-        'metadata[utm_source]': 'ig', 'metadata[utm_campaign]': 'Ventas 🔥 Noviembre', 'metadata[utm_medium]': 'Conjunto Mujeres 25-34',
-        'metadata[utm_content]': 'Video testimonio', 'metadata[utm_term]': 'Instagram_Reels',
-        'metadata[campaign_id]': '120210000000001', 'metadata[adset_id]': '120210000000002', 'metadata[ad_id]': '120210000000003',
-        'payment_intent_data[metadata][utm_campaign]': 'Ventas 🔥 Noviembre', 'payment_intent_data[metadata][ad_id]': '120210000000003',
-      });
-    }
-    expect(stripe.requests[1].body).toEqual(stripe.requests[0].body);
+    expect(stripe.requests[0].body).toMatchObject({
+      'metadata[utm_source]': 'ig', 'metadata[utm_campaign]': 'Ventas 🔥 Noviembre', 'metadata[utm_medium]': 'Conjunto Mujeres 25-34',
+      'metadata[utm_content]': 'Video testimonio', 'metadata[utm_term]': 'Instagram_Reels',
+      'metadata[campaign_id]': '120210000000001', 'metadata[adset_id]': '120210000000002', 'metadata[ad_id]': '120210000000003',
+      'payment_intent_data[metadata][utm_campaign]': 'Ventas 🔥 Noviembre', 'payment_intent_data[metadata][ad_id]': '120210000000003',
+    });
+    expect(stripe.requests[1]).toMatchObject({ method: 'GET', url: 'https://api.stripe.com/v1/checkout/sessions/cs_test_1' });
 
     await sendWebhook(t, paidSession('cs_test_1', 2700));
     await t.action(api.checkout.startPostPurchase, { parentSessionId: 'cs_test_1', attemptId: crypto.randomUUID(), via: 'path' });

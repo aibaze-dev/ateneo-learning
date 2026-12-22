@@ -299,6 +299,7 @@ export default {
     "expiredError": "Waktu pembayaran telah habis. Saldo Anda tidak dipotong.",
     "renew": "Lanjutkan ke pembayaran",
     "confirmError": "Kami tidak dapat mengonfirmasi pembayaran Anda. Periksa data Anda dan coba lagi.",
+    "retryPayment": "Coba gunakan kartu lain atau metode pembayaran lain.",
     "changedError": "Penawaran telah berubah. Muat ulang halaman dan periksa total tagihan sebelum membayar.",
     "emailError": "Masukkan alamat email Anda.",
     "nameError": "Masukkan nama Anda.",

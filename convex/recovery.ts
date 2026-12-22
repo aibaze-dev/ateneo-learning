@@ -16,13 +16,14 @@ import { optedOut, promotionsPaused } from './lib/opt_outs';
 import { purchaseContent } from './lib/purchase';
 import { resendSettings, sendEmail } from './lib/resend';
 import { nextDelivery } from './lib/email_delivery';
-import { checkoutUrl, commercialUrl, unsubscribeUrls, recoveryEmail, type Recovery } from './lib/email_templates';
+import { stillDeclined } from './lib/stripe';
+import { supportUrl, checkoutUrl, commercialUrl, unsubscribeUrls, recoveryEmail, type Recovery } from './lib/email_templates';
 import { emailStatus, copiesByStep, recoveryStep } from './schema';
 import { recoveryInput } from './lib/recovery_profile';
 import { generateRecoveryCopies, type GeneratedCopies, type RecoveryInput } from './lib/recovery_ai';
 import { deliveryState, RECOVERY_PAUSE_MS, SKIPPED_WITH_ERROR } from '../shared/recovery.js';
 import { purchasePresentation } from '../shared/checkout-content.js';
-import { CART_EMAIL_GAP_MS, CART_STEPS, emailSchedule, legacyCartStep, plannedEmails } from '../shared/email-calendar.js';
+import { CART_EMAIL_GAP_MS, DECLINE_HELP_MS, CART_STEPS, emailSchedule, legacyCartStep, plannedEmails } from '../shared/email-calendar.js';
 
 const FAILED_STATUSES = ['expired', 'failed'] as const;
 const LIST_LIMIT = 300;
@@ -137,9 +138,9 @@ function promotionFor(sale: Sale | null, step: CartStep) {
   return sale.downsell.percent;
 }
 
-async function activeCheckout(ctx: QueryCtx, order: Doc<'orders'>, key: string) {
+async function activeCheckout(ctx: QueryCtx, order: Doc<'orders'>, key: string, paymentHelp: boolean) {
   for (const candidate of await buyerOrders(ctx, order.offerId, key, ['pending'])) {
-    if (candidate.parentOrderId) continue;
+    if (candidate.parentOrderId || (paymentHelp && candidate._id === order._id)) continue;
     if (candidate.checkoutStartedAt !== undefined) return true;
     // Older orders only have the session on the transaction. An order reserved
     // before Stripe failed to start never had a payment in progress.
@@ -149,21 +150,66 @@ async function activeCheckout(ctx: QueryCtx, order: Doc<'orders'>, key: string) 
   return false;
 }
 
+const reservedStep = (ctx: QueryCtx, orderId: Id<'orders'>, step: CartStep) =>
+  ctx.db.query('recoveryEmails').withIndex('by_sequence',
+    q => q.eq('sequence.orderId', orderId).eq('sequence.step', step)).first();
+
+// A card decline can be followed by a deferred method on the same session.
+// Move only step 1. Old jobs recheck dueAt, and a reserved send keeps its ID.
+async function reschedulePaymentHelp(ctx: MutationCtx, order: Doc<'orders'>) {
+  const schedule = order.recoverySchedule;
+  const now = Date.now();
+  if (!schedule?.some(job => job.step === 1) || !schedule.some(job => job.dueAt >= now)) return;
+  const row = await reservedStep(ctx, order._id, 1);
+  if (row) {
+    const { status, error } = row.delivery;
+    if (status !== 'pending' && !(status === 'skipped' && error === 'active_checkout') &&
+        !(status === 'failed' && error === 'stripe_unavailable')) return;
+  }
+
+  const dueAt = now + DECLINE_HELP_MS;
+  await ctx.db.patch(order._id, { recoverySchedule: schedule.map(job => job.step === 1 ? { ...job, dueAt } : job) });
+  if (row) {
+    await ctx.db.patch(row._id, { dueAt, delivery: { status: 'pending', attempts: row.delivery.attempts, updatedAt: now } });
+    await ctx.scheduler.runAt(dueAt, internal.recovery.deliver, { recoveryId: row._id });
+  } else {
+    await ctx.scheduler.runAt(dueAt, internal.recovery.sendAutomatic, { orderId: order._id, step: 1 });
+  }
+  for (const job of schedule) {
+    if (job.step !== 1 && job.dueAt < dueAt + CART_EMAIL_GAP_MS) {
+      await reserve(ctx, order, order, job.step, job.dueAt, 'superseded');
+    }
+  }
+}
+
 // Keep the pause between sequences separate from the absolute times of the steps.
 // A late webhook only schedules the latest overdue step, and records the rest.
-export async function scheduleRecovery(ctx: MutationCtx, order: Doc<'orders'>) {
+export async function scheduleRecovery(ctx: MutationCtx, order: Doc<'orders'>, intentId?: string) {
   const key = order.buyerEmailKey;
-  if (!failed(order) || order.parentOrderId || !key || !order.buyer?.email || order.recoveryStartedAt !== undefined) return;
+  const declined = order.status === 'failed' || (order.status === 'pending' && Boolean(intentId));
+  if ((!declined && order.status !== 'expired') || order.parentOrderId || !key || !order.buyer?.email) return;
+  if (order.recoveryStartedAt !== undefined) {
+    if (order.status === 'failed' && order.recoveryDecline?.emailKey === key) await reschedulePaymentHelp(ctx, order);
+    return;
+  }
   const now = Date.now();
-  const attempts = await buyerOrders(ctx, order.offerId, key, [...FAILED_STATUSES]);
+  const attempts = await buyerOrders(ctx, order.offerId, key, [...FAILED_STATUSES, 'pending']);
   if (attempts.some(other => other.recoveryStartedAt !== undefined && now - other.recoveryStartedAt < RECOVERY_PAUSE_MS)
       || await boughtOffer(ctx, order.storeId, key)) return;
   const schedule = emailSchedule('cart', order.checkoutStartedAt ?? Math.floor(order._creationTime));
   // Never start a brand new marketing sequence for a checkout older than its last step.
   const ended = schedule[schedule.length - 1].dueAt < now;
-  await ctx.db.patch(order._id, { recoveryStartedAt: ended ? order.checkoutStartedAt ?? order._creationTime : now, recoverySchedule: schedule });
+  // Reuse step 1 so expiry, repeat declines and retries cannot add a sixth send.
+  // A delayed rejection can arrive after one or more commercial slots.
+  if (declined && !ended) schedule[0].dueAt = now + DECLINE_HELP_MS;
+  await ctx.db.patch(order._id, {
+    recoveryStartedAt: ended ? order.checkoutStartedAt ?? order._creationTime : now,
+    recoverySchedule: schedule,
+    ...(declined && { recoveryDecline: { emailKey: key, intentId } }),
+  });
   for (const [index, { step, dueAt }] of schedule.entries()) {
-    if (ended || schedule[index + 1]?.dueAt <= now) {
+    const obsolete = declined ? index > 0 && dueAt < schedule[0].dueAt + CART_EMAIL_GAP_MS : schedule[index + 1]?.dueAt <= now;
+    if (ended || obsolete) {
       await reserve(ctx, order, order, step, dueAt, 'superseded');
     } else {
       await ctx.scheduler.runAfter(Math.max(0, dueAt - now), internal.recovery.sendAutomatic, { orderId: order._id, step });
@@ -172,9 +218,7 @@ export async function scheduleRecovery(ctx: MutationCtx, order: Doc<'orders'>) {
 }
 
 async function reserve(ctx: MutationCtx, initial: Doc<'orders'>, about: Doc<'orders'>, step: CartStep, dueAt?: number, error?: string, destination: 'offer' | 'checkout' = 'checkout') {
-  const existing = await ctx.db.query('recoveryEmails').withIndex('by_sequence',
-    q => q.eq('sequence.orderId', initial._id).eq('sequence.step', step)).first();
-  if (existing) return null;
+  if (await reservedStep(ctx, initial._id, step)) return null;
   const recoveryId = await ctx.db.insert('recoveryEmails', {
     storeId: initial.storeId, emailKey: initial.buyerEmailKey!, to: about.buyer?.email ?? '',
     orderId: about._id, sequence: { orderId: initial._id, step }, dueAt,
@@ -197,23 +241,28 @@ async function availableSale(ctx: QueryCtx, order: Doc<'orders'>) {
 async function inspect(ctx: QueryCtx, initial: Doc<'orders'>, step: CartStep) {
   const key = initial.buyerEmailKey!;
   const attempts = await failedOrders(ctx, initial.storeId, key);
-  const order = attempts[0] ?? initial;
+  const paymentHelp = Boolean(initial.recoveryDecline) && step === 1;
+  const order = paymentHelp ? initial : attempts[0] ?? initial;
   const sale = await availableSale(ctx, order);
   const schedule = initial.recoverySchedule;
   const dueAt = plannedEmails('cart', initial).find(job => job.step === step)?.dueAt;
   const now = Date.now();
-  const error = !failed(initial) || await boughtOffer(ctx, initial.storeId, key) ? 'status_changed'
+  const openDecline = paymentHelp && initial.status === 'pending' && initial.recoveryDecline?.intentId;
+  const error = initial.recoveryDecline && initial.recoveryDecline.emailKey !== key ? 'content_changed'
+    : initial.recoveryDecline && initial.status === 'pending' && !openDecline ? 'active_checkout'
+    : (!failed(initial) && !openDecline) || await boughtOffer(ctx, initial.storeId, key) ? 'status_changed'
     : !sale ? 'store_inactive'
     : !order.buyer?.email || emailKey(order.buyer.email) !== key ? 'no_recipient'
     : promotionsPaused('cart') ? 'promotions_paused'
     : await optedOut(ctx, key) ? 'opted_out'
     : !resendSettings() || !checkoutUrl(sale.subdomain!) ? 'not_configured'
-    : await activeCheckout(ctx, initial, key) ? 'active_checkout'
-    : schedule?.some(job => job.dueAt > dueAt! && job.dueAt <= now) ? 'superseded'
+    : await activeCheckout(ctx, initial, key, paymentHelp) ? 'active_checkout'
+    : schedule?.some(job => job.dueAt > dueAt! && job.dueAt <= now &&
+        (!paymentHelp || job.dueAt >= dueAt! + CART_EMAIL_GAP_MS)) ? 'superseded'
     : undefined;
   const promotion = promotionFor(sale, step);
   const destination = promotion ? 'offer' as const : 'checkout' as const;
-  return { order, sale, attempts: attempts.length, dueAt, destination, error };
+  return { order, sale, attempts: attempts.length, dueAt, destination, error, paymentHelp, openDecline };
 }
 
 export const sendAutomatic = internalMutation({
@@ -248,29 +297,31 @@ async function buildContext(ctx: QueryCtx, sale: Sale, order: Doc<'orders'>, att
   });
   const personal = await recoveryInput(ctx, { ...order, items: current.items }, { language, attempts });
   const presentation = purchasePresentation(content, language);
-  // Keep sensitive input out of the stored cache key. Promotion variants are
-  // generated together, so switching the promotion need not regenerate them.
-  const contentKey = await commercialFingerprint(JSON.stringify([order._id, personal, items, presentation, sale.subdomain]));
   const percent = promotionFor(sale, step);
-  return { personal, contentKey, data: {
+  const data: Recovery = {
     step, percent, items, language, presentation,
     to: order.buyer?.email ?? '', name: order.buyer?.name ?? '',
     storeName: content?.footer?.brandName || sale.mainProductName,
     checkoutUrl: checkoutUrl(sale.subdomain!),
-  } };
+  };
+  // Fixed payment help stays identical when the payment status or attempt count changes.
+  // Personalized promotion variants share a key so a promotion change needs no new copy.
+  const inputs = step === 1 && order.recoveryDecline ? data : [order._id, personal, items, presentation, sale.subdomain];
+  const contentKey = await commercialFingerprint(JSON.stringify(inputs));
+  return { personal, contentKey, data };
 }
 
 function chooseCopy(batch: GeneratedCopies | null, step: CartStep, percent?: number) {
   return (percent ? batch?.promoCopiesByStep : batch?.copiesByStep)?.[step] ?? undefined;
 }
 
-type Prepared = { personal: RecoveryInput; key: string } | { data: Recovery; attempts: number } | null;
+type Prepared = { verify: string; sessionId: string; orderId: Id<'orders'>; attempts: number } | { personal: RecoveryInput; key: string } | { data: Recovery; attempts: number } | null;
 // Before calling Resend, atomically recheck the order and freeze the selected
 // text. A retry sends the same message or is omitted if its terms changed.
 export const prepare = internalMutation({
-  args: { recoveryId: v.id('recoveryEmails'), key: v.optional(v.string()),
+  args: { recoveryId: v.id('recoveryEmails'), key: v.optional(v.string()), verifiedIntent: v.optional(v.string()),
     generated: v.optional(v.object({ copiesByStep, promoCopiesByStep: v.optional(copiesByStep) })) },
-  handler: async (ctx, { recoveryId, key, generated }): Promise<Prepared> => {
+  handler: async (ctx, { recoveryId, key, generated, verifiedIntent }): Promise<Prepared> => {
     const row = await ctx.db.get(recoveryId);
     if (!row || row.delivery.status !== 'pending' || (row.dueAt ?? 0) > Date.now()) return null;
     const skip = async (error: string) => {
@@ -280,17 +331,24 @@ export const prepare = internalMutation({
     const initial = row.sequence && await ctx.db.get(row.sequence.orderId);
     if (!row.sequence || !initial || initial.buyerEmailKey !== row.emailKey || initial.parentOrderId) return skip('content_changed');
     const { step } = row.sequence;
-    const { order, sale, attempts, destination, error } = await inspect(ctx, initial, step);
+    const { order, sale, attempts, destination, error, paymentHelp, openDecline } = await inspect(ctx, initial, step);
     if (error || !sale) return skip(error ?? 'store_inactive');
     if (row.orderId !== order._id || row.to !== order.buyer?.email) return skip('content_changed');
+    if (openDecline && verifiedIntent !== openDecline) {
+      if (verifiedIntent !== undefined) return skip('active_checkout');
+      const tx = await ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', order._id)).first();
+      if (!tx?.stripeCheckoutSessionId || tx.status !== 'pending') return skip('active_checkout');
+      return { verify: openDecline, sessionId: tx.stripeCheckoutSessionId, orderId: order._id, attempts: row.delivery.attempts + 1 };
+    }
     const { personal, contentKey, data } = await buildContext(ctx, sale, order, attempts, step);
     const signature = contentKey + ':' + (data.percent ?? '');
     if ((key && key !== contentKey) || (row.contentKey && row.contentKey !== signature)) return skip('content_changed');
     const cached = (await recoveriesOf(ctx, row.storeId, row.emailKey)).find(previous =>
       previous.orderId === row.orderId && previous.contentKey?.startsWith(contentKey + ':') && previous.copiesByStep);
-    if (!row.copy && !cached && !key) return { personal, key: contentKey };
+    if (!paymentHelp && !row.copy && !cached && !key) return { personal, key: contentKey };
     const batch = cached?.copiesByStep ? { copiesByStep: cached.copiesByStep, promoCopiesByStep: cached.promoCopiesByStep } : generated;
-    const copy = row.copy ?? chooseCopy(batch ?? null, step, data.percent) ?? 'fixed';
+    const copy = paymentHelp ? 'fixed' : row.copy ?? chooseCopy(batch ?? null, step, data.percent) ?? 'fixed';
+    if (paymentHelp) data.declineSupportUrl = supportUrl(sale.subdomain!);
     const link = row.returnToken ? { returnToken: row.returnToken, destination } : newEmailReturn(destination);
     await ctx.db.patch(recoveryId, { ...link, copy, advertisedPercent: data.percent, contentKey: signature, ...generated });
     data.checkoutUrl = commercialUrl(sale.subdomain!, link);
@@ -319,6 +377,16 @@ export const deliver = internalAction({
   args: { recoveryId: v.id('recoveryEmails') },
   handler: async (ctx, { recoveryId }) => {
     let prepared: Prepared = await ctx.runMutation(internal.recovery.prepare, { recoveryId });
+    if (prepared && 'verify' in prepared) {
+      const { verify, sessionId, orderId, attempts } = prepared;
+      const declined = await stillDeclined(orderId, sessionId, verify);
+      if (declined === null) {
+        const retry = nextDelivery({ ok: false, error: 'stripe_unavailable', retryable: true }, attempts);
+        await ctx.runMutation(internal.recovery.record, { recoveryId, attempts, ...retry });
+        return;
+      }
+      prepared = await ctx.runMutation(internal.recovery.prepare, { recoveryId, verifiedIntent: declined ? verify : '' });
+    }
     if (prepared && 'personal' in prepared) {
       const generated = await generateRecoveryCopies(prepared.personal);
       prepared = await ctx.runMutation(internal.recovery.prepare, { recoveryId, key: prepared.key, generated: generated ?? undefined });
