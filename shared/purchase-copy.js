@@ -36,13 +36,13 @@ export const POST_OPTIONAL_FIELDS = ['linksEyebrow', 'linksSubtitle', 'emailedTe
 export const postLabels = (content = {}, language = content?.language) => defaultTexts('postLabels', language);
 
 // Use the same links and language before payment, on delivery and in emails.
-export function legalLinks(presentation) {
+export function legalLinks(presentation, includeMissing = false) {
   const labels = postLabels(presentation);
   return [
     { url: presentation.termsUrl, label: labels.terms },
     { url: presentation.privacyUrl, label: labels.privacy },
     { url: presentation.refundUrl, label: defaultTexts('checkout', presentation.language).refundPolicy },
-  ].filter(link => link.url);
+  ].filter(link => includeMissing || link.url);
 }
 
 export const postOptions = (content = {}) => ({ ...POST_OPTION_DEFAULTS, ...content.postOptions });

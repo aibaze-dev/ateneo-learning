@@ -13,9 +13,9 @@ export default function CheckoutContentFields({ copy, onChange, disabled, prices
   return <>
     <section className="dashboard-card space-y-5 p-5 sm:p-6">
       <div className="space-y-1.5"><h2 className="text-lg font-semibold">Presentación del checkout</h2>
-        <p className="text-sm leading-6 text-muted-foreground">El comprador ve la portada y el precio, ingresa su email y elige cómo pagar. En celulares puede desplegar el resumen para ver los bonos.</p></div>
+        <p className="text-sm leading-6 text-muted-foreground">El pago exprés aparece antes del email si Stripe detecta una billetera compatible. Si el comprador deja el campo vacío, usamos el email de la billetera. En celulares puede desplegar el resumen para ver los bonos.</p></div>
       <ul className="list-disc space-y-2 pl-5 text-sm leading-6 text-muted-foreground">
-        <li>El contador junto a «Pago seguro» empieza en {start} y se detiene en 00:00. El precio y la sesión de pago siguen igual.</li>
+        <li>«Pago seguro» y los extras comparten un contador que empieza en {start} y se oculta en 00:00. El precio y la sesión de pago siguen igual.</li>
         <li>Debajo del botón se muestran {CHECKOUT_SHOPPERS} personas comprando ahora y cuatro sellos de confianza.</li>
       </ul>
       <OptionFields fields={{ notifications: CHECKOUT_FLAGS.notifications }} hints={{ notifications: 'Los nombres y las ciudades son ficticios. Los avisos no generan pedidos ni métricas.' }} value={copy} onChange={onChange} disabled={disabled} />

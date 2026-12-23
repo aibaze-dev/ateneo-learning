@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import CheckoutFooter from '../src/storefront/CheckoutFooter.jsx';
 import { purchasePresentation } from '../shared/checkout-content.js';
 import { checkoutDefaults } from '../shared/checkout-copy.js';
@@ -12,10 +11,7 @@ const footer = {
   refundUrl: 'https://example.org/refunds', statementDescriptor: 'TIENDA & VRF',
 };
 const view = { store: { name: 'VRF', language: 'es' }, content: { footer } };
-// Match the wildcard routes from App, Storefront and LandingRoutes in both URL modes.
-const at = (path, element) => createElement(Routes, null, createElement(Route, { path, element }));
-const render = (view, base = '/l/vrf') => renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [base + '/checkout'] },
-  at(base ? '/l/:subdomain/*' : '/*', at('*', at('checkout', createElement(CheckoutFooter, { view }))))));
+const render = view => renderToStaticMarkup(createElement(CheckoutFooter, { view }));
 
 describe('checkout policy and support', () => {
   it('uses the same legal links and keeps the statement descriptor in the receipt only', () => {
@@ -27,6 +23,10 @@ describe('checkout policy and support', () => {
       for (const url of [footer.termsUrl, footer.privacyUrl, footer.refundUrl]) expect(output).toContain('href="' + url + '"');
       expect(output).toContain('Política de devoluciones');
     }
+    expect(html).toContain('© 2027 Ateneo Learning');
+    expect(html).not.toContain(footer.brandName);
+    expect(html).not.toContain('/soporte');
+    expect(email.html).toContain('https://example.org/soporte');
     expect(html).not.toContain('TIENDA &amp; VRF');
     expect(html).not.toContain(checkoutDefaults('es').statementLabel);
     expect(email.html).toContain('TIENDA &amp; VRF');
@@ -39,13 +39,21 @@ describe('checkout policy and support', () => {
     }
   });
 
-  it.each(['', '/l/vrf'])('keeps support within %s without inventing legal links or a charge descriptor', base => {
-    const html = render({ ...view, content: {} }, base);
-    expect(html).toContain('href="' + base + '/soporte"');
-    expect(html).toContain('Contactar a soporte');
-    expect(html).toContain('VRF');
-    expect(html).not.toContain('En tu estado de cuenta');
-    expect(html).not.toContain('Política de devoluciones');
+  it('activates only configured policies and keeps missing policies as plain text', () => {
+    const html = render({ ...view, content: { footer: { termsUrl: footer.termsUrl } } });
+    expect(html).toContain('href="' + footer.termsUrl + '"');
+    expect(html).toContain('<span>Política de privacidad</span>');
+    expect(html).toContain('<span>Política de devoluciones</span>');
     expect(html.match(/href=/g)).toHaveLength(1);
+  });
+
+  it('shows the checkout copyright and legal labels without a support link or store name', () => {
+    const html = render({ ...view, content: {} });
+    expect(html).toContain('© 2027 Ateneo Learning');
+    expect(html).not.toContain('Contactar a soporte');
+    expect(html).not.toContain('VRF');
+    expect(html).not.toContain('En tu estado de cuenta');
+    for (const label of ['Términos y condiciones', 'Política de privacidad', 'Política de devoluciones']) expect(html).toContain('<span>' + label + '</span>');
+    expect(html).not.toContain('href=');
   });
 });

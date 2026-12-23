@@ -32,7 +32,7 @@ import { normalizeIp } from './lib/analytics_ip';
 import { attributionMetadata, cleanAttribution } from '../shared/attribution.js';
 import { attribution as attributionArg, platform, saleOrigin, metaBrowser, metaContext, paymentObservation, stripeFailure } from './schema';
 import { sessionEnded, sessionExpiresAt } from '../shared/checkout-session.js';
-import { EMAIL_MAX, EMAIL_PATTERN, NAME_MAX } from '../shared/limits.js';
+import { EMAIL_MAX, EMAIL_PATTERN, NAME_MAX, PAYMENT_HISTORY_LIMIT } from '../shared/limits.js';
 
 const meta = v.optional(metaBrowser);
 const via = v.union(v.literal('subdomain'), v.literal('path'));
@@ -486,7 +486,6 @@ export const startPostPurchase = action({
 });
 
 const sessionPattern = /^cs_(test|live)_[A-Za-z0-9]{1,200}$/;
-const historyLimit = 12;
 
 // A validation response replaces the provisional confirm on the same tap. Never let
 // a late retry of the initial write overwrite a more specific result.
@@ -507,7 +506,7 @@ export const recordPaymentActivity = mutation({
     } else {
       attempts.push({ id, at: Date.now(), kind });
     }
-    await ctx.db.patch(tx._id, { paymentAttempts: attempts.slice(-historyLimit) });
+    await ctx.db.patch(tx._id, { paymentAttempts: attempts.slice(-PAYMENT_HISTORY_LIMIT) });
     return null;
   },
 });
@@ -516,9 +515,25 @@ function knownName(order: Doc<'orders'> | null, email: string) {
   return email && emailKey(order?.buyer?.email) === emailKey(email) ? order?.buyer?.name ?? '' : '';
 }
 
+// Stripe Link can replace the submitted email with the wallet account in customer_details.
+// Only the holder of this attempt can select a recipient. Draft saves never change this choice.
+export const setDeliveryEmail = mutation({
+  args: { sessionId: v.string(), attemptId, email: v.string() },
+  handler: async (ctx, args) => {
+    const email = args.email.trim();
+    if (!sessionPattern.test(args.sessionId) || email.length > EMAIL_MAX || !EMAIL_PATTERN.test(email)) return false;
+    const tx = await ctx.db.query('transactions').withIndex('by_session', q => q.eq('stripeCheckoutSessionId', args.sessionId)).first();
+    if (!tx || tx.status !== 'pending' || tx.pendingCart || sessionEnded(tx.stripeSessionExpiresAt)) return false;
+    const order = await ctx.db.get(tx.orderId);
+    if (!order || order.status !== 'pending' || order.parentOrderId || order.attemptId !== args.attemptId) return false;
+    if (tx.deliveryEmail !== email) await ctx.db.patch(tx._id, { deliveryEmail: email });
+    return true;
+  },
+});
+
 // What the visitor typed in the checkout before paying, kept on the still-pending order so an
 // abandoned checkout keeps its contact. Only the browser that holds the session id can write it,
-// and only while the order is pending: once paid, Stripe's own details replace it.
+// and only while the order is pending: once paid, the final delivery contact replaces it.
 export const saveBuyerDraft = mutation({
   args: { sessionId: v.string(), email: v.string(), name: v.optional(v.string()) },
   handler: async (ctx, args): Promise<null> => {
@@ -655,15 +670,16 @@ async function applyPayment(ctx: MutationCtx, transaction: Doc<'transactions'>, 
 
   if (status === 'needs_review') console.error('Stripe charge held for review', reviewReason, event.eventId);
   await setStatus(ctx, transaction, status, {
-    ...stripeIds,
+    ...stripeIds, deliveryEmail: undefined,
     paidAt: Date.now(), storeId: order?.storeId, livemode: event.livemode,
     ...(refundedAmount ? { refundedAmount } : {}),
     ...(reviewReason ? { charged, reviewReason } : {}),
   });
-  // Never transfer a draft or quiz name to a different payment email.
-  const parent = (!event.name || !event.email) && order?.parentOrderId ? await ctx.db.get(order.parentOrderId) : null;
-  const email = event.email || parent?.buyer?.email || '';
-  let name = event.name?.trim() || knownName(order, email) || knownName(parent, email);
+  // A post-purchase inherits the main recipient. Older sessions still rely on Stripe.
+  const parent = order?.parentOrderId ? await ctx.db.get(order.parentOrderId) : null;
+  const email = parent?.buyer?.email || transaction.deliveryEmail || event.email || '';
+  const payerName = emailKey(event.email) === emailKey(email) ? event.name?.trim() : '';
+  let name = payerName || knownName(order, email) || knownName(parent, email);
   if (!name && email && order?.quizSessionId) {
     // The webhook can beat the first debounced draft save.
     const quiz = await ctx.db.get(order.quizSessionId);
@@ -725,7 +741,7 @@ export const handleStripeEvent = internalMutation({
         if (tx?.stripeCheckoutSessionId && (event.livemode === undefined || event.livemode === tx.stripeCheckoutSessionId.startsWith('cs_live_'))) {
           const failures = [...(tx.stripeFailures ?? []), { at: event.failedAt ?? Date.now(), kind: event.failure }];
           failures.sort((a, b) => a.at - b.at);
-          await ctx.db.patch(tx._id, { stripeFailures: failures.slice(-historyLimit) });
+          await ctx.db.patch(tx._id, { stripeFailures: failures.slice(-PAYMENT_HISTORY_LIMIT) });
           if (event.failure !== 'failed' && !order.parentOrderId && order.status === 'pending' && tx.status === 'pending') {
             await scheduleRecovery(ctx, order, event.paymentIntentId);
           }

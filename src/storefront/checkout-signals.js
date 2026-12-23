@@ -6,7 +6,7 @@ import { CHECKOUT_SECONDS } from '../../shared/checkout-copy.js';
 export const checkoutDeadline = (now = Date.now()) => now + CHECKOUT_SECONDS * 1000;
 
 // The only thing shared with Stripe's session clock is mm:ss formatting.
-export function useCountdown(deadline) {
+export function useCountdown(deadline, { hideAtZero = false } = {}) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const tick = setInterval(update, 1000);
@@ -23,5 +23,5 @@ export function useCountdown(deadline) {
     update();
     return stop;
   }, [deadline]);
-  return sessionTimeLeft(deadline, now);
+  return hideAtZero && now >= deadline ? null : sessionTimeLeft(deadline, now);
 }

@@ -53,17 +53,20 @@ it.each(STORE_LANGUAGE_CODES)('renders the new checkout and bundle actions in %s
   const bundle = find('.checkout-bundle');
   const payButton = find('.checkout-pay');
   expect(payButton.textContent).toBe(copy.accessPay);
-  expect(bundle.textContent).toBe(copy.allExtras + copy.bundleSavings.replace('{porcentaje}', '30'));
+  expect(bundle.textContent).toBe(copy.addMany.replace('{cantidad}', '3') + ' ' + copy.bundleSavings.replace('{porcentaje}', '30'));
   expect(find('.checkout-activity-bar').textContent).toBe(copy.activityText.replace('{cantidad}', '6'));
   expect(find('.checkout-product-header').textContent).toContain(copy.lifetimeGuarantee);
-  for (const label of [copy.singlePayment, copy.confirmedAccess, copy.downloadLabel, copy.refundHelp]) {
+  expect(find('.checkout-product-header').textContent).toContain(copy.confirmedAccess);
+  expect([...document.querySelectorAll('.checkout-trust-grid li')].map(seal => seal.textContent))
+    .toEqual([copy.secure, copy.dataProtected, copy.lifetimeGuarantee, copy.downloadLabel]);
+  for (const label of [copy.singlePayment, copy.refundHelp]) {
     expect(find('.checkout-reassurance').textContent).toContain(label);
   }
   expect(find('footer').textContent).toContain(copy.refundPolicy);
   expect(find('footer').textContent).not.toContain('TEST SHOP');
   await click(bundle);
   expect(find('.checkout-extra-button').textContent).toBe(copy.removeExtra);
-  expect(bundle.textContent).toContain(copy.removeAll);
+  expect(find('.checkout-bundle')).toBeNull();
   expect(payButton.textContent).toBe(copy.accessPay);
   expect(document.body.textContent).not.toMatch(/\{(importe|porcentaje|cantidad)\}/);
 });
@@ -77,30 +80,47 @@ it('keeps a single preview selection for the summary, bundle and pay button', as
       expect(find(selector).textContent).toContain(amount);
     }
     expect(find('.checkout-pay').textContent).toBe('Accede ahora');
-    expect(bundle.textContent).toContain('Ahorras 30%');
-    expect(bundle.textContent).not.toMatch(/[$€]|USD|Total/);
     expect(find('.checkout-activity-bar').textContent).toBe('6 personas están comprando ahora');
   };
   total('$13.00 USD');
   expect(find('.checkout-product-header del')).toBeNull();
   expect(find('.checkout-product-header').textContent).toContain('+1 bono gratis');
-  expect(bundle.getAttribute('aria-pressed')).toBe('false');
+  expect(bundle.textContent).toBe('¡Sí! Agregar los 3 y ahorrar 30 %');
+  expect(bundle.hasAttribute('aria-pressed')).toBe(false);
   expect(document.querySelectorAll('.checkout-extras del')).toHaveLength(1);
   await click(controls[1]);
   total('$19.00 USD');
-  expect(bundle.getAttribute('aria-pressed')).toBe('mixed');
+  expect(bundle.textContent).toBe('¡Sí! Agregar los 3 y ahorrar 30 %');
+  bundle.focus();
   translateButton(bundle);
   await click(bundle);
   total('$36.00 USD');
-  expect(bundle.getAttribute('aria-pressed')).toBe('true');
-  expect(bundle.textContent).toContain('Quitar todos');
+  expect(find('.checkout-bundle')).toBeNull();
+  expect(document.activeElement).toBe(controls[2]);
+  expect(controls.every(button => button.getAttribute('aria-pressed') === 'true')).toBe(true);
   await click(controls[2]);
   total('$27.00 USD');
-  await click(bundle);
-  await click(bundle);
+  expect(find('.checkout-bundle').textContent).toBe('¡Sí! Agregar los 3 y ahorrar 30 %');
+  await click(find('.checkout-bundle'));
+  expect(find('.checkout-bundle')).toBeNull();
+  for (const control of controls) await click(control);
   total('$13.00 USD');
-  expect(change.mock.calls.map(([ids]) => ids)).toEqual([['b'], ['a', 'b', 'c'], ['a', 'b'], ['a', 'b', 'c'], []]);
+  expect(change.mock.calls.map(([ids]) => ids)).toEqual([['b'], ['a', 'b', 'c'], ['a', 'b'], ['a', 'b', 'c'], ['b', 'c'], ['c'], []]);
   expect(pay).not.toHaveBeenCalled();
+});
+
+it('adds both at individual prices and hides the action even when selected separately', async () => {
+  await render({ language: 'en', upsells: offer.upsells.slice(0, 2) });
+  expect(find('.checkout-bundle').textContent).toBe('YES! Add both & save 42%');
+  const [first, second] = document.querySelectorAll('.checkout-extra-button');
+  await click(first);
+  await click(second);
+  expect(find('.checkout-bundle')).toBeNull();
+  await click(first);
+  await click(find('.checkout-bundle'));
+  expect(change).toHaveBeenLastCalledWith(['a', 'b']);
+  expect(find('.checkout-summary-toggle').textContent).toContain('$27.00 USD');
+  expect(find('.checkout-bundle')).toBeNull();
 });
 
 it('keeps a recovered order folded with a visible list of available extras and excludes retired products', async () => {
@@ -116,16 +136,19 @@ it('keeps a recovered order folded with a visible list of available extras and e
   expect(find('aside > ul')).toBeNull();
   await render({ previewExtras, upsells: [offer.upsells[2]] });
   expect(find('.checkout-bundle')).toBeNull();
+  expect(find('.checkout-extras [role=timer]').textContent).toBe(find('header [role=timer]').textContent);
   expect(toggle.textContent).toContain('$13.00 USD');
   await click(find('.checkout-extra-button'));
   expect(change).toHaveBeenCalledExactlyOnceWith(['c']);
   await render({ previewExtras, upsells: [] });
   expect(find('.checkout-extras')).toBeNull();
+  expect(document.querySelectorAll('[role=timer]')).toHaveLength(1);
 });
 
 it('blocks changes during payment and omits savings without a higher reference', async () => {
   await render({ upsells: offer.upsells.slice(1), previewState: 'processing' });
   expect(find('.checkout-bundle').disabled).toBe(true);
   expect(find('.checkout-extra-button').disabled).toBe(true);
-  expect(find('.checkout-extras').textContent).not.toMatch(/Ahorras|OFF/);
+  expect(find('.checkout-bundle').textContent).toBe('¡Sí! Agregar ambos');
+  expect(find('.checkout-extras').textContent).not.toMatch(/ahorrar|OFF/);
 });

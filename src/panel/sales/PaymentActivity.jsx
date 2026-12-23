@@ -1,5 +1,6 @@
-import { BadgeX, ClipboardPenLine, Send, CircleHelp } from 'lucide-react';
+import { BadgeX, CircleCheck, ClipboardPenLine, Send, CircleHelp, RotateCcw } from 'lucide-react';
 import { formatPaymentTime } from '@/lib/format.js';
+import { PAYMENT_HISTORY_LIMIT } from '../../../shared/limits.js';
 
 const validation = (field, detail) => ({ Icon: ClipboardPenLine, label: 'Datos incompletos', field, detail });
 const observations = {
@@ -32,22 +33,43 @@ function Signal({ item, compact = false }) {
   </div>;
 }
 
+// One browser submission per tap. A Stripe failure can describe the same tap.
+function paidLabel(attempts, failures) {
+  const submitted = attempts.filter(({ kind }) => ['confirm', 'decline_reported', 'unconfirmed'].includes(kind));
+  if (attempts.length >= PAYMENT_HISTORY_LIMIT || submitted.at(-1)?.kind !== 'confirm' || failures.length >= submitted.length) {
+    return failures.length ? 'Pago exitoso tras un intento fallido' : 'Pago confirmado por Stripe';
+  }
+  return submitted.length === 1 ? 'Pago exitoso al primer intento' : `Pago exitoso tras ${submitted.length} intentos`;
+}
+
 export function PaymentActivity({ order }) {
-  if (!hasPaymentActivity(order)) {
+  const paid = order.status === 'paid';
+  const refunded = order.status === 'refunded';
+  const settled = paid || refunded;
+  if (!settled && !hasPaymentActivity(order)) {
     return <span className="text-xs text-muted-foreground">Sin actividad registrada</span>;
   }
-  const { attempts, failures } = order.activity;
+  const { attempts = [], failures = [] } = order.activity ?? {};
   const last = attempts.at(-1);
   const verified = failures.at(-1);
   // Stripe events and taps have independent clocks and no shared identifier.
   // Keep the sources distinct, even when a retry succeeds after a decline.
   const reported = last?.kind === 'decline_reported' && verified && verified.kind !== 'failed';
+  const showHistory = attempts.length > 1 || failures.length > 1 ||
+    (settled && (verified || (last && last.kind !== 'confirm')));
+  const Icon = refunded ? RotateCcw : CircleCheck;
   return <div className="space-y-2 text-xs leading-5">
-    {verified && (order.status === 'paid' || order.status === 'refunded') &&
-      <p className="font-medium">El pedido se pagó tras un intento fallido.</p>}
-    {verified && <Signal item={verified} />}
-    {last && !reported && <Signal item={last} />}
-    {(attempts.length > 1 || failures.length > 1) && <details>
+    {settled ? <div className="space-y-1">
+      <p className="flex items-start gap-1.5 font-semibold">
+        <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+        {refunded ? 'Pago reembolsado' : paidLabel(attempts, failures)}
+      </p>
+      {paid && order.paidAt != null && <p className="tabular-nums text-muted-foreground">Confirmado a las {formatPaymentTime(order.paidAt)}</p>}
+    </div> : <>
+      {verified && <Signal item={verified} />}
+      {last && !reported && <Signal item={last} />}
+    </>}
+    {showHistory && <details>
       <summary className="cursor-pointer py-2 font-medium text-primary">Ver historial de pago</summary>
       {attempts.length > 0 && <History title="Acciones en el checkout" items={attempts} />}
       {failures.length > 0 && <History title="Fallos confirmados por Stripe" items={failures} />}

@@ -8,7 +8,6 @@ import './thank-you.css';
 import './post-purchase.css';
 import { useState } from 'react';
 import { ArrowDown, ArrowRight, BookOpen, LifeBuoy, Check, MessageCircle, Download, ExternalLink, Gift, Globe, LoaderCircle, MailWarning, PlusCircle, Receipt, Star } from 'lucide-react';
-import brand from '@/config/brandData.json';
 import { groupDeliveries } from '../../shared/delivery-groups.js';
 import { downloadFile, isDownloadable } from '../../shared/download.js';
 import { purchaseTheme } from '../../shared/purchase-theme.js';
@@ -207,8 +206,9 @@ function SupportBand({ labels, preview, chat, language, storeName }) {
 
 // Always under the contact band: purchase emails often land in spam or promotions.
 // Fixed text in the store's language; **…** parts are bold.
-function SpamNotice({ language }) {
-  const parts = spamNotice(language, brand.purchaseEmail).split('**');
+function SpamNotice({ language, sender }) {
+  if (!sender) return null;
+  const parts = spamNotice(language, sender).split('**');
   return <p className="spam-notice" role="note">
     <MailWarning aria-hidden="true" />
     <span>{parts.map((part, index) => index % 2 ? <strong key={index}>{part}</strong> : part)}</span>
@@ -219,6 +219,7 @@ function SpamNotice({ language }) {
 // the post-purchase offer is the page and the purchase moves to its sidebar.
 export function PurchaseResult({ status = 'paid', presentation = {}, storeName, deliveries = [], order = null, emailed = true, preview = false, entrance = '', supportChat = null, offer = null, children }) {
   const copy = postLabels(presentation);
+  const spam = <SpamNotice language={presentation.language} sender={presentation.sender} />;
   if (status !== 'paid') {
     const titles = { loading: 'loadingTitle', missing: 'missingTitle', pending: 'pendingTitle', needs_review: 'reviewTitle', refunded: 'refundedTitle', failed: 'failedTitle', expired: 'failedTitle' };
     const messages = { loading: 'loadingTitle', missing: 'missingText', pending: 'pendingText', needs_review: 'reviewText', refunded: 'refundedText', failed: 'failedText', expired: 'expiredText' };
@@ -228,12 +229,11 @@ export function PurchaseResult({ status = 'paid', presentation = {}, storeName, 
       </div>
         {/* While the payment is confirmed the buyer has no accesses yet: same help as once it is paid. */}
         {status === 'pending' && <SupportBand labels={copy} preview={preview} chat={supportChat} language={presentation.language} storeName={presentation.brandName || storeName} />}
-        {status === 'pending' && brand.purchaseEmail && <SpamNotice language={presentation.language} />}</PurchaseSection>
+        {status === 'pending' && spam}</PurchaseSection>
     </PurchaseLanding>;
   }
   const main = groupDeliveries(deliveries)[0]?.links[0] ?? null;
   const support = <SupportBand labels={copy} preview={preview} chat={supportChat} language={presentation.language} storeName={presentation.brandName || storeName} />;
-  const spam = brand.purchaseEmail && <SpamNotice language={presentation.language} />;
   if (offer) return <PurchaseLanding preview={preview} presentation={presentation} storeName={storeName} className={`is-paid has-offer offer-page ${entrance}`}
     hero={<ThanksStrip title={copy.paidTitle} subtitle={emailed ? copy.emailedText : copy.savedText} main={main} labels={copy} />}>
     <div className="purchase-container offer-layout">
@@ -241,7 +241,7 @@ export function PurchaseResult({ status = 'paid', presentation = {}, storeName, 
       <div className="offer-layout-side">
         <DeliveryLinks deliveries={deliveries} preview={preview} labels={copy} />
         <OrderSummary order={order} labels={copy} />
-        {support}{spam}
+        {support}{emailed && spam}
       </div>
     </div>
     {children}
@@ -253,7 +253,7 @@ export function PurchaseResult({ status = 'paid', presentation = {}, storeName, 
         <DeliveryLinks deliveries={deliveries} preview={preview} labels={copy} />
         <OrderSummary order={order} labels={copy} />
       </div>
-      {support}{spam}
+      {support}{emailed && spam}
     </div></div>
     {children}
   </PurchaseLanding>;

@@ -1,7 +1,7 @@
 {
   "name": "Ateneo",
   "shortName": "Ateneo",
+  "checkoutCopyright": "© 2027 Ateneo Learning",
   "logoUrl": "/company-logo.svg",
-  "checkoutColor": "#f56b20",
-  "purchaseEmail": "ateneo-purchase@ateneolearning.store"
+  "checkoutColor": "#f56b20"
 }

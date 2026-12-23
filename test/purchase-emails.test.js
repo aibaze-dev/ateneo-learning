@@ -50,7 +50,48 @@ describe('purchase emails through Resend', () => {
     expect(body.html).toContain('&lt;b&gt;Ana&lt;/b&gt;');
     expect(body.html).not.toContain('<b>Ana</b>');
     expect((await admin.query(api.orders.list, {}))[0].email).toEqual({ status: 'sent', error: '' });
-    expect((await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' })).emailed).toBe(true);
+    const delivery = await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' });
+    expect(delivery.emailed).toBe(true);
+    expect(delivery.presentation.sender).toBe(body.from);
+    expect(JSON.stringify(delivery)).not.toContain('re_test_only');
+    expect((await admin.query(api.offer_checkout.get, { offerId })).sender).toBe(body.from);
+  });
+
+  it('delivers both orders to the chosen address even when Link reports another payer', async () => {
+    const { t, ids } = await campaign();
+    const stripe = mockStripe();
+    const resend = mockResend();
+    vi.useFakeTimers();
+    const attemptId = attempt();
+    const { sessionId, total } = await startCheckout(t, { attemptId, elements: true, emailOnly: true, upsellProductIds: [ids.upsellA] });
+    const selected = 'chosen@example.com';
+    const contact = { sessionId, attemptId, email: selected };
+    const save = patch => t.mutation(api.checkout.setDeliveryEmail, { ...contact, ...patch });
+    expect(await save({ attemptId: attempt() })).toBe(false);
+    expect(await save({ email: 'invalid' })).toBe(false);
+    expect(await save({ email: 'previous@example.com' })).toBe(true);
+    expect(await save({})).toBe(true);
+    await t.mutation(api.checkout.saveBuyerDraft, { sessionId, email: 'late-draft@example.com' });
+    expect(resend.emails).toHaveLength(0);
+
+    const wallet = { customer_details: { email: 'wallet@example.com', name: 'Wallet Owner' } };
+    const payment = paidSession(sessionId, total, wallet);
+    await sendWebhook(t, payment);
+    await sendWebhook(t, payment);
+    expect(await save({ email: 'after@example.com' })).toBe(false);
+    const post = await t.action(api.checkout.startPostPurchase, {
+      parentSessionId: sessionId, attemptId: attempt(), via: 'path', elements: true,
+    });
+    expect(stripe.requests.at(-1).body.customer_email).toBe(selected);
+    await sendWebhook(t, paidSession(post.sessionId, post.total, wallet));
+    await settle(t);
+
+    const orders = await rows(t, 'orders');
+    expect(orders).toHaveLength(2);
+    for (const order of orders) expect(order).toMatchObject({ status: 'paid', buyer: { email: selected, name: '' } });
+    const deliveries = resend.emails.filter(m => m.headers['Idempotency-Key'].startsWith('paid-'));
+    expect(deliveries.map(m => m.body.to)).toEqual([[selected], [selected]]);
+    expect(deliveries.every(m => !m.body.html.includes('Wallet Owner'))).toBe(true);
   });
 
   it('retries an interrupted acknowledgment with the very same delivery key', async () => {

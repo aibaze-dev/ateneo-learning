@@ -1,10 +1,11 @@
-import { useState } from 'react';
-import { Check, ChevronDown, Minus, Plus, Zap } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { ChevronDown, Minus, PackagePlus, Plus, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { checkoutText } from '../../shared/checkout-copy.js';
 import { checkoutTotals, productTotals, priceComparison, productDiscount } from './offer-totals.js';
 import { DiscountBadge, ProductCover } from './CheckoutBoosters.jsx';
+import { CheckoutClock } from './CheckoutSignals.jsx';
 
 function Prices({ product, money, copy, extra = false, corner = false }) {
   const comparison = priceComparison(product, money.amount);
@@ -15,27 +16,31 @@ function Prices({ product, money, copy, extra = false, corner = false }) {
   </p>;
 }
 
-function ExtraBundle({ items, selected, money, copy, disabled, onChange }) {
-  const full = selected.length === items.length;
-  const partial = !full && selected.length > 0;
+function ExtraBundle({ items, money, copy, disabled, onAdd }) {
   const { total, reference } = productTotals(items, money.amount);
   const percent = productDiscount(total, reference);
-  return <button type="button" className="checkout-bundle" disabled={disabled} aria-pressed={partial ? 'mixed' : full}
-    onClick={() => onChange(full ? [] : items.map(item => item.productId))}>
-    <span className="checkout-bundle-mark" aria-hidden="true">{full ? <Check /> : partial ? <Minus /> : null}</span>
-    <span className="min-w-0 flex-1">
-      <strong>{full ? copy.removeAll : copy.allExtras}</strong>
-      {percent > 0 && <span className="checkout-positive block text-sm font-bold">{checkoutText(copy, 'bundleSavings', { porcentaje: percent })}</span>}
-    </span>
-  </button>;
+  const action = items.length === 2 ? copy.addBoth : checkoutText(copy, 'addMany', { cantidad: items.length });
+  const savings = percent > 0 ? ' ' + checkoutText(copy, 'bundleSavings', { porcentaje: percent }) : '';
+  return <Button type="button" className="checkout-bundle" disabled={disabled} onClick={onAdd}>
+    <PackagePlus className="size-5" aria-hidden="true" /><span>{action + savings}</span>
+  </Button>;
 }
 
 export function CheckoutExtras({ items, selected, money, copy, disabled, onChange }) {
+  const lastControl = useRef(null);
+  function addAll() {
+    // The bundle button disappears. Keep keyboard focus next to the new selection.
+    lastControl.current?.focus({ preventScroll: true });
+    onChange(items.map(item => item.productId));
+  }
   return <section className="checkout-extras" aria-labelledby="checkout-extras">
-    <h2 id="checkout-extras" className="flex items-center justify-center gap-2 text-base font-extrabold">
-      <Zap className="size-4 shrink-0 text-primary" aria-hidden="true" />{copy.upsellTitle}
-    </h2>
-    {items.map(item => {
+    <div className="flex items-center justify-center gap-2">
+      <h2 id="checkout-extras" className="flex items-center gap-2 text-base font-extrabold">
+        <Zap className="size-4 shrink-0 text-primary" aria-hidden="true" />{copy.upsellTitle}
+      </h2>
+      <CheckoutClock />
+    </div>
+    {items.map((item, index) => {
       const active = selected.includes(item.productId);
       const action = active ? copy.removeExtra : copy.add;
       const Icon = active ? Minus : Plus;
@@ -49,13 +54,15 @@ export function CheckoutExtras({ items, selected, money, copy, disabled, onChang
           <Prices product={item} money={money} copy={copy} extra corner />
           {item.description && <p className="mt-1 line-clamp-3 text-sm text-muted-foreground">{item.description}</p>}
         </div>
-        <Button type="button" className="checkout-extra-button" aria-label={`${action} · ${item.name}`} aria-pressed={active}
+        <Button ref={index === items.length - 1 ? lastControl : null}
+          type="button" className="checkout-extra-button" aria-label={`${action} · ${item.name}`} aria-pressed={active}
           disabled={disabled} onClick={() => onChange(active ? selected.filter(id => id !== item.productId) : [...selected, item.productId])}>
           <Icon aria-hidden="true" /><span>{action}</span>
         </Button>
       </article>;
     })}
-    {items.length > 1 && <ExtraBundle items={items} selected={selected} money={money} copy={copy} disabled={disabled} onChange={onChange} />}
+    {items.length > 1 && selected.length < items.length &&
+      <ExtraBundle items={items} money={money} copy={copy} disabled={disabled} onAdd={addAll} />}
   </section>;
 }
 

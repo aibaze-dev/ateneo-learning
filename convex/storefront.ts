@@ -13,6 +13,7 @@ import { tookPostPurchase, unlockedStage } from './lib/post_purchase';
 import { liveSale, publicStoreName, resolveSale, type Sale } from './lib/sale';
 import { requireAdmin } from './lib/permissions';
 import { storeProductCover, storeProductName } from '../shared/product-copy.js';
+import { purchaseSender } from './lib/resend';
 import { purchasePresentation } from '../shared/checkout-content.js';
 
 // Public functions: no session required, so they only return what a visitor may see.
@@ -133,7 +134,7 @@ export const getDelivery = query({
       items: order.items.map(item => ({ name: item.name, role: item.role, price: item.price })),
       deliveries,
       postPurchaseOffer,
-      presentation: purchasePresentation(content, store?.language),
+      presentation: { ...purchasePresentation(content, store?.language), sender: purchaseSender() },
     };
   },
 });
@@ -164,7 +165,7 @@ export const previewDelivery = query({
     return {
       status: 'paid' as const, emailed: true, isPostPurchase: false, storeName: content.footer?.brandName || store.mainProductName, subdomain,
       metaPixelIds: [], currency: BASE_CURRENCY, total: store.offer.price, items, deliveries, postPurchaseOffer: post && { ...post, stage: 'offer' as const },
-      presentation: purchasePresentation(content, store.language),
+      presentation: { ...purchasePresentation(content, store.language), sender: purchaseSender() },
     };
   },
 });

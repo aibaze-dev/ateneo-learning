@@ -32,7 +32,7 @@ import CheckoutPayment, { CheckoutPaymentPreview, SessionPayment, stripeKey } fr
 import './downsell.css';
 import { PlainTitle, PlainDescription } from '@/storefront/PostPurchaseOfferCard.jsx';
 import { Dialog, DialogContent, DialogTitle, DialogDescription, PreviewDialog } from '@/components/ui/dialog';
-import { CheckoutActivityBar, CheckoutHeader } from './CheckoutSignals.jsx';
+import { CheckoutActivityBar, CheckoutCountdown, CheckoutHeader } from './CheckoutSignals.jsx';
 import { CheckoutProductHeader, CheckoutTrustGrid } from './CheckoutBoosters.jsx';
 import { useStorePresence } from './useStorePresence.js';
 import { useViewTracking } from './useViewTracking.js';
@@ -142,8 +142,8 @@ export function CheckoutView({ view, via, cartReturn, initialBuyer, preview = fa
   const extras = offer.upsells.length > 0 && <CheckoutExtras items={offer.upsells} selected={selected} copy={copy}
     money={money} disabled={locked} onChange={changeExtras} />;
 
-  return <div className="checkout-page checkout-main min-h-screen" style={purchaseTheme(content?.style?.accentColor)}>
-    <CheckoutHeader key={view.subdomain} copy={copy} />
+  const page = <div className="checkout-page checkout-main min-h-screen" style={purchaseTheme(content?.style?.accentColor)}>
+    <CheckoutHeader copy={copy} />
     {cartReturn && <ReturnNotice language={view.store.language} ended={cartReturn.view.ended} changed={cartReturn.view.changed} />}
     <main className="checkout-layout">
       <h1 ref={headingRef} tabIndex={-1} className="sr-only">{copy.title}</h1>
@@ -168,6 +168,7 @@ export function CheckoutView({ view, via, cartReturn, initialBuyer, preview = fa
     {copy.notifications && <DemoPurchaseToasts key={view.subdomain} copy={copy} preview={preview} checkoutCopy={copy} placement="bottom" region={content?.activity?.noticeRegion} language={viewLanguage(view)} />}
     {!preview && exitIntent}
   </div>;
+  return <CheckoutCountdown key={view.subdomain}>{page}</CheckoutCountdown>;
 }
 
 // The downsell: the main product with its bonuses and without extras, at the store's
@@ -471,6 +472,7 @@ function PurchaseThankYou({ sessionId, via, subdomain, fromEmail }) {
 // takes precedence, including while the buyer is editing the retry form.
 function RedirectReturn({ sessionId, proof, delivery, presentation, supportChat }) {
   const resume = useAction(api.checkout.resumeRedirect);
+  const setDeliveryEmail = useMutation(api.checkout.setDeliveryEmail);
   const { subdomain, total, currency, isPostPurchase, storeName } = delivery;
   const [retry, setRetry] = useState(null);
   const active = useRef(false);
@@ -494,7 +496,7 @@ function RedirectReturn({ sessionId, proof, delivery, presentation, supportChat 
   }, [sessionId, subdomain, proof, total, currency]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!retry) return <PurchaseResult status="pending" presentation={presentation} storeName={storeName} supportChat={supportChat} />;
-  async function beforeConfirm() {
+  async function beforeConfirm(email) {
     const current = await check();
     if (!active.current || !current || current.sessionId !== sessionId || current.orderId !== retry.orderId ||
         current.intentId !== retry.intentId || current.clientSecret !== retry.clientSecret ||
@@ -503,7 +505,7 @@ function RedirectReturn({ sessionId, proof, delivery, presentation, supportChat 
       setRetry(null);
       return false;
     }
-    return true;
+    return isPostPurchase || setDeliveryEmail({ sessionId, attemptId: proof, email });
   }
   const labels = postLabels(presentation);
   const copy = checkoutConfig({ content: presentation });

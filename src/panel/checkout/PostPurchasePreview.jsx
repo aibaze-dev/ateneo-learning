@@ -36,7 +36,7 @@ function previewPurchase(view, bought) {
 // The editor remounts this flow on an explicit jump or restart, not on its own stage changes.
 export function PostPurchasePreview({ view, stage = 'offer', modal = true, state = 'offer', onStageChange, controls }) {
   const { content, postPurchaseOffer: offer, store } = view;
-  const presentation = purchasePresentation(content, store.language);
+  const presentation = { ...purchasePresentation(content, store.language), sender: view.sender };
   const labels = postLabels(content, store.language);
   const [phase, setPhase] = useState(state === 'celebration' ? 'celebrating' : 'done');
   const [deadline] = useState(() => postOfferDeadline());

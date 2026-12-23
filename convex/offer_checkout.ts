@@ -6,6 +6,7 @@ import { checkoutContent } from './schema';
 import { cleanCheckout, publishCheckout, storedCheckout } from './lib/purchase';
 import { offerSources, translationOf } from './lib/localize';
 import { resolveSale } from './lib/sale';
+import { purchaseSender } from './lib/resend';
 import { cleanCheckoutColor } from '../shared/checkout-content.js';
 
 // The checkout of an offer: /checkout, /oferta, /post-purchase, their popups, the post-purchase offer
@@ -20,7 +21,8 @@ export const get = query({
     await requireAdmin(ctx);
     const offer = await ctx.db.get(offerId);
     if (!offer) return null;
-    return { sourceLanguage: offer.sourceLanguage, draft: storedCheckout(offer, true), published: offer.purchasePublished ? storedCheckout(offer) : null };
+    const sender = purchaseSender();
+    return { ...(sender && { sender }), sourceLanguage: offer.sourceLanguage, draft: storedCheckout(offer, true), published: offer.purchasePublished ? storedCheckout(offer) : null };
   },
 });
 
