@@ -159,12 +159,12 @@ export default {
     "button": "Balas di sini"
   },
   "recovery": {
-    "motivation": "Mau melanjutkan pesananmu?",
+    "motivation": "Ingin melanjutkan pesanan Anda?",
     "questions": "Ada pertanyaan sebelum membeli?",
-    "benefits": "Isi pesananmu",
-    "last": "Pengingat terakhir untuk pesananmu",
+    "benefits": "Isi pesanan Anda",
+    "last": "Pengingat terakhir untuk pesanan Anda",
     "discount": "Dapatkan diskon {porcentaje}% untuk produk utama tanpa tambahan.",
-    "ended": "Promo ini sudah berakhir. Kamu bisa melanjutkan dengan harga saat ini.",
+    "ended": "Promo ini sudah berakhir. Anda bisa melanjutkan dengan harga saat ini.",
     "changed": "Produk atau harga telah berubah sejak kunjungan terakhir Anda.",
     "review": "Periksa produk dan totalnya sebelum membayar.",
     "subject": "Pesanan Anda di {tienda} masih menunggu",
@@ -379,8 +379,8 @@ export default {
     "error": "Kami tidak dapat membuka diskon Anda. Silakan coba lagi.",
   },
   "offerEmail": {
-    "help": "Pembelian pertamamu sudah dikonfirmasi. Kamu bisa melanjutkan pembayaran produk tambahan.",
-    "extra": "Pelengkap untuk pembelianmu",
+    "help": "Pembelian pertama Anda sudah dikonfirmasi. Anda bisa melanjutkan pembayaran produk tambahan.",
+    "extra": "Pelengkap untuk pembelian Anda",
     "last": "Masih tertarik dengan produk tambahan ini?",
     "spinSubject": "Putaran Anda masih menunggu",
     "spinText": "Anda belum memutar roda. Roda ini membuka diskon untuk produk ini: {producto}.",
