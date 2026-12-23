@@ -137,9 +137,11 @@ function SessionExpired({ copy, onRenew, extras, heading = true }) {
 const ADAPTIVE_PRICING = { allowed: false };
 
 // Link has its own express button. Keep its extra sign-up box out of the card form.
+// Stripe opens the first tab: a wallet there hides the card fields, and the pay button
+// then has no card to charge. Wallets stay behind the card as a fallback.
 const PAYMENT_ELEMENT_OPTIONS = {
   layout: 'tabs', wallets: { link: 'never' }, fields: { billingDetails: { address: 'if_required' } },
-  paymentMethodOrder: ['apple_pay', 'google_pay', 'paypal'],
+  paymentMethodOrder: ['card', 'apple_pay', 'google_pay'],
 };
 const EXPRESS_OPTIONS = {
   buttonHeight: 44,
@@ -321,7 +323,9 @@ function PaymentForm({ sessionId, orderId, cart, expressTarget, requireName = fa
       else if (paymentDeclined(error)) observe('decline_reported', observationId);
       else if (returned && paymentDataInvalid(error)) {
         if (!incomplete) observe('payment_data', observationId);
-      } else observe('unconfirmed', observationId);
+      // Stripe answers a validation with a localized message and no code. One the checkout
+      // does not recognize is already explained by the details the Payment Element was missing.
+      } else if (!(returned && incomplete && error?.code == null && error?.type == null)) observe('unconfirmed', observationId);
     }
     function advance(next) {
       step = next;

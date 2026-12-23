@@ -20,7 +20,7 @@ const recordPaymentActivity = vi.fn(async () => {});
 const setDeliveryEmail = vi.fn(async () => true);
 const save = vi.fn(async () => {});
 const session = total => ({ currency: 'usd', total: { total: { minorUnitsAmount: total } } });
-let checkout, loadFailure, elementFailure, changePayment, express, methods;
+let checkout, loadFailure, elementFailure, changePayment, paymentOptions, express, methods;
 vi.mock('convex/react', () => ({
   useAction: ref => ({ 'checkout:start': start, 'checkout:updateExtras': update, 'checkout:resumeRedirect': resume })[getFunctionName(ref)],
   useMutation: ref => ({
@@ -41,8 +41,9 @@ vi.mock('@stripe/react-stripe-js/checkout', () => ({
     return createElement('div', { id: 'wallet' });
   },
   // An uncontrolled field loses its value on remount, just like the Stripe iframe.
-  PaymentElement: ({ onReady, onLoadError, onChange }) => {
+  PaymentElement: ({ onReady, onLoadError, onChange, options }) => {
     changePayment = onChange;
+    paymentOptions = options;
     useEffect(() => { if (elementFailure) onLoadError({ error: elementFailure }); else onReady(); }, []);
     return createElement('input', { id: 'stripe-field' });
   },
@@ -90,7 +91,7 @@ beforeEach(() => {
   sessionStorage.removeItem(storageKeys.redirectProof(first.sessionId));
   vi.useFakeTimers();
   vi.setSystemTime(now += 10000); // Each checkout starts outside the previous deduplication window.
-  loadFailure = elementFailure = express = methods = undefined;
+  loadFailure = elementFailure = express = methods = paymentOptions = undefined;
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   start.mockReset().mockResolvedValue(first);
   update.mockReset().mockResolvedValue({ total: 3600, currency: 'USD' });
@@ -141,6 +142,24 @@ it('can pay the main offer without extras or a cart refresh', async () => {
   expect(checkout.runServerUpdate).not.toHaveBeenCalled();
   expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith({ email: 'ana@example.com' });
   expect(sessionStorage.getItem(storageKeys.redirectProof(first.sessionId))).toBe(start.mock.calls[0][0].attemptId);
+});
+
+it('opens every payment form on the card, with wallets behind it and no PayPal', async () => {
+  const cardFirst = () => {
+    expect(paymentOptions.layout).toBe('tabs');
+    expect(paymentOptions.paymentMethodOrder).toEqual(['card', 'apple_pay', 'google_pay']);
+  };
+  await open();
+  cardFirst();
+  await act(async () => root.unmount());
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  paymentOptions = undefined;
+  // Offer, retry and post-purchase share this form and have no express buttons to move wallets to.
+  await openDownsell();
+  cardFirst();
+  paymentOptions = undefined;
+  await act(async () => root.render(createElement(SessionPayment, { ...first, totalLabel: '$27' })));
+  cardFirst();
 });
 
 async function returnPage() {
@@ -863,6 +882,20 @@ it('records an incomplete Payment Element without reading its fields or blocking
   await click(pay);
   expect(checkout.confirm).toHaveBeenCalledTimes(2);
   expect(recordPaymentActivity.mock.calls.at(-1)[0].kind).toBe('confirm');
+  // A validation in a wording the checkout does not recognize keeps the missing details.
+  // Without that signal, or with a failed payment, the cause stays unclassified.
+  const unknown = { code: null, message: 'Dane karty są niekompletne.' };
+  for (const [complete, error, kinds] of [
+    [false, unknown, ['incomplete']],
+    [true, unknown, ['confirm', 'unconfirmed']],
+    [false, { code: 'paymentFailed', paymentFailed: { declineCode: null } }, ['incomplete', 'unconfirmed']],
+  ]) {
+    recordPaymentActivity.mockClear();
+    changePayment({ complete, value: { type: 'card' } });
+    checkout.confirm.mockResolvedValueOnce({ type: 'error', error });
+    await click(pay);
+    expect(recordPaymentActivity.mock.calls.map(([arg]) => arg.kind)).toEqual(kinds);
+  }
 });
 
 it('changes the promise for a delayed payment, retaining the updated total and email', async () => {

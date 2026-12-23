@@ -11,7 +11,7 @@ const observations = {
   payment_data: { Icon: ClipboardPenLine, label: 'Validación de pago', detail: 'Tocó Pagar y Stripe pidió completar o corregir los datos de pago.' },
   confirm: { Icon: Send, label: 'Intentó pagar', detail: 'Se solicitó la confirmación a Stripe.' },
   interrupted: { Icon: CircleHelp, label: 'Envío interrumpido', detail: 'El checkout se detuvo antes de pedir la confirmación. Revisá Sentry.' },
-  unconfirmed: { Icon: CircleHelp, label: 'Intento sin confirmar', detail: 'El checkout recibió un error al confirmar. Causa sin determinar.' },
+  unconfirmed: { Icon: CircleHelp, label: 'Intento sin confirmar', detail: 'El checkout recibió un error al confirmar que no pudo clasificar. Revisá Sentry.' },
   decline_reported: { Icon: CircleHelp, label: 'Posible rechazo', detail: 'El navegador informó un rechazo. Falta la confirmación de Stripe.' },
   card_declined: { Icon: BadgeX, label: 'Tarjeta rechazada', detail: 'Stripe confirmó el rechazo en este pedido.' },
   declined: { Icon: BadgeX, label: 'Pago rechazado', detail: 'Stripe confirmó el rechazo del medio de pago.' },
