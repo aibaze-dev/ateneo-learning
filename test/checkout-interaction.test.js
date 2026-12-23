@@ -17,12 +17,15 @@ const resume = vi.fn();
 let delivery, rates, cartStatus;
 const update = vi.fn();
 const recordPaymentActivity = vi.fn(async () => {});
+const setDeliveryEmail = vi.fn(async () => true);
 const save = vi.fn(async () => {});
 const session = total => ({ currency: 'usd', total: { total: { minorUnitsAmount: total } } });
-let checkout, loadFailure, elementFailure, changePayment;
+let checkout, loadFailure, elementFailure, changePayment, express, methods;
 vi.mock('convex/react', () => ({
   useAction: ref => ({ 'checkout:start': start, 'checkout:updateExtras': update, 'checkout:resumeRedirect': resume })[getFunctionName(ref)],
-  useMutation: ref => getFunctionName(ref) === 'checkout:recordPaymentActivity' ? recordPaymentActivity : save, useQuery: ref => ({
+  useMutation: ref => ({
+    'checkout:recordPaymentActivity': recordPaymentActivity, 'checkout:setDeliveryEmail': setDeliveryEmail,
+  })[getFunctionName(ref)] ?? save, useQuery: ref => ({
     'storefront:getDelivery': delivery, 'fx:rates': rates, 'checkout:sessionStatus': cartStatus,
   })[getFunctionName(ref)],
   useConvexAuth: () => ({ isAuthenticated: false, isLoading: false }),
@@ -32,6 +35,11 @@ vi.mock('@stripe/stripe-js/pure', () => ({ loadStripe: () => Promise.resolve(nul
 vi.mock('@stripe/react-stripe-js/checkout', () => ({
   CheckoutElementsProvider: ({ children }) => children,
   useCheckoutElements: () => loadFailure ? { type: 'error', error: loadFailure } : { type: 'success', checkout },
+  ExpressCheckoutElement: props => {
+    express = props;
+    useEffect(() => { props.onReady({ availablePaymentMethods: methods }); }, []);
+    return createElement('div', { id: 'wallet' });
+  },
   // An uncontrolled field loses its value on remount, just like the Stripe iframe.
   PaymentElement: ({ onReady, onLoadError, onChange }) => {
     changePayment = onChange;
@@ -74,6 +82,7 @@ let now = Date.now();
 beforeEach(() => {
   capture.mockClear();
   recordPaymentActivity.mockClear();
+  setDeliveryEmail.mockClear();
   save.mockClear();
   delivery = rates = undefined;
   cartStatus = 'open';
@@ -81,7 +90,7 @@ beforeEach(() => {
   sessionStorage.removeItem(storageKeys.redirectProof(first.sessionId));
   vi.useFakeTimers();
   vi.setSystemTime(now += 10000); // Each checkout starts outside the previous deduplication window.
-  loadFailure = elementFailure = undefined;
+  loadFailure = elementFailure = express = methods = undefined;
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   start.mockReset().mockResolvedValue(first);
   update.mockReset().mockResolvedValue({ total: 3600, currency: 'USD' });
@@ -860,7 +869,7 @@ it('changes the promise for a delayed payment, retaining the updated total and e
   await open();
   const copy = checkoutConfig(view);
   expect(find(pay).textContent).toBe(copy.accessPay);
-  expect(find(pay + ' .lucide-lock-keyhole-open')).toBeTruthy();
+  expect(find(pay + ' .checkout-lock')).toBeTruthy();
   await act(async () => changePayment({ value: { type: 'oxxo' } }));
   await click(extra);
   expect(find(pay).textContent).toBe(copy.deferredPay);
@@ -965,13 +974,13 @@ it('leaves the cart and the in-flight confirmation alone at 00:00 and only renew
   expect(find('[role=timer]').textContent).toBe('14:59');
   await click(extra);
   await act(async () => vi.advanceTimersByTimeAsync(898000));
-  expect(find('[role=timer]').textContent).toBe('00:01');
+  expect(Array.from(document.querySelectorAll('[role=timer]'), timer => timer.textContent)).toEqual(['00:01', '00:01']);
   const field = find('#stripe-field');
   const confirmation = Promise.withResolvers();
   checkout.confirm.mockReturnValueOnce(confirmation.promise);
   await click(pay);
   await act(async () => vi.advanceTimersByTimeAsync(1000));
-  expect(find('[role=timer]').textContent).toBe('00:00');
+  expect(find('[role=timer]')).toBeNull();
   expect(find('#stripe-field')).toBe(field);
   expect(find(extra).getAttribute('aria-pressed')).toBe('true');
   expect(find(pay).disabled).toBe(true);
@@ -987,7 +996,7 @@ it('leaves the cart and the in-flight confirmation alone at 00:00 and only renew
   expect(start.mock.calls[1][0].attemptId).not.toBe(start.mock.calls[0][0].attemptId);
   expect(start.mock.calls[1][0].upsellProductIds).toEqual(['extra']);
   expect(find('input[name=email]').value).toBe('ana@example.com');
-  expect(find('[role=timer]').textContent).toBe('00:00');
+  expect(find('[role=timer]')).toBeNull();
 });
 
 it('disables a recovered checkout edited in another tab even for an equal total', async () => {
@@ -1037,17 +1046,133 @@ it('charges the Spanish total after individual, joint and removal actions with j
   expect(start.mock.calls[0][0]).toMatchObject({ currency: 'EUR', upsellProductIds: [] });
   expect(find('.checkout-summary-toggle').textContent).toMatch(/13\s*€/);
   const items = document.querySelectorAll(extra);
-  const all = find('.checkout-bundle');
-  for (const [button, total, ids] of [[items[1], 19, ['b']], [all, 36, ['a', 'b', 'c']], [items[2], 27, ['a', 'b']], [all, 36, ['a', 'b', 'c']], [all, 13, []]]) {
+  for (const [index, total, ids] of [[1, 19, ['b']], ['all', 36, ['a', 'b', 'c']], [2, 27, ['a', 'b']], ['all', 36, ['a', 'b', 'c']], [1, 30, ['a', 'c']]]) {
+    const button = index === 'all' ? find('.checkout-bundle') : items[index];
     update.mockResolvedValueOnce({ total: total * 100, currency: 'EUR' });
     await act(async () => button.click());
     expect(update.mock.calls.at(-1)[0].upsellProductIds).toEqual(ids);
     expect(find(pay).disabled).toBe(false);
     expect(find('.checkout-summary-toggle').textContent).toContain(total.toString());
     expect(find(pay).textContent).toBe(checkoutConfig(view).accessPay);
-    expect(all.textContent).not.toMatch(/[€0-9]/);
+    if (ids.length === 3) expect(find('.checkout-bundle')).toBeNull();
+    else expect(find('.checkout-bundle').textContent).not.toContain('€');
   }
   expect(update).toHaveBeenCalledTimes(5);
   expect(start).toHaveBeenCalledOnce();
   sessionStorage.removeItem(storageKeys.visitorCountry);
+});
+
+
+const wallet = email => ({ expressPaymentType: 'apple_pay', billingDetails: { email }, paymentFailed: vi.fn() });
+
+it('shows two express rows on mobile and switches to one desktop row without restarting checkout', async () => {
+  const width = window.innerWidth;
+  try {
+    window.happyDOM.setViewport({ width: 1366 });
+    methods = { link: true, googlePay: true };
+    await open();
+    const card = find('#stripe-field');
+    const email = find('input[name=email]');
+    expect(express.options.layout).toMatchObject({ maxColumns: 2, maxRows: 1 });
+    await act(async () => window.happyDOM.setViewport({ width: 390 }));
+    expect(express.options.layout).toMatchObject({ maxColumns: 1, maxRows: 2 });
+    await act(async () => window.happyDOM.setViewport({ width: 1366 }));
+    expect(express.options.layout).toMatchObject({ maxColumns: 2, maxRows: 1 });
+    expect(find('#stripe-field')).toBe(card);
+    expect(find('input[name=email]')).toBe(email);
+    expect(start).toHaveBeenCalledOnce();
+  } finally {
+    await act(async () => window.happyDOM.setViewport({ width }));
+  }
+});
+
+it('offers express payment above the visible email and uses the wallet only when the field is blank', async () => {
+  methods = { applePay: true };
+  await act(async () => root.render(createElement(MemoryRouter, null, createElement(CheckoutView, { view, via: 'path' }))));
+  await act(async () => vi.advanceTimersByTimeAsync(300));
+  const field = find('input[name=email]');
+  expect(field.value).toBe('');
+  expect(find('#wallet').compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(find('#wallet').parentElement.hasAttribute('inert')).toBe(false);
+  const event = wallet('wallet@example.com');
+  await act(async () => changePayment({ complete: false, value: { type: 'card' } }));
+  await act(async () => express.onConfirm(event));
+  expect(setDeliveryEmail).toHaveBeenCalledExactlyOnceWith({ sessionId: first.sessionId, attemptId: start.mock.calls[0][0].attemptId, email: 'wallet@example.com' });
+  expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith({ email: 'wallet@example.com', expressCheckoutConfirmEvent: event });
+  expect(recordPaymentActivity.mock.calls.map(([arg]) => arg.kind)).toEqual(['confirm']);
+  expect(event.paymentFailed).not.toHaveBeenCalled();
+});
+
+it('requires an email when neither checkout nor wallet supplied one', async () => {
+  methods = { link: true };
+  await act(async () => root.render(createElement(MemoryRouter, null, createElement(CheckoutView, { view, via: 'path' }))));
+  await act(async () => vi.advanceTimersByTimeAsync(300));
+  const event = wallet(undefined);
+  await act(async () => express.onConfirm(event));
+  expect(event.paymentFailed).toHaveBeenCalledOnce();
+  expect(checkout.confirm).not.toHaveBeenCalled();
+  expect(find('form').textContent).toContain(checkoutConfig(view).emailError);
+  expect(find('input[name=email]').disabled).toBe(false);
+  expect(document.activeElement).toBe(find('input[name=email]'));
+});
+
+it('does not replace an invalid typed address with the wallet address', async () => {
+  methods = { link: true };
+  await open();
+  const field = find('input[name=email]');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, 'incomplete@');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const event = wallet('valid@example.com');
+  await act(async () => express.onConfirm(event));
+  expect(checkout.confirm).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(field);
+  expect(field.value).toBe('incomplete@');
+});
+
+it('blocks express confirmation during cart changes and preserves the explicit delivery email', async () => {
+  methods = { googlePay: true };
+  await open();
+  const pending = Promise.withResolvers();
+  update.mockReturnValueOnce(pending.promise);
+  await click(extra);
+  const blocked = wallet('other@example.com');
+  expect(find('#wallet').parentElement.hasAttribute('inert')).toBe(true);
+  await act(async () => express.onConfirm(blocked));
+  expect(blocked.paymentFailed).toHaveBeenCalledOnce();
+  expect(checkout.confirm).not.toHaveBeenCalled();
+  await act(async () => pending.resolve({ total: 3600, currency: 'USD' }));
+  const event = wallet('other@example.com');
+  await act(async () => { express.onConfirm(event); submit(); });
+  expect(setDeliveryEmail).toHaveBeenCalledExactlyOnceWith({ sessionId: first.sessionId, attemptId: start.mock.calls[0][0].attemptId, email: 'ana@example.com' });
+  expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith({ email: 'ana@example.com', expressCheckoutConfirmEvent: event });
+  expect(start).toHaveBeenCalledOnce();
+});
+
+it('waits for the recipient before charging and lets the buyer retry when it cannot be saved', async () => {
+  methods = { link: true };
+  await open();
+  const pending = Promise.withResolvers();
+  setDeliveryEmail.mockReturnValueOnce(pending.promise);
+  const event = wallet('different@example.com');
+  await act(async () => { express.onConfirm(event); });
+  expect(checkout.confirm).not.toHaveBeenCalled();
+  await act(async () => pending.resolve(false));
+  expect(event.paymentFailed).toHaveBeenCalledOnce();
+  expect(checkout.confirm).not.toHaveBeenCalled();
+  await click(pay);
+  expect(setDeliveryEmail).toHaveBeenCalledTimes(2);
+  expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith({ email: 'ana@example.com' });
+});
+
+it('leaves the card and email usable when express methods are unavailable or fail', async () => {
+  await open();
+  expect(find('#wallet').parentElement.hasAttribute('inert')).toBe(true);
+  await act(async () => express.onReady({ availablePaymentMethods: { link: true } }));
+  expect(find('#wallet').parentElement.hasAttribute('inert')).toBe(false);
+  await act(async () => express.onLoadError({}));
+  expect(find('#wallet').parentElement.hasAttribute('inert')).toBe(true);
+  await click(pay);
+  expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith({ email: 'ana@example.com' });
 });

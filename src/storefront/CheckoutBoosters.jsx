@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BookOpen, Download, Gift, LockKeyhole, MailCheck, ShieldCheck } from 'lucide-react';
+import { BookOpen, Download, Gift, LockKeyhole, ShieldCheck, Fingerprint } from 'lucide-react';
 import { checkoutText } from '../../shared/checkout-copy.js';
 import { priceComparison, productDiscount } from './offer-totals.js';
 
@@ -42,7 +42,7 @@ export function CheckoutProductHeader({ product, bonuses, money, copy }) {
 export function CheckoutTrustGrid({ copy }) {
   const seals = [
     [LockKeyhole, copy.secure],
-    [MailCheck, copy.confirmedAccess],
+    [Fingerprint, copy.dataProtected],
     [ShieldCheck, copy.lifetimeGuarantee],
     [Download, copy.downloadLabel],
   ];

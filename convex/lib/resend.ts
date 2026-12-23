@@ -13,6 +13,11 @@ export function resendSettings() {
   return { apiKey, from, marketingFrom, replyTo: process.env.EMAIL_REPLY_TO || undefined };
 }
 
+// Only the public From header belongs on the receipt, never the transport settings.
+export function purchaseSender() {
+  return resendSettings()?.from.trim() || '';
+}
+
 // The idempotency key makes a retry of the same email a no-op on Resend's side (24 h).
 export async function sendEmail(apiKey: string, message: EmailMessage, idempotencyKey: string): Promise<SendResult> {
   const controller = new AbortController();

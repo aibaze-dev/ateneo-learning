@@ -6,6 +6,8 @@ export const ROLE_LIMITS = { main: 1, bonus: 20, upsell: 10, post_purchase: 1 };
 // Documents and links a product delivers in one language.
 export const MAX_DELIVERABLES = 30;
 export const CHECKOUT_IDENTITY_MAX = 120;
+// Each source keeps only the latest events. A full history may be truncated.
+export const PAYMENT_HISTORY_LIMIT = 12;
 export const PRODUCT_NAME_MAX = 120;
 export const PRODUCT_DESCRIPTION_MAX = 2000;
 

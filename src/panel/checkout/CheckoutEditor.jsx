@@ -120,6 +120,7 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
     source: savedLanguage, texts: new Map(translation.texts), media: new Map(translation.media),
   }) : form;
   const preview = mainProduct ? {
+    sender: checkout.sender,
     postPurchaseOffer: store.postPurchase.enabled && postProduct ? {
       ...postProduct, price: store.postPurchase.price,
       compareAtPrice: compareAtPrice(store.postPurchase.price, store.postPurchase.compareAtPrice),
@@ -302,6 +303,7 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
       </section>
       <details id="checkoutLegal" className="editor-section"><summary><span className="editor-section-number" aria-hidden="true">{SECTIONS.checkoutLegal[0]}</span><span><strong>{SECTIONS.checkoutLegal[1]}</strong><small>Lo que ve el comprador al pagar</small></span><ChevronDown aria-hidden="true" /></summary><div className="editor-section-fields">
         {field('footer', 'brandName', 'Marca', { maxLength: CHECKOUT_IDENTITY_MAX, hint: 'Si queda vacía, usamos el nombre del producto principal en el idioma del mercado.' })}
+        <p className="text-sm text-muted-foreground">Si dejás una URL vacía, el checkout muestra el texto correspondiente sin enlace. Al publicar la dirección, el enlace se activa.</p>
         {field('footer', 'privacyUrl', 'URL de privacidad', { type: 'url' })}
         {field('footer', 'termsUrl', 'URL de términos', { type: 'url' })}
         {field('footer', 'refundUrl', 'URL de la política de devoluciones', { type: 'url' })}

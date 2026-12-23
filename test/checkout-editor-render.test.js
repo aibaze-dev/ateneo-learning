@@ -143,6 +143,7 @@ it('puts checkout extras between the card and pay button, outside the summary', 
   expect(html).toMatch(/<\/aside>.*1234 1234 1234 1234.*id="checkout-extras".*checkout-pay/);
   expect(html.match(/id="checkout-extras"/g)).toHaveLength(1);
   expect(html).toMatch(/Pago seguro.*14:59.*Garantía de devolución de por vida.*type="email".*checkout-pay.*6 personas están comprando ahora/);
+  expect(html).toMatch(/Pago exprés.*type="email".*Medio de pago/);
   expect(html).not.toMatch(/autocomplete="name"|name="name"/);
   expect(renderCheckout({ ...view.offer, upsells: [] })).not.toContain('checkout-extras');
 });
@@ -162,6 +163,14 @@ it('distinguishes an ended email promotion from the independent checkout timer',
 });
 
 describe('the simulated post-purchase journey', () => {
+  it('shows the configured purchase sender in the email hint only when appropriate', () => {
+    const withSender = { ...view, sender: 'Ateneo Learning <support@mail.ateneolearning.store>' };
+    for (const state of ['paid', 'pending']) {
+      expect(previewOf({ view: withSender, state })).toContain('Ateneo Learning &lt;support@mail.ateneolearning.store&gt;');
+    }
+    expect(previewOf({ view: withSender, state: 'saved' })).not.toContain('spam-notice');
+    expect(previewOf({ state: 'paid' })).not.toContain('spam-notice');
+  });
   it('keeps the first offer, the confirmation and the wheel separate', () => {
     const celebration = previewOf({ state: 'celebration' });
     expect(celebration).toContain('purchase-celebration');

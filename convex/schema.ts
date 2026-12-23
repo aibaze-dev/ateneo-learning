@@ -422,6 +422,8 @@ export default defineSchema({
     // Bumped when a retry needs a new Stripe idempotency key (Stripe caches failures too).
     sessionAttempt: v.optional(v.number()),
     paymentLocale: v.optional(paymentLocale),
+    // The address chosen immediately before confirmation, separate from an abandoned draft.
+    deliveryEmail: v.optional(v.string()),
     // Delivery email to the buyer, or the review alert to the admins, sent through Resend.
     email: v.optional(emailDelivery),
     deliveries: orderDeliveries,

@@ -31,7 +31,7 @@ Los compradores no tienen cuenta: se representan con los datos de su compra.
 ### Checkout
 
 - **El checkout es de la oferta**: uno solo para todos los mercados, editado y publicado una vez.
-- **Diseño común para ofertas nuevas y anteriores.** El checkout adapta cada versión por separado al leerla. Muestra la tarjeta de producto, el resumen plegado en móvil, el contacto con solo email y el pago en tarjetas numeradas. El comprador puede agregar los extras juntos al precio individual. El vendedor conserva colores, opciones compatibles, beneficios, video, marca, enlaces y nombre del cargo. Los mensajes fijos siguen el idioma del mercado.
+- **Diseño común para ofertas nuevas y anteriores.** El checkout adapta cada versión por separado al leerla. Muestra la tarjeta de producto, el resumen plegado en móvil, el contacto con solo email y el pago en tarjetas numeradas. El comprador puede agregar los extras juntos al precio individual. Después puede quitarlos uno a uno. El botón conjunto reaparece si falta alguno. El vendedor conserva colores, opciones compatibles, beneficios, video, marca, enlaces y nombre del cargo. Los mensajes fijos siguen el idioma del mercado. El pie del checkout usa el copyright de Ateneo Learning y los tres textos legales. El enlace a soporte queda en la entrega y sus correos.
 - **Devolución del dinero de por vida.** Soporte recibe solicitudes de compras anteriores y futuras por igual. La actualización no inicia reintegros ni cambia pedidos históricos.
 - **El color del checkout se define en el checkout.** Ni el quiz ni la landing custom lo pintan.
 - **Borrador y publicación separados**, para que una edición no altere de inmediato una campaña activa. Vale también para el quiz y la landing custom.
@@ -59,7 +59,7 @@ Los compradores no tienen cuenta: se representan con los datos de su compra.
 - **El navegador dice qué quiere comprar; no decide el importe ni confirma el pago.**
 - **Se guarda una copia de los importes y la moneda al crear la compra.** Una edición posterior no cambia una compra iniciada ni histórica.
 - **Los pagos se confirman por eventos verificados de Stripe**, con control de duplicados. La pantalla de éxito no basta para habilitar la entrega.
-- **Checkout dentro del sitio**, con el formulario de pago de Stripe. Los datos de tarjeta nunca pasan por la app.
+- **Checkout dentro del sitio**, con el formulario de pago de Stripe. Los datos de tarjeta nunca pasan por la app. El checkout principal ofrece pago exprés antes del email según disponibilidad. Las dos primeras billeteras se ven sin desplegar un menú, una debajo de otra en móvil y juntas en escritorio. La entrega usa el correo escrito o, si se dejó vacío, el de la billetera. El campo de email queda siempre visible. El correo elegido se mantiene en la poscompra aunque Stripe devuelva otra dirección. La ayuda de entrega indica el remitente de los correos de compra configurado en el servidor.
 
 ### Post-compra y descuentos
 
@@ -99,7 +99,7 @@ Los compradores no tienen cuenta: se representan con los datos de su compra.
 
 ### Señales del checkout
 
-La barra muestra 6 personas comprando ahora debajo del botón. Los avisos de ejemplo son opcionales y empiezan apagados. El reloj junto a Pago seguro cuenta desde 14:59 hasta quedar en 00:00. Estas señales no alimentan analíticas, cambian precios ni afectan la sesión de pago.
+La barra muestra 6 personas comprando ahora debajo del botón. Los avisos de ejemplo son opcionales y empiezan apagados. El reloj de Pago seguro y el de los extras comparten la misma cuenta desde 14:59 y se ocultan juntos al llegar a cero. Estas señales no alimentan analíticas, cambian precios ni afectan la sesión de pago.
 
 ### Seguimiento
 

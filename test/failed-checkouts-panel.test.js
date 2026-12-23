@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { InternalThemeProvider } from '../src/components/InternalTheme.jsx';
 import { PanelContext } from '../src/panel/PanelContext.jsx';
 import { emailState } from '../src/panel/sales/recovery-status.js';
-import { formatDate, formatMoney, formatRate } from '../src/lib/format.js';
+import { formatDate, formatMoney, formatPaymentTime, formatRate } from '../src/lib/format.js';
 import { recoveryErrorsPath } from '../src/lib/panel-routes.js';
 import { api } from '../src/lib/api.js';
 import { startOfDate } from '../shared/analytics.js';
@@ -394,6 +394,32 @@ describe('Recuperación de ventas', () => {
     expect(final.decline).not.toContain('No salen más emails');
   });
 
+  it('shows the confirmed result and payment time for both a main order and a post-purchase', async () => {
+    const base = { ...facts.cart.detail, status: 'paid', createdAt: now, paidAt: now + 5000, deliveries: [],
+      activity: { attempts: [{ kind: 'confirm', at: now }], failures: [] } };
+    detail.mockReturnValue([{ ...base, _id: 'main' }, { ...base, _id: 'post', isPostPurchase: true }]);
+    await render('market', '/cobros', OrdersPage);
+    expect(contents().match(/Pago exitoso al primer intento/g)).toHaveLength(2);
+    expect(contents()).toContain('Confirmado a las ' + formatPaymentTime(base.paidAt));
+    expect(contents()).not.toMatch(/Intentó pagar|Se solicitó la confirmación|Ver historial de pago/);
+  });
+
+  it.each([
+    [['email', 'incomplete', 'payment_data', 'interrupted', 'confirm'], [], 'Pago exitoso al primer intento'],
+    [['decline_reported', 'confirm'], ['card_declined'], 'Pago exitoso tras 2 intentos'],
+    [['unconfirmed', 'decline_reported', 'confirm'], ['card_declined'], 'Pago exitoso tras 3 intentos'],
+    [[], [], 'Pago confirmado por Stripe'],
+    [Array(12).fill('confirm'), [], 'Pago confirmado por Stripe'],
+  ])('counts submitted attempts only when the history supports it (%j)', async (actions, errors, expected) => {
+    const event = (kind, i) => ({ kind, at: now + i * 1000 });
+    detail.mockReturnValue([{ ...facts.cart.detail, _id: 'paid', status: 'paid', createdAt: now, deliveries: [],
+      activity: { attempts: actions.map(event), failures: errors.map(event) } }]);
+    await render('market', '/cobros', OrdersPage);
+    expect(contents()).toContain(expected);
+    expect(contents()).not.toContain('Se solicitó la confirmación');
+    if (actions.length > 1) expect(document.querySelector('details').open).toBe(false);
+  });
+
   it('shows expired taps, retries and verified rejections separately from the final charge', async () => {
     const base = { ...facts.cart.detail, status: 'expired', createdAt: now, deliveries: [] };
     const email = { kind: 'email', at: now };
@@ -411,7 +437,8 @@ describe('Recuperación de ventas', () => {
     expect(contents()).toContain('Ver historial de pago');
     expect(contents()).toContain('Intentó pagar');
     expect(contents()).toContain('Tarjeta rechazada');
-    expect(contents()).toContain('se pagó tras un intento fallido');
+    expect(contents()).toContain('Pago exitoso tras un intento fallido');
+    expect(contents()).not.toContain('al primer intento');
     expect(contents()).toContain('Pagado');
     expect(contents()).not.toContain('Sin actividad registrada');
     await click('Todas');

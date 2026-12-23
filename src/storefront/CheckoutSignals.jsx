@@ -1,21 +1,34 @@
-import { useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { LockKeyhole, Timer, Users } from 'lucide-react';
 import { CHECKOUT_SHOPPERS, checkoutText } from '../../shared/checkout-copy.js';
 import { isHexColor } from '../../shared/limits.js';
 import { readableOn } from '../../shared/purchase-theme.js';
 import { checkoutDeadline, useCountdown } from './checkout-signals.js';
 
-export function CheckoutHeader({ copy }) {
+const TimeLeft = createContext(null);
+
+// Keep one interval across payment states. Only the clock displays consume its ticks.
+export function CheckoutCountdown({ children }) {
   const [deadline] = useState(checkoutDeadline);
-  const timeLeft = useCountdown(deadline);
+  const timeLeft = useCountdown(deadline, { hideAtZero: true });
+  return <TimeLeft.Provider value={timeLeft}>{children}</TimeLeft.Provider>;
+}
+
+export function CheckoutClock() {
+  const timeLeft = useContext(TimeLeft);
+  if (!timeLeft) return null;
+  return <strong className="checkout-urgency-clock" role="timer" aria-live="off">
+    <Timer className="size-4" aria-hidden="true" />{timeLeft}
+  </strong>;
+}
+
+export function CheckoutHeader({ copy }) {
   const color = copy.urgencyColor;
   const style = isHexColor(color) ? { background: color, color: readableOn(color) } : undefined;
   return <header className="checkout-urgency-bar" style={style}>
     <LockKeyhole className="size-4" aria-hidden="true" />
     <span>{copy.secure}</span>
-    <strong className="checkout-urgency-clock" role="timer" aria-live="off">
-      <Timer className="size-4" aria-hidden="true" />{timeLeft}
-    </strong>
+    <CheckoutClock />
   </header>;
 }
 
