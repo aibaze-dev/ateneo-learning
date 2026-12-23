@@ -83,6 +83,23 @@ describe('post-purchase offer', () => {
     expect((await admin.query(api.orders.list, {}))[0]).toMatchObject({ isPostPurchase: true, status: 'paid', buyer: { email: 'buyer@example.com', name: 'Compradora' } });
   });
 
+  it('only asks for email when the original payment did not return one', async () => {
+    const { t } = await campaign();
+    const stripe = mockStripe();
+    const parent = await start(t);
+    await sendWebhook(t, paidSession(parent.sessionId, parent.total, { customer_details: { email: null, name: null } }));
+    const child = await t.action(api.checkout.startPostPurchase, {
+      parentSessionId: parent.sessionId, attemptId: attempt(), via: 'path', elements: true,
+    });
+    const { body } = stripe.requests[1];
+    expect(body.customer_email).toBeUndefined();
+    expect(body['name_collection[individual][enabled]']).toBeUndefined();
+    await sendWebhook(t, paidSession(child.sessionId, child.total, { customer_details: { email: 'new@example.com' } }));
+    const [original, extra] = await rows(t, 'orders');
+    expect(original.buyer.email).toBe('');
+    expect(extra).toMatchObject({ parentOrderId: original._id, status: 'paid', buyer: { email: 'new@example.com', name: '' } });
+  });
+
   it('shares one order between tabs so the offer can only be paid once', async () => {
     const { t } = await campaign();
     const stripe = mockStripe();

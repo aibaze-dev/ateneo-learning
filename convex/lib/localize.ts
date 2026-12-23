@@ -20,7 +20,7 @@ export const localized = <T>(document: T, translation: Translation | null): T =>
   translation ? localizeContent(document, translation) as T : document;
 
 // What a translation of the checkout covers: the parts of it the seller writes. Its fixed texts
-// follow each market's language, and the guarantee is told with the number of days.
+// and the lifetime guarantee follow each market's language.
 function purchaseParts(content: Doc<'offers'>['purchaseDraft']) {
   return content && Object.fromEntries(Object.entries(content).filter(([key]) =>
     ['postPurchaseBenefits', 'postPurchaseVideo', 'footer'].includes(key)));

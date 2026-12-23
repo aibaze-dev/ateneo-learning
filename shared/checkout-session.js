@@ -1,5 +1,5 @@
-// Lifetime of a Stripe payment session. Stripe accepts 30 minutes to 24 hours; the shortest
-// keeps the checkout countdown real and lets abandoned orders expire within the hour.
+// The real Stripe session lasts at least 30 minutes. The checkout's visual
+// timer never changes the payment deadline or the price.
 export const SESSION_MINUTES = 30;
 // Asked for on top of the 30 minutes: Stripe counts from when it receives the request, so a
 // value of exactly 30 minutes from the server's clock would arrive a few milliseconds short.
@@ -9,8 +9,7 @@ export function sessionExpiresAt(now = Date.now()) {
   return Math.floor((now + SESSION_MINUTES * 60_000 + SESSION_MARGIN_MS) / 1000);
 }
 
-// The buyer's countdown ends one margin before Stripe's real expiry, so a payment started at
-// 00:01 still reaches a live session.
+// Leave one margin for a payment in flight to reach Stripe before expiry.
 export function sessionDeadline(expiresAt) {
   return typeof expiresAt === 'number' ? expiresAt - SESSION_MARGIN_MS : null;
 }

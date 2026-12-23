@@ -23,7 +23,7 @@ const view = {
   content: shownCheckout({ purchaseStyle: { accentColor: '#246284' }, checkout: { showTimer: true },
     guarantee: { enabled: true, text: 'Condiciones', days: 7 } }, 'es'),
   offer: {
-    main: { name: 'Recetario', coverUrl: '/cover.jpg', description: 'Recetas para cada día', price: 2000 },
+    main: { productId: 'main', name: 'Recetario', coverUrl: '/cover.jpg', description: 'Recetas para cada día', price: 2000 },
     bonuses: [{ productId: 'b', name: 'Planificador', referenceValue: 300 }],
     upsells: [{ productId: 'u', name: 'Clase extra', price: 200 }],
   },
@@ -55,7 +55,7 @@ it('shows the first purchase, real bonuses, trust settings and local savings wit
   expect(find('img').getAttribute('src')).toBe('/cover.jpg');
   expect(find('.offer-intro-price strong').textContent).toMatch(/14.*EUR/);
   expect(find('.main-saving').textContent).toContain('4');
-  for (const text of [recoveryCopy('es').review, 'Planificador', 'Garantía de 7 días', copy.pageSubtitle]) expect(page).toContain(text);
+  for (const text of [recoveryCopy('es').review, 'Planificador', 'Garantía de devolución de por vida', copy.pageSubtitle]) expect(page).toContain(text);
   const labels = postLabels(view.content, 'es');
   for (const text of ['Clase extra', labels.paymentNote, labels.paidEyebrow]) expect(page).not.toContain(text);
   expect(find('[role=timer], .offer-wheel')).toBeNull();
@@ -96,13 +96,13 @@ it('shows video instead of the cover, then a compact payment preview without a r
   expect(onPreviewPay).toHaveBeenCalledExactlyOnceWith(1400);
 });
 
-it('respects a restored final tier, disabled trust claims and the market language', async () => {
+it('respects a restored final tier and the lifetime guarantee in the market language', async () => {
   const onPay = vi.fn();
   const english = { ...view, store: { language: 'en' }, content: { ...view.content, checkout: { showGuarantee: false } } };
   await render(createElement(DownsellOfferView, { view: english, restored: true, initialFinal: true, onPay }));
   expect(find('h1').textContent).toContain('Save 30%');
   expect(find('main').textContent).toContain(recoveryCopy('en').review);
-  expect(find('.main-trust').textContent).toBe('Secure checkout');
+  expect(find('.main-trust').textContent).toBe('Secure checkoutLifetime money-back guarantee');
   await click(buy);
   expect(onPay).toHaveBeenCalledExactlyOnceWith(true);
   await click(decline);
@@ -154,8 +154,10 @@ it('previews the current checkout when the emailed promotion ended', async () =>
   }, 'es') };
   await render(createElement(PopupPreview, { view: ended, target: 'popup-offer-return' }));
   expect(document.body.textContent).toContain(recoveryCopy('es').ended);
-  expect(find('.checkout-pay').textContent).toContain('$20.00 USD');
-  expect(find('[role=timer], .checkout-urgency-bar')).toBeNull();
+  expect(find('.checkout-summary-toggle').textContent).toContain('$20.00 USD');
+  expect(find('.checkout-pay').textContent).toBe('Accede ahora');
+  expect(find('.checkout-urgency-bar').textContent).toBe('Pago seguro14:59');
+  expect(document.body.textContent).not.toContain('La oferta termina en');
 });
 
 it('updates an open invitation if another tab starts payment at the better price', async () => {

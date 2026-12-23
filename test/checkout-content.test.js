@@ -1,5 +1,5 @@
 import { STORE_LANGUAGES } from '../shared/languages.js';
-import { checkoutConfig } from '../shared/checkout-copy.js';
+import { checkoutConfig, CHECKOUT_VERSION } from '../shared/checkout-copy.js';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { api } from './api';
 import { backend, signedIn, mockStripe, sendWebhook, content, product, openCheckout, ADMIN, rows } from './helpers';
@@ -8,23 +8,23 @@ import { campaign, campaignEnv, repriced, attempt, start, paidSession } from './
 campaignEnv();
 
 describe('guarantee, footer and reference values of the checkout', () => {
-  it('keeps the guarantee and the footer in the draft until publication', async () => {
+  it('upgrades a legacy guarantee immediately but leaves the new footer in the draft until publication', async () => {
     const { t, admin, offerId } = await campaign();
     const draft = {
       ...content,
       guarantee: { enabled: true, text: 'Podés solicitar un reembolso.', days: 7 },
-      footer: { brandName: 'Mi marca', termsUrl: 'https://example.com/terms', privacyUrl: '' },
+      footer: { brandName: 'Mi marca', termsUrl: 'https://example.com/terms', privacyUrl: '', refundUrl: 'https://example.com/refunds', statementDescriptor: 'MI MARCA' },
     };
     await admin.mutation(api.offer_checkout.saveDraft, { offerId, content: draft });
     const before = await t.query(api.storefront.getCheckout, { subdomain: 'inversion' });
     expect(before.content.guarantee.days).toBeUndefined();
     expect(before.store.name).toBe('Ebook principal');
     const editor = await admin.query(api.offer_checkout.get, { offerId });
-    expect(editor.draft).toMatchObject(draft);
+    expect(editor.draft).toMatchObject({ version: CHECKOUT_VERSION, guarantee: { enabled: true, mode: 'lifetime', text: '' }, footer: draft.footer });
     expect(editor.published.footer.brandName).toBe('');
     await admin.mutation(api.offer_checkout.publish, { offerId });
     const published = await t.query(api.storefront.getCheckout, { subdomain: 'inversion' });
-    expect(published.content.guarantee).toEqual(draft.guarantee);
+    expect(published.content.guarantee).toEqual(editor.draft.guarantee);
     expect(published.content.footer).toEqual(draft.footer);
     expect(published.store.name).toBe('Mi marca');
   });
@@ -39,6 +39,8 @@ describe('guarantee, footer and reference values of the checkout', () => {
       { guarantee: { ...content.guarantee, text: 'x'.repeat(1201) } },
       { footer: { brandName: '', termsUrl: 'data:text/html,x', privacyUrl: '' } },
       { footer: { brandName: 'x'.repeat(121), termsUrl: '', privacyUrl: '' } },
+      { footer: { brandName: '', termsUrl: '', privacyUrl: '', refundUrl: 'javascript:alert(1)' } },
+      { footer: { brandName: '', termsUrl: '', privacyUrl: '', statementDescriptor: 'x'.repeat(121) } },
       { purchaseStyle: { accentColor: 'naranja' } },
     ]) await expect(admin.mutation(api.offer_checkout.saveDraft, { offerId, content: { ...content, ...patch } })).rejects.toThrow();
   });
@@ -63,10 +65,10 @@ describe('checkout presentation settings', () => {
   it('shows the purchase notices the published checkout asks for', async () => {
     const { t, admin, offerId } = await campaign();
     const getView = () => t.query(api.storefront.getCheckout, { subdomain: 'inversion' });
-    const save = notifications => admin.mutation(api.offer_checkout.saveDraft, { offerId, content: { ...content, checkout: { notifications } } });
+    const save = notifications => admin.mutation(api.offer_checkout.saveDraft, { offerId, content: { ...content, version: CHECKOUT_VERSION, checkout: { notifications } } });
     const fresh = await getView();
     expect(fresh.content.activity).toEqual({ noticeRegion: 'en' });
-    expect(checkoutConfig(fresh).notifications).toBe(true);
+    expect(checkoutConfig(fresh).notifications).toBe(false);
     await save(false);
     await admin.mutation(api.offer_checkout.publish, { offerId });
     expect(checkoutConfig(await getView()).notifications).toBe(false);

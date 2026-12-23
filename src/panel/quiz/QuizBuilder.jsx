@@ -361,7 +361,7 @@ function BlockEditor({ block, quiz, view, onChange }) {
     <QField label="Cinta destacada (vacío muestra el ahorro)" placeholder="Oferta especial" value={block.badge} onChange={badge => set({ badge })} />
     <QField label="Texto debajo del precio" placeholder="One-time payment · No subscription" value={block.note} onChange={note => set({ note })} />
     <QField label="Texto del botón" placeholder="Get my plan" value={block.buttonText} onChange={buttonText => set({ buttonText })} />
-    <QField label="Sellos de confianza (uno por línea, máx. 4)" multiline placeholder={'🔒 Pago seguro\n✓ Garantía 30 días\n⚡ Acceso inmediato'} value={(block.trust || []).join('\n')} onChange={text => set({ trust: text.split('\n').slice(0, 4) })} />
+    <QField label="Sellos de confianza (uno por línea, máx. 4)" multiline placeholder={'🔒 Pago seguro\n✓ Garantía de devolución de por vida\n⚡ Acceso inmediato'} value={(block.trust || []).join('\n')} onChange={text => set({ trust: text.split('\n').slice(0, 4) })} />
     <p className="qe-hint">Vacío muestra «Secure payment» y «Instant access».</p>
     <Toggle label="Mostrar bonos con su valor" value={block.showBonuses !== false} onChange={showBonuses => set({ showBonuses })} />
   </div>; }

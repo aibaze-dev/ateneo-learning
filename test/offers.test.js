@@ -118,7 +118,7 @@ describe('an offer and its stores', () => {
     const original = await t.query(api.storefront.getCheckout, { subdomain: 'peso-us' });
     const opened = await t.query(api.storefront.getCheckout, { subdomain: 'peso-pt' });
     expect(opened.store.language).toBe('pt');
-    expect(opened.content.checkout).toMatchObject({ showTimer: false, showUrgencyBar: true, urgencyMinutes: 7, urgencyColor: '#112233' });
+    expect(opened.content.checkout).toEqual({ urgencyColor: '#112233' });
     expect(opened.content.checkout).toEqual(original.content.checkout);
     expect(opened.content.style).toEqual({ ...original.content.style, accentColor: '#0a7d4f' });
     // The same extras, struck-through prices and post-purchase offer, at the same prices.
@@ -209,7 +209,7 @@ describe('an offer and its stores', () => {
     expect(await admin.query(api.offers.checklist, { id: offerId })).toMatchObject([{ storeId, source: true, pendingTexts: 0 }]);
     // The checkout of the offer is written in that store's language; its quiz is its market's own.
     await admin.mutation(api.offer_checkout.saveDraft, { offerId, content });
-    expect(await admin.query(api.offer_checkout.get, { offerId })).toMatchObject({ sourceLanguage: 'pt', draft: { guarantee: content.guarantee }, published: null });
+    expect(await admin.query(api.offer_checkout.get, { offerId })).toMatchObject({ sourceLanguage: 'pt', draft: { guarantee: { mode: 'lifetime' } }, published: null });
     await admin.mutation(api.offer_checkout.publish, { offerId });
     await admin.mutation(api.quizzes.save, { storeId, quiz: createQuizTemplate('Curso de huerta') });
     expect((await admin.query(api.landings.list, { storeId })).map(row => row.kind)).toEqual(['quiz']);
@@ -219,7 +219,7 @@ describe('an offer and its stores', () => {
     await admin.mutation(api.stores.setPrices, { id: storeId, prices: [{ productId: main, price: 9700 }] });
     await admin.mutation(api.stores.setStatus, { id: storeId, status: 'active' });
     await openCheckout(admin, storeId);
-    expect(await t.query(api.storefront.getCheckout, { subdomain: 'huerta' })).toMatchObject({ home: 'checkout', store: { language: 'pt', currency: 'USD' }, content: { guarantee: content.guarantee }, offer: { main: { name: 'Huerta en casa', price: 9700 } } });
+    expect(await t.query(api.storefront.getCheckout, { subdomain: 'huerta' })).toMatchObject({ home: 'checkout', store: { language: 'pt', currency: 'USD' }, content: { guarantee: { mode: 'lifetime' } }, offer: { main: { name: 'Huerta en casa', price: 9700 } } });
 
     // Without an address the store has none yet. Nothing is created when a value is refused.
     const bare = await admin.mutation(api.offers.open, { name: 'Sin dirección', language: 'en' });

@@ -1,52 +1,52 @@
-import { describe, expect, it } from 'vitest';
-import { checkoutDeadline, checkoutTimeLeft, randomShoppers } from '../src/storefront/checkout-signals.js';
-import { safeStorage } from '../src/storefront/storage.js';
+// @vitest-environment happy-dom
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { beforeEach, afterEach, expect, it, vi } from 'vitest';
+import { checkoutDefaults } from '../shared/checkout-copy.js';
+import { CheckoutHeader } from '../src/storefront/CheckoutSignals.jsx';
+import { sessionDeadline, sessionExpiresAt } from '../shared/checkout-session.js';
 
-const memoryStorage = () => {
-  const values = new Map();
-  return safeStorage(() => ({ getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) }));
-};
+let root;
+const render = async (key = 'book', language = 'es') => act(async () => {
+  root.render(createElement(CheckoutHeader, { key, copy: checkoutDefaults(language) }));
+});
+const clock = () => document.querySelector('[role=timer]').textContent;
 
-describe('temporary checkout simulation', () => {
-  it('starts at a random value around 15 minutes', () => {
-    expect(checkoutTimeLeft(checkoutDeadline('a', null, 1000, () => 0), 1000)).toBe('14:00');
-    expect(checkoutTimeLeft(checkoutDeadline('a', null, 1000, () => 0.5), 1000)).toBe('15:00');
-    expect(checkoutTimeLeft(checkoutDeadline('a', null, 1000, () => 0.999999), 1000)).toBe('15:59');
-  });
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+});
 
-  it('always changes the shopper count within 2–15, including both endpoints', () => {
-    expect(randomShoppers(undefined, () => 0)).toBe(2);
-    expect(randomShoppers(undefined, () => 0.999999)).toBe(15);
-    for (let previous = 2; previous <= 15; previous++) {
-      for (let step = 0; step < 100; step++) {
-        const count = randomShoppers(previous, () => step / 100);
-        expect(count).toBeGreaterThanOrEqual(2);
-        expect(count).toBeLessThanOrEqual(15);
-        expect(count).not.toBe(previous);
-      }
-    }
-  });
+afterEach(async () => {
+  await act(async () => root.unmount());
+  document.body.replaceChildren();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
-  it('preserves the deadline across reloads and starts a new cycle instead of staying at zero', () => {
-    const storage = memoryStorage();
-    const deadline = checkoutDeadline('a', storage, 1000, () => 0);
-    expect(checkoutDeadline('a', storage, 4000)).toBe(deadline);
-    expect(checkoutTimeLeft(deadline, 4000)).toBe('13:57');
-    expect(checkoutTimeLeft(deadline, 121000)).toBe('12:00');
-    expect(checkoutTimeLeft(deadline, deadline)).toBe('00:00');
-    const next = checkoutDeadline('a', storage, deadline + 60000, () => 0.5);
-    expect(checkoutTimeLeft(next, deadline + 60000)).toBe('15:00');
-    expect(checkoutDeadline('a', storage, deadline + 61000)).toBe(next);
-    expect(checkoutDeadline('b', storage, 4000, () => 0)).toBe(844000);
-  });
+it('starts at 14:59, preserves elapsed time across renders, and stays at zero until a new opening', async () => {
+  await render();
+  expect(document.querySelector('header').textContent).toBe('Pago seguro14:59');
+  const stripeDeadline = sessionDeadline(sessionExpiresAt() * 1000);
+  await act(async () => vi.advanceTimersByTime(898000));
+  expect(clock()).toBe('00:01');
+  await render('book', 'en');
+  expect(clock()).toBe('00:01');
+  await act(async () => vi.advanceTimersByTime(1000));
+  expect(clock()).toBe('00:00');
+  expect(stripeDeadline).toBeGreaterThan(Date.now());
+  await act(async () => vi.advanceTimersByTime(1200000));
+  expect(clock()).toBe('00:00');
+  await render('second');
+  expect(clock()).toBe('14:59');
+});
 
-  it('works with blocked storage and replaces corrupt or out-of-range values', () => {
-    const blocked = safeStorage(() => ({ getItem() { throw Error(); }, setItem() { throw Error(); } }));
-    expect(checkoutDeadline('a', blocked, 1000, () => 0)).toBe(841000);
-    for (const value of ['bad', '-4', 'Infinity', '99999999']) {
-      const storage = memoryStorage();
-      storage.set('checkout-simulation:v2:a', value);
-      expect(checkoutDeadline('a', storage, 1000, () => 0)).toBe(841000);
-    }
-  });
+it('accounts for time in a background tab even without interval ticks', async () => {
+  await render();
+  for (const [elapsed, expected] of [[120000, '12:59'], [800000, '00:00']]) {
+    vi.setSystemTime(Date.now() + elapsed);
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(clock()).toBe(expected);
+  }
 });

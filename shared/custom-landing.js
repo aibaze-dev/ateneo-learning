@@ -35,6 +35,7 @@ const RULES = [
   '5. ARCHIVOS: conservá las URLs públicas que ya funcionan y usá las imágenes de la tienda donde correspondan. Revisá las rutas locales en el HTML, el CSS y los scripts. Antes de entregar la landing, subí cada archivo local que necesite y reemplazá todas sus referencias con la URL pública devuelta, incluso en srcset, poster y fondos CSS.',
   '6. AISLAMIENTO: la página corre en un iframe aislado. localStorage, sessionStorage, cookies e indexedDB fallan (si algo los usa, como una cuenta regresiva, hacelo funcionar sin ellos); los formularios no se envían (sacalos); quitá píxeles y analítica propios (Meta Pixel, Google Analytics, GTM, TikTok, Hotjar), porque la tienda ya los dispara. Si un script falla, el contenido tiene que seguir visible.',
   '7. ENLACES: para ir a otra parte de la página, <a href="#id-del-bloque">. Cualquier otro enlace se abre en una pestaña nueva.',
+  '8. GARANTÍA: si la página habla de garantía, indicá que la devolución del dinero se puede solicitar de por vida por soporte. Actualizá también los plazos antiguos en preguntas frecuentes, sellos y cierres. No prometas que el comprador conservará el acceso después de un reembolso.',
 ];
 
 // The landing's own address in the store and the header that opens it, for the commands below.

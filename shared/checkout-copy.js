@@ -1,54 +1,50 @@
 import { stripeLanguage } from './languages.js';
 import { defaultTexts, section, formatText } from './locales/index.js';
-import { HEX_COLOR } from './limits.js';
 
-export const CHECKOUT_FLAGS = { showActivity: 'Mostrar barra de actividad simulada', showTimer: 'Mostrar contador (en el checkout, el vencimiento real de la sesión de pago)', notifications: 'Mostrar avisos de compra simulados', showTrust: 'Mostrar sellos de confianza', showGuarantee: 'Mostrar garantía configurada', showExit: 'Mostrar popup al salir' };
-// Optional checkout features. Saved settings override the defaults below.
-export const CHECKOUT_BOOST_FLAGS = {
-  showUrgencyBar: 'Barra roja de urgencia arriba, con cuenta regresiva',
-  showProductHeader: 'Tarjeta con el producto y su precio arriba del formulario',
-  numberedSteps: 'Pasos numerados (1 Datos personales · 2 Medio de pago)',
-  showSpots: 'Cupos disponibles con punto en vivo',
-  showTrustGrid: 'Grilla de 4 sellos de confianza debajo del pago',
-  compactSummary: 'Resumen del pedido plegable en celulares',
-  spotsDecrease: 'Los cupos bajan solos mientras el visitante mira',
+// One presentation in every market. Keep accepting the old flags and numbers in
+// Convex while older documents and clients exist, but never let them override it.
+export const CHECKOUT_VERSION = 2;
+export const CHECKOUT_SECONDS = 899;
+export const CHECKOUT_SHOPPERS = 6;
+export const CHECKOUT_FLAGS = {
+  notifications: 'Mostrar avisos de compra simulados',
+  showExit: 'Mostrar popup al salir',
 };
-// Automatic decreases only apply when the seller enables the spots counter.
-const BOOST_FLAGS_ON = ['showUrgencyBar', 'showProductHeader', 'spotsDecrease'];
-// Numbers of those pieces: minutes of the urgency countdown and spots it starts with.
-// `flag`: the piece the number belongs to, so the panel shows it next to its switch.
+export const CHECKOUT_FIXED = {
+  showActivity: true, showTimer: true, showTrust: true, showGuarantee: true,
+  showUrgencyBar: true, showProductHeader: true, numberedSteps: true,
+  showTrustGrid: true, compactSummary: true, showSpots: false, spotsDecrease: false,
+};
 export const CHECKOUT_BOOST_NUMBERS = {
-  urgencyMinutes: { flag: 'showUrgencyBar', label: 'Minutos de la cuenta regresiva', min: 1, max: 120, value: 10 },
-  spotsLeft: { flag: 'showSpots', label: 'Cupos al entrar', min: 1, max: 9999, value: 20 },
-  spotsMin: { flag: 'showSpots', label: 'Cupos mínimos (no baja de acá)', min: 0, max: 9999, value: 3, hint: 'Si es mayor que los cupos al entrar, el número queda fijo.' },
+  urgencyMinutes: { label: 'Minutos de la cuenta regresiva', min: 1, max: 120 },
+  spotsLeft: { label: 'Cupos al entrar', min: 1, max: 9999 },
+  spotsMin: { label: 'Cupos mínimos', min: 0, max: 9999 },
 };
-// Own colors of those pieces; empty keeps the default one.
-export const CHECKOUT_BOOST_COLORS = { urgencyColor: { flag: 'showUrgencyBar', label: 'Color de la barra de urgencia', fallback: '#d9361a' } };
-export const isBoostColor = value => value === '' || HEX_COLOR.test(value);
-const BOOST_DEFAULTS = {
-  ...Object.fromEntries(Object.keys(CHECKOUT_BOOST_FLAGS).map(key => [key, BOOST_FLAGS_ON.includes(key)])),
-  ...Object.fromEntries(Object.entries(CHECKOUT_BOOST_NUMBERS).map(([key, field]) => [key, field.value])),
-  ...Object.fromEntries(Object.keys(CHECKOUT_BOOST_COLORS).map(key => [key, ''])),
-};
+const SETTINGS = { showExit: true, notifications: false, urgencyColor: '' };
+
 // The fixed texts of the checkout are the `checkout` section of each language in shared/locales.
-export const CHECKOUT_DEFAULTS = { ...defaultTexts('checkout', 'en'), ...Object.fromEntries(Object.keys(CHECKOUT_FLAGS).map(key => [key, true])), ...BOOST_DEFAULTS, paymentLocale: 'en' };
+export const checkoutDefaults = language => ({
+  ...defaultTexts('checkout', language), ...CHECKOUT_FIXED, ...SETTINGS, paymentLocale: stripeLanguage(language),
+});
+export const CHECKOUT_DEFAULTS = checkoutDefaults('en');
 export const checkoutText = (copy, key, values = {}) => formatText(copy[key], values);
 // The editor's checkout preview mounts no Stripe form: these stand in for Stripe's own card
 // labels (card, number, expiry, security code, and how the expiry is written) in the payment form language.
 export const PAYMENT_PREVIEW_LABELS = section('paymentPreview');
-// Checkout defaults and Stripe's form in the store language.
-const FLAGS = Object.fromEntries(Object.keys(CHECKOUT_FLAGS).map(key => [key, true]));
-export const checkoutDefaults = language => ({ ...defaultTexts('checkout', language), ...FLAGS, ...BOOST_DEFAULTS, paymentLocale: stripeLanguage(language) });
 
-const optionKeys = new Set([...Object.keys(FLAGS), ...Object.keys(BOOST_DEFAULTS)]);
-export const checkoutOptions = settings => Object.fromEntries(
-  Object.entries(settings ?? {}).filter(([key, value]) => optionKeys.has(key) && value !== undefined)
-);
+// Ignore old floating notices on first read. A later explicit choice in the new
+// editor persists. Only settings that differ from the defaults are stored.
+export function checkoutOptions(settings, version) {
+  return Object.fromEntries(Object.entries(SETTINGS)
+    .filter(([key, fallback]) => settings?.[key] !== undefined && settings[key] !== fallback
+      && (key !== 'notifications' || version === CHECKOUT_VERSION))
+    .map(([key]) => [key, settings[key]]));
+}
 
 export function checkoutConfig(view = {}) {
   const language = view.store?.language ?? view.content?.language;
   return {
     ...checkoutDefaults(language),
-    ...checkoutOptions(view.content?.checkout),
+    ...checkoutOptions(view.content?.checkout, view.content?.version),
   };
 }

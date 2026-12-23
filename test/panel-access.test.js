@@ -133,13 +133,13 @@ describe('store workspace', () => {
     const { t, admin, ids, offerId, storeId, prices } = await campaign();
     const draft = { ...content, guarantee: { enabled: true, text: ' Probalo 30 días. ', days: 30 }, footer: { brandName: ' Finanzas claras ', termsUrl: '', privacyUrl: '' } };
     await admin.mutation(api.offer_checkout.saveDraft, { offerId, content: draft });
-    expect((await t.query(api.storefront.getCheckout, { subdomain: 'inversion' })).content.guarantee).toEqual({ enabled: true, text: '7 días.' });
-    expect((await admin.query(api.offer_checkout.get, { offerId })).draft.guarantee).toEqual({ enabled: true, text: 'Probalo 30 días.', days: 30 });
+    expect((await t.query(api.storefront.getCheckout, { subdomain: 'inversion' })).content.footer.brandName).toBe('');
+    expect((await admin.query(api.offer_checkout.get, { offerId })).draft.footer.brandName).toBe('Finanzas claras');
     await admin.mutation(api.offer_checkout.publish, { offerId });
     await admin.mutation(api.stores.setPrices, { id: storeId, prices: repriced(prices, ids.main, { price: 4200 }) });
     await admin.mutation(api.products.remove, { id: ids.bonus });
     const view = await t.query(api.storefront.getCheckout, { subdomain: 'inversion' });
-    expect(view.content.guarantee).toEqual({ enabled: true, text: 'Probalo 30 días.', days: 30 });
+    expect(view.content.guarantee).toEqual({ enabled: true, text: '', mode: 'lifetime' });
     expect(view.store.name).toBe('Finanzas claras');
     expect(view.offer.main.price).toBe(4200);
     expect(view.offer.bonuses).toEqual([]);

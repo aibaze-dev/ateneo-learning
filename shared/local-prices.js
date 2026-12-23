@@ -1,6 +1,11 @@
 import { BASE_CURRENCY, currencyDigits, maxCharge, overStripeLimit, stripeDecimals } from './currencies.js';
 import { RATES_MAX_AGE_MS } from './country-currency.js';
 
+// Regular (struck-through) price of a product in this store, shown only when it is above `price`.
+export function compareAtPrice(price, reference) {
+  return price !== undefined && reference !== undefined && reference > price ? reference : undefined;
+}
+
 // A visitor elsewhere is shown, and charged, the store's prices in their own currency: each price
 // at the day's rate, rounded down to a whole amount. The page and the server work it out with
 // this file from the same rates (convex/fx.ts), so what a landing shows is what the card pays.

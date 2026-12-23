@@ -62,6 +62,24 @@ export async function readCheckoutCart(secretKey: string, cart: SessionCart) {
   return verifiedCart(response, cart);
 }
 
+export function requiresIndividualName(session: { name_collection?: { individual?: { enabled: boolean; optional?: boolean } } }) {
+  const individual = session.name_collection?.individual;
+  return individual?.enabled === true && !individual.optional;
+}
+
+// A restored cart from an older browser may still require a name. Retire that
+// exact session first: if confirmation raced us, a replacement must not open.
+export async function expireLegacyCheckout(secretKey: string, sessionId: string) {
+  const response = await fetch(sessionUrl(sessionId) + '/expire', {
+    method: 'POST', headers: {
+      Authorization: `Bearer ${secretKey}`, 'Stripe-Version': API_VERSION,
+      'Idempotency-Key': `expire-${sessionId}`,
+    },
+  });
+  const session = await response.json().catch(() => null);
+  return response.ok && session?.id === sessionId && session.status === 'expired' && session.payment_status === 'unpaid';
+}
+
 // A redirect can return while authorization is still outstanding. Inspect the
 // intent attached to this exact session, never one supplied by the browser.
 export async function retryableCheckout(secretKey: string, cart: SessionCart & { orderId: string }) {
@@ -76,7 +94,7 @@ export async function retryableCheckout(secretKey: string, cart: SessionCart & {
       !intent?.id || intent.status !== 'requires_payment_method' || intent.amount_received !== 0 ||
       intent.metadata?.orderId !== cart.orderId || intent.currency !== session.currency ||
       intent.amount !== session.amount_total) return null;
-  return { clientSecret: session.client_secret as string, intentId: intent.id as string };
+  return { clientSecret: session.client_secret as string, intentId: intent.id as string, requireName: requiresIndividualName(session) };
 }
 
 // Replace the entire cart on the open Elements session, keeping its Payment Element mounted.
@@ -101,8 +119,8 @@ export async function createEmbeddedCheckoutSession(secretKey: string, input: {
   // Defaults to one key per order; a retry after a cached Stripe failure passes a new one.
   idempotencyKey?: string;
   locale: (typeof PAYMENT_LOCALES)[number];
-  // Elements only: ask for the name (new buyers) or reuse a known buyer's email.
-  collectContact?: boolean; customerEmail?: string;
+  // Name collection is independent of passing an existing buyer's email.
+  collectName: boolean; customerEmail?: string;
   // Campaign of the order (utm_source, ad_id…), shown on the session and on the payment.
   metadata?: Record<string, string>;
   // Unix seconds. Stripe accepts 30 minutes to 24 hours after creation.
@@ -120,7 +138,7 @@ export async function createEmbeddedCheckoutSession(secretKey: string, input: {
     // The order already is in the buyer's currency, at the store's own price: Stripe converts nothing.
     'adaptive_pricing[enabled]': 'false',
   });
-  if (input.elements && input.collectContact !== false) {
+  if (input.elements && input.collectName) {
     body.set('name_collection[individual][enabled]', 'true');
   }
   if (input.customerEmail) body.set('customer_email', input.customerEmail);

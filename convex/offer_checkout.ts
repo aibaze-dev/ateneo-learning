@@ -20,7 +20,7 @@ export const get = query({
     await requireAdmin(ctx);
     const offer = await ctx.db.get(offerId);
     if (!offer) return null;
-    return { sourceLanguage: offer.sourceLanguage, draft: storedCheckout(offer, true), published: offer.purchasePublished ?? null };
+    return { sourceLanguage: offer.sourceLanguage, draft: storedCheckout(offer, true), published: offer.purchasePublished ? storedCheckout(offer) : null };
   },
 });
 

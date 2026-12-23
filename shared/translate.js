@@ -6,7 +6,7 @@
 // Keys whose string values are structure, not copy.
 const SKIP_KEYS = new Set([
   'id', 'type', 'layout', 'imageLayout', 'mode', 'ref', 'operator', 'op', 'tone', 'display',
-  'format', 'color', 'background', 'textColor', 'accentColor',
+  'statementDescriptor', 'format', 'color', 'background', 'textColor', 'accentColor',
   'icon', 'unitIcon', 'stepId', 'optionId', 'resultId', 'language',
   // A jump names the step it goes to; the image brief is for the image model, never shown.
   'target', 'imagePrompt', 'imageScene',

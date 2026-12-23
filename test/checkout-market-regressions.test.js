@@ -1,4 +1,6 @@
 import { it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { checkoutPending, normalizeCheckout, purchasePresentation, shownCheckout } from '../shared/checkout-content.js';
+import { checkoutConfig, CHECKOUT_VERSION } from '../shared/checkout-copy.js';
 import { productTextChanges } from '../shared/product-copy.js';
 import { localizeContent, sourceKey } from '../shared/localize.js';
 import { api, internal } from './api';
@@ -175,4 +177,71 @@ it('stale product form does not overwrite a newer translation when only changing
     name: 'Título manual', description: 'Nova descrição', source: { description: 'Descripción de Guía nueva' },
   });
   expect((await f.live('portugal')).offer.main.name).toBe('Título manual');
+});
+
+it('upgrades legacy versions independently in the preview and live markets without writing on read', async () => {
+  const f = await setup();
+  await openCheckout(f.a, f.storeId, 'source');
+  await f.pt();
+  const original = {
+    checkout: {
+      showActivity: false, showProductHeader: false, showGuarantee: false, showTrust: false,
+      showTimer: false, showUrgencyBar: false, showTrustGrid: false, numberedSteps: false,
+      compactSummary: false, showSpots: true, urgencyMinutes: 9, notifications: true,
+      showExit: false, urgencyColor: '#112233',
+    },
+    guarantee: { enabled: false, days: 30, text: '30 días' },
+    purchaseStyle: { accentColor: '#234567' },
+    popupOptions: { backCheckout: false },
+    postOptions: { showTrust: false },
+  };
+  const draft = { ...original, purchaseStyle: { accentColor: '#ff3377' } };
+  const read = () => f.a.query(api.offer_checkout.get, { offerId: f.offerId });
+  const raw = () => f.t.run(ctx => ctx.db.get(f.offerId));
+  await f.t.run(ctx => ctx.db.patch(f.offerId, { purchasePublished: original, purchaseDraft: draft }));
+  const editor = await read();
+  expect(editor).toMatchObject({ draft: { version: CHECKOUT_VERSION }, published: { version: CHECKOUT_VERSION } });
+  expect(checkoutPending(editor.draft, editor.published)).toBe(true);
+  expect(checkoutPending(editor.published, original)).toBe(false);
+  expect(normalizeCheckout(editor.published, 'es')).toEqual(normalizeCheckout(original, 'es'));
+  const markets = ['source', 'portugal'];
+  for (const subdomain of markets) {
+    const view = await f.live(subdomain);
+    const { language } = view.store;
+    const preview = shownCheckout(normalizeCheckout(original, language), language);
+    expect(view.content).toMatchObject({
+      guarantee: { mode: 'lifetime', enabled: true, text: '' }, style: { accentColor: '#234567' },
+      postOptions: original.postOptions, popupOptions: original.popupOptions,
+    });
+    expect(checkoutConfig(view)).toEqual(checkoutConfig({ store: view.store, content: preview }));
+    expect(checkoutConfig(view)).toMatchObject({
+      showActivity: true, showProductHeader: true, showGuarantee: true, showTrust: true,
+      showTimer: true, showUrgencyBar: true, showTrustGrid: true, numberedSteps: true,
+      compactSummary: true, showSpots: false, notifications: false, showExit: false, urgencyColor: '#112233',
+    });
+  }
+  expect(checkoutConfig(await f.live()).lifetimeGuarantee).not.toEqual(checkoutConfig(await f.live('portugal')).lifetimeGuarantee);
+  expect(await raw()).toMatchObject({ purchasePublished: original, purchaseDraft: draft });
+  // The legacy draft can be published directly, without opening or saving the editor.
+  await f.publish();
+  expect((await raw()).purchasePublished).toEqual(editor.draft);
+  expect((await f.live('portugal')).content.style.accentColor).toBe('#ff3377');
+  expect(checkoutPending((await read()).draft, (await read()).published)).toBe(false);
+});
+
+it('keeps the verified statement descriptor unchanged in every language and localizes refund links', async () => {
+  const f = await setup();
+  await openCheckout(f.a, f.storeId, 'source');
+  await f.pt();
+  const original = 'https://example.com/devoluciones';
+  const localized = 'https://example.com/reembolsos';
+  const footer = { brandName: '', privacyUrl: '', termsUrl: '', statementDescriptor: 'TEST SHOP', refundUrl: original };
+  await f.save({ footer });
+  await f.publish();
+  const view = await f.live('portugal');
+  const translated = localizeContent(view.content, {
+    source: 'es', texts: new Map([[sourceKey('TEST SHOP'), 'LOJA']]), media: new Map([[sourceKey(original), localized]]),
+  });
+  expect(purchasePresentation(translated, 'pt')).toMatchObject({ statementDescriptor: 'TEST SHOP', refundUrl: localized });
+  expect(purchasePresentation((await f.live()).content, 'es')).toMatchObject({ statementDescriptor: 'TEST SHOP', refundUrl: original });
 });

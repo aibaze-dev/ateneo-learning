@@ -73,7 +73,7 @@ describe('a text nobody rewrote follows the store’s language', () => {
     const spanish = normalizeCheckout({ ...content, postPurchaseBenefits: { title: 'Qué te llevás', items: [] }, postPurchaseVideo: { enabled: false, title: english.postPurchaseVideo.title, url: '' } }, 'es');
     expect(spanish.postPurchaseBenefits).toMatchObject({ title: 'Qué te llevás', enabled: true, items: [] });
     expect(spanish.postPurchaseVideo.title).toBe(LOCALES.es.sections.postPurchaseVideo.title);
-    expect(spanish.guarantee).toEqual(content.guarantee);
+    expect(spanish.guarantee).toEqual({ enabled: true, mode: 'lifetime', text: '' });
     expect(normalizeCheckout({}, 'pl').postPurchaseBenefits.title).toBe(LOCALES.pl.sections.postPurchaseBenefits.title);
     // A title saved in the default of another language is the seller's.
     expect(normalizeCheckout({ postPurchaseBenefits: { title: LOCALES.es.sections.postPurchaseBenefits.title, items: [] } }, 'pl').postPurchaseBenefits.title).toBe(LOCALES.es.sections.postPurchaseBenefits.title);
@@ -125,8 +125,8 @@ describe('one store, one language', () => {
     await f.publish();
     const published = await f.live();
     expect(published.store.language).toBe(code);
-    expect(published.content.guarantee).toMatchObject(content.guarantee);
-    expect(checkoutConfig(published)).toMatchObject({ secure: LOCALES[code].checkout.secure, paymentLocale: stripeLanguage(code) });
+    expect(published.content.guarantee).toEqual(EMPTY_CHECKOUT.guarantee);
+    expect(checkoutConfig(published)).toMatchObject({ secure: LOCALES[code].checkout.secure, lifetimeGuarantee: LOCALES[code].checkout.lifetimeGuarantee, paymentLocale: stripeLanguage(code) });
     expect(postLabels(published.content, code).paidTitle).toBe(LOCALES[code].post.paidTitle);
     expect(postPurchaseContent(published.content, code).postPurchaseBenefits.title).toBe(LOCALES[code].sections.postPurchaseBenefits.title);
   });
@@ -140,7 +140,7 @@ describe('one store, one language', () => {
     const { draft } = await f.admin.query(api.offer_checkout.get, { offerId: f.offerId });
     expect(draft.postPurchaseBenefits.title).toBe(ENGLISH.sections.postPurchaseBenefits.title);
     expect(draft.postPurchaseVideo.title).toBe('Mirá cómo funciona');
-    expect(draft.guarantee).toMatchObject(content.guarantee);
+    expect(draft.guarantee).toEqual(EMPTY_CHECKOUT.guarantee);
     // So a store of the offer in another language shows those texts in its own.
     await f.save(normalizeCheckout(content, 'es'));
     await f.open('pl', 'sklep');
@@ -163,7 +163,7 @@ describe('one store, one language', () => {
     expect(preview.store.language).toBe('pl');
     expect(checkoutConfig(preview).secure).toBe(LOCALES.pl.checkout.secure);
     // A draft changes nothing; publishing it publishes it for every store, each in its language.
-    await f.save(normalizeCheckout({ ...content, checkout: { showTimer: false }, guarantee: { enabled: true, text: '7 días.', days: 30 } }, 'es'));
+    await f.save(normalizeCheckout({ ...content, checkout: { showExit: false }, guarantee: { enabled: true, text: '7 días.', days: 30 } }, 'es'));
     expect(await f.live()).toEqual(before);
     await f.publish();
     expect(await f.store()).toMatchObject({ language: 'es' });
@@ -171,25 +171,25 @@ describe('one store, one language', () => {
     expect(await f.store(polish)).not.toHaveProperty('draftLanguage');
     const after = await f.live('sklep');
     expect(after.store.language).toBe('pl');
-    expect(after.content.guarantee.days).toBe(30);
-    expect(checkoutConfig(after)).toMatchObject({ secure: LOCALES.pl.checkout.secure, paymentLocale: 'pl', showTimer: false });
+    expect(after.content.guarantee).toEqual(EMPTY_CHECKOUT.guarantee);
+    expect(checkoutConfig(after)).toMatchObject({ secure: LOCALES.pl.checkout.secure, paymentLocale: 'pl', showExit: false });
     const spanish = await f.live();
-    expect(spanish.content.guarantee.days).toBe(30);
-    expect(checkoutConfig(spanish)).toMatchObject({ secure: LOCALES.es.checkout.secure, paymentLocale: 'es', showTimer: false });
+    expect(spanish.content.guarantee).toEqual(EMPTY_CHECKOUT.guarantee);
+    expect(checkoutConfig(spanish)).toMatchObject({ secure: LOCALES.es.checkout.secure, paymentLocale: 'es', showExit: false });
   });
 
   it('publishes the checkout of an offer without a landing for its stores in every language', async () => {
     const f = await fixture('en', ['en', 'lt']);
     await f.open('lt', 'parduotuve');
-    await f.save(normalizeCheckout({ ...content, checkout: { showTrust: false } }, 'en'));
-    expect(checkoutConfig(await f.live('parduotuve'))).toMatchObject({ pay: LOCALES.lt.checkout.pay, showTrust: true });
+    await f.save(normalizeCheckout({ ...content, checkout: { showExit: false } }, 'en'));
+    expect(checkoutConfig(await f.live('parduotuve'))).toMatchObject({ pay: LOCALES.lt.checkout.pay, showExit: true });
     // The checkout is the offer's: one publication reaches every store.
     await f.publish();
     expect(await f.store()).toMatchObject({ language: 'en' });
     const view = await f.live('parduotuve');
     expect(view).toMatchObject({ home: 'checkout', store: { language: 'lt' } });
-    expect(checkoutConfig(view)).toMatchObject({ secure: LOCALES.lt.checkout.secure, pay: LOCALES.lt.checkout.pay, paymentLocale: 'lt', showTrust: false });
-    expect(checkoutConfig(await f.live())).toMatchObject({ secure: LOCALES.en.checkout.secure, pay: LOCALES.en.checkout.pay, paymentLocale: 'en', showTrust: false });
+    expect(checkoutConfig(view)).toMatchObject({ secure: LOCALES.lt.checkout.secure, pay: LOCALES.lt.checkout.pay, paymentLocale: 'lt', showExit: false });
+    expect(checkoutConfig(await f.live())).toMatchObject({ secure: LOCALES.en.checkout.secure, pay: LOCALES.en.checkout.pay, paymentLocale: 'en', showExit: false });
   });
 });
 
@@ -227,12 +227,15 @@ describe('a store is born in its language', () => {
     const live = await t.query(api.storefront.getCheckout, { subdomain: 'tienda' });
     expect(live.store.language).toBe(code);
     const locale = LOCALES[code];
-    expect(checkoutConfig(live)).toMatchObject({ title: locale.checkout.title, pay: locale.checkout.pay, exitTitle: locale.checkout.exitTitle, noticeAge: locale.notice.noticeAge, paymentLocale: stripeLanguage(code) });
+    expect(checkoutConfig(live)).toMatchObject({ ...locale.checkout, noticeAge: locale.notice.noticeAge, paymentLocale: stripeLanguage(code) });
     expect(backPopupConfig(live)).toMatchObject({ modalTitle: locale.backPopup.modalTitle, finalDiscountText: locale.finalDiscount });
     expect(postLabels(live.content, live.store.language)).toMatchObject({ paidTitle: locale.post.paidTitle, supportTitle: locale.post.supportTitle });
     expect(live.content.activity.noticeRegion).toBe(locale.meta.noticeRegion.code);
     expect(normalizeCheckout(live.content, live.store.language).postPurchaseBenefits.title).toBe(locale.sections.postPurchaseBenefits.title);
-    const { html, subject } = deliveryEmail({ ...order, presentation: { postLabels: live.content.postLabels ?? {}, language: live.store.language } });
+    const { html, subject, text } = deliveryEmail({ ...order, presentation: { postLabels: live.content.postLabels ?? {}, language: live.store.language, statementDescriptor: 'TEST SHOP' } });
+    for (const label of [locale.checkout.lifetimeGuarantee, locale.checkout.refundHelp, locale.checkout.statementLabel]) {
+      expect(text).toContain(label);
+    }
     expect(html).toContain(`<html lang="${code}">`);
     expect(html).toContain(locale.post.paidTitle.replace(/'/g, '&#39;'));
     expect(subject).toBe(locale.post.emailSubject.replace('{tienda}', 'Tienda'));

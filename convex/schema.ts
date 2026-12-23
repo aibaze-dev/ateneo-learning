@@ -1,6 +1,6 @@
 import { browsers, deviceTypes, operatingSystems } from '../shared/platform.js';
 import { POST_OPTION_FIELDS, POPUP_OPTION_FIELDS } from '../shared/purchase-copy.js';
-import { CHECKOUT_BOOST_COLORS, CHECKOUT_BOOST_FLAGS, CHECKOUT_BOOST_NUMBERS, CHECKOUT_FLAGS } from '../shared/checkout-copy.js';
+import { CHECKOUT_VERSION, CHECKOUT_FIXED, CHECKOUT_BOOST_NUMBERS, CHECKOUT_FLAGS } from '../shared/checkout-copy.js';
 import { ATTRIBUTION_FIELDS } from '../shared/attribution.js';
 import { CART_STEPS, POST_STEPS, POST_HELP_STEP } from '../shared/email-calendar.js';
 import { PAYMENT_LOCALES, STORE_LANGUAGE_CODES } from '../shared/languages.js';
@@ -60,10 +60,11 @@ export const paymentLocale = v.union(...PAYMENT_LOCALES.map(code => v.literal(co
 // content, and the guarantee and the brand they show. The fixed texts of those pages are not
 // saved: they follow the language of each market.
 export const checkoutContent = v.object({
+  version: v.optional(v.literal(CHECKOUT_VERSION)),
   checkout: v.optional(v.object({
-    ...Object.fromEntries(Object.keys({ ...CHECKOUT_FLAGS, ...CHECKOUT_BOOST_FLAGS }).map(key => [key, v.optional(v.boolean())])),
+    ...Object.fromEntries(Object.keys({ ...CHECKOUT_FLAGS, ...CHECKOUT_FIXED }).map(key => [key, v.optional(v.boolean())])),
     ...Object.fromEntries(Object.keys(CHECKOUT_BOOST_NUMBERS).map(key => [key, v.optional(v.number())])),
-    ...Object.fromEntries(Object.keys(CHECKOUT_BOOST_COLORS).map(key => [key, v.optional(v.string())])),
+    urgencyColor: v.optional(v.string()),
   })),
   postOptions: optionalFlags(POST_OPTION_FIELDS),
   popupOptions: optionalFlags(POPUP_OPTION_FIELDS),
@@ -77,8 +78,8 @@ export const checkoutContent = v.object({
     enabled: v.boolean(), title: v.string(), url: v.string(),
     format: v.optional(v.union(v.literal('auto'), v.literal('reel'), v.literal('landscape'))),
   })),
-  guarantee: v.optional(v.object({ enabled: v.optional(v.boolean()), text: v.string(), days: v.optional(v.number()) })),
-  footer: v.optional(v.object({ brandName: v.string(), termsUrl: v.string(), privacyUrl: v.string() })),
+  guarantee: v.optional(v.object({ mode: v.optional(v.literal('lifetime')), enabled: v.optional(v.boolean()), text: v.string(), days: v.optional(v.number()) })),
+  footer: v.optional(v.object({ brandName: v.string(), termsUrl: v.string(), privacyUrl: v.string(), refundUrl: v.optional(v.string()), statementDescriptor: v.optional(v.string()) })),
 });
 
 // What a store charges for one product of its offer, in the base currency (minor unit, cents

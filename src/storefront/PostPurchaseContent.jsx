@@ -1,3 +1,4 @@
+import { LegalLinks } from './CheckoutFooter.jsx';
 import { postLabels, purchaseText, spamNotice, supportChatCopy } from '../../shared/purchase-copy.js';
 import { Link } from 'react-router-dom';
 import { PageSkeleton } from '@/components/Field.jsx';
@@ -32,7 +33,9 @@ export function PurchaseLanding({ presentation = {}, storeName = '', eyebrow, ti
     </main>
     <footer {...edit('checkoutLegal')} className="purchase-footer"><div className="purchase-container purchase-slim">
       <p>© {new Date().getFullYear()} {presentation.brandName || storeName}. {labels.rights}</p>
-      {(presentation.termsUrl || presentation.privacyUrl) && <nav aria-label={labels.legal}>{presentation.termsUrl && <a onClick={event => { if (preview) event.preventDefault(); }} href={presentation.termsUrl} target="_blank" rel="noreferrer">{labels.terms}</a>}{presentation.privacyUrl && <a onClick={event => { if (preview) event.preventDefault(); }} href={presentation.privacyUrl} target="_blank" rel="noreferrer">{labels.privacy}</a>}</nav>}
+      {(presentation.termsUrl || presentation.privacyUrl || presentation.refundUrl) && <nav aria-label={labels.legal}>
+        <LegalLinks presentation={presentation} preview={preview} />
+      </nav>}
     </div></footer>
   </div>;
 }

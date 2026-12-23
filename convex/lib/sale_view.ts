@@ -1,3 +1,4 @@
+import { compareAtPrice } from '../../shared/local-prices.js';
 import { storeProductCopy, storeProductCover } from '../../shared/product-copy.js';
 import { mainDiscountPrices, postPurchaseContent } from '../../shared/post-purchase.js';
 import type { Doc, QueryCtx } from './functions';
@@ -32,11 +33,6 @@ export async function buildPostPurchaseView(ctx: QueryCtx, store: Sale, content?
 async function paidSales(ctx: QueryCtx, store: Doc<'stores'>) {
   const orders = await ctx.db.query('orders').withIndex('by_store', q => q.eq('storeId', store._id)).collect();
   return orders.filter(order => order.status === 'paid' && !order.parentOrderId).length;
-}
-
-// Regular (struck-through) price of a product in this store, shown only when it is above `price`.
-export function compareAtPrice(price?: number, reference?: number) {
-  return price !== undefined && reference !== undefined && reference > price ? reference : undefined;
 }
 
 // The store's main product with its price and regular price, as its custom landing shows it.

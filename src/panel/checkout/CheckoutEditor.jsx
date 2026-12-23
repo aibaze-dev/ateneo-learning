@@ -1,3 +1,4 @@
+import { compareAtPrice } from '../../../shared/local-prices.js';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Tabs } from 'radix-ui';
@@ -17,9 +18,9 @@ import { POST_PURCHASE_PREVIEW_STAGES, discountedPrice, finalPostPurchasePercent
 import { POST_EMAIL_DESCRIPTION, POST_FINAL_DELAY, RESULT_STATES, POST_OPTION_FIELDS, POPUP_OPTION_FIELDS, postOptions, popupOptions, PURCHASE_PREVIEW_STATES, POPUP_PREVIEW_TARGETS } from '../../../shared/purchase-copy.js';
 import { CHECKOUT_FLAGS, checkoutConfig } from '../../../shared/checkout-copy.js';
 import { checkoutColorPrompt, checkoutPending, cleanCheckoutColor, normalizeCheckout, shownCheckout } from '../../../shared/checkout-content.js';
-import { isHexColor } from '../../../shared/limits.js';
+import { CHECKOUT_IDENTITY_MAX, isHexColor } from '../../../shared/limits.js';
 import { CHECKOUT_SECTIONS as SECTIONS, CHECKOUT_TABS as TABS, checkoutSectionTab } from '../../../shared/checkout-sections.js';
-import { DEFAULT_ACCENT } from '../../../shared/purchase-theme.js';
+import { DEFAULT_ACCENT, purchaseTheme } from '../../../shared/purchase-theme.js';
 import { OptionFields } from './OptionFields.jsx';
 import PopupJourney from './PopupJourney.jsx';
 import CheckoutContentFields from './CheckoutContentFields.jsx';
@@ -70,7 +71,7 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
   const errorRef = useRef(null);
   const prompt = usePromptCopy();
   // The options of the checkout with the value each one has while the seller has not set it.
-  const content = { ...form, checkout: { ...checkoutConfig({ store: { language } }), ...form.checkout } };
+  const content = { ...form, checkout: checkoutConfig({ store, content: form }) };
   const storeId = store._id;
   const dirty = JSON.stringify(form) !== saved;
   const pending = checkoutPending(checkout.draft, checkout.published);
@@ -114,16 +115,14 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
   const ownColor = isHexColor(content.purchaseStyle.accentColor) ? content.purchaseStyle.accentColor : '';
   const mainProduct = productForPreview(store.offer.mainProductId);
   const postProduct = productForPreview(store.postPurchase.productId);
-  // A regular price only shows struck through when it is above what is charged.
-  const above = (reference, price) => (reference > price ? reference : undefined);
   // The preview shows the checkout as this market's buyers will read it.
-  const previewContent = translation && language !== savedLanguage ? localizeContent(content, {
+  const previewContent = translation && language !== savedLanguage ? localizeContent(form, {
     source: savedLanguage, texts: new Map(translation.texts), media: new Map(translation.media),
-  }) : content;
+  }) : form;
   const preview = mainProduct ? {
     postPurchaseOffer: store.postPurchase.enabled && postProduct ? {
       ...postProduct, price: store.postPurchase.price,
-      compareAtPrice: above(store.postPurchase.compareAtPrice, store.postPurchase.price),
+      compareAtPrice: compareAtPrice(store.postPurchase.price, store.postPurchase.compareAtPrice),
       ...(store.postPurchase.downsellPercent ? { downsellPercent: store.postPurchase.downsellPercent, downsellPrice: discountedPrice(store.postPurchase.price, store.postPurchase.downsellPercent) } : {}),
       finalPercent: finalPostPurchasePercent(store.postPurchase), finalPrice: discountedPrice(store.postPurchase.price, finalPostPurchasePercent(store.postPurchase)),
     } : null,
@@ -133,14 +132,14 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
     content: { ...shownCheckout(previewContent, language), language },
     store: { name: previewContent.footer?.brandName || mainProduct.name, currency: BASE_CURRENCY, language },
     offer: {
-      main: { ...mainProduct, price: store.offer.price, compareAtPrice: above(store.offer.compareAtPrice, store.offer.price) },
+      main: { ...mainProduct, price: store.offer.price, compareAtPrice: compareAtPrice(store.offer.price, store.offer.compareAtPrice) },
       bonuses: store.offer.bonuses.flatMap(bonus => {
         const product = productForPreview(bonus.productId);
         return product ? [{ ...product, productId: bonus.productId, referenceValue: bonus.referenceValue }] : [];
       }),
       upsells: [...store.offer.upsells].sort((a, b) => a.displayOrder - b.displayOrder).flatMap(upsell => {
         const product = productForPreview(upsell.productId);
-        const reference = above(upsell.compareAtPrice, upsell.price);
+        const reference = compareAtPrice(upsell.price, upsell.compareAtPrice);
         return product ? [{ ...product, productId: upsell.productId, price: upsell.price, ...(reference ? { compareAtPrice: reference } : {}) }] : [];
       }),
     },
@@ -176,6 +175,7 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
     return previewTarget !== 'post-wheel' || key === 'offer' || RESULT_STATES.includes(key);
   });
   function restart() {
+    setSelections(current => ({ ...current, [storeId]: [] }));
     if (purchase?.storeId === storeId) {
       jump('checkout', showPreview);
       setActiveTab('checkout');
@@ -269,7 +269,7 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
         <OptionFields fields={Object.fromEntries(['postOnReturn', 'postOnExit', 'postDownsell', 'postEmails', 'postFinal'].map(key => [key, POPUP_OPTION_FIELDS[key]]))} value={popupOptions(content)} onChange={patch => change('popupOptions', patch)} disabled={Boolean(busy)} />
         <Link className="inline-block text-sm underline underline-offset-4" to={offerSectionPath(offer._id, OFFER_SECTIONS.downsell)}>Configurar descuento y video de la oferta principal</Link>
       </section>
-      <Section id="popupCheckout" description="Aviso cuando el mouse sale del checkout" defaultOpen>
+      <Section id="popupCheckout" description="Aviso al tocar «Volver a la oferta», volver atrás en móvil o sacar el mouse del checkout" defaultOpen>
         <OptionFields fields={{ showExit: CHECKOUT_FLAGS.showExit }} value={content.checkout} onChange={patch => change('checkout', patch)} disabled={Boolean(busy)} />
       </Section>
       <Section id="popupBack" description="Oferta con descuento y última oportunidad">
@@ -288,6 +288,10 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
           <span className="text-sm text-muted-foreground">{ownColor ? `Color propio: ${ownColor}` : 'Color por defecto'}</span>
           {ownColor && <Button type="button" variant="ghost" size="sm" disabled={Boolean(busy)} onClick={() => change('purchaseStyle', { accentColor: '' })}>Volver al color por defecto</Button>}
         </div>}</Field>
+        <Field label="Color de la franja de pago seguro" hint="Si lo dejás sin personalizar, se ajusta al color del checkout.">{ids => <div className="flex flex-wrap items-center gap-3">
+          <input {...ids} type="color" className="h-11 w-14 cursor-pointer rounded border" value={content.checkout.urgencyColor || purchaseTheme(ownColor)['--purchase-action']} disabled={Boolean(busy)} onChange={event => change('checkout', { urgencyColor: event.target.value })} />
+          {content.checkout.urgencyColor && <Button type="button" variant="ghost" size="sm" disabled={Boolean(busy)} onClick={() => change('checkout', { urgencyColor: '' })}><RotateCcw aria-hidden="true" />Usar la paleta del checkout</Button>}
+        </div>}</Field>
         <div className="space-y-2">
           <Button type="button" variant="outline" disabled={Boolean(prompt.copying)} onClick={() => prompt.copy('color', upload => checkoutColorPrompt({ upload, offerId: offer._id, offerName: offer.name }))}>
             {prompt.copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}{prompt.copying ? 'Preparando prompt…' : prompt.copied ? 'Prompt copiado' : 'Copiar prompt de color'}
@@ -297,12 +301,12 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
         </div>
       </section>
       <details id="checkoutLegal" className="editor-section"><summary><span className="editor-section-number" aria-hidden="true">{SECTIONS.checkoutLegal[0]}</span><span><strong>{SECTIONS.checkoutLegal[1]}</strong><small>Lo que ve el comprador al pagar</small></span><ChevronDown aria-hidden="true" /></summary><div className="editor-section-fields">
-        {field('footer', 'brandName', 'Marca', { maxLength: 120, hint: 'Si queda vacía, usamos el nombre del producto principal en el idioma del mercado.' })}
+        {field('footer', 'brandName', 'Marca', { maxLength: CHECKOUT_IDENTITY_MAX, hint: 'Si queda vacía, usamos el nombre del producto principal en el idioma del mercado.' })}
         {field('footer', 'privacyUrl', 'URL de privacidad', { type: 'url' })}
         {field('footer', 'termsUrl', 'URL de términos', { type: 'url' })}
-        {toggle('guarantee', 'Activar garantía')}
-        <Field label="Días de garantía">{ids => <Input {...ids} type="number" min="1" max="365" step="1" value={content.guarantee.days ?? ''} onChange={event => change('guarantee', { days: event.target.value === '' ? undefined : Number(event.target.value) })} disabled={Boolean(busy)} />}</Field>
-        {field('guarantee', 'text', 'Condiciones de garantía', { multiline: true, maxLength: 1200, hint: 'La garantía aparece cuando completás este texto.' })}
+        {field('footer', 'refundUrl', 'URL de la política de devoluciones', { type: 'url' })}
+        {field('footer', 'statementDescriptor', 'Nombre del cargo', { maxLength: CHECKOUT_IDENTITY_MAX, hint: 'Copiá el nombre que figura en el resumen de la tarjeta. Se muestra solo en el correo de entrega y no cambia la configuración de Stripe.' })}
+        <p className="text-sm leading-6 text-muted-foreground">La garantía de devolución del dinero es de por vida. Se solicita por soporte y también cubre compras anteriores.</p>
       </div></details>
     </CheckoutContentFields>,
   };
@@ -342,7 +346,7 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
               setPreviewRevision(value => value + 1);
             }}>{postStates.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</NativeSelect>}</Field>}
             {previewTarget === 'post' && postState === 'offer' && <label className="col-span-full flex min-h-11 items-center gap-3 text-sm font-medium"><Switch aria-label="Mostrar la oferta como modal" checked={postAsModal} onCheckedChange={checked => { setPostAsModal(checked); setPreviewRevision(value => value + 1); }} />Ver el modal sobre la página</label>}
-            {previewTarget === 'checkout' && <Field label="Estado del checkout">{ids => <NativeSelect {...ids} value={checkoutState} onChange={event => setCheckoutState(event.target.value)}>{Object.entries({ ready: 'Formulario listo', loadingSecure: 'Carga inicial', loading: 'Cargando medios', processing: 'Procesando pago', unavailable: 'Pagos deshabilitados', error: 'Error de confirmación', loadError: 'Error de carga', methodError: 'Error del medio', sessionError: 'Error al iniciar', changedError: 'Precio actualizado', emailError: 'Falta email', nameError: 'Falta nombre', exit: 'Popup al salir' }).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</NativeSelect>}</Field>}
+            {previewTarget === 'checkout' && <Field label="Estado del checkout">{ids => <NativeSelect {...ids} value={checkoutState} onChange={event => setCheckoutState(event.target.value)}>{Object.entries({ ready: 'Formulario listo', loadingSecure: 'Carga inicial', loading: 'Cargando medios', processing: 'Procesando pago', unavailable: 'Pagos deshabilitados', error: 'Error de confirmación', loadError: 'Error de carga', methodError: 'Error del medio', sessionError: 'Error al iniciar', changedError: 'Precio actualizado', emailError: 'Falta email', exit: 'Popup al salir' }).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</NativeSelect>}</Field>}
           </div>
           {preview ? <CheckoutFrame key={storeId} onPreviewExtras={ids => setSelections(current => ({ ...current, [storeId]: ids }))} previewRevision={previewRevision} view={preview} mode={mode} target={previewTarget} checkoutState={checkoutState} postState={postState} onPostStageChange={followPostPurchase} postAsModal={postAsModal} onSelectSection={showPreview ? undefined : openSection}
             onTargetChange={target => { setCheckoutState('ready'); setPreviewTarget(target); }}
