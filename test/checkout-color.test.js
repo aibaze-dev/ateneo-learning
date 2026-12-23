@@ -51,13 +51,13 @@ async function fixture() {
 describe('the color sent to an offer’s checkout', () => {
   it('is saved in the draft, in lower case, and taken away with an empty one', async () => {
     const f = await fixture();
-    await f.saveCheckout(content);
+    await f.saveCheckout({ ...content, checkout: { showExit: false } });
     const response = await f.sendColor({ color: '#7C3AED' });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, status: 'draft', color: PURPLE, live: false });
     expect(await f.draftColor()).toBe(PURPLE);
     // Only the color changes: the rest of the draft stays as its editor saved it, and nothing is published.
-    expect(await f.checkout()).toMatchObject({ draft: { guarantee: content.guarantee }, published: null });
+    expect(await f.checkout()).toMatchObject({ draft: { guarantee: { mode: 'lifetime' }, checkout: { showExit: false } }, published: null });
     expect(await (await f.sendColor({ color: ' #0055aa ' })).json()).toMatchObject({ ok: true, color: '#0055aa' });
     expect(await f.draftColor()).toBe('#0055aa');
     const cleared = await f.sendColor({ color: '' });
@@ -65,7 +65,7 @@ describe('the color sent to an offer’s checkout', () => {
     // Nothing is published yet, so the default color is what buyers already see.
     expect(await cleared.json()).toEqual({ ok: true, status: 'draft', color: '', live: true });
     expect(await f.draftColor()).toBe('');
-    expect((await f.checkout()).draft.guarantee).toEqual(content.guarantee);
+    expect((await f.checkout()).draft.checkout).toEqual({ showExit: false });
   });
 
   it('needs the upload token', async () => {

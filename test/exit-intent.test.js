@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { claimExitIntent, exitIntentCopy, claimSessionExit, canShowExit, leftDocument } from '../src/storefront/exit-intent.js';
+import { visitorPrices } from '../src/storefront/visitor-prices.js';
 
 const money = amount => `$${amount / 100}`;
 const view = (offer = {}, content = {}) => ({
@@ -9,29 +10,38 @@ const view = (offer = {}, content = {}) => ({
 afterEach(() => vi.unstubAllGlobals());
 
 describe('exit intent copy', () => {
-  it('only states what the offer backs: no savings, bonuses or guarantee unless configured', () => {
+  it('includes lifetime protection without promising absent savings or bonuses', () => {
     const copy = exitIntentCopy(view(), money);
-    expect(copy).toMatchObject({ emoji: '👋', title: 'Before you go', button: 'Return to checkout', closing: 'Pay securely and get instant access.' });
+    expect(copy).toMatchObject({ emoji: '👋', title: 'Before you go', button: 'Return to checkout', closing: 'Lifetime money-back guarantee' });
     expect(copy.intro).toContain('Guía de inversión');
     expect(copy.bullets).toEqual(['Get the e-book as soon as your payment is confirmed', 'One-time payment', 'Secure checkout']);
-    expect(JSON.stringify(copy)).not.toMatch(/guarantee|sav(e|ings)|bonus|\$/i);
+    expect(JSON.stringify(copy)).not.toMatch(/sav(e|ings)|bonus|\$/i);
   });
   it('uses the store language for the discount button', () => {
     expect(exitIntentCopy({ ...view(), store: { language: 'pt' } }, money).discountButton).toBe('Não, quero um desconto');
     expect(exitIntentCopy(view(), money).discountButton).toBe('No, I want a discount');
   });
 
-  it('uses the real bonuses, savings and guarantee days, within four bullets', () => {
+  it('rounds each reference like the order summary before advertising savings', () => {
+    const { money: local } = visitorPrices({ currency: 'EUR', rate: 1 });
+    const main = { name: 'Manual', price: 1390, compareAtPrice: 1399 };
+    expect(exitIntentCopy(view({ main }), local).bullets.join(' ')).not.toContain('Save');
+    const withBonus = view({ main, bonuses: [{ name: 'Guía', referenceValue: 299 }] });
+    expect(exitIntentCopy(withBonus, local).bullets).toContain(`Save ${local(200)} (13% off the regular value)`);
+  });
+
+  it('uses real bonuses and savings, ignoring legacy guarantee limits', () => {
     const full = view(
       { main: { name: 'Guía', price: 2700, compareAtPrice: 5400 }, bonuses: [{ name: 'Plantillas', referenceValue: 2700 }, { name: 'Checklist' }] },
       { guarantee: { enabled: true, text: 'Devolución total.', days: 7 } },
     );
     const copy = exitIntentCopy(full, money);
     expect(copy.bullets).toEqual(['Get the e-book as soon as your payment is confirmed', 'Get 2 free bonuses', 'Save $54 (67% off the regular value)', 'One-time payment']);
-    expect(copy.closing).toBe('Your purchase includes a 7-day guarantee.');
+    expect(copy.closing).toBe('Lifetime money-back guarantee');
     expect(copy.button).toBe('Return to checkout');
     const hidden = exitIntentCopy(view({}, { guarantee: { enabled: false, text: 'Devolución total.', days: 7 } }), money);
-    expect(hidden.closing).not.toMatch(/guarantee/i);
+    expect(hidden.closing).toBe(copy.closing);
+    expect(exitIntentCopy({ ...full, store: { language: 'es' } }, money).closing).toMatch(/de por vida/);
     expect(exitIntentCopy(view({ bonuses: [{ name: 'Plantillas' }] }), money).bullets[1]).toBe('Get Plantillas as a free bonus');
   });
 });

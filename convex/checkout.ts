@@ -6,7 +6,7 @@ import { ConvexError, v } from 'convex/values';
 import { internal } from './_generated/api';
 import { action, internalMutation, internalQuery, mutation, query, type Doc, type Id, type MutationCtx, type QueryCtx } from './lib/functions';
 import { buildDownsellOrder, buildInitialOrder, buildPostPurchaseOrder, loadProducts, saleProducts } from './lib/pricing';
-import { createEmbeddedCheckoutSession, readCheckoutCart, retryableCheckout, updateCheckoutItems, type LineItem } from './lib/stripe';
+import { createEmbeddedCheckoutSession, expireLegacyCheckout, readCheckoutCart, requiresIndividualName, retryableCheckout, updateCheckoutItems, type LineItem } from './lib/stripe';
 import { queueEmail } from './emails';
 import { schedulePostPaymentHelp, schedulePostPurchaseEmails } from './post_purchase_emails';
 import { POST_PURCHASE_PATH } from '../shared/post-purchase.js';
@@ -16,7 +16,7 @@ import { queueSaleAlert } from './discord';
 import { queuePushoverAlert } from './pushover';
 import { fail } from './lib/validation';
 import { liveSale, type Sale } from './lib/sale';
-import { buyerFields } from './lib/buyer_email';
+import { buyerFields, emailKey } from './lib/buyer_email';
 import { emailOrigin } from './lib/email_origin';
 import { BOUGHT_STATUSES, buyerOrders, hasBought } from './lib/buyer_orders';
 import { queueMetaPurchase } from './meta';
@@ -64,7 +64,7 @@ const country = v.optional(v.string());
 
 type OpenOrder = {
   upsellProductIds?: Id<'products'>[];
-  linked?: { sessionId: string; revision?: string };
+  linked?: { sessionId: string; revision?: string; restored: boolean };
   paymentLocale: NonNullable<Doc<'transactions'>['paymentLocale']>;
   orderId: Id<'orders'>; transactionId: Id<'transactions'>; subdomain: string;
   currency: string; total: number; lineItems: LineItem[];
@@ -103,7 +103,7 @@ async function reopen(ctx: MutationCtx, order: Doc<'orders'>, subdomain: string,
   // Earlier transactions sent Spanish to Stripe. Retries must replay the same parameters.
   const session = await idempotencyKey(ctx, transaction, retry);
   const linked = transaction.stripeCheckoutSessionId ? {
-    sessionId: transaction.stripeCheckoutSessionId, revision: transaction.cartRevision,
+    sessionId: transaction.stripeCheckoutSessionId, revision: transaction.cartRevision, restored: Boolean(order.returnEmailId),
   } : undefined;
   const upsellProductIds = order.returnEmailId || transaction.cartRevision
     ? order.items.filter(item => item.role === 'upsell').map(item => item.productId) : undefined;
@@ -306,13 +306,17 @@ function stripeSettings() {
   return { secretKey, site: new URL(siteUrl) };
 }
 
-async function openSession(ctx: { runMutation: (ref: any, args: any) => Promise<any> }, order: OpenOrder, route: 'subdomain' | 'path', elements = false, browser?: NonNullable<Doc<'transactions'>['metaContext']>['browser']): Promise<StartedSession> {
+async function openSession(ctx: { runMutation: (ref: any, args: any) => Promise<any> }, order: OpenOrder, route: 'subdomain' | 'path', elements = false, browser?: NonNullable<Doc<'transactions'>['metaContext']>['browser'], emailOnly = false): Promise<StartedSession> {
   const { secretKey, site } = stripeSettings();
   if (order.linked) {
     const { sessionId, revision } = order.linked;
     const { currency, total, upsellProductIds } = order;
     const session = await readCheckoutCart(secretKey, { sessionId, revision, currency, total });
     if (!session?.client_secret || session.client_reference_id !== order.orderId) fail('No se pudo recuperar esta compra.');
+    if (emailOnly && order.linked.restored && requiresIndividualName(session)) {
+      if (session.payment_status !== 'unpaid' || !await expireLegacyCheckout(secretKey, sessionId)) fail('No se pudo recuperar esta compra.');
+      throw new ConvexError({ code: 'return_attempt_ended' });
+    }
     return { orderId: order.orderId, sessionId, clientSecret: session.client_secret, expiresAt: order.expiresAt * 1000, total, currency, upsellProductIds };
   }
   // The return address is built on the server from SITE_URL, never from a browser value.
@@ -320,7 +324,8 @@ async function openSession(ctx: { runMutation: (ref: any, args: any) => Promise<
   const session = await createEmbeddedCheckoutSession(secretKey, {
     elements,
     locale: order.paymentLocale,
-    collectContact: !order.customerEmail,
+    // Older clients still call updateIndividualName. Only the new main form opts out.
+    collectName: !emailOnly && !order.customerEmail,
     customerEmail: elements ? order.customerEmail : undefined,
     orderId: order.orderId,
     idempotencyKey: order.idempotencyKey,
@@ -344,7 +349,7 @@ async function openSession(ctx: { runMutation: (ref: any, args: any) => Promise<
 }
 
 export const start = action({
-  args: { subdomain: v.string(), upsellProductIds: v.array(v.id('products')), attemptId, via, downsell, finalDownsell, origin, quizToken, landingBriefId, returnToken, retry, attribution, ...platform, country, currency, meta, elements: v.optional(v.boolean()) },
+  args: { subdomain: v.string(), upsellProductIds: v.array(v.id('products')), attemptId, via, downsell, finalDownsell, origin, quizToken, landingBriefId, returnToken, retry, attribution, ...platform, country, currency, meta, elements: v.optional(v.boolean()), emailOnly: v.optional(v.boolean()) },
   handler: async (ctx, args): Promise<StartedSession> => {
     stripeSettings();
     const order: OpenOrder = await ctx.runMutation(internal.checkout.createOrder, {
@@ -352,7 +357,7 @@ export const start = action({
       // Best effort: not knowing where the buyer is never blocks a sale.
       ip: normalizeIp(await clientIp(ctx).catch(() => null)) ?? undefined,
     });
-    return await openSession(ctx, order, args.via, args.elements, args.meta);
+    return await openSession(ctx, order, args.via, args.elements, args.meta, Boolean(args.elements && args.emailOnly && !args.downsell));
   },
 });
 
@@ -387,7 +392,7 @@ export const redirectCart = internalQuery({
 // Read-only, including on repeated clicks. Never fall back to starting an order.
 export const resumeRedirect = action({
   args: redirectArgs,
-  handler: async (ctx, args): Promise<(StartedSession & { intentId: string; revision?: string; buyer?: Doc<'orders'>['buyer'] }) | null> => {
+  handler: async (ctx, args): Promise<(StartedSession & { intentId: string; requireName: boolean; revision?: string; buyer?: Doc<'orders'>['buyer'] }) | null> => {
     const key = process.env.STRIPE_SECRET_KEY;
     if (!key || !args.proof) return null;
     const read = () => ctx.runQuery(internal.checkout.redirectCart, args);
@@ -475,7 +480,8 @@ export const startPostPurchase = action({
     const order: OpenOrder = await ctx.runMutation(internal.checkout.createPostPurchaseOrder, {
       parentSessionId: args.parentSessionId, ...platformFields(args), attemptId: args.attemptId, downsell: args.downsell, finalDownsell: args.finalDownsell, fromEmail: args.fromEmail, retry: args.retry,
     });
-    return await openSession(ctx, order, args.via, args.elements, args.meta);
+    // The post-purchase form only asks for a missing email, never a name.
+    return await openSession(ctx, order, args.via, args.elements, args.meta, true);
   },
 });
 
@@ -506,35 +512,49 @@ export const recordPaymentActivity = mutation({
   },
 });
 
+function knownName(order: Doc<'orders'> | null, email: string) {
+  return email && emailKey(order?.buyer?.email) === emailKey(email) ? order?.buyer?.name ?? '' : '';
+}
+
 // What the visitor typed in the checkout before paying, kept on the still-pending order so an
 // abandoned checkout keeps its contact. Only the browser that holds the session id can write it,
 // and only while the order is pending: once paid, Stripe's own details replace it.
 export const saveBuyerDraft = mutation({
-  args: { sessionId: v.string(), email: v.string(), name: v.string() },
+  args: { sessionId: v.string(), email: v.string(), name: v.optional(v.string()) },
   handler: async (ctx, args): Promise<null> => {
     if (!sessionPattern.test(args.sessionId)) return null;
     const email = args.email.trim();
-    const name = args.name.trim().replace(/\s+/g, ' ');
-    if (email.length > EMAIL_MAX || !EMAIL_PATTERN.test(email) || name.length > NAME_MAX) return null;
+    const enteredName = args.name?.trim().replace(/\s+/g, ' ') ?? '';
+    if (email.length > EMAIL_MAX || !EMAIL_PATTERN.test(email) || enteredName.length > NAME_MAX) return null;
     const transaction = await ctx.db.query('transactions').withIndex('by_session', q => q.eq('stripeCheckoutSessionId', args.sessionId)).first();
     if (!transaction || transaction.status !== 'pending') return null;
     const order = await ctx.db.get(transaction.orderId);
     if (!order || order.status !== 'pending') return null;
+    const name = enteredName || knownName(order, email);
     if (order.buyer?.email === email && order.buyer?.name === name) return null;
     await ctx.db.patch(order._id, buyerFields({ email, name }));
     return null;
   },
 });
 
-// The checkout watches its own session: once Stripe reports it expired (or a delayed payment
-// failed) it can no longer be paid, and the buyer is offered a new one. Only that is revealed.
+// The session id reveals expiry only. A browser resuming a shared cart can
+// also verify its own selection, even when two sets of extras cost the same.
 export const sessionStatus = query({
-  args: { sessionId: v.string() },
-  handler: async (ctx, { sessionId }): Promise<'open' | 'ended' | null> => {
+  args: { sessionId: v.string(), cart: v.optional(v.object({ attemptId, upsellProductIds: extrasArgs.upsellProductIds })) },
+  handler: async (ctx, { sessionId, cart }): Promise<'open' | 'ended' | 'changed' | 'settled' | null> => {
     if (!sessionPattern.test(sessionId)) return null;
     const transaction = await ctx.db.query('transactions').withIndex('by_session', q => q.eq('stripeCheckoutSessionId', sessionId)).first();
     if (!transaction) return null;
-    return transaction.status === 'expired' || transaction.status === 'failed' ? 'ended' : 'open';
+    if (transaction.status === 'expired' || transaction.status === 'failed') return 'ended';
+    if (cart) {
+      const order = await ctx.db.get(transaction.orderId);
+      if (!order?.returnEmailId || order.attemptId !== cart.attemptId) return null;
+      if (transaction.status !== 'pending') return 'settled';
+      const selected = new Set(cart.upsellProductIds);
+      const saved = order.items.filter(item => item.role === 'upsell');
+      if (transaction.pendingCart || saved.length !== selected.size || saved.some(item => !selected.has(item.productId))) return 'changed';
+    }
+    return 'open';
   },
 });
 
@@ -640,9 +660,19 @@ async function applyPayment(ctx: MutationCtx, transaction: Doc<'transactions'>, 
     ...(refundedAmount ? { refundedAmount } : {}),
     ...(reviewReason ? { charged, reviewReason } : {}),
   });
-  // Post-purchase sessions do not ask for a name again: it is taken from the parent order.
+  // Never transfer a draft or quiz name to a different payment email.
   const parent = (!event.name || !event.email) && order?.parentOrderId ? await ctx.db.get(order.parentOrderId) : null;
-  await ctx.db.patch(transaction.orderId, buyerFields({ email: event.email || parent?.buyer?.email || '', name: event.name || parent?.buyer?.name || '' }));
+  const email = event.email || parent?.buyer?.email || '';
+  let name = event.name?.trim() || knownName(order, email) || knownName(parent, email);
+  if (!name && email && order?.quizSessionId) {
+    // The webhook can beat the first debounced draft save.
+    const quiz = await ctx.db.get(order.quizSessionId);
+    const contact = quiz?.contact;
+    if (typeof contact?.email === 'string' && emailKey(contact.email) === emailKey(email) && typeof contact.name === 'string') {
+      name = contact.name.trim().slice(0, NAME_MAX);
+    }
+  }
+  await ctx.db.patch(transaction.orderId, buyerFields({ email, name }));
   // Links go to the buyer only when paid; a held charge alerts the admins instead.
   if (status !== 'refunded') await queueEmail(ctx, transaction._id);
   if (!reviewReason) await classifySale(ctx, transaction._id);

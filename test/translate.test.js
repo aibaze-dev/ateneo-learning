@@ -57,7 +57,7 @@ describe('a store in another language', () => {
   it('shows the checkout and the downsell pop-up translated, and the texts nobody rewrote in its own language', async () => {
     const VIDEO = 'https://cdn.example.com/oferta.mp4', TERMS = 'https://example.com/terminos';
     const f = await fixture({ downsell: { enabled: true, percent: 20 } });
-    await publish(f, { ...written, checkout: { showTimer: false }, postPurchaseVideo: { enabled: true, title: 'Mirá cómo funciona', url: VIDEO }, footer: { brandName: 'Finanzas claras', termsUrl: TERMS, privacyUrl: '' } });
+    await publish(f, { ...written, checkout: { showExit: false }, postPurchaseVideo: { enabled: true, title: 'Mirá cómo funciona', url: VIDEO }, footer: { brandName: 'Finanzas claras', termsUrl: TERMS, privacyUrl: '' } });
     const pt = await open(f, 'pt');
     // No translated main product yet. The market is not public.
     expect(await checkout(f, 'tienda-pt')).toBeNull();
@@ -69,7 +69,7 @@ describe('a store in another language', () => {
     const calls = mockTranslator();
     expect(await translate(f)).toEqual({ translated: before.texts + 2, kept: 0 });
     // Only what the seller wrote reaches the translator. The fixed texts of the purchase pages are
-    // not in it, and neither are the guarantee, told with its days, or the downsell pop-up.
+    // not in it, and neither are the fixed lifetime guarantee, or the downsell pop-up.
     expect(sent(calls).map(item => item.text).sort()).toEqual([
       'Qué vas a aprender', 'Una guía práctica', 'Presupuesto', 'Ahorro', 'Sin planillas',
       'Mirá cómo funciona', 'Finanzas claras',
@@ -93,7 +93,7 @@ describe('a store in another language', () => {
     const preview = await f.admin.query(api.offer_checkout.preview, { offerId: f.offerId, storeId: pt });
     expect(new Map(preview.texts).get(sourceKey('Presupuesto'))).toBe('PT Presupuesto');
 
-    expect(checkoutConfig(view)).toMatchObject({ pay: LOCALES.pt.checkout.pay, upsellTitle: LOCALES.pt.checkout.upsellTitle, secure: LOCALES.pt.checkout.secure, title: LOCALES.pt.checkout.title, paymentLocale: 'pt', showTimer: false });
+    expect(checkoutConfig(view)).toMatchObject({ pay: LOCALES.pt.checkout.pay, upsellTitle: LOCALES.pt.checkout.upsellTitle, secure: LOCALES.pt.checkout.secure, title: LOCALES.pt.checkout.title, paymentLocale: 'pt', showExit: false });
     const popup = backPopupConfig(view);
     expect(popup).toEqual(defaultTexts('backPopup', 'pt'));
     expect(purchaseText(popup, 'finalDiscountText', { porcentaje: 20, porcentajeFinal: 30, producto: 'Guía' })).not.toContain('{porcentaje');

@@ -391,7 +391,7 @@ it('translates only the checkout fields when publishing the checkout', async () 
   await f.admin.mutation(api.products.setTexts, { id: f.main, language: 'pt', name: 'Livro', description: 'Livro digital' });
   const calls = mockTranslator();
   await f.admin.mutation(api.offer_checkout.saveDraft, { offerId, content: {
-    ...content, checkout: { showTimer: false },
+    ...content, checkout: { showExit: false },
     postPurchaseBenefits: { enabled: true, title: 'Beneficio especial', subtitle: '', items: [] },
   } });
   await expect(f.admin.mutation(api.offer_checkout.publish, { offerId })).rejects.toThrow('sin traducir');
@@ -400,7 +400,7 @@ it('translates only the checkout fields when publishing the checkout', async () 
   // The live checkout this draft replaces is not asked for.
   expect(sentTexts(calls)).not.toContain(TITLE);
   await f.admin.mutation(api.offer_checkout.publish, { offerId });
-  expect((await checkout(f, 'tienda-pt')).content.checkout.showTimer).toBe(false);
+  expect((await checkout(f, 'tienda-pt')).content.checkout.showExit).toBe(false);
   expect((await checkout(f, 'tienda-pt')).content.postPurchaseBenefits.title).toBe('PT Beneficio especial');
 });
 

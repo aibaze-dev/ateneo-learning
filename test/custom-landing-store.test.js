@@ -267,18 +267,18 @@ describe('one address, the custom landing of each language ahead of the quiz', (
 
   it('leaves the checkout as buyers see it when it is published', async () => {
     const f = await fixture();
-    const saveCheckout = text => f.admin.mutation(api.offer_checkout.saveDraft, { offerId: f.offerId, content: { ...content, guarantee: { ...content.guarantee, text } } });
+    const saveCheckout = text => f.admin.mutation(api.offer_checkout.saveDraft, { offerId: f.offerId, content: { ...content, footer: { brandName: '', privacyUrl: '', termsUrl: '', statementDescriptor: text } } });
     await saveCheckout('Publicada');
     await f.admin.mutation(api.offer_checkout.publish, { offerId: f.offerId });
     const published = async () => (await f.admin.query(api.offer_checkout.get, { offerId: f.offerId })).published;
     const before = await published();
-    expect(before).toMatchObject({ guarantee: { text: 'Publicada' } });
+    expect(before).toMatchObject({ footer: { statementDescriptor: 'Publicada' } });
     // A change saved in Checkout and not published there.
     await saveCheckout('Sin publicar');
     await saveCustom(f);
     await publishCustom(f);
     expect(await published()).toEqual(before);
-    expect((await f.t.query(api.storefront.getCheckout, { subdomain: 'guide' })).content.guarantee.text).toBe('Publicada');
+    expect((await f.t.query(api.storefront.getCheckout, { subdomain: 'guide' })).content.footer.statementDescriptor).toBe('Publicada');
   });
 });
 

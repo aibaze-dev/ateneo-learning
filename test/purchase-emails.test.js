@@ -43,6 +43,10 @@ describe('purchase emails through Resend', () => {
       expect(body.html).toContain(`https://files.example.com/${url}`);
       expect(body.text).toContain(`https://files.example.com/${url}`);
     }
+    for (const output of [body.html, body.text]) {
+      expect(output).toContain('Lifetime money-back guarantee');
+      expect(output).toContain('To request a refund');
+    }
     expect(body.html).toContain('&lt;b&gt;Ana&lt;/b&gt;');
     expect(body.html).not.toContain('<b>Ana</b>');
     expect((await admin.query(api.orders.list, {}))[0].email).toEqual({ status: 'sent', error: '' });

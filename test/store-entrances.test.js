@@ -25,7 +25,7 @@ const saveQuiz = (f, quiz = createQuizTemplate('Guía'), storeId = f.storeId) =>
 const publishQuiz = (f, storeId = f.storeId) => f.admin.mutation(api.quizzes.publish, { storeId });
 const checkoutView = f => f.t.query(api.storefront.getCheckout, { subdomain: 'guide' });
 // A text of the saved checkout that its view carries, to tell which version is live.
-const withMark = text => ({ ...content, guarantee: { ...content.guarantee, text } });
+const withMark = text => ({ ...content, footer: { brandName: '', privacyUrl: '', termsUrl: '', statementDescriptor: text } });
 // The checkout belongs to the offer: it is saved and published there, apart from the quiz.
 const saveCheckout = (f, value) => f.admin.mutation(api.offer_checkout.saveDraft, { offerId: f.offerId, content: value });
 const publishCheckout = (f, as = f.admin) => as.mutation(api.offer_checkout.publish, { offerId: f.offerId });
@@ -62,12 +62,12 @@ describe('a store that sells only through its quiz', () => {
     await saveQuiz(f);
     await saveCheckout(f, withMark('Primera'));
     await publishQuiz(f);
-    expect((await checkoutView(f)).content.guarantee.text).toBe('');
+    expect((await checkoutView(f)).content.footer.statementDescriptor).toBe('');
     await publishCheckout(f);
     await saveCheckout(f, withMark('Segunda'));
-    expect((await checkoutView(f)).content.guarantee.text).toBe('Primera');
+    expect((await checkoutView(f)).content.footer.statementDescriptor).toBe('Primera');
     await publishQuiz(f);
-    expect((await checkoutView(f)).content.guarantee.text).toBe('Primera');
+    expect((await checkoutView(f)).content.footer.statementDescriptor).toBe('Primera');
   });
 
   it('publishes the checkout on its own, for admins only', async () => {
@@ -78,9 +78,9 @@ describe('a store that sells only through its quiz', () => {
     await expect(publishCheckout(f, f.t)).rejects.toThrow();
     const other = await signedIn(f.t, 'buyer@example.com');
     await expect(publishCheckout(f, other)).rejects.toThrow();
-    expect((await checkoutView(f)).content.guarantee.text).not.toBe('Nueva');
+    expect((await checkoutView(f)).content.footer.statementDescriptor).not.toBe('Nueva');
     await publishCheckout(f);
-    expect((await checkoutView(f)).content.guarantee.text).toBe('Nueva');
+    expect((await checkoutView(f)).content.footer.statementDescriptor).toBe('Nueva');
     // The quiz keeps the address.
     expect((await checkoutView(f)).home).toBe('quiz');
   });
@@ -89,11 +89,11 @@ describe('a store that sells only through its quiz', () => {
     const f = await fixture();
     await saveQuiz(f);
     await publishQuiz(f);
-    const live = { ...content, guarantee: { ...content.guarantee, text: 'En vivo' } };
+    const live = withMark('En vivo');
     await f.t.run(ctx => ctx.db.patch(f.offerId, { purchasePublished: live, purchaseDraft: undefined }));
     await publishQuiz(f);
     await publishCheckout(f);
-    expect((await savedOffer(f)).purchasePublished.guarantee.text).toBe('En vivo');
+    expect((await savedOffer(f)).purchasePublished.footer.statementDescriptor).toBe('En vivo');
   });
 
   it('shows the saved checkout translated in a store of another language, with its fixed texts in that language', async () => {
@@ -161,9 +161,9 @@ describe('a store that sells only through its checkout', () => {
     const f = await fixture({ subdomain: 'guide' });
     await saveCheckout(f, withMark('Mi marca'));
     await f.admin.mutation(api.stores.setDirectCheckout, { id: f.storeId, enabled: true });
-    expect((await checkoutView(f)).content.guarantee.text).toBe('');
+    expect((await checkoutView(f)).content.footer.statementDescriptor).toBe('');
     await publishCheckout(f);
-    expect(await checkoutView(f)).toMatchObject({ home: 'checkout', content: { guarantee: { text: 'Mi marca' } } });
+    expect(await checkoutView(f)).toMatchObject({ home: 'checkout', content: { footer: { statementDescriptor: 'Mi marca' } } });
     await f.admin.mutation(api.stores.setStatus, { id: f.storeId, status: 'draft' });
     expect((await f.admin.query(api.stores.get, { id: f.storeId })).directCheckout).toBe(true);
     expect(await checkoutView(f)).toBeNull();

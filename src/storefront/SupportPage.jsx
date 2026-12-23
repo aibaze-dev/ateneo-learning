@@ -1,3 +1,4 @@
+import { checkoutDefaults } from '../../shared/checkout-copy.js';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery } from 'convex/react';
@@ -71,6 +72,7 @@ export function SupportView({ data, thread = null, initialEmail = '', onSend, on
   // the fixed ones (supportChatCopy). Only the messages people write stay as written.
   const language = data ? data.presentation.language || 'en' : browserLanguage();
   const fixed = supportChatCopy(language);
+  const policy = checkoutDefaults(language);
   useStoreDocument({ language, title: data ? `${labels.supportPageTitle} · ${data.presentation.brandName || data.storeName}` : undefined });
 
   if (data === undefined) return <main className="mx-auto max-w-2xl px-5 py-10 sm:px-6"><PageSkeleton label={storefrontCopy(language).loading} /></main>;
@@ -110,6 +112,7 @@ export function SupportView({ data, thread = null, initialEmail = '', onSend, on
       <span className="support-hero-icon" aria-hidden="true"><LifeBuoy /></span>
       <h1>{labels.supportPageTitle}</h1>
       {labels.supportPageText && <p>{labels.supportPageText}</p>}
+      <p><strong>{policy.lifetimeGuarantee}</strong> · {policy.refundHelp}</p>
     </div>
   </header>;
 

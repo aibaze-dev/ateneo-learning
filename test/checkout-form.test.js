@@ -9,9 +9,15 @@ import { buyerAmount } from '../shared/currencies.js';
 const buyer = { name: ' Ana   Pérez ', email: ' ana@example.com ' };
 const checkout = () => ({ currency: 'ars', total: { total: { minorUnitsAmount: 1699000 } }, updateIndividualName: vi.fn(async function () { return { type: 'success', session: this }; }), confirm: vi.fn().mockResolvedValue({ type: 'success' }) });
 describe('Checkout confirmation', () => {
-  it('passes contact details to Stripe and confirms only after the name is accepted', async () => {
+  it.each([{ email: buyer.email }, buyer])('confirms a main session with just an email, even when a quiz supplied a name', async contact => {
     const stripe = checkout();
-    expect(await confirmCheckout(stripe, buyer, { total: 1699000, currency: 'ARS' })).toEqual({ type: 'success' });
+    expect(await confirmCheckout(stripe, contact, { total: 1699000, currency: 'ARS' })).toEqual({ type: 'success' });
+    expect(stripe.updateIndividualName).not.toHaveBeenCalled();
+    expect(stripe.confirm).toHaveBeenCalledWith({ email: 'ana@example.com' });
+  });
+  it('confirms a legacy session only after the name is accepted', async () => {
+    const stripe = checkout();
+    expect(await confirmCheckout(stripe, buyer, { total: 1699000, currency: 'ARS', requireName: true })).toEqual({ type: 'success' });
     expect(stripe.updateIndividualName).toHaveBeenCalledWith('Ana Pérez');
     expect(stripe.confirm).toHaveBeenCalledWith({ email: 'ana@example.com' });
   });
@@ -39,15 +45,15 @@ describe('Checkout confirmation', () => {
   it('checks the latest session again after Stripe accepts the name', async () => {
     const stripe = checkout();
     stripe.updateIndividualName.mockResolvedValueOnce({ type: 'success', session: { ...stripe, currency: 'usd' } });
-    expect((await confirmCheckout(stripe, buyer, { total: 1699000, currency: 'ARS' })).error.message).toBe(CHECKOUT_DEFAULTS.changedError);
+    expect((await confirmCheckout(stripe, buyer, { total: 1699000, currency: 'ARS', requireName: true })).error.message).toBe(CHECKOUT_DEFAULTS.changedError);
     expect(stripe.confirm).not.toHaveBeenCalled();
   });
   it('preserves Stripe validation errors and never confirms invalid personal details', async () => {
     const stripe = checkout();
     stripe.updateIndividualName.mockResolvedValue({ type: 'error', error: { message: 'Nombre inválido' } });
-    expect((await confirmCheckout(stripe, buyer, { total: 1699000, currency: 'ARS' })).error.message).toBe('Nombre inválido');
+    expect((await confirmCheckout(stripe, buyer, { total: 1699000, currency: 'ARS', requireName: true })).error.message).toBe('Nombre inválido');
     expect(stripe.confirm).not.toHaveBeenCalled();
-    expect((await confirmCheckout(checkout(), { ...buyer, name: '  ' }, { total: 1699000, currency: 'ARS' })).type).toBe('error');
+    expect((await confirmCheckout(checkout(), { ...buyer, name: '  ' }, { total: 1699000, currency: 'ARS', requireName: true })).type).toBe('error');
   });
   it('confirms a post-purchase session with the email Stripe already has, or asks for it', async () => {
     const known = { ...checkout(), email: 'ana@example.com' };
@@ -55,15 +61,17 @@ describe('Checkout confirmation', () => {
     expect(known.confirm).toHaveBeenCalledWith(undefined);
     expect(known.updateIndividualName).not.toHaveBeenCalled();
 
-    const unknown = { ...checkout(), email: null };
-    expect((await confirmCheckout(unknown, null, { total: 1699000, currency: 'ARS' })).type).toBe('error');
-    expect(unknown.confirm).not.toHaveBeenCalled();
-    await confirmCheckout(unknown, null, { total: 1699000, currency: 'ARS' }, ' ana@example.com ');
-    expect(unknown.confirm).toHaveBeenCalledWith({ email: 'ana@example.com' });
+    for (const email of [null, '']) {
+      const unknown = { ...checkout(), email };
+      expect((await confirmCheckout(unknown, null, { total: 1699000, currency: 'ARS' })).type).toBe('error');
+      expect(unknown.confirm).not.toHaveBeenCalled();
+      await confirmCheckout(unknown, null, { total: 1699000, currency: 'ARS' }, ' ana@example.com ');
+      expect(unknown.confirm).toHaveBeenCalledWith({ email: 'ana@example.com' });
+    }
   });
-  it('asks only for name and email, never a phone number', async () => {
+  it.each([' ', 'invalid@email', 'a'.repeat(EMAIL_MAX) + '@email.com'])('rejects invalid email addresses', async email => {
     const stripe = checkout();
-    expect((await confirmCheckout(stripe, { ...buyer, email: ' ' }, { total: 1699000, currency: 'ARS' })).type).toBe('error');
+    expect((await confirmCheckout(stripe, { email }, { total: 1699000, currency: 'ARS' })).type).toBe('error');
     expect(stripe.updateIndividualName).not.toHaveBeenCalled();
     expect(stripe.confirm).not.toHaveBeenCalled();
   });
@@ -89,14 +97,14 @@ describe('fixed checkout copy', () => {
     const view = { content: normalizeCheckout({ checkout: { upsellTitle: 'Extras', notifications: false } }) };
     expect(checkoutConfig(view)).toMatchObject({ upsellTitle: CHECKOUT_DEFAULTS.upsellTitle, notifications: false });
     // The checkout document keeps options only: a text sent with them is dropped.
-    expect(normalizeCheckout({ checkout: { summaryTitle: 'Tu pedido', showTimer: false } }).checkout).toEqual({ showTimer: false });
+    expect(normalizeCheckout({ checkout: { summaryTitle: 'Tu pedido', showExit: false } }).checkout).toEqual({ showExit: false });
     expect(checkoutText({ pay: 'Comprar por {importe}' }, 'pay', { importe: '$19 {importe}' })).toBe('Comprar por $19 {importe}');
   });
   it('uses configurable validation messages without allowing an altered price to be confirmed', async () => {
     const stripe = checkout();
     const copy = { ...CHECKOUT_DEFAULTS, changedError: 'Revisá el nuevo importe', emailError: 'Falta tu email', nameError: 'Falta tu nombre' };
     expect((await confirmCheckout(stripe, buyer, { total: 1, currency: 'ARS' }, '', copy)).error.message).toBe(copy.changedError);
-    expect((await confirmCheckout(stripe, { ...buyer, name: '' }, { total: 1699000, currency: 'ARS' }, '', copy)).error.message).toBe(copy.nameError);
+    expect((await confirmCheckout(stripe, { ...buyer, name: '' }, { total: 1699000, currency: 'ARS', requireName: true }, '', copy)).error.message).toBe(copy.nameError);
     expect((await confirmCheckout(stripe, { ...buyer, email: '' }, { total: 1699000, currency: 'ARS' }, '', copy)).error.message).toBe(copy.emailError);
     expect(stripe.confirm).not.toHaveBeenCalled();
   });

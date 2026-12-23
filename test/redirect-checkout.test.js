@@ -13,7 +13,7 @@ async function redirected(kind = 'main') {
   if (parent) await sendWebhook(t, paidSession(parent.sessionId, parent.total));
   const original = parent
     ? await t.action(api.checkout.startPostPurchase, { parentSessionId: parent.sessionId, attemptId, via: 'path', elements: true })
-    : await startCheckout(t, { attemptId, elements: true, downsell: kind === 'downsell', upsellProductIds: kind === 'main' ? [ids.upsellA] : [] });
+    : await startCheckout(t, { attemptId, elements: true, emailOnly: kind === 'main', downsell: kind === 'downsell', upsellProductIds: kind === 'main' ? [ids.upsellA] : [] });
   const { sessionId, orderId, clientSecret, expiresAt, total } = original;
   const args = { sessionId, subdomain: 'inversion', proof: parent ? parent.sessionId : attemptId };
   const check = (changes = {}) => t.action(api.checkout.resumeRedirect, { ...args, ...changes });
@@ -22,6 +22,7 @@ async function redirected(kind = 'main') {
     id: sessionId, client_secret: clientSecret, client_reference_id: orderId, mode: 'payment', ui_mode: 'elements',
     status: 'open', payment_status: 'unpaid', amount_total: total, currency: 'usd', metadata: { orderId },
     expires_at: expiresAt / 1000, payment_intent: intent,
+    name_collection: { individual: { enabled: kind === 'downsell', optional: false } },
   };
   const get = vi.fn(async () => Response.json(session));
   vi.stubGlobal('fetch', get);
@@ -40,7 +41,7 @@ it.each(['main', 'downsell', 'post'])('only resumes the existing %s session, eve
   expect(get).not.toHaveBeenCalled();
   const before = await rows(t, 'orders');
   const [one, two] = await Promise.all([check(), check()]);
-  expect(one).toMatchObject({ ...original, intentId: intent.id });
+  expect(one).toMatchObject({ ...original, intentId: intent.id, requireName: kind === 'downsell' });
   expect(two).toEqual(one);
   if (kind === 'main') expect(one.buyer.name).toBe('Ana');
   expect(get).toHaveBeenCalledTimes(2);

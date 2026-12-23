@@ -25,7 +25,7 @@ export default function PopupPreview({ view, target, checkoutState, onTargetChan
     });
   }
   return <div ref={checkout}>
-    <CheckoutView view={view} preview onPreviewPay={onPreviewPay} onPreviewExtras={onPreviewExtras} previewState={exit ? 'ready' : checkoutState} />
+    <CheckoutView view={view} preview onPreviewExit={() => onTargetChange('popup-exit-checkout')} onPreviewPay={onPreviewPay} onPreviewExtras={onPreviewExtras} previewState={exit ? 'ready' : checkoutState} />
     {(exit || (discount && view.downsell)) && <ExitIntentPreview view={view} discount={discount} onDismiss={dismiss}
       onDiscount={() => onTargetChange('popup-back-checkout')} onOffer={() => onTargetChange('popup-back-page')} />}
     {discount && !view.downsell && <p className="fixed inset-x-0 top-0 z-50 bg-card p-6">Activá el descuento del producto principal para ver esta oferta.</p>}

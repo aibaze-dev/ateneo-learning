@@ -43,6 +43,25 @@ describe('stripe webhook and delivery', () => {
     expect((await sendWebhook(t, event)).status).toBe(200);
   });
 
+  it.each([
+    ['buyer@example.com', 'Ana'],
+    ['other@example.com', ''],
+  ])('uses a known name only for its own payment email %s', async (email, name) => {
+    const { t } = await campaign();
+    mockStripe();
+    const { sessionId, total } = await t.action(api.checkout.start, {
+      subdomain: 'inversion', upsellProductIds: [], attemptId: crypto.randomUUID(), via: 'path', elements: true, emailOnly: true,
+    });
+    await t.mutation(api.checkout.saveBuyerDraft, { sessionId, email: 'Buyer@example.com', name: 'Ana' });
+    await t.mutation(api.checkout.saveBuyerDraft, { sessionId, email: 'buyer@example.com' });
+    const event = paidSession(sessionId, total, { customer_details: { email } });
+    await sendWebhook(t, event);
+    await sendWebhook(t, event);
+    expect(await rows(t, 'orders')).toMatchObject([{ buyer: { email, name }, status: 'paid' }]);
+    expect(await rows(t, 'webhookEvents')).toHaveLength(1);
+    expect((await t.query(api.storefront.getDelivery, { sessionId })).deliveries).toHaveLength(2);
+  });
+
   it('shows links only after a verified payment and applies a repeated event once', async () => {
     const { t, admin } = await campaign();
     mockStripe();

@@ -160,6 +160,7 @@ describe('the pasted HTML contract', () => {
     // No reference page, no translation and no report on the offer.
     expect(prompt).not.toContain('LANDING DE REFERENCIA');
     expect(prompt).not.toContain(BIBLIA.trim().slice(0, 200));
+    expect(prompt).toContain('la devolución del dinero se puede solicitar de por vida por soporte');
     expect(prompt).not.toMatch(/traduc|idioma|no coinciden/i);
     // Without images in the store, no images section.
     const bare = customLandingPrompt({ upload, storeId: 'store123' });

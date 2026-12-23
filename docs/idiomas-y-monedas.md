@@ -27,6 +27,8 @@ Al abrir un mercado en otro idioma, se traducen con Claude:
 
 Los botones, avisos, instrucciones y errores de `/checkout`, `/oferta`, `/post-purchase` y los pop-ups de compra no se traducen ni se editan: salen del catálogo del idioma de cada mercado (`shared/locales`). Stripe sigue ese idioma o usa inglés cuando no lo admite.
 
+La devolución del dinero de por vida se comunica en el idioma del mercado, también para compras antiguas. Revisá los textos propios de cada landing, quiz y política enlazada para retirar plazos anteriores. El nombre del cargo se conserva literalmente y solo debe completarse si coincide con el que muestra el banco. El resumen muestra la moneda y el total de la compra. El botón principal se traduce sin el precio. El editor usa la moneda base para simular el pago.
+
 En **Oferta → Checkout** elegí un mercado para la vista previa. «Publicar checkout» aplica el checkout a todos los mercados; antes traduce lo que falte, y no publica si a algún mercado le queda un texto sin traducir. La opción de abrir el checkout sin landing ni quiz se decide en el inicio de cada mercado.
 
 No se traducen:

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement, StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { translateButton } from './translate-button.js';
 import { getFunctionName } from 'convex/server';
@@ -14,7 +14,7 @@ const capture = vi.hoisted(() => vi.fn());
 vi.mock('../src/lib/sentry-client.js', () => ({ createSender: () => capture }));
 const start = vi.fn();
 const resume = vi.fn();
-let delivery;
+let delivery, rates, cartStatus;
 const update = vi.fn();
 const recordPaymentActivity = vi.fn(async () => {});
 const save = vi.fn(async () => {});
@@ -22,7 +22,9 @@ const session = total => ({ currency: 'usd', total: { total: { minorUnitsAmount:
 let checkout, loadFailure, elementFailure, changePayment;
 vi.mock('convex/react', () => ({
   useAction: ref => ({ 'checkout:start': start, 'checkout:updateExtras': update, 'checkout:resumeRedirect': resume })[getFunctionName(ref)],
-  useMutation: ref => getFunctionName(ref) === 'checkout:recordPaymentActivity' ? recordPaymentActivity : save, useQuery: ref => getFunctionName(ref) === 'storefront:getDelivery' ? delivery : undefined,
+  useMutation: ref => getFunctionName(ref) === 'checkout:recordPaymentActivity' ? recordPaymentActivity : save, useQuery: ref => ({
+    'storefront:getDelivery': delivery, 'fx:rates': rates, 'checkout:sessionStatus': cartStatus,
+  })[getFunctionName(ref)],
   useConvexAuth: () => ({ isAuthenticated: false, isLoading: false }),
   useConvexConnectionState: () => ({ isWebSocketConnected: false }),
 }));
@@ -44,6 +46,7 @@ window.history.replaceState({}, '', '/l/fixture/checkout');
 const { startBuyerMonitoring, reportBuyerError } = await import('../src/lib/sentry.js');
 startBuyerMonitoring();
 const { CheckoutView, ThankYou } = await import('../src/storefront/CheckoutPages.jsx');
+const { VisitorRatesProvider } = await import('../src/storefront/visitor-prices.js');
 const { SessionPayment } = await import('../src/storefront/CheckoutPayment.jsx');
 vi.unstubAllEnvs();
 const view = {
@@ -71,7 +74,9 @@ let now = Date.now();
 beforeEach(() => {
   capture.mockClear();
   recordPaymentActivity.mockClear();
-  delivery = undefined;
+  save.mockClear();
+  delivery = rates = undefined;
+  cartStatus = 'open';
   resume.mockReset();
   sessionStorage.removeItem(storageKeys.redirectProof(first.sessionId));
   vi.useFakeTimers();
@@ -109,12 +114,21 @@ async function open(currentView = view) {
   await act(async () => vi.advanceTimersByTimeAsync(300));
 }
 
+async function openDownsell() {
+  await act(async () => root.render(createElement(SessionPayment, {
+    ...first, totalLabel: '$27', askContact: true, initialBuyer: { name: 'Ana', email: 'ana@example.com' },
+  })));
+}
+
 it('can pay the main offer without extras or a cart refresh', async () => {
   await open({ ...view, offer: { ...view.offer, upsells: [] } });
   expect(find(extra)).toBeNull();
   expect(find(pay).disabled).toBe(false);
   await click(pay);
   expect(start).toHaveBeenCalledOnce();
+  expect(start.mock.calls[0][0].emailOnly).toBe(true);
+  expect(find('input[name=name]')).toBeNull();
+  expect(checkout.updateIndividualName).not.toHaveBeenCalled();
   expect(checkout.runServerUpdate).not.toHaveBeenCalled();
   expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith({ email: 'ana@example.com' });
   expect(sessionStorage.getItem(storageKeys.redirectProof(first.sessionId))).toBe(start.mock.calls[0][0].attemptId);
@@ -126,7 +140,7 @@ async function returnPage() {
 }
 
 function prepareReturn() {
-  const retry = { ...first, intentId: 'pi_1', expiresAt: Date.now() + 120000, buyer: { name: 'Ana', email: 'ana@example.com' } };
+  const retry = { ...first, requireName: false, intentId: 'pi_1', expiresAt: Date.now() + 120000, buyer: { name: 'Ana', email: 'ana@example.com' } };
   delivery = { status: 'pending', subdomain: 'fixture', presentation: { language: 'es' }, metaPixelIds: [],
     currency: first.currency, total: first.total, items: [{ name: 'Guía', price: first.total, role: 'main' }] };
   sessionStorage.setItem(storageKeys.redirectProof(first.sessionId), 'attempt');
@@ -141,6 +155,7 @@ it('resumes only on explicit submit, rechecks and confirms once on double submit
   expect(resume).toHaveBeenCalledExactlyOnceWith({ sessionId: first.sessionId, subdomain: 'fixture', proof: 'attempt' });
   expect(checkout.confirm).not.toHaveBeenCalled();
   expect(find('input[name=email]').value).toBe('ana@example.com');
+  expect(find('input[name=name]')).toBeNull();
   expect(find('h1').textContent).toContain('Tu pago no se completó');
   expect(document.body.textContent).not.toContain('Total pagado');
   await act(async () => { submit(); submit(); });
@@ -226,6 +241,20 @@ it.each([
   expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith(askContact ? { email: buyer.email } : undefined);
 });
 
+it('asks for the missing post-purchase email without requesting a name', async () => {
+  checkout.email = '';
+  await act(async () => root.render(createElement(SessionPayment, { ...first, totalLabel: '$27' })));
+  expect(find('input[name=name]')).toBeNull();
+  const input = find('input[name=email]');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'new@example.com');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await click(pay);
+  expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith({ email: 'new@example.com' });
+  expect(checkout.updateIndividualName).not.toHaveBeenCalled();
+});
+
 it('keeps the same card field, serializes rapid changes and blocks submit until the final total', async () => {
   await open();
   const field = find('#stripe-field');
@@ -234,9 +263,9 @@ it('keeps the same card field, serializes rapid changes and blocks submit until 
   const remove = Promise.withResolvers();
   update.mockReturnValueOnce(add.promise).mockReturnValueOnce(remove.promise);
   await click(extra);
-  expect(find(pay).textContent).toContain('36.00');
+  expect(find('.checkout-summary-toggle').textContent).toContain('36.00');
   await click(extra);
-  expect(find(pay).textContent).toContain('27.00');
+  expect(find('.checkout-summary-toggle').textContent).toContain('27.00');
   expect(update).toHaveBeenCalledOnce();
   expect(find(pay).disabled).toBe(true);
   await act(async () => { submit(); add.resolve({ total: 3600, currency: 'USD' }); });
@@ -385,7 +414,10 @@ it('opens a returned cart with the selected extras and shares the pending attemp
   };
   await tab('one', 1);
   expect(find(extra).getAttribute('aria-pressed')).toBe('true');
-  expect(find('input[name="name"]').value).toBe('Ana');
+  expect(find('input[name="name"]')).toBeNull();
+  expect(find('input[name="email"]').value).toBe(buyer.email);
+  await act(async () => vi.advanceTimersByTimeAsync(801));
+  expect(save).toHaveBeenCalledWith({ sessionId: first.sessionId, ...buyer });
   expect(document.body.textContent).toContain('Esta promoción terminó.');
   const firstCall = start.mock.calls[0][0];
   expect(firstCall).toMatchObject({ returnToken: cartReturn.token, upsellProductIds: ['extra'] });
@@ -450,8 +482,8 @@ it('tracks each submit separately and skips validation and declines', async () =
   expect(event.tags.payment_attempt).toBeTruthy();
   expect(retry.tags.payment_attempt).not.toBe(event.tags.payment_attempt);
   expect(retry.fingerprint).toEqual(event.fingerprint);
-  expect(event.breadcrumbs.slice(-6).map(item => item.message)).toEqual([
-    'payment.submit', 'payment.refresh_meta', 'payment.prepare', 'payment.update_name', 'payment.confirm', 'error.stripe-confirm',
+  expect(event.breadcrumbs.slice(-5).map(item => item.message)).toEqual([
+    'payment.submit', 'payment.refresh_meta', 'payment.prepare', 'payment.confirm', 'error.stripe-confirm',
   ]);
   expect(event.fingerprint).not.toContain(first.orderId);
   expect(second.fingerprint).not.toEqual(event.fingerprint);
@@ -546,7 +578,7 @@ it('snapshots only a known method at submit and groups connection failures acros
 });
 
 it('distinguishes a rejected name update from a thrown confirmation in test mode', async () => {
-  await open();
+  await openDownsell();
   checkout.livemode = false;
   const failure = Object.assign(new TypeError('ana@example.com'), { type: 'api_connection_error' });
   failure.stack = 'TypeError: private\n at fn (' + location.origin + '/assets/main.js:5:7)';
@@ -581,17 +613,17 @@ it('keeps the message when Stripe returns no classification', async () => {
 
 it('captures unexplained payment failures and message-only responses, but skips local validation', async () => {
   await open();
-  const name = find('input[name=name]');
+  const email = find('input[name=email]');
   await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(name, '  ');
-    name.dispatchEvent(new Event('input', { bubbles: true }));
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(email, '');
+    email.dispatchEvent(new Event('input', { bubbles: true }));
     submit();
   });
   expect(checkout.confirm).not.toHaveBeenCalled();
   expect(capture).not.toHaveBeenCalled();
   await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(name, 'Ana');
-    name.dispatchEvent(new Event('input', { bubbles: true }));
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(email, 'ana@example.com');
+    email.dispatchEvent(new Event('input', { bubbles: true }));
   });
   for (const error of [
     { code: 'paymentFailed', paymentFailed: { declineCode: null }, request_id: 'req_demo', message: 'Cannot process' },
@@ -626,7 +658,7 @@ it.each(['returned_error', 'thrown'])('links a React commit failure while displa
   await act(async () => vi.advanceTimersByTimeAsync(300));
   await click(pay);
   // Fail the actual commit that inserts the error alert, after Stripe settles.
-  const insert = vi.spyOn(find('form'), 'insertBefore').mockImplementationOnce(() => {
+  const insert = vi.spyOn(find('.checkout-payment-card'), 'insertBefore').mockImplementationOnce(() => {
     throw new DOMException("Failed to execute 'insertBefore' on 'Node'", 'NotFoundError');
   });
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -672,7 +704,7 @@ it('keeps a late failure separate from a new payment even on the same page', asy
   expect(late.tags.payment_attempt).not.toBe(second.tags.payment_attempt);
   expect(render.tags).toMatchObject({ order_id: orderId, payment_attempt: second.tags.payment_attempt, payment_step: 'confirm' });
   expect(render.breadcrumbs.slice(-2).map(item => item.message)).toEqual(['payment.confirm', 'error.render']);
-  expect(late.breadcrumbs.slice(-3).map(item => item.message)).toEqual(['payment.update_name', 'payment.confirm', 'error.stripe-confirm']);
+  expect(late.breadcrumbs.slice(-3).map(item => item.message)).toEqual(['payment.prepare', 'payment.confirm', 'error.stripe-confirm']);
 });
 
 it.each(['stripe-load', 'stripe-element', 'stripe-total'])('reports %s once when payment is blocked before submit', async cause => {
@@ -687,7 +719,7 @@ it.each(['stripe-load', 'stripe-element', 'stripe-total'])('reports %s once when
 });
 
 it('reports a changed amount after updating the name and prevents confirmation', async () => {
-  await open();
+  await openDownsell();
   checkout.updateIndividualName.mockResolvedValueOnce({ type: 'success', session: session(1) });
   await click(pay);
   expect(checkout.confirm).not.toHaveBeenCalled();
@@ -739,14 +771,15 @@ it('keeps the form mounted when a translator replaces the payment label before a
   expect(checkout.confirm).toHaveBeenCalledTimes(2);
 });
 
-it('keeps a translated payment label in sync when extras change the total', async () => {
+it('preserves a translated payment label when extras change the summary total', async () => {
   await open();
   const button = find(pay);
   const added = Promise.withResolvers();
   update.mockReturnValueOnce(added.promise);
   translateButton(button);
   await click(extra);
-  expect(button.textContent).toContain('36.00');
+  expect(button.textContent).toBe('Translated label');
+  expect(find('.checkout-summary-toggle').textContent).toContain('36.00');
   expect(button.disabled).toBe(true);
   await act(async () => { added.resolve({ total: 3600, currency: 'USD' }); });
   expect(find(pay)).toBe(button);
@@ -764,8 +797,8 @@ it('adds and removes an extra after a translator replaces the action text', asyn
     await click(extra);
     expect(find(extra)).toBe(button);
     expect(button.getAttribute('aria-pressed')).toBe(String(selected));
-    expect(button.textContent).toBe(selected ? copy.added : copy.add);
-    expect(find(pay).textContent).toContain(selected ? '36.00' : '27.00');
+    expect(button.textContent).toBe(selected ? copy.removeExtra : copy.add);
+    expect(find('.checkout-summary-toggle').textContent).toContain(selected ? '36.00' : '27.00');
     expect(find('#stripe-field')).toBe(field);
   }
   expect(checkout.confirm).not.toHaveBeenCalled();
@@ -773,16 +806,13 @@ it('adds and removes an extra after a translator replaces the action text', asyn
 
 it('observes native validation once per tap even for contact fields outside the form', async () => {
   await open();
-  for (const [field, expected] of [['name', 'name'], ['email', 'contact']]) {
-    const input = find('input[name=' + field + ']');
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '');
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    await click(pay);
-    expect(recordPaymentActivity.mock.calls.at(-1)[0]).toEqual({ sessionId: first.sessionId, id: expect.any(String), kind: expected });
-  }
-  expect(recordPaymentActivity).toHaveBeenCalledTimes(2);
+  const input = find('input[name=email]');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await click(pay);
+  expect(recordPaymentActivity).toHaveBeenCalledExactlyOnceWith({ sessionId: first.sessionId, id: expect.any(String), kind: 'email' });
   expect(checkout.confirm).not.toHaveBeenCalled();
   expect(capture).not.toHaveBeenCalled();
 });
@@ -805,7 +835,7 @@ it('updates the same observation on validation and never sends private values or
 });
 
 it('does not block Stripe or convert a failed name update into a confirmation attempt', async () => {
-  await open();
+  await openDownsell();
   checkout.updateIndividualName.mockRejectedValueOnce(new Error('offline'));
   await click(pay);
   expect(recordPaymentActivity.mock.calls.map(([arg]) => arg.kind)).toEqual(['interrupted']);
@@ -824,4 +854,200 @@ it('records an incomplete Payment Element without reading its fields or blocking
   await click(pay);
   expect(checkout.confirm).toHaveBeenCalledTimes(2);
   expect(recordPaymentActivity.mock.calls.at(-1)[0].kind).toBe('confirm');
+});
+
+it('changes the promise for a delayed payment, retaining the updated total and email', async () => {
+  await open();
+  const copy = checkoutConfig(view);
+  expect(find(pay).textContent).toBe(copy.accessPay);
+  expect(find(pay + ' .lucide-lock-keyhole-open')).toBeTruthy();
+  await act(async () => changePayment({ value: { type: 'oxxo' } }));
+  await click(extra);
+  expect(find(pay).textContent).toBe(copy.deferredPay);
+  expect(find('.checkout-summary-toggle').textContent).toContain('36.00');
+  expect(find('form').textContent).toContain(copy.confirmedAccess);
+  await act(async () => changePayment({ value: { type: 'apple_pay' } }));
+  expect(find(pay).textContent).toBe(copy.accessPay);
+  expect(find('form').textContent).not.toContain(copy.confirmedAccess);
+  await click(pay);
+  expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith({ email: 'ana@example.com' });
+});
+
+it.each([true, false])('respects the exit setting (%s) when returning to the offer', async enabled => {
+  const current = { ...view, home: 'custom', subdomain: 'back-' + enabled, content: shownCheckout({ checkout: { showExit: enabled } }, 'es') };
+  await act(async () => root.render(createElement(MemoryRouter, { initialEntries: ['/checkout'] },
+    createElement(Routes, null,
+      createElement(Route, { path: '/checkout', element: createElement(CheckoutView, { view: current, via: 'path' }) }),
+      createElement(Route, { path: '/', element: createElement('p', { id: 'landing' }, 'Landing') })))));
+  await act(async () => vi.advanceTimersByTimeAsync(300));
+  await click('.checkout-back');
+  if (enabled) {
+    expect(find('[role=dialog]').textContent).toContain('Espera un segundo.');
+    expect(find('#landing')).toBeNull();
+    await click('[role=dialog] button[data-variant=link]');
+    await act(async () => vi.advanceTimersByTimeAsync(100));
+  }
+  expect(find('#landing')).toBeTruthy();
+  expect(checkout.confirm).not.toHaveBeenCalled();
+});
+
+it('can retry loading the payment field without another order or losing the contact', async () => {
+  elementFailure = new Error('offline');
+  await open();
+  expect(find(pay).disabled).toBe(true);
+  elementFailure = null;
+  await retry();
+  expect(find(pay).disabled).toBe(false);
+  expect(find('input[name=email]').value).toBe('ana@example.com');
+  expect(start).toHaveBeenCalledOnce();
+});
+
+it('keeps queued extras locked through a card load failure and retries with the final cart', async () => {
+  elementFailure = new Error('offline');
+  await open();
+  const adding = Promise.withResolvers();
+  const removing = Promise.withResolvers();
+  update.mockReturnValueOnce(adding.promise).mockReturnValueOnce(removing.promise);
+  await click(extra);
+  await click(extra);
+  elementFailure = null;
+  await retry();
+  expect(find(pay).disabled).toBe(true);
+  await click(pay);
+  expect(checkout.confirm).not.toHaveBeenCalled();
+  await act(async () => adding.resolve({ total: 3600, currency: 'USD' }));
+  await retry();
+  expect(find(pay).disabled).toBe(true);
+  expect(update.mock.calls.map(([args]) => args.upsellProductIds)).toEqual([['extra'], []]);
+  await act(async () => removing.resolve({ total: 2700, currency: 'USD' }));
+  await retry();
+  expect(find(pay).disabled).toBe(false);
+  expect(find('.checkout-summary-toggle').textContent).toContain('27.00');
+  expect(checkout.total.total.minorUnitsAmount).toBe(2700);
+  expect(start).toHaveBeenCalledOnce();
+  expect(update).toHaveBeenCalledTimes(2);
+});
+
+it('remounts the payment element with the last saved extras without replaying them', async () => {
+  elementFailure = new Error('offline');
+  await open();
+  await click(extra);
+  elementFailure = null;
+  await retry();
+  expect(update).toHaveBeenCalledOnce();
+  expect(find(pay).disabled).toBe(false);
+  expect(checkout.total.total.minorUnitsAmount).toBe(3600);
+});
+
+it('checks the amount on submit without an individual name update', async () => {
+  await open();
+  checkout.total = session(1).total;
+  await click(pay);
+  expect(checkout.updateIndividualName).not.toHaveBeenCalled();
+  expect(checkout.confirm).not.toHaveBeenCalled();
+  expect(find('form').textContent).toContain(checkoutConfig(view).changedError);
+});
+
+it.each([['other@example.com', ''], ['Ａna@example.com', 'Ana']])('retains the hidden quiz name only for the same email key (%s)', async (address, name) => {
+  await open();
+  const email = find('input[name=email]');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(email, address);
+    email.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => vi.advanceTimersByTimeAsync(801));
+  expect(save).toHaveBeenCalledWith({ sessionId: first.sessionId, email: address, name });
+});
+
+it('leaves the cart and the in-flight confirmation alone at 00:00 and only renews at the real expiry', async () => {
+  start.mockResolvedValueOnce({ ...first, expiresAt: Date.now() + 960000 });
+  await open();
+  expect(find('[role=timer]').textContent).toBe('14:59');
+  await click(extra);
+  await act(async () => vi.advanceTimersByTimeAsync(898000));
+  expect(find('[role=timer]').textContent).toBe('00:01');
+  const field = find('#stripe-field');
+  const confirmation = Promise.withResolvers();
+  checkout.confirm.mockReturnValueOnce(confirmation.promise);
+  await click(pay);
+  await act(async () => vi.advanceTimersByTimeAsync(1000));
+  expect(find('[role=timer]').textContent).toBe('00:00');
+  expect(find('#stripe-field')).toBe(field);
+  expect(find(extra).getAttribute('aria-pressed')).toBe('true');
+  expect(find(pay).disabled).toBe(true);
+  expect(start).toHaveBeenCalledOnce();
+  expect(update).toHaveBeenCalledOnce();
+  expect(checkout.confirm).toHaveBeenCalledOnce();
+  await act(async () => confirmation.resolve({ type: 'error', error: { code: 'card_declined' } }));
+  expect(find('.checkout-summary-toggle').textContent).toContain('36.00');
+  await act(async () => vi.advanceTimersByTimeAsync(1000));
+  expect(find(pay).textContent).toBe(checkoutConfig(view).renew);
+  await click(pay);
+  await act(async () => vi.advanceTimersByTimeAsync(300));
+  expect(start.mock.calls[1][0].attemptId).not.toBe(start.mock.calls[0][0].attemptId);
+  expect(start.mock.calls[1][0].upsellProductIds).toEqual(['extra']);
+  expect(find('input[name=email]').value).toBe('ana@example.com');
+  expect(find('[role=timer]').textContent).toBe('00:00');
+});
+
+it('disables a recovered checkout edited in another tab even for an equal total', async () => {
+  const cartReturn = { token: crypto.randomUUID(), view: { upsellProductIds: [] } };
+  cartStatus = 'changed';
+  const render = () => act(async () => root.render(createElement(MemoryRouter, null, createElement(CheckoutView, {
+    view, via: 'path', cartReturn, initialBuyer: { email: 'buyer@example.com' },
+  }))));
+  await render();
+  await act(async () => vi.advanceTimersByTimeAsync(300));
+  await act(async () => { await vi.waitFor(() => expect(start).toHaveBeenCalledOnce()); });
+  expect(find(pay).disabled).toBe(true);
+  await act(async () => { submit(); });
+  expect(checkout.confirm).not.toHaveBeenCalled();
+  update.mockResolvedValueOnce({ total: 2700, currency: 'USD' });
+  await retry();
+  expect(update.mock.calls[0][0].upsellProductIds).toEqual([]);
+  expect(find(pay).disabled).toBe(true);
+  // Simulate the Convex subscription receiving the matching cart.
+  cartStatus = 'open';
+  await render();
+  expect(find(pay).disabled).toBe(false);
+});
+
+it('charges the Spanish total after individual, joint and removal actions with just one update per action', async () => {
+  sessionStorage.setItem(storageKeys.visitorCountry, 'ES');
+  rates = { base: 'USD', fetchedAt: Date.now(), rates: { EUR: 0.9 } };
+  const offer = {
+    main: { productId: 'book', name: 'VRF', price: 1500 }, bonuses: [],
+    upsells: [
+      { productId: 'a', name: 'Manual', price: 900 },
+      { productId: 'b', name: 'Errores', price: 700 },
+      { productId: 'c', name: 'Inverter', price: 1000 },
+    ],
+  };
+  const eur = amount => ({ ...session(amount), currency: 'eur' });
+  Object.assign(checkout, eur(1300));
+  checkout.runServerUpdate.mockImplementation(async callback => {
+    const result = await callback();
+    Object.assign(checkout, eur(result.total));
+    return { type: 'success', session: eur(result.total) };
+  });
+  start.mockResolvedValueOnce({ ...first, currency: 'EUR', total: 1300 });
+  await act(async () => root.render(createElement(MemoryRouter, null, createElement(VisitorRatesProvider, null,
+    createElement(CheckoutView, { view: { ...view, offer }, via: 'path', initialBuyer: { email: 'ana@example.com' } })))));
+  await act(async () => vi.advanceTimersByTimeAsync(300));
+  expect(start.mock.calls[0][0]).toMatchObject({ currency: 'EUR', upsellProductIds: [] });
+  expect(find('.checkout-summary-toggle').textContent).toMatch(/13\s*€/);
+  const items = document.querySelectorAll(extra);
+  const all = find('.checkout-bundle');
+  for (const [button, total, ids] of [[items[1], 19, ['b']], [all, 36, ['a', 'b', 'c']], [items[2], 27, ['a', 'b']], [all, 36, ['a', 'b', 'c']], [all, 13, []]]) {
+    update.mockResolvedValueOnce({ total: total * 100, currency: 'EUR' });
+    await act(async () => button.click());
+    expect(update.mock.calls.at(-1)[0].upsellProductIds).toEqual(ids);
+    expect(find(pay).disabled).toBe(false);
+    expect(find('.checkout-summary-toggle').textContent).toContain(total.toString());
+    expect(find(pay).textContent).toBe(checkoutConfig(view).accessPay);
+    expect(all.textContent).not.toMatch(/[€0-9]/);
+  }
+  expect(update).toHaveBeenCalledTimes(5);
+  expect(start).toHaveBeenCalledOnce();
+  sessionStorage.removeItem(storageKeys.visitorCountry);
 });

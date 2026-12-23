@@ -8,16 +8,17 @@ import { campaign, campaignEnv, repriced, attempt, start, paidSession } from './
 campaignEnv();
 
 describe('checkout configuration publication', () => {
-  it('persists all checkout options and publishes only on request', async () => {
+  it('persists compatible checkout options and publishes only on request', async () => {
     const { t, admin, offerId } = await campaign();
     const publicView = () => t.query(api.storefront.getCheckout, { subdomain: 'inversion' });
     const legacy = await publicView();
     expect(checkoutConfig(legacy)).toMatchObject({
       secure: 'Secure checkout', showActivity: true, showUrgencyBar: true, showProductHeader: true,
-      numberedSteps: false, showSpots: false, showTrustGrid: false, compactSummary: false,
+      numberedSteps: true, showSpots: false, showTrustGrid: true, compactSummary: true,
     });
     const draft = normalizeCheckout(content);
-    draft.checkout = checkoutOptions({ ...CHECKOUT_DEFAULTS, showActivity: false, showExit: false, notifications: true, showUrgencyBar: false, showProductHeader: false, showSpots: true, urgencyMinutes: 15, spotsLeft: 12, spotsMin: 4, spotsDecrease: false, urgencyColor: '#1f6feb' });
+    draft.checkout = checkoutOptions({ ...CHECKOUT_DEFAULTS, showActivity: false, showExit: false, notifications: true, showUrgencyBar: false, showProductHeader: false, showSpots: true, urgencyMinutes: 15, spotsLeft: 12, spotsMin: 4, spotsDecrease: false, urgencyColor: '#1f6feb' }, draft.version);
+    expect(draft.checkout).toEqual({ showExit: false, notifications: true, urgencyColor: '#1f6feb' });
     const save = value => admin.mutation(api.offer_checkout.saveDraft, { offerId, content: value });
     await save(draft);
     expect((await admin.query(api.offers.get, { id: offerId })).purchaseDraft.checkout).toEqual(draft.checkout);
@@ -51,9 +52,9 @@ describe('public store', () => {
     expect(JSON.stringify(view)).not.toContain('files.example.com');
     expect(JSON.stringify(view)).not.toContain('deliverables');
 
-    await admin.mutation(api.offer_checkout.saveDraft, { offerId, content: { ...content, guarantee: { enabled: true, text: 'Borrador nuevo' } } });
-    expect((await t.query(api.storefront.getCheckout, { subdomain: 'inversion' })).content.guarantee.text).toBe('7 días.');
-    expect((await admin.query(api.offer_checkout.get, { offerId })).draft.guarantee.text).toBe('Borrador nuevo');
+    await admin.mutation(api.offer_checkout.saveDraft, { offerId, content: { ...content, footer: { brandName: 'Borrador nuevo', termsUrl: '', privacyUrl: '' } } });
+    expect((await t.query(api.storefront.getCheckout, { subdomain: 'inversion' })).content.footer.brandName).toBe('');
+    expect((await admin.query(api.offer_checkout.get, { offerId })).draft.footer.brandName).toBe('Borrador nuevo');
 
     await admin.mutation(api.stores.setStatus, { id: storeId, status: 'draft' });
     expect(await t.query(api.storefront.getCheckout, { subdomain: 'inversion' })).toBeNull();
@@ -109,7 +110,19 @@ describe('checkout', () => {
     ]);
   });
 
-  it('opens an Elements session in English with the same server prices and retry protection', async () => {
+  it('opens email-only Elements sessions without locking the email or asking Stripe for a name', async () => {
+    const { t, ids } = await campaign();
+    const stripe = mockStripe();
+    const args = { subdomain: 'inversion', upsellProductIds: [ids.upsellA], attemptId: attempt(), via: 'path', elements: true, emailOnly: true };
+    const first = await t.action(api.checkout.start, args);
+    expect(await t.action(api.checkout.start, args)).toEqual(first);
+    expect(await rows(t, 'orders')).toHaveLength(1);
+    expect(stripe.requests[0].body).toMatchObject({ ui_mode: 'elements', 'line_items[1][price_data][unit_amount]': '900' });
+    expect(stripe.requests[0].body['name_collection[individual][enabled]']).toBeUndefined();
+    expect(stripe.requests[0].body.customer_email).toBeUndefined();
+  });
+
+  it('preserves the name requirement for older Elements clients', async () => {
     const { t, ids } = await campaign();
     const stripe = mockStripe();
     const args = { subdomain: 'inversion', upsellProductIds: [ids.upsellA], attemptId: attempt(), via: 'path', elements: true };

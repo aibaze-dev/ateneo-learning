@@ -1,4 +1,4 @@
-import { checkoutOptions } from './checkout-copy.js';
+import { CHECKOUT_VERSION, checkoutOptions } from './checkout-copy.js';
 import { POST_PURCHASE_CONTENT } from './post-purchase.js';
 import { tieTexts } from './locales/index.js';
 import { DEFAULT_ACCENT } from './purchase-theme.js';
@@ -10,20 +10,35 @@ import { isHexColor } from './limits.js';
 // texts of those pages are not part of it: they follow the language of each market
 // (shared/locales). The list matches `checkoutContent` in convex/schema.ts.
 export const EMPTY_CHECKOUT = {
+  version: CHECKOUT_VERSION,
   checkout: {}, postOptions: {}, popupOptions: {},
   // A hex, or empty for the default color (DEFAULT_ACCENT in purchase-theme.js).
   purchaseStyle: { accentColor: '' },
   postPurchaseBenefits: POST_PURCHASE_CONTENT.postPurchaseBenefits,
   postPurchaseVideo: POST_PURCHASE_CONTENT.postPurchaseVideo,
-  guarantee: { enabled: false, text: '' },
-  footer: { brandName: '', termsUrl: '', privacyUrl: '' },
+  guarantee: { enabled: true, mode: 'lifetime', text: '' },
+  footer: { brandName: '', termsUrl: '', privacyUrl: '', refundUrl: '', statementDescriptor: '' },
 };
+
+// Pure upgrade of one version at a time. Never consult the other document
+// (draft or published), nor restore content omitted by a market translation.
+export function upgradeCheckout(content) {
+  return {
+    ...content,
+    version: CHECKOUT_VERSION,
+    checkout: checkoutOptions(content?.checkout, content?.version),
+    guarantee: { ...EMPTY_CHECKOUT.guarantee },
+  };
+}
 
 // A saved checkout with every part the form edits. `language` is the one the editor shows it in:
 // a title nobody rewrote is shown in it, whatever language it was saved in (tieTexts).
 export function normalizeCheckout(content = {}, language) {
-  const normalized = Object.fromEntries(Object.entries(EMPTY_CHECKOUT).map(([key, defaults]) => [key, tieTexts(key, { ...defaults, ...content?.[key] }, language)]));
-  normalized.checkout = checkoutOptions(normalized.checkout);
+  const upgraded = upgradeCheckout(content);
+  const normalized = { version: upgraded.version };
+  for (const [key, defaults] of Object.entries(EMPTY_CHECKOUT)) {
+    if (key !== 'version') normalized[key] = tieTexts(key, { ...defaults, ...upgraded[key] }, language);
+  }
   normalized.postPurchaseBenefits.items = normalized.postPurchaseBenefits.items.map(item => ({ ...item }));
   return normalized;
 }
@@ -35,7 +50,7 @@ export const checkoutPending = (draft, published) => Boolean(draft) && comparabl
 // The checkout as one market shows it: the document, the color that paints its pages (its own
 // or the default) and the region its example purchase notices come from.
 export const shownCheckout = (content, language) => ({
-  ...content,
+  ...upgradeCheckout(content),
   style: { accentColor: isHexColor(content?.purchaseStyle?.accentColor) ? content.purchaseStyle.accentColor : DEFAULT_ACCENT },
   activity: { noticeRegion: NOTICE_REGION_BY_LANGUAGE[language] },
 });
@@ -47,6 +62,8 @@ export const purchasePresentation = (content, language) => ({
   brandName: content?.footer?.brandName ?? '',
   termsUrl: content?.footer?.termsUrl ?? '',
   privacyUrl: content?.footer?.privacyUrl ?? '',
+  ...(content?.footer?.refundUrl && { refundUrl: content.footer.refundUrl }),
+  ...(content?.footer?.statementDescriptor && { statementDescriptor: content.footer.statementDescriptor }),
 });
 
 // The color sent for the checkout: a six-digit hex in lower case, or '' to go back to the

@@ -1,4 +1,5 @@
 import { stripeAmount } from '../../shared/currencies.js';
+import { EMAIL_MAX, EMAIL_PATTERN } from '../../shared/limits.js';
 import { CHECKOUT_DEFAULTS } from '../../shared/checkout-copy.js';
 
 export function matchesCheckout(session, expected) {
@@ -15,22 +16,19 @@ export async function confirmCheckout(checkout, buyer, expected, email = '', cop
   if (!matchesCheckout(checkout, expected)) {
     return invalid('changed', copy.changedError);
   }
-  async function confirm(params) {
-    if (beforeConfirm && !(await beforeConfirm())) return invalid('pending', copy.confirmError);
-    onStep?.('confirm');
-    return checkout.confirm(params);
+  const contact = (buyer ? buyer.email : checkout.email || email).trim();
+  if (contact.length > EMAIL_MAX || !EMAIL_PATTERN.test(contact)) return invalid('email', copy.emailError);
+  // Downsell and legacy sessions still need a name. Never send a hidden quiz name to Stripe.
+  if (buyer && expected.requireName) {
+    const name = buyer.name?.trim().replace(/\s+/g, ' ');
+    if (!name) return invalid('name', copy.nameError);
+    onStep?.('update_name');
+    const named = await checkout.updateIndividualName(name);
+    if (named.type === 'error') return named;
+    if (!matchesCheckout(named.session, expected)) return invalid('changed', copy.changedError);
   }
-  if (!buyer) {
-    if (!checkout.email && !email.trim()) return invalid('email', copy.emailError);
-    return confirm(checkout.email ? undefined : { email: email.trim() });
-  }
-  const name = buyer.name.trim().replace(/\s+/g, ' ');
-  if (!name) return invalid('name', copy.nameError);
-  if (!buyer.email.trim()) return invalid('email', copy.emailError);
-  onStep?.('update_name');
-  const named = await checkout.updateIndividualName(name);
-  if (named.type === 'error') return named;
-  // The async name update returns Stripe's latest session, which can differ from the render.
-  if (!matchesCheckout(named.session, expected)) return invalid('changed', copy.changedError);
-  return confirm({ email: buyer.email.trim() });
+  if (beforeConfirm && !(await beforeConfirm())) return invalid('pending', copy.confirmError);
+  if (!matchesCheckout(checkout, expected)) return invalid('changed', copy.changedError);
+  onStep?.('confirm');
+  return checkout.confirm(!buyer && checkout.email ? undefined : { email: contact });
 }

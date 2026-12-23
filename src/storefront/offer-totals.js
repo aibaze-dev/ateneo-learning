@@ -1,3 +1,5 @@
+import { compareAtPrice } from '../../shared/local-prices.js';
+
 // The figures the purchase pages state about an offer, all from the store's own prices.
 
 // A product's discount badge compares its real reference and selling prices only.
@@ -6,17 +8,34 @@ export function productDiscount(price, reference) {
   return Math.min(99, Math.round((1 - price / reference) * 100));
 }
 
-export function offerTotals(offer) {
-  const bonusValue = offer.bonuses.reduce((total, bonus) => total + (bonus.referenceValue || 0), 0);
-  const reference = Math.max(offer.main.price, offer.main.compareAtPrice || 0) + bonusValue;
-  const savings = Math.max(0, reference - offer.main.price);
-  return { bonusValue, reference, savings, percent: reference ? Math.round(savings / reference * 100) : 0 };
+// Reference values are comparisons, never charges. Round each line with the same
+// conversion used for the payment, even when the combined reference exceeds Stripe's cap.
+const unchanged = amount => amount;
+
+export function priceComparison({ price, compareAtPrice: regular }, amount = unchanged) {
+  const total = amount(price);
+  const original = Number.isSafeInteger(compareAtPrice(price, regular)) ? amount(regular) : total;
+  return { total, reference: original, savings: original - total };
 }
 
-// Checkout totals: what is charged, the reference value behind it and the difference.
-// `upsells` are the extras the buyer selected.
-export function checkoutTotals(offer, upsells) {
-  const total = offer.main.price + upsells.reduce((sum, upsell) => sum + upsell.price, 0);
-  const reference = offerTotals(offer).reference + upsells.reduce((sum, upsell) => sum + Math.max(upsell.price, upsell.compareAtPrice || 0), 0);
-  return { total, reference, savings: Math.max(0, reference - total) };
+export function productTotals(products, amount = unchanged) {
+  const lines = products.map(item => priceComparison(item, amount));
+  const total = lines.reduce((sum, line) => sum + line.total, 0);
+  const savings = lines.reduce((sum, line) => sum + line.savings, 0);
+  return { total, reference: total + savings, savings };
+}
+
+export function offerTotals(offer, amount = unchanged) {
+  const bonusValue = offer.bonuses.reduce((sum, bonus) => sum + amount(bonus.referenceValue || 0), 0);
+  const main = priceComparison(offer.main, amount);
+  const reference = main.reference + bonusValue;
+  const savings = main.savings + bonusValue;
+  return { bonusValue, reference, savings, percent: productDiscount(main.total, reference) };
+}
+
+export function checkoutTotals(offer, upsells, amount = unchanged) {
+  const main = offerTotals(offer, amount);
+  const extras = productTotals(upsells, amount);
+  const total = amount(offer.main.price) + extras.total;
+  return { total, reference: main.reference + extras.reference, savings: main.savings + extras.savings };
 }

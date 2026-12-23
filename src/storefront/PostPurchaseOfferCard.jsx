@@ -1,7 +1,7 @@
 import { postLabels, postOptions, purchaseText, wheelCopy } from '../../shared/purchase-copy.js';
 import { quizCopy } from '../../shared/quiz-copy.js';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { checkoutTimeLeft } from '@/storefront/checkout-signals.js';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { useCountdown } from '@/storefront/checkout-signals.js';
 import { ArrowRight, Check, Clock3, LoaderCircle, LockKeyhole, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ErrorAlert } from '@/components/Field.jsx';
@@ -15,21 +15,8 @@ import { storefrontCopy } from '../../shared/storefront-copy.js';
 
 export const PlainTitle = props => <h2 data-slot="dialog-title" className="text-2xl font-semibold tracking-tight" {...props} />;
 function OfferTimer({ deadline, label }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    let tick;
-    function update() {
-      const time = Date.now();
-      setNow(time);
-      if (time >= deadline) clearInterval(tick);
-    }
-    tick = setInterval(update, 1000);
-    update();
-    document.addEventListener('visibilitychange', update);
-    return () => { clearInterval(tick); document.removeEventListener('visibilitychange', update); };
-  }, [deadline]);
   return <div className="post-offer-timer" role="timer" aria-label={label} aria-live="off">
-    <Clock3 aria-hidden="true" />{checkoutTimeLeft(deadline, now)}
+    <Clock3 aria-hidden="true" />{useCountdown(deadline)}
   </div>;
 }
 export const PlainDescription = ({ className = '', ...props }) => <p data-slot="dialog-description" className={`leading-7 text-muted-foreground ${className}`} {...props} />;

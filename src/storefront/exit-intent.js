@@ -7,9 +7,8 @@ import { session, storageKeys } from './storage.js';
 // nothing here states a price, discount, guarantee or deadline the store did not set.
 
 export function exitIntentCopy(view, money) {
-  const { offer, content } = view;
-  const { reference, savings } = offerTotals(offer);
-  const guarantee = content.guarantee?.enabled !== false && Boolean(content.guarantee?.text);
+  const { offer } = view;
+  const { percent, savings } = offerTotals(offer, money.amount);
   const copy = checkoutConfig(view);
   const t = (key, values) => checkoutText(copy, key, values);
   return {
@@ -18,12 +17,12 @@ export function exitIntentCopy(view, money) {
       offer.bonuses.length === 1 && t('exitOneBonus', { bono: offer.bonuses[0].name }),
       offer.bonuses.length > 1 && t('exitBonuses', { cantidad: offer.bonuses.length }),
       // The same figure the checkout shows: the difference of the two prices as they are written.
-      savings > 0 && t('exitSavings', { importe: money.minus?.(reference, offer.main.price) ?? money(savings), porcentaje: Math.round(savings / reference * 100) }),
+      percent > 0 && t('exitSavings', { importe: (money.format ?? money)(savings), porcentaje: percent }),
       copy.exitSinglePayment, copy.exitSecure,
     ].filter(Boolean).slice(0, 4),
-    button: copy.exitButton,
+    button: copy.exitButton, back: copy.back,
     discountButton: storefrontCopy(view.store?.language).discountButton,
-    closing: !guarantee ? copy.exitClosing : content.guarantee.days ? t('exitGuaranteeDays', { dias: content.guarantee.days }) : copy.exitGuarantee,
+    closing: copy.lifetimeGuarantee,
   };
 }
 

@@ -41,7 +41,8 @@ export function visitorPrices(local) {
       return buyerAmount(from - paid.total, paid.currency);
     },
     named: amount => { const order = charge(amount); return withCurrencyCode(written(order), order.currency); },
-    currency,
+    // For comparisons and savings: convert each line, then format the sum without converting twice.
+    amount: one, format: value => buyerAmount(value, currency), currency,
   });
   return { money, totalLabel: money.named, charge, currency, local: local ?? null };
 }

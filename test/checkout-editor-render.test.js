@@ -23,7 +23,7 @@ const store = {
   offer: { mainProductId: 'p1', price: 2700, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 },
 };
 // What offer_checkout.get returns: a saved draft with changes over what is published.
-const checkout = { sourceLanguage: 'es', draft: { ...content, checkout: { showTimer: false } }, published: content };
+const checkout = { sourceLanguage: 'es', draft: { ...content, checkout: { showExit: false, showTimer: false } }, published: content };
 const render = props => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(CheckoutEditor, { offer, checkout, store, products, onSave: async () => {}, ...props })));
 // Whether the switch of an option is on.
 const isOn = (html, label) => html.match(new RegExp(`${label}.*?aria-checked="(true|false)"`))[1] === 'true';
@@ -39,13 +39,16 @@ describe('the checkout editor', () => {
     expect(html).toContain('Publicar checkout');
     expect(html).toContain('Hay cambios guardados sin publicar.');
     // An option the seller turned off is off; one nobody set keeps its default.
-    expect(isOn(html, 'Mostrar contador')).toBe(false);
-    expect(isOn(html, 'Mostrar sellos de confianza')).toBe(true);
-    expect(isOn(render({ checkout: { ...checkout, draft: content } }), 'Mostrar contador')).toBe(true);
+    expect(isOn(html, 'Mostrar popup al salir')).toBe(false);
+    expect(isOn(html, 'Mostrar avisos de compra simulados')).toBe(false);
+    expect(isOn(render({ checkout: { ...checkout, draft: content } }), 'Mostrar popup al salir')).toBe(true);
     // The options of the other tabs are in the form too.
-    expect(html).toContain('Impulso de conversión');
-    expect(isOn(html, 'Barra roja de urgencia')).toBe(true);
-    expect(isOn(html, 'Tarjeta con el producto')).toBe(true);
+    expect(html).toContain('14:59');
+    expect(html).toContain('Color de la franja de pago seguro');
+    expect(html).toContain('Aviso al tocar «Volver a la oferta»');
+    expect(html).toContain('00:00');
+    expect(html).toContain('6 personas comprando ahora');
+    expect(html).not.toMatch(/Mostrar contador|Barra roja|Cupos al entrar|Falta nombre|nameError|vuelve a empezar/);
     expect(html).toContain('Mostrar oferta al volver atrás en el checkout');
     expect(html).toContain('Mostrar portada de la oferta');
     // The fixed texts follow each market's language: the form has no field for them.
@@ -79,16 +82,15 @@ describe('the checkout editor', () => {
     expect(own).toContain('Copiar prompt de color');
   });
 
-  it('keeps the guarantee and the legal links editable, whatever the store has published', () => {
+  it('fixes the lifetime guarantee and keeps the legal links editable, whatever the store has published', () => {
     const draft = { ...checkout.draft, guarantee: { enabled: true, text: '30 días.', days: 30 }, footer: { brandName: 'Marca', termsUrl: 'https://example.com/terms', privacyUrl: '' } };
     const legalOf = html => html.slice(html.indexOf('id="checkoutLegal"'), html.indexOf('</details>', html.indexOf('id="checkoutLegal"')));
     const html = render({ checkout: { ...checkout, draft } });
     const legal = legalOf(html);
-    for (const label of ['Marca', 'URL de privacidad', 'URL de términos', 'Activar garantía', 'Días de garantía', 'Condiciones de garantía']) expect(legal).toContain(label);
+    for (const label of ['Marca', 'URL de privacidad', 'URL de términos', 'URL de la política de devoluciones', 'Nombre del cargo', 'de por vida']) expect(legal).toContain(label);
     expect(legal).toContain('value="Marca"');
     expect(legal).toContain('value="https://example.com/terms"');
-    expect(legal).toContain('value="30"');
-    expect(legal).toContain('30 días.');
+    expect(legal).not.toMatch(/30 días|Días de garantía|Activar garantía|Condiciones de garantía/);
     expect(legal).not.toMatch(/ disabled=""/);
     expect(html).not.toContain('Los maneja la landing publicada');
     expect(html).not.toMatch(/<fieldset disabled/);
@@ -140,16 +142,21 @@ it('puts checkout extras between the card and pay button, outside the summary', 
   const html = renderCheckout(view.offer);
   expect(html).toMatch(/<\/aside>.*1234 1234 1234 1234.*id="checkout-extras".*checkout-pay/);
   expect(html.match(/id="checkout-extras"/g)).toHaveLength(1);
+  expect(html).toMatch(/Pago seguro.*14:59.*Garantía de devolución de por vida.*type="email".*checkout-pay.*6 personas están comprando ahora/);
+  expect(html).not.toMatch(/autocomplete="name"|name="name"/);
   expect(renderCheckout({ ...view.offer, upsells: [] })).not.toContain('checkout-extras');
 });
 
-it('explains an ended email promotion without continuing to count it down', async () => {
+it('distinguishes an ended email promotion from the independent checkout timer', async () => {
   const { CheckoutView } = await import('../src/storefront/CheckoutPages.jsx');
   const renderReturn = ended => renderToStaticMarkup(createElement(MemoryRouter, null,
     createElement(CheckoutView, { preview: true, view, cartReturn: { view: { ended } } })));
-  expect(renderReturn(false)).toContain('La oferta termina en');
+  const running = renderReturn(false);
+  expect(running).not.toContain('La oferta termina en');
+  expect(running).toContain('14:59');
   const ended = renderReturn(true);
   expect(ended).toContain('Esta promoción terminó');
+  expect(ended).toContain('14:59');
   expect(ended).not.toContain('La oferta termina en');
   expect(ended).toContain('checkout-pay');
 });

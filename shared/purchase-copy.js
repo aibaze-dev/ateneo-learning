@@ -34,6 +34,17 @@ export const POST_OPTIONAL_FIELDS = ['linksEyebrow', 'linksSubtitle', 'emailedTe
 // The fixed texts of /post-purchase, the purchase emails and the support page: they follow the store's
 // language. `content.language` carries it from the server.
 export const postLabels = (content = {}, language = content?.language) => defaultTexts('postLabels', language);
+
+// Use the same links and language before payment, on delivery and in emails.
+export function legalLinks(presentation) {
+  const labels = postLabels(presentation);
+  return [
+    { url: presentation.termsUrl, label: labels.terms },
+    { url: presentation.privacyUrl, label: labels.privacy },
+    { url: presentation.refundUrl, label: defaultTexts('checkout', presentation.language).refundPolicy },
+  ].filter(link => link.url);
+}
+
 export const postOptions = (content = {}) => ({ ...POST_OPTION_DEFAULTS, ...content.postOptions });
 export const popupOptions = (content = {}) => ({ ...POPUP_OPTION_DEFAULTS, ...content.popupOptions });
 export const purchaseText = (copy, key, values = {}) => formatText(copy[key], values);

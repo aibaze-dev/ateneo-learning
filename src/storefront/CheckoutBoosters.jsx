@@ -1,138 +1,66 @@
-import { checkoutText, isBoostColor } from '../../shared/checkout-copy.js';
-import { readableOn } from '../../shared/purchase-theme.js';
-import { useEffect, useState } from 'react';
-import { BadgeCheck, Clock, EyeOff, LockKeyhole, ShieldCheck } from 'lucide-react';
-import { productDiscount } from './offer-totals.js';
-import { checkoutTimeLeft } from './checkout-signals.js';
-import { sessionOrMemory as storage, storageKeys } from './storage.js';
+import { useState } from 'react';
+import { BookOpen, Download, Gift, LockKeyhole, MailCheck, ShieldCheck } from 'lucide-react';
+import { checkoutText } from '../../shared/checkout-copy.js';
+import { priceComparison, productDiscount } from './offer-totals.js';
 
-// Optional conversion pieces of the checkout (CHECKOUT_BOOST_FLAGS). All of them are simulated
-// per visitor: they never change prices, orders or the life of Stripe's session.
-
-// Whether `value` is a number from `low` to `high`, both included.
-const within = (value, low, high) => Number.isFinite(value) && Math.min(Math.max(value, low), high) === value;
-
-// The deadline saved for this visitor, or a new one when there is none or it already passed.
-function urgencyDeadline(key, length, time) {
-  const saved = Number(storage.get(key));
-  if (within(saved, time + 1, time + length)) return saved;
-  const next = time + length;
-  storage.set(key, String(next));
-  return next;
+export function ProductCover({ product, className }) {
+  const [broken, setBroken] = useState(null);
+  if (product.coverUrl && product.coverUrl !== broken) {
+    return <img src={product.coverUrl} alt="" className={`checkout-thumb ${className}`} onError={() => setBroken(product.coverUrl)} />;
+  }
+  return <span className={`checkout-thumb ${className}`} aria-hidden="true"><BookOpen /></span>;
 }
 
-// A countdown of `minutes` that survives reloads and starts over when it reaches zero.
-// The saved deadline is read on the first render, so a reload does not flash the full time.
-export function useUrgencyCountdown(subdomain, minutes, { preview = false } = {}) {
-  const length = Math.max(1, Math.min(120, Number(minutes) || 10)) * 60_000;
-  const key = storageKeys.urgency(subdomain, length);
-  const [now, setNow] = useState(Date.now);
-  const [deadline, setDeadline] = useState(() => preview ? null : urgencyDeadline(key, length, Date.now()));
-  useEffect(() => {
-    let current = preview ? Date.now() + length : urgencyDeadline(key, length, Date.now());
-    setDeadline(current);
-    setNow(Date.now());
-    const clock = setInterval(() => {
-      const time = Date.now();
-      if (time >= current) { current = preview ? time + length : urgencyDeadline(key, length, time); setDeadline(current); }
-      setNow(time);
-    }, 1000);
-    return () => clearInterval(clock);
-  }, [key, length, preview]);
-  if (deadline === null) return checkoutTimeLeft(length, 0);
-  return checkoutTimeLeft(deadline, now);
+export function DiscountBadge({ copy, total, reference }) {
+  const percent = productDiscount(total, reference);
+  return percent > 0 ? <span className="checkout-discount">{checkoutText(copy, 'discount', { porcentaje: percent })}</span> : null;
 }
 
-// The spots saved for this visitor when they are still within the range the seller set.
-// Nothing saved is the start, not zero: a first visit must not read as "no spots left".
-function savedSpots(key, floor, initial) {
-  const text = storage.get(key);
-  const saved = text === null || text === '' ? NaN : Number(text);
-  return Number.isInteger(saved) && within(saved, floor, initial) ? saved : initial;
-}
-
-// Spots go down one at a time while the visitor stays (unless the seller turned it off),
-// never below the minimum the seller chose. A minimum above the start keeps the start.
-export function useSpotsLeft(subdomain, start, { preview = false, minimum = 3, decrease = true } = {}) {
-  const initial = Math.max(1, Math.round(Number(start) || 20));
-  const floor = decrease ? Math.min(initial, Math.max(0, Math.round(Number(minimum) || 0))) : initial;
-  const key = storageKeys.spots(subdomain, initial);
-  const [spots, setSpots] = useState(() => preview ? initial : savedSpots(key, floor, initial));
-  useEffect(() => {
-    let current = preview ? initial : savedSpots(key, floor, initial);
-    setSpots(current);
-    let timer;
-    const tick = () => {
-      timer = setTimeout(() => {
-        if (current > floor) {
-          current -= 1;
-          setSpots(current);
-          if (!preview) storage.set(key, String(current));
-        }
-        tick();
-      }, 35_000 + Math.random() * 55_000);
-    };
-    if (current > floor) tick();
-    return () => clearTimeout(timer);
-  }, [key, initial, floor, preview]);
-  return spots;
-}
-
-// With an own color, the text takes the contrast it needs (white or dark ink).
-export function CheckoutUrgencyBar({ copy, timeLeft }) {
-  const ending = /^00:/.test(timeLeft ?? '');
-  const color = copy.urgencyColor && isBoostColor(copy.urgencyColor) ? copy.urgencyColor : '';
-  const style = color ? { '--urgency-bg': color, '--urgency-ink': readableOn(color) } : undefined;
-  return <div className={`checkout-urgency-bar${ending ? ' is-ending' : ''}${color ? ' has-own-color' : ''}`} style={style} role="timer" aria-live="off">
-    <Clock className="size-4 shrink-0" aria-hidden="true" />
-    {copy.urgencyText?.trim() && <span>{copy.urgencyText}</span>}
-    <strong className="checkout-urgency-clock">{timeLeft}</strong>
-  </div>;
-}
-
-export function CheckoutProductHeader({ name, cover, price, reference, money, discountLabel }) {
-  const [broken, setBroken] = useState(false);
-  const percent = productDiscount(price, reference);
-  return <section className="checkout-product-header" aria-label={name}>
-    {cover && !broken && <img src={cover} alt="" className="checkout-product-cover" onError={() => setBroken(true)} />}
-    <div className="min-w-0">
-      <p className="checkout-product-name">{name}</p>
-      <p className="checkout-product-price">
-        <strong>{money(price)}</strong>
-        {reference > price && <del>{money(reference)}</del>}
-        {percent > 0 && <span className="checkout-product-off">{discountLabel(percent)}</span>}
-      </p>
+export function CheckoutProductHeader({ product, bonuses, money, copy }) {
+  const { savings } = priceComparison(product, money.amount);
+  return <section className="checkout-product-header" aria-labelledby="checkout-product">
+    <div className="flex items-center gap-3.5">
+      <ProductCover product={product} className="checkout-product-cover" />
+      <div className="min-w-0">
+        <h2 id="checkout-product" className="text-base leading-tight font-extrabold sm:text-xl">{product.name}</h2>
+        {bonuses > 0 && <p className="mt-1 flex items-center gap-1.5 text-sm font-bold text-primary">
+          <Gift className="size-4 shrink-0" aria-hidden="true" />{checkoutText(copy, bonuses === 1 ? 'oneBonus' : 'manyBonuses', { cantidad: bonuses })}
+        </p>}
+        <p className="checkout-product-price">
+          <strong>{money.named(product.price)}</strong>
+          {savings > 0 && <del>{money(product.compareAtPrice)}</del>}
+        </p>
+      </div>
+    </div>
+    <div className="checkout-product-terms">
+      <p><ShieldCheck aria-hidden="true" />{copy.lifetimeGuarantee}</p>
+      <p>{copy.exitSinglePayment} · {copy.confirmedAccess}</p>
     </div>
   </section>;
 }
 
-// Not a live region: the number goes down on its own and should not interrupt a screen reader.
-export function CheckoutSpots({ copy, spots }) {
-  return <p className="checkout-spots">
-    <span className="checkout-live-dot" aria-hidden="true" />
-    <span key={spots} className="checkout-spots-text">{checkoutText(copy, 'spotsText', { cantidad: spots })}</span>
-  </p>;
-}
-
-// Four seals in two columns; the guarantee seal shows only when the offer has one.
-export function CheckoutTrustGrid({ copy, guaranteeDays, guarantee }) {
+export function CheckoutTrustGrid({ copy }) {
   const seals = [
-    { icon: LockKeyhole, label: copy.trustPayLabel, text: copy.trustPayText, tone: 'neutral' },
-    { icon: BadgeCheck, label: copy.trustApprovedLabel, text: copy.trustApprovedText, tone: 'positive' },
-    { icon: EyeOff, label: copy.trustDataLabel, text: copy.trustDataText, tone: 'positive' },
-    guarantee && { icon: ShieldCheck, label: guaranteeDays ? checkoutText(copy, 'trustGuaranteeLabel', { dias: guaranteeDays }) : '', text: copy.trustGuaranteeText, tone: 'positive' },
-  ].filter(seal => seal && (seal.label || seal.text));
-  if (!seals.length) return null;
-  return <ul className={`checkout-trust-grid is-${seals.length}`}>
-    {seals.map(({ icon: Icon, label, text, tone }) => <li key={`${label}${text}`}>
-      <span className={`checkout-trust-icon is-${tone}`} aria-hidden="true"><Icon /></span>
-      {label && <small>{label}</small>}
-      {text && <strong>{text}</strong>}
-    </li>)}
-  </ul>;
+    [LockKeyhole, copy.secure],
+    [MailCheck, copy.confirmedAccess],
+    [ShieldCheck, copy.lifetimeGuarantee],
+    [Download, copy.downloadLabel],
+  ];
+  return <div className="checkout-reassurance">
+    <p className="text-center text-sm font-bold">{copy.singlePayment}</p>
+    <div className="flex items-start gap-3">
+      <ShieldCheck className="checkout-positive size-6 shrink-0" aria-hidden="true" />
+      <div>
+        <p className="font-extrabold">{copy.lifetimeGuarantee}</p>
+        <p className="mt-1 text-sm">{copy.refundHelp}</p>
+      </div>
+    </div>
+    <ul className="checkout-trust-grid">
+      {seals.map(([Icon, label]) => <li key={label}><span aria-hidden="true"><Icon /></span>{label}</li>)}
+    </ul>
+  </div>;
 }
 
-// The number of a step, in place of its icon.
 export function StepNumber({ value }) {
   return <span className="checkout-step-number" aria-hidden="true">{value}</span>;
 }

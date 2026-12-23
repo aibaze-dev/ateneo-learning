@@ -9,7 +9,7 @@ import { checkoutDefaults } from '../../shared/checkout-copy.js';
 import { emailStep, POST_HELP_STEP } from '../../shared/email-calendar.js';
 import { RECOVERY_CAMPAIGN } from '../../shared/recovery.js';
 import { FROM_EMAIL, POST_PURCHASE_PATH, UNSUBSCRIBE_PATH } from '../../shared/post-purchase.js';
-import { offerEmailCopy, wheelCopy, postLabels, purchaseText, recoveryCopy, RECOVERY_COPY, supportReplyCopy, SUPPORT_REPLY_COPY } from '../../shared/purchase-copy.js';
+import { legalLinks, offerEmailCopy, wheelCopy, postLabels, purchaseText, recoveryCopy, RECOVERY_COPY, supportReplyCopy, SUPPORT_REPLY_COPY } from '../../shared/purchase-copy.js';
 import { groupDeliveries } from '../../shared/delivery-groups.js';
 import { isDownloadable } from '../../shared/download.js';
 import { formatMoney, paidTotal, buyerAmount } from '../../shared/currencies.js';
@@ -29,7 +29,7 @@ import { isHexColor } from '../../shared/limits.js';
 
 type Message = Omit<EmailMessage, 'from'>;
 type Delivery = { productName: string; title: string; url: string; kind?: 'file' | 'link'; coverUrl?: string; role?: string };
-type Presentation = { language?: string; accentColor?: string; brandName?: string; termsUrl?: string; privacyUrl?: string };
+type Presentation = { language?: string; accentColor?: string; brandName?: string; termsUrl?: string; privacyUrl?: string; refundUrl?: string; statementDescriptor?: string };
 type Labels = Record<string, string>;
 
 // What `emails.context` reads of a transaction: the data of the delivery and review emails.
@@ -171,7 +171,7 @@ type Dress = ReturnType<typeof dress>;
 // checkout's legal links.
 function legalFooter({ presentation, labels, c, store }: Dress, note?: string) {
   const link = (url: string | undefined, label: string) => (url && safeUrl(url) ? `<a href="${escapeHtml(url)}" style="color:${c.muted};text-decoration:underline">${escapeHtml(label)}</a>` : '');
-  const legal = [link(presentation.termsUrl, labels.terms), link(presentation.privacyUrl, labels.privacy)].filter(Boolean).join(' &nbsp;·&nbsp; ');
+  const legal = legalLinks(presentation).map(({ url, label }) => link(url, label)).filter(Boolean).join(' &nbsp;·&nbsp; ');
   return `<tr><td align="center" style="padding:28px 24px 0;font-family:${FONT};font-size:13px;line-height:1.7;color:${c.muted}">
 ${note === undefined ? '' : `${note}\n`}<p style="margin:0">&copy; ${new Date().getFullYear()} ${escapeHtml(store)}. ${escapeHtml(labels.rights)}</p>
 ${legal ? `<p style="margin:6px 0 0">${legal}</p>` : ''}
@@ -302,6 +302,9 @@ function receipt(data: EmailContext, labels: Labels, c: Palette) {
 export function deliveryEmail(data: EmailContext): Message {
   const look = dress(data);
   const { presentation, labels, c, store } = look;
+  const checkout = checkoutDefaults(presentation.language);
+  const guarantee = [checkout.lifetimeGuarantee, checkout.refundHelp].join('. ');
+  const descriptor = presentation.statementDescriptor ? `${checkout.statementLabel} · ${presentation.statementDescriptor}` : '';
   const name = data.buyer?.name?.trim() ?? '';
   // Without a name the greeting drops it, and the comma some languages write before it:
   // "Hi {nombre}," becomes "Hi,"; "Здравствуйте, {nombre}!" becomes "Здравствуйте!".
@@ -323,7 +326,7 @@ export function deliveryEmail(data: EmailContext): Message {
 
   const html = buyerShell(look, {
     lang: (STORE_LANGUAGE_CODES as readonly string[]).includes(presentation.language ?? '') ? presentation.language ?? 'en' : 'en',
-    subject, preheader, hero: true, note: labels.emailKeep ? footerNote(labels.emailKeep) : '',
+    subject, preheader, hero: true, note: [labels.emailKeep, guarantee, descriptor].filter(Boolean).map(footerNote).join(''),
     rows: `${hero(c, { book: cover(main, mainName, c, 150), pill, title: labels.paidTitle, greeting, intro, action: main ? button(main.url, openLabel(main, labels), c, 'white', 'lg') : '' })}
 <tr><td class="email-pad" bgcolor="${c.paper}" style="padding:34px 32px 32px;border:1px solid ${c.line};border-top:0;border-radius:0 0 24px 24px;overflow-wrap:anywhere;word-wrap:break-word">
 ${labels.linksEyebrow ? `<span style="display:inline-block;padding:4px 12px;border-radius:6px;background:${c.kicker};font-family:${FONT};font-size:11px;line-height:16px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;color:${c.action}">${escapeHtml(labels.linksEyebrow)}</span>` : ''}
@@ -348,7 +351,9 @@ ${help ? `<tr><td>${support(help, labels, c)}</td></tr>` : ''}`,
     ...byRole(data.items).map(item => [item.name, item.price > 0 ? itemPrice(data, item) : labels.free].filter(Boolean).join(': ')),
     `${labels.summaryTotal}: ${paidTotal(data)}`, '',
     ...(help ? [`${labels.supportTitle} ${labels.supportText}`.trim(), `${labels.supportLink}: ${help}`, ''] : []),
-    labels.emailKeep,
+    labels.emailKeep, guarantee,
+    ...(descriptor ? [descriptor] : []),
+    ...(presentation.refundUrl && safeUrl(presentation.refundUrl) ? [checkout.refundPolicy + ': ' + presentation.refundUrl] : []),
   ].join('\n');
   return { to: data.buyer?.email ? [data.buyer.email] : [], subject, html, text };
 }

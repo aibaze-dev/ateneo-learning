@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { mockStripe, rows, startCheckout } from './helpers';
 import { campaign, campaignEnv, start } from './campaign-fixture';
@@ -73,6 +73,38 @@ describe('commercial link resolution', () => {
     expect(await rows(t, 'emailClicks')).toHaveLength(2);
     await t.run(ctx => ctx.db.patch(emailId, { to: 'someone-else@example.com' }));
     expect(await resolve(t, args)).toBeNull();
+  });
+
+  it('checks restored products for the attempt holder without revealing them to other tabs', async () => {
+    const { t, args, ids } = await sent();
+    const attemptId = crypto.randomUUID();
+    const { sessionId } = await startCheckout(t, { subdomain, elements: true, emailOnly: true, returnToken: args.token, attemptId, upsellProductIds: [ids.upsellA] });
+    const status = (upsellProductIds, proof = attemptId) => t.query(api.checkout.sessionStatus, { sessionId, cart: { attemptId: proof, upsellProductIds } });
+    expect(await status([ids.upsellA])).toBe('open');
+    expect(await status([ids.upsellA], crypto.randomUUID())).toBeNull();
+    await t.action(api.checkout.updateExtras, { sessionId, attemptId, upsellProductIds: [ids.upsellB] });
+    expect(await status([ids.upsellA])).toBe('changed');
+    expect(await status([ids.upsellB])).toBe('open');
+  });
+
+  it('retires a legacy session before renewing a restored cart and refuses a renewal when payment races it', async () => {
+    const { t, args, ids } = await sent();
+    const request = { subdomain, elements: true, returnToken: args.token, attemptId: crypto.randomUUID(), upsellProductIds: [ids.upsellA] };
+    const { sessionId, orderId, total } = await startCheckout(t, request);
+    const legacy = {
+      id: sessionId, client_reference_id: orderId, client_secret: 'old_secret', amount_total: total, currency: 'usd',
+      status: 'open', payment_status: 'unpaid', name_collection: { individual: { enabled: true, optional: false } },
+    };
+    const get = () => Response.json(legacy);
+    const stripe = vi.fn().mockImplementationOnce(get).mockResolvedValueOnce(Response.json({ ...legacy, status: 'complete', payment_status: 'paid' }))
+      .mockImplementationOnce(get).mockResolvedValueOnce(Response.json({ ...legacy, status: 'expired' }));
+    vi.stubGlobal('fetch', stripe);
+    const renew = () => startCheckout(t, { ...request, emailOnly: true });
+    await expect(renew()).rejects.toThrow(/recuperar/);
+    await expect(renew()).rejects.toThrow(/return_attempt_ended/);
+    expect(stripe.mock.calls[1][0]).toBe('https://api.stripe.com/v1/checkout/sessions/' + sessionId + '/expire');
+    expect(stripe.mock.calls[1][1].headers['Idempotency-Key']).toBe(stripe.mock.calls[3][1].headers['Idempotency-Key']);
+    expect((await rows(t, 'orders')).filter(order => order.status === 'pending')).toHaveLength(1);
   });
 
   it('replaces a stale return attempt when an extra disappears or the Stripe deadline passes', async () => {

@@ -31,7 +31,8 @@ Los compradores no tienen cuenta: se representan con los datos de su compra.
 ### Checkout
 
 - **El checkout es de la oferta**: uno solo para todos los mercados, editado y publicado una vez.
-- **El vendedor solo guarda lo que decide** (opciones, beneficios y video de post-compra, garantía, marca, enlaces legales y color). Los textos fijos de las páginas de compra no se editan: salen en el idioma de cada mercado.
+- **Diseño común para ofertas nuevas y anteriores.** El checkout adapta cada versión por separado al leerla. Muestra la tarjeta de producto, el resumen plegado en móvil, el contacto con solo email y el pago en tarjetas numeradas. El comprador puede agregar los extras juntos al precio individual. El vendedor conserva colores, opciones compatibles, beneficios, video, marca, enlaces y nombre del cargo. Los mensajes fijos siguen el idioma del mercado.
+- **Devolución del dinero de por vida.** Soporte recibe solicitudes de compras anteriores y futuras por igual. La actualización no inicia reintegros ni cambia pedidos históricos.
 - **El color del checkout se define en el checkout.** Ni el quiz ni la landing custom lo pintan.
 - **Borrador y publicación separados**, para que una edición no altere de inmediato una campaña activa. Vale también para el quiz y la landing custom.
 - **La ficha de IA se prepara en segundo plano.** El panel avisa el resultado de la última publicación de cada landing custom. Si falla, se puede reintentar sobre la versión publicada y los emails siguen usando los datos del producto.
@@ -98,7 +99,7 @@ Los compradores no tienen cuenta: se representan con los datos de su compra.
 
 ### Señales del checkout
 
-Por pedido explícito del dueño, la barra de actividad y los avisos de compra del checkout usan datos simulados; no cuentan sesiones ni ventas reales. No modifican precios ni bloquean pagos.
+La barra muestra 6 personas comprando ahora debajo del botón. Los avisos de ejemplo son opcionales y empiezan apagados. El reloj junto a Pago seguro cuenta desde 14:59 hasta quedar en 00:00. Estas señales no alimentan analíticas, cambian precios ni afectan la sesión de pago.
 
 ### Seguimiento
 
