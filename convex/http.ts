@@ -163,19 +163,23 @@ http.route({
     const session = event.type.startsWith('checkout.session.') ? event.data.object as Stripe.Checkout.Session : undefined;
     const charge = event.type === 'charge.refunded' ? event.data.object : undefined;
     const failed = event.type === 'payment_intent.payment_failed' ? event.data.object : undefined;
-    const declined = failed?.status === 'requires_payment_method' && paymentDeclined(failed.last_payment_error) ? failed : undefined;
-    const intent = session?.payment_intent ?? charge?.payment_intent ?? declined;
+    const attempt = failed?.status === 'requires_payment_method' ? failed : undefined;
+    const error = attempt?.last_payment_error;
+    const card = error?.code === 'card_declined' || error?.payment_method?.type === 'card';
+    const intent = session?.payment_intent ?? charge?.payment_intent ?? attempt;
     await ctx.runMutation(internal.checkout.handleStripeEvent, {
       eventId: event.id,
       type: event.type,
       livemode: typeof event.livemode === 'boolean' ? event.livemode : undefined,
       sessionId: text(session?.id),
-      orderId: text(session?.client_reference_id ?? declined?.metadata?.orderId),
+      orderId: text(session?.client_reference_id ?? attempt?.metadata?.orderId),
+      failure: attempt ? (paymentDeclined(error) ? (card ? 'card_declined' : 'declined') : 'failed') : undefined,
+      failedAt: attempt && typeof event.created === 'number' ? event.created * 1000 : undefined,
       cartRevision: text(session?.metadata?.cartRevision),
       paymentStatus: text(session?.payment_status),
       paymentIntentId: typeof intent === 'string' ? intent : text(intent?.id),
-      amountTotal: typeof session?.amount_total === 'number' ? session.amount_total : declined?.amount,
-      currency: text(session?.currency ?? charge?.currency ?? declined?.currency),
+      amountTotal: typeof session?.amount_total === 'number' ? session.amount_total : attempt?.amount,
+      currency: text(session?.currency ?? charge?.currency ?? attempt?.currency),
       email: text(session?.customer_details?.email),
       name: text(session?.customer_details?.name),
       refunded: charge ? charge.refunded === true : undefined,

@@ -73,6 +73,7 @@ const formats = {
   rate: numberFormat({ style: 'percent', maximumFractionDigits: 2 }),
   // 24-hour clock, as Spanish writes the time.
   date: dateFormat({ dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23', timeZone: business.timeZone }),
+  paymentTime: dateFormat({ timeZone: business.timeZone, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }),
   clock: dateFormat({ timeZone: business.timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),
   day: dateFormat({ day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }),
   weekday: dateFormat({ weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }),
@@ -91,6 +92,7 @@ export const formatRate = value => value == null ? '—' : formats.rate().format
 
 // A moment, in the time zone of the business: date and time, or the time alone.
 export const formatDate = timestamp => formats.date().format(timestamp);
+export const formatPaymentTime = timestamp => formats.paymentTime().format(timestamp);
 export const formatClock = timestamp => formats.clock().format(timestamp);
 // Time spent waiting, as minutes and seconds: 1:05.
 export function formatElapsed(ms) {

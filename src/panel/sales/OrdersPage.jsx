@@ -1,3 +1,4 @@
+import { PaymentActivity, hasPaymentActivity } from './PaymentActivity.jsx';
 import { useState } from 'react';
 import { useQuery } from 'convex/react';
 import { api } from '@/lib/api.js';
@@ -10,7 +11,7 @@ import { campaignLabel } from './recovery-status.js';
 import { EmailTimeline } from './EmailTimeline.jsx';
 import { PRODUCT_ROLE } from '../products/product-roles.js';
 
-const STATUS_FILTERS = { paid: 'Pagadas', pending: 'Pendientes', refunded: 'Reembolsadas', all: 'Todas' };
+const STATUS_FILTERS = { paid: 'Pagadas', pending: 'Pendientes', activity: 'Con actividad de pago', refunded: 'Reembolsadas', all: 'Todas' };
 const REVIEW_REASONS = { cart: ' por una selección de productos distinta a la registrada', amount: ' y no coincide con la orden', duplicate: ' por una oferta post-compra que ya estaba pagada', late: ' por una orden vencida o rechazada' };
 
 export default function OrdersPage() {
@@ -18,14 +19,14 @@ export default function OrdersPage() {
   const [now] = useState(() => Date.now());
   const [status, setStatus] = useState('paid');
   const orders = useQuery(api.orders.list, store ? { storeId: store._id } : 'skip');
-  const visibleOrders = status === 'all' ? orders : orders?.filter(order => order.status === status);
+  const visibleOrders = status === 'all' ? orders : orders?.filter(status === 'activity' ? hasPaymentActivity : order => order.status === status);
   return <div className="space-y-6">
     <div className="space-y-1">
       <h1 className="text-3xl font-semibold tracking-tight">Cobros y entregas</h1>
-      <p className="text-sm leading-6 text-muted-foreground">Las últimas 100 compras de {store?.name || 'este mercado'}, con el estado que confirmó Stripe y los entregables de cada una.</p>
+      <p className="text-sm leading-6 text-muted-foreground">Últimos 100 pedidos de {store?.name || 'este mercado'}. La actividad incluye los pedidos vencidos. Los datos incompletos son validaciones normales del formulario.</p>
     </div>
 
-    <div className="segmented" role="group" aria-label="Filtrar compras por estado">
+    <div className="segmented" role="group" aria-label="Filtrar pedidos">
       {Object.entries(STATUS_FILTERS).map(([value, label]) =>
         <button type="button" key={value} aria-pressed={status === value} className={status === value ? 'is-active' : ''} onClick={() => setStatus(value)}>{label}</button>
       )}
@@ -38,11 +39,18 @@ export default function OrdersPage() {
       <p>Elegí otro estado o seleccioná «Todas» para ver las compras recientes.</p>
     </EmptyState>}
     {visibleOrders?.length > 0 && <div className="rounded-xl border bg-card">
-      <Table>
-        <TableHeader><TableRow><TableHead>Fecha</TableHead><TableHead>Mercado</TableHead><TableHead>Comprador</TableHead><TableHead>Detalle</TableHead><TableHead>Total</TableHead><TableHead>Estado</TableHead></TableRow></TableHeader>
-        <TableBody>{visibleOrders.map(order => <TableRow key={order._id}>
-          <TableCell className="whitespace-nowrap">{formatDate(order.createdAt)}</TableCell>
-          <TableCell className="min-w-40">{order.storeName || '—'}{order.isPostPurchase && <span className="block text-xs text-muted-foreground">Oferta post-compra</span>}{order.downsell && <span className="block text-xs text-muted-foreground">{order.finalDownsell ? 'Con último descuento' : 'Con descuento de downsell'}</span>}{campaignLabel(order.attribution) && <span className="block text-xs break-words text-muted-foreground">Campaña: {campaignLabel(order.attribution)}</span>}</TableCell>
+      <Table className="max-md:block">
+        <TableHeader className="max-md:sr-only"><TableRow><TableHead>Pedido</TableHead><TableHead>Cobro</TableHead><TableHead>Actividad de pago</TableHead><TableHead>Comprador</TableHead><TableHead>Detalle</TableHead></TableRow></TableHeader>
+        <TableBody className="max-md:block">{visibleOrders.map(order => <TableRow key={order._id} className="max-md:grid max-md:p-2">
+          <TableCell className="min-w-44"><p className="mb-1 font-medium">{formatDate(order.createdAt)}</p>
+            {order.storeName || '—'}{order.isPostPurchase && <span className="block text-xs text-muted-foreground">Oferta post-compra</span>}{order.downsell && <span className="block text-xs text-muted-foreground">{order.finalDownsell ? 'Con último descuento' : 'Con descuento de downsell'}</span>}{campaignLabel(order.attribution) && <span className="block text-xs break-words text-muted-foreground">Campaña: {campaignLabel(order.attribution)}</span>}</TableCell>
+          <TableCell className="min-w-32 space-y-2"><p className="font-semibold">{formatMoney(order.total, order.currency)}</p>
+            <OrderStatusBadge status={order.status} />
+            {order.status === 'needs_review' && order.charged && <p className="mt-2 text-xs leading-5 text-muted-foreground">Stripe cobró {formatMoney(order.charged.amount, order.charged.currency)}{REVIEW_REASONS[order.reviewReason] ?? ''}. Revisá el pago {order.stripePaymentIntentId} en Stripe: reembolsalo o entregá a mano.</p>}</TableCell>
+          <TableCell className="min-w-56 md:w-1/4">
+            <p className="mb-2 text-xs font-medium text-muted-foreground md:hidden">Actividad de pago</p>
+            <PaymentActivity order={order} />
+          </TableCell>
           <TableCell className="min-w-44">{order.buyer?.email
             ? <>{order.buyer.name && <span className="block">{order.buyer.name}</span>}<span className="block text-xs break-all text-muted-foreground">{order.buyer.email}</span></>
             : <span className="text-muted-foreground">Sin datos todavía</span>}
@@ -53,16 +61,13 @@ export default function OrdersPage() {
               <summary className="min-h-11 cursor-pointer py-3 text-xs font-medium">Emails de post-compra</summary>
               <EmailTimeline sequence={order.postEmails} now={now} />
             </details>}</TableCell>
-          <TableCell className="min-w-64">
+          <TableCell className="min-w-44">
             <ul className="space-y-1">{order.items.map((item, index) => <li key={index}>{item.name} <span className="text-xs text-muted-foreground">· {PRODUCT_ROLE[item.role]?.short}{item.price > 0 && ` · ${formatMoney(item.price, order.currency)}`}</span></li>)}</ul>
             {order.deliveries.length > 0 && <details className="mt-2">
               <summary className="flex min-h-11 cursor-pointer items-center text-xs font-medium text-primary">Ver {order.deliveries.length === 1 ? '1 entregable' : `${order.deliveries.length} entregables`}</summary>
               <ul className="space-y-1 pb-1 text-xs">{order.deliveries.map((link, index) => <li key={index}>{link.productName} · <a className="break-all underline underline-offset-4" href={link.url} target="_blank" rel="noreferrer">{link.title}</a></li>)}</ul>
             </details>}
           </TableCell>
-          <TableCell className="font-medium whitespace-nowrap">{formatMoney(order.total, order.currency)}</TableCell>
-          <TableCell className="min-w-32"><OrderStatusBadge status={order.status} />
-            {order.status === 'needs_review' && order.charged && <p className="mt-2 text-xs leading-5 text-muted-foreground">Stripe cobró {formatMoney(order.charged.amount, order.charged.currency)}{REVIEW_REASONS[order.reviewReason] ?? ''}. Revisá el pago {order.stripePaymentIntentId} en Stripe: reembolsalo o entregá a mano.</p>}</TableCell>
         </TableRow>)}</TableBody>
       </Table>
     </div>}

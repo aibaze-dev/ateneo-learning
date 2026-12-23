@@ -1,3 +1,4 @@
+import { paymentDataInvalid } from '@/lib/payment-validation.js';
 import { buyerStep, reportBuyerError } from '@/lib/sentry.js';
 import { CHECKOUT_DEFAULTS, PAYMENT_PREVIEW_LABELS, checkoutConfig, checkoutText } from '../../shared/checkout-copy.js';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -206,8 +207,10 @@ function PaymentForm({ sessionId, orderId, cart, redirectProof = cart?.attemptId
     (beforeConfirm && state.checkout.status?.type !== 'open');
   const elementTrace = useRef(null);
   const paymentMethod = useRef();
+  const paymentComplete = useRef();
   useLayoutEffect(() => {
     paymentMethod.current = undefined;
+    paymentComplete.current = undefined;
     elementTrace.current = buyerStep('element.mount', { orderId });
   }, [orderId]);
   useEffect(() => {
@@ -224,6 +227,24 @@ function PaymentForm({ sessionId, orderId, cart, redirectProof = cart?.attemptId
     refreshMeta.current = watcher.refresh;
     return () => { watcher.stop(); refreshMeta.current = null; };
   }, [sessionId, metaCapi, updateBrowser]);
+  // Never wait for analytics or forward the form, Stripe payload or error message.
+  const recordPaymentActivity = useMutation(api.checkout.recordPaymentActivity);
+  function observe(kind, id) {
+    try {
+      if (sessionId && id) recordPaymentActivity({ sessionId, id, kind }).catch(() => {});
+    } catch { /* The checkout must work even if diagnostics are unavailable. */ }
+  }
+  // Native validation fires before submit. The contact fields may be outside the
+  // form, but belong to it via form="checkout-payment". Read validity without
+  // calling checkValidity(), which would fire a second round of invalid events.
+  function checkContact(event) {
+    const fields = event.currentTarget.form?.elements;
+    const invalidEmail = fields?.namedItem('email')?.validity.valid === false;
+    const invalidName = fields?.namedItem('name')?.validity.valid === false;
+    if (invalidEmail || invalidName) {
+      observe(invalidEmail && invalidName ? 'contact' : invalidEmail ? 'email' : 'name', globalThis.crypto?.randomUUID?.());
+    }
+  }
   async function submit(event) {
     event.preventDefault();
     if (submitting.current || blocked) return;
@@ -232,9 +253,22 @@ function PaymentForm({ sessionId, orderId, cart, redirectProof = cart?.attemptId
     const label = labelRef.current;
     const labelDom = !label?.isConnected ? 'detached' : label.childElementCount ? 'wrapped' : 'plain';
     const trace = buyerStep('payment.submit', { orderId, livemode, labelDom, method: paymentMethod.current });
+    const observationId = trace?.payment?.id ?? globalThis.crypto?.randomUUID?.();
+    // A confirm call can still be stopped inside Elements. Snapshot its completeness
+    // without reading the fields or blocking wallets that collect details later.
+    const incomplete = paymentComplete.current === false;
     let step;
+    function observeFailure(error, localError, returned = false) {
+      if (localError === 'name' || localError === 'email') observe(localError, observationId);
+      else if (step !== 'confirm') observe('interrupted', observationId);
+      else if (paymentDeclined(error)) observe('decline_reported', observationId);
+      else if (returned && paymentDataInvalid(error)) {
+        if (!incomplete) observe('payment_data', observationId);
+      } else observe('unconfirmed', observationId);
+    }
     function advance(next) {
       step = next;
+      if (next === 'confirm') observe(incomplete ? 'incomplete' : 'confirm', observationId);
       if (next === 'confirm' && redirectProof) tabStore.set(storageKeys.redirectProof(sessionId), redirectProof);
       buyerStep('payment.' + next, { trace });
     }
@@ -250,6 +284,7 @@ function PaymentForm({ sessionId, orderId, cart, redirectProof = cart?.attemptId
         : await confirm();
       if (!result) return;
       if (result.type === 'error') {
+        observeFailure(result.error, result.localError, true);
         if (result.localError === 'changed') {
           reportBuyerError('stripe-total', new Error('Checkout amount or currency mismatch'), { trace, orderId });
         } else if (!result.localError) {
@@ -257,8 +292,12 @@ function PaymentForm({ sessionId, orderId, cart, redirectProof = cart?.attemptId
         }
         buyerStep('payment.returned_error', { trace });
         showFailure(trace, result.error);
-      } else buyerStep('payment.returned_success', { trace });
+      } else {
+        if (incomplete) observe('confirm', observationId);
+        buyerStep('payment.returned_success', { trace });
+      }
     } catch (error) {
+      observeFailure(error);
       reportBuyerError('stripe-confirm', error, { trace, step, livemode, orderId });
       buyerStep('payment.thrown', { trace });
       showFailure(trace, paymentDeclined(error) ? error : null);
@@ -277,6 +316,7 @@ function PaymentForm({ sessionId, orderId, cart, redirectProof = cart?.attemptId
     {state.type === 'success' && <PaymentElement options={PAYMENT_ELEMENT_OPTIONS}
       onChange={change => {
         paymentMethod.current = change.value?.type;
+        paymentComplete.current = change.complete;
         trackPaymentInfo(pixelIds, flow, total, currency, !buyer, change);
       }}
       onReady={() => { buyerStep('element.ready', { trace: elementTrace.current }); setReady(true); }}
@@ -289,7 +329,7 @@ function PaymentForm({ sessionId, orderId, cart, redirectProof = cart?.attemptId
       <ErrorAlert>{copy.sessionError}</ErrorAlert>
       <Button type="button" variant="outline" onClick={sync.retry}>{copy.retry}</Button>
     </div>}
-    <Button ref={payRef} className="checkout-pay h-16 w-full text-lg" type="submit" disabled={busy || blocked}>
+    <Button ref={payRef} onClick={checkContact} className="checkout-pay h-16 w-full text-lg" type="submit" disabled={busy || blocked}>
       <PayLabel copy={copy} totalLabel={totalLabel} processing={busy} loading={loading} labelRef={labelRef} />
     </Button>
   </form>;

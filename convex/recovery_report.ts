@@ -1,3 +1,4 @@
+import { paymentActivity } from './lib/payment_activity';
 import { ConvexError, v } from 'convex/values';
 import { query, type Doc, type QueryCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
@@ -128,7 +129,9 @@ export const detail = query({
     const stage = sale && unlockedStage(order, sale.postPurchase);
     const latest = flow === 'post' && await ctx.db.query('orders')
       .withIndex('by_parent', q => q.eq('parentOrderId', orderId)).order('desc').first();
+    const transaction = flow === 'cart' ? await ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', orderId)).first() : null;
     return {
+      activity: transaction ? paymentActivity(transaction) : undefined,
       postOffer: view && stage ? { name: view.name, currency: view.currency, stage, price: postPurchaseStage(view, stage).price } : null,
       postAttemptStatus: latest ? latest.status : undefined,
       orderId, startedAt, email: order.buyer?.email, name: order.buyer?.name, status: order.status,

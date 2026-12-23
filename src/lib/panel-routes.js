@@ -58,14 +58,18 @@ export const offerLanguagesPath = (offerId, language) => withQuery(offerSectionP
 
 export const storePath = storeId => `${storesPath}/${storeId}`;
 export const storeSectionPath = (storeId, section) => withSection(storePath(storeId), section);
+// Where picking a market leads: straight to its numbers. Its home is one more section of the menu.
+export const marketEntryPath = storeId => storeSectionPath(storeId, STORE_SECTIONS.analytics);
 export const recoveryErrorsPath = (storeId, flow) => withQuery(storeSectionPath(storeId, STORE_SECTIONS.failed), QUERY.recoveryErrors, flow);
 export const directCheckoutPath = storeId => `${storePath(storeId)}#${DIRECT_CHECKOUT_ID}`;
 
 // A path as the panel's own <Routes> declares it: relative to where the panel is mounted.
 export const panelRoute = path => path.slice(panelPath.length + 1);
 
-// Switching stores keeps the section, but leaves resource-specific editors.
+// Switching stores keeps the section, but leaves resource-specific editors. From anywhere else,
+// the home of a market included, it opens the market where picking it always does.
 const storeSection = new RegExp(`^${storePath('[^/]+')}/(${Object.values(STORE_SECTIONS).join('|')})(?:/|$)`);
 export function storeSwitchPath(pathname, nextStoreId) {
-  return storeSectionPath(nextStoreId, pathname.match(storeSection)?.[1]);
+  const section = pathname.match(storeSection)?.[1];
+  return section ? storeSectionPath(nextStoreId, section) : marketEntryPath(nextStoreId);
 }

@@ -394,6 +394,30 @@ describe('Recuperación de ventas', () => {
     expect(final.decline).not.toContain('No salen más emails');
   });
 
+  it('shows expired taps, retries and verified rejections separately from the final charge', async () => {
+    const base = { ...facts.cart.detail, status: 'expired', createdAt: now, deliveries: [] };
+    const email = { kind: 'email', at: now };
+    const confirm = { kind: 'confirm', at: now + 3000 };
+    const decline = { kind: 'card_declined', at: now + 1000 };
+    detail.mockReturnValue([
+      { ...base, _id: 'old' },
+      { ...base, _id: 'incomplete', activity: { attempts: [email], failures: [] } },
+      { ...base, _id: 'retry', status: 'paid', activity: { attempts: [email, confirm], failures: [decline] } },
+    ]);
+    await render('market', '/cobros', OrdersPage);
+    await click('Con actividad de pago');
+    expect(contents()).toContain('Datos incompletos');
+    expect(contents()).toContain('Vencido');
+    expect(contents()).toContain('Ver historial de pago');
+    expect(contents()).toContain('Intentó pagar');
+    expect(contents()).toContain('Tarjeta rechazada');
+    expect(contents()).toContain('se pagó tras un intento fallido');
+    expect(contents()).toContain('Pagado');
+    expect(contents()).not.toContain('Sin actividad registrada');
+    await click('Todas');
+    expect(contents()).toContain('Sin actividad registrada');
+  });
+
   it('uses the same calendar and omission reasons in Cobros y entregas', async () => {
     const post = facts.post.detail;
     post.emails.at(-1).error = 'not_triggered';
