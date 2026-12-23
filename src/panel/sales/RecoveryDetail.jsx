@@ -1,3 +1,4 @@
+import { PaymentActivity } from './PaymentActivity.jsx';
 import { useRef, useState } from 'react';
 import { useQuery } from 'convex/react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
@@ -128,6 +129,7 @@ function Sequence({ orderId, flow, market }) {
     </li>)}</ul>
     <p className="font-medium">Total {formatMoney(order.total, order.currency)}</p>
     {campaign && <p className="text-xs text-muted-foreground">Campaña · {campaign}</p>}
+    {flow === 'cart' && <PaymentActivity order={order} />}
     {flow === 'post' && <PostActivity order={order} />}
     <div className="border-t pt-3">
       <h4 className="font-semibold">Secuencia del {formatDate(order.startedAt)}</h4>

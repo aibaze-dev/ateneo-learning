@@ -118,6 +118,13 @@ export const paymentStatus = v.union(
   v.literal('failed'), v.literal('needs_review'),
 );
 
+// Browser observations are never proof of a charge or a rejection.
+export const paymentObservation = v.union(
+  v.literal('email'), v.literal('name'), v.literal('contact'), v.literal('incomplete'), v.literal('payment_data'),
+  v.literal('confirm'), v.literal('decline_reported'), v.literal('unconfirmed'), v.literal('interrupted'),
+);
+export const stripeFailure = v.union(v.literal('card_declined'), v.literal('declined'), v.literal('failed'));
+
 export const emailFlow = v.union(v.literal('cart'), v.literal('post'));
 export const emailId = v.union(v.id('recoveryEmails'), v.id('postPurchaseEmails'));
 export const emailDestination = v.union(v.literal('checkout'), v.literal('offer'), v.literal('post'));
@@ -389,6 +396,8 @@ export default defineSchema({
     status: paymentStatus,
     amount: v.number(),
     currency: v.string(),
+    paymentAttempts: v.optional(v.array(v.object({ id: v.string(), at: v.number(), kind: paymentObservation }))),
+    stripeFailures: v.optional(v.array(v.object({ at: v.number(), kind: stripeFailure }))),
     stripeCheckoutSessionId: v.optional(v.string()),
     // When Stripe closes that session (ms). Missing on sessions created before it was set (24 h).
     stripeSessionExpiresAt: v.optional(v.number()),

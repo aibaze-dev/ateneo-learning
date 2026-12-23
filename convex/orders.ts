@@ -1,3 +1,4 @@
+import { paymentActivity } from './lib/payment_activity';
 import { platformFields } from '../shared/platform.js';
 import { internalQuery, query, type Doc, type QueryCtx } from './lib/functions';
 import { v } from 'convex/values';
@@ -79,6 +80,7 @@ export const list = query({
         _id: order._id,
         storeId: order.storeId,
         createdAt: order._creationTime,
+        activity: paymentActivity(transaction),
         storeName: await offerName(ctx, store),
         isPostPurchase: Boolean(order.parentOrderId),
         downsell: Boolean(order.downsell),

@@ -5,7 +5,10 @@ import { api } from './api';
 import { campaign, campaignEnv, paidSession } from './campaign-fixture';
 import { mockStripe, rows, sendWebhook, startCheckout } from './helpers';
 import { createReport } from '../shared/analytics.js';
+import { MemoryRouter } from 'react-router-dom';
 import DeviceBreakdown from '../src/panel/analytics/DeviceBreakdown.jsx';
+import { AnalyticsResults } from '../src/panel/analytics/StoreAnalyticsPage.jsx';
+import RecentActivity from '../src/panel/sales/RecentActivity.jsx';
 import { formatPlatform } from '../src/lib/format.js';
 
 campaignEnv();
@@ -44,4 +47,26 @@ it('counts main purchases across pages while keeping payments and first-visit pe
   expect(data.systems.unknown.checkoutPurchases).toBe(2);
   const html = renderToStaticMarkup(createElement(DeviceBreakdown, { data }));
   for (const text of ['iPhone', 'Android', 'Sin identificar', '40%', '50%', '10%']) expect(html.replace(/\s/g, '')).toContain(text.replace(/\s/g, ''));
+});
+
+it('shows the latest orders of the market next to the chart, and the platforms at the end', () => {
+  const day = '2026-12-10';
+  const orders = [{ _id: 'o1', status: 'paid', total: 3600, currency: 'USD', createdAt: Date.UTC(2026, 11, 10), buyer: { name: 'Ana Compradora' } }];
+  const page = report => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(AnalyticsResults, {
+    data: { ...report.finish(), asOf: Date.UTC(2026, 11, 10) },
+    activity: createElement(RecentActivity, { storeId: 's1', orders }),
+  })));
+  const busy = createReport(day, day);
+  busy.add([{ day, ...facebook, page: 'landing', ipHash: 'one' }]);
+  busy.addPurchases([{ day, currency: 'USD', usd: 36, ...facebook }]);
+  const html = page(busy);
+  expect(html).toContain('Ana Compradora');
+  expect(html).toContain('/panel/tiendas/s1/cobros');
+  const order = ['Actividad reciente', 'Ver personas y compras por día', '>Personas y compras<'].map(text => html.indexOf(text));
+  expect(order.every(index => index >= 0)).toBe(true);
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+  // The orders do not depend on the period: a quiet one still shows them.
+  const quiet = page(createReport(day, day));
+  expect(quiet).toContain('Ana Compradora');
+  expect(quiet).not.toContain('>Personas y compras<');
 });

@@ -4,7 +4,6 @@ import { Area, Bar, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, 
 import { Button } from '@/components/ui/button';
 import { incomeSubtotal } from '../../../shared/profitability.js';
 import { formatClock, formatNumber, formatPeople, formatUsd } from '@/lib/format.js';
-import DeviceBreakdown from './DeviceBreakdown.jsx';
 import CampaignAnalytics from './CampaignAnalytics.jsx';
 
 const axis = { axisLine: false, tickLine: false, tick: { fill: 'var(--muted-foreground)', fontSize: 11 } };
@@ -89,7 +88,8 @@ function Trend({ title, icon: Icon, value, series, points, format = formatNumber
   </section>;
 }
 
-export default function PeriodAnalytics({ data, intervals }) {
+// `aside` sits next to the chart: the market's latest orders.
+export default function PeriodAnalytics({ data, intervals, aside }) {
   const syncId = useId();
   const { total } = data;
   const hourly = Boolean(data.hours);
@@ -101,7 +101,7 @@ export default function PeriodAnalytics({ data, intervals }) {
   return <>
     <div className="grid gap-4 @[58rem]:grid-cols-[minmax(0,1.5fr)_minmax(22rem,1fr)]">
       <ActivityChart points={points} total={total} unit={unit} syncId={syncId} />
-      {data.devices && <DeviceBreakdown data={data} />}
+      {aside}
     </div>
     <CampaignAnalytics sources={data.sources} total={total} />
     <details className="dashboard-card px-5 py-2">

@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { useQuery } from 'convex/react';
 import { ChevronRight, Plus, Store } from 'lucide-react';
 import { api } from '@/lib/api.js';
-import { newOfferPath, offerPath, storePath } from '@/lib/panel-routes.js';
+import { marketEntryPath, newOfferPath, offerPath } from '@/lib/panel-routes.js';
 import { formatMoney } from '@/lib/format.js';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -35,7 +35,7 @@ export default function OffersPage() {
       {offer.stores.length === 0
         ? <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground"><Store className="size-4" aria-hidden="true" />Sin mercados abiertos.</p>
         : <ul className="mt-4 divide-y border-t">{offer.stores.map(store => <li key={store._id}>
-          <Link to={storePath(store._id)} className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-sm hover:text-primary">
+          <Link to={marketEntryPath(store._id)} className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-sm hover:text-primary">
             <span className="font-medium"><MarketLabel store={store} /></span>
             <span className="flex flex-wrap items-center gap-3 text-muted-foreground">
               <span>{store.price ? formatMoney(store.price, BASE_CURRENCY) : 'Sin precio'}</span>

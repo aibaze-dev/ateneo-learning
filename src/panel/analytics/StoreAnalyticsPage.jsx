@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Line, LineChart } from 'recharts';
-import { useAction, useConvexAuth } from 'convex/react';
+import { useAction, useConvexAuth, useQuery } from 'convex/react';
 import { BadgeCheck, CalendarDays, Clock3, Megaphone, PanelsTopLeft, RefreshCw, ShoppingBag, Store, Users } from 'lucide-react';
 import { Tabs } from 'radix-ui';
 import OfferBalance from './OfferBalance.jsx';
 import LiveAnalytics from './LiveAnalytics.jsx';
 import PeriodAnalytics from './PeriodAnalytics.jsx';
 import AnalyticsCharts from './AnalyticsCharts.jsx';
+import DeviceBreakdown from './DeviceBreakdown.jsx';
+import RecentActivity from '../sales/RecentActivity.jsx';
 import MetaAdsSection, { MarketAdSummary, useMetaAds } from './MetaAdsSection.jsx';
 import { chartCounts } from '@/lib/funnel-metrics.js';
 import { api } from '@/lib/api.js';
@@ -37,7 +39,9 @@ function periodNote(preset, custom, valid) {
   return `Del ${formatDay(from)} al ${formatDay(to)}, hoy incluido.`;
 }
 
-export function AnalyticsResults({ data }) {
+// `activity`: the market's latest orders. They do not depend on the period, so they show even
+// when the period has nothing to chart.
+export function AnalyticsResults({ data, activity }) {
   const { total } = data;
   const hasActivity = total.views > 0 || total.purchases > 0;
   const intervals = useMemo(() => (data.hours ?? data.days).map(chartCounts), [data.hours, data.days]);
@@ -74,7 +78,7 @@ export function AnalyticsResults({ data }) {
     </EmptyState> : total.uniques === 0 ? <EmptyState title="Todavía no podemos estimar cuántas personas llegaron">
       <p>Hay actividad registrada, pero falta información para distinguir a los visitantes.</p>
     </EmptyState> : null}
-    {hasActivity && <PeriodAnalytics data={data} intervals={intervals} />}
+    {hasActivity ? <PeriodAnalytics data={data} intervals={intervals} aside={activity} /> : activity}
     {data.days && hasActivity && <>
       <details className="dashboard-card p-5"><summary className="cursor-pointer text-sm font-medium">Ver evolución diaria de la audiencia</summary><div className="mt-4"><AnalyticsCharts days={intervals} total={total} /></div></details>
       <section className="dashboard-card p-5 sm:p-6" aria-label="Detalle diario de personas y compras">
@@ -97,6 +101,7 @@ export function AnalyticsResults({ data }) {
         </details>
       </section>
     </>}
+    {hasActivity && data.devices && <DeviceBreakdown data={data} />}
     <div className="space-y-2 text-xs leading-6 text-muted-foreground">
       <details><summary className="w-fit cursor-pointer">Cómo estimamos las personas</summary>
         <p className="mt-2 max-w-3xl">Usamos la IP para reconocer visitantes sin contar sus recargas. Es una aproximación: varias personas pueden compartir una IP y una persona puede cambiar de conexión. El total del período cuenta cada identificador una sola vez, aunque aparezca en varios días o páginas.</p>
@@ -150,13 +155,13 @@ function useReport({ storeId, preset, from, to, enabled = true, refresh }) {
   return { ...result, retry: () => setRetry(value => value + 1) };
 }
 
-function PeriodReport({ store, preset, from, to, history }) {
+function PeriodReport({ store, preset, from, to, history, activity }) {
   const lifetime = preset === 'all';
   const period = useReport({ storeId: store?._id, preset, from, to, enabled: !lifetime });
   const { data, error, retry } = lifetime ? history : period;
   return <>
     {error ? <div className="space-y-3"><ErrorAlert>{error}</ErrorAlert><Button variant="outline" onClick={retry}>Volver a intentar</Button></div>
-      : data ? <AnalyticsResults data={data} /> : <PageSkeleton label="Calculando las métricas del período" />}
+      : data ? <AnalyticsResults data={data} activity={activity} /> : <PageSkeleton label="Calculando las métricas del período" />}
   </>;
 }
 
@@ -194,6 +199,7 @@ function AnalyticsPage({ store }) {
   const showAds = isAuthenticated && Boolean(store);
   const history = useReport({ storeId: store?._id, preset: 'all', enabled: showAds, refresh });
   const ads = useMetaAds(store, history, showAds);
+  const orders = useQuery(api.orders.list, showAds ? { storeId: store._id } : 'skip');
   const historical = preset === 'custom';
   const valid = !historical || validRange(custom.from, custom.to);
   const from = historical ? custom.from : undefined;
@@ -230,7 +236,7 @@ function AnalyticsPage({ store }) {
       </div>}
       {!valid && <p role="alert" className="text-sm text-destructive">Elegí fechas válidas, en orden, con un máximo de 366 días.</p>}
     </section>
-    {valid && (isAuthenticated ? <PeriodReport key={[preset, from, to, refresh].join('/')} store={store} preset={preset} from={from} to={to} history={history} /> : <PageSkeleton label="Conectando con las analíticas" />)}
+    {valid && (isAuthenticated ? <PeriodReport key={[preset, from, to, refresh].join('/')} store={store} preset={preset} from={from} to={to} history={history} activity={<RecentActivity storeId={store._id} orders={orders} />} /> : <PageSkeleton label="Conectando con las analíticas" />)}
     {showAds && <MetaAdsSection ads={ads} history={history} />}
   </div>;
 }

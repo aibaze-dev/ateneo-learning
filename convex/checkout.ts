@@ -30,7 +30,7 @@ import { chargeFor } from './fx';
 import { stripeLanguage } from '../shared/languages.js';
 import { normalizeIp } from './lib/analytics_ip';
 import { attributionMetadata, cleanAttribution } from '../shared/attribution.js';
-import { attribution as attributionArg, platform, saleOrigin, metaBrowser, metaContext } from './schema';
+import { attribution as attributionArg, platform, saleOrigin, metaBrowser, metaContext, paymentObservation, stripeFailure } from './schema';
 import { sessionEnded, sessionExpiresAt } from '../shared/checkout-session.js';
 import { EMAIL_MAX, EMAIL_PATTERN, NAME_MAX } from '../shared/limits.js';
 
@@ -479,13 +479,40 @@ export const startPostPurchase = action({
   },
 });
 
+const sessionPattern = /^cs_(test|live)_[A-Za-z0-9]{1,200}$/;
+const historyLimit = 12;
+
+// A validation response replaces the provisional confirm on the same tap. Never let
+// a late retry of the initial write overwrite a more specific result.
+export const recordPaymentActivity = mutation({
+  args: { sessionId: v.string(), id: v.string(), kind: paymentObservation },
+  handler: async (ctx, { sessionId, id, kind }) => {
+    if (!sessionPattern.test(sessionId) || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)) return null;
+    const tx = await ctx.db.query('transactions').withIndex('by_session', q => q.eq('stripeCheckoutSessionId', sessionId)).first();
+    if (!tx || tx.status !== 'pending' || !tx.stripeSessionExpiresAt || tx.stripeSessionExpiresAt <= Date.now()) return null;
+    const attempts = tx.paymentAttempts ?? [];
+    const previous = attempts.find(item => item.id === id);
+    if (previous) {
+      const provisional = previous.kind === 'confirm' || previous.kind === 'incomplete';
+      const result = kind === 'payment_data' || kind === 'unconfirmed' || kind === 'decline_reported';
+      const completed = previous.kind === 'incomplete' && kind === 'confirm';
+      if (!provisional || !(result || completed)) return null;
+      previous.kind = kind;
+    } else {
+      attempts.push({ id, at: Date.now(), kind });
+    }
+    await ctx.db.patch(tx._id, { paymentAttempts: attempts.slice(-historyLimit) });
+    return null;
+  },
+});
+
 // What the visitor typed in the checkout before paying, kept on the still-pending order so an
 // abandoned checkout keeps its contact. Only the browser that holds the session id can write it,
 // and only while the order is pending: once paid, Stripe's own details replace it.
 export const saveBuyerDraft = mutation({
   args: { sessionId: v.string(), email: v.string(), name: v.string() },
   handler: async (ctx, args): Promise<null> => {
-    if (!/^cs_(test|live)_[A-Za-z0-9]{1,200}$/.test(args.sessionId)) return null;
+    if (!sessionPattern.test(args.sessionId)) return null;
     const email = args.email.trim();
     const name = args.name.trim().replace(/\s+/g, ' ');
     if (email.length > EMAIL_MAX || !EMAIL_PATTERN.test(email) || name.length > NAME_MAX) return null;
@@ -504,7 +531,7 @@ export const saveBuyerDraft = mutation({
 export const sessionStatus = query({
   args: { sessionId: v.string() },
   handler: async (ctx, { sessionId }): Promise<'open' | 'ended' | null> => {
-    if (!/^cs_(test|live)_[A-Za-z0-9]{1,200}$/.test(sessionId)) return null;
+    if (!sessionPattern.test(sessionId)) return null;
     const transaction = await ctx.db.query('transactions').withIndex('by_session', q => q.eq('stripeCheckoutSessionId', sessionId)).first();
     if (!transaction) return null;
     return transaction.status === 'expired' || transaction.status === 'failed' ? 'ended' : 'open';
@@ -638,6 +665,8 @@ export const handleStripeEvent = internalMutation({
   args: {
     eventId: v.string(),
     type: v.string(),
+    failure: v.optional(stripeFailure),
+    failedAt: v.optional(v.number()),
     livemode: v.optional(v.boolean()),
     sessionId: v.optional(v.string()),
     orderId: v.optional(v.string()),
@@ -657,15 +686,19 @@ export const handleStripeEvent = internalMutation({
 
     let outcome: Outcome = 'ignored';
     const refundedAmount = fromStripeAmount(event.refundedAmount ?? 0, event.currency);
-    if (event.type === 'payment_intent.payment_failed' && event.orderId && event.paymentIntentId) {
-      // The same session can succeed on the next attempt. Never mark it failed.
+    if (event.type === 'payment_intent.payment_failed' && event.failure && event.orderId && event.paymentIntentId) {
+      // A signed failure is historical evidence even if the buyer already retried successfully.
       const id = ctx.db.normalizeId('orders', event.orderId);
       const order = id && await ctx.db.get(id);
-      if (order && !order.parentOrderId && order.status === 'pending' &&
-          event.currency?.toUpperCase() === order.currency && event.amountTotal === stripeAmount(order.total, order.currency)) {
+      if (order && event.currency?.toUpperCase() === order.currency && event.amountTotal === stripeAmount(order.total, order.currency)) {
         const tx = await ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', order._id)).first();
-        if (tx?.status === 'pending' && tx.stripeCheckoutSessionId) {
-          await scheduleRecovery(ctx, order, event.paymentIntentId);
+        if (tx?.stripeCheckoutSessionId && (event.livemode === undefined || event.livemode === tx.stripeCheckoutSessionId.startsWith('cs_live_'))) {
+          const failures = [...(tx.stripeFailures ?? []), { at: event.failedAt ?? Date.now(), kind: event.failure }];
+          failures.sort((a, b) => a.at - b.at);
+          await ctx.db.patch(tx._id, { stripeFailures: failures.slice(-historyLimit) });
+          if (event.failure !== 'failed' && !order.parentOrderId && order.status === 'pending' && tx.status === 'pending') {
+            await scheduleRecovery(ctx, order, event.paymentIntentId);
+          }
           outcome = 'processed';
         }
       }

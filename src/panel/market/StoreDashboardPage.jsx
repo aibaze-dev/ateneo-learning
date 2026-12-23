@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useMutation, useQuery } from 'convex/react';
 import { ArrowRight, BookOpen, Check, CircleCheck, CircleDashed, Copy, ExternalLink, Globe, Link2, ListChecks, ShoppingCart, Sparkles } from 'lucide-react';
+import RecentActivity from '../sales/RecentActivity.jsx';
 import { MarketChecklist } from '../offer/MarketChecklist.jsx';
 import { marketStatus } from '../offer/market-status.js';
 import { PRODUCT_ROLE } from '../products/product-roles.js';
@@ -12,9 +13,8 @@ import { isLive } from '../../../shared/landing-rows.js';
 import { landingUrls } from '@/lib/site.js';
 import { DIRECT_CHECKOUT_ID, OFFER_SECTIONS, STORE_SECTIONS, offerCheckoutPath, offerSectionPath, offersPath, storeSectionPath } from '@/lib/panel-routes.js';
 import { Switch } from '@/components/ui/switch';
-import { errorText, formatDate, formatMoney } from '@/lib/format.js';
+import { errorText, formatMoney } from '@/lib/format.js';
 import { Button } from '@/components/ui/button';
-import OrderStatusBadge from '@/components/OrderStatusBadge.jsx';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState, PageSkeleton } from '@/components/Field.jsx';
 import MarketPricesSummary from './MarketPricesSummary.jsx';
@@ -169,20 +169,7 @@ export function StoreDashboardView({ store, market, onDirect, summary, custom = 
             {pixel ? 'Meta Pixel configurado' : 'Meta Pixel (opcional)'}<ArrowRight className="ml-auto size-4 shrink-0" aria-hidden="true" />
           </Link>
         </section>}
-        <section className="dashboard-card p-5 sm:p-6" aria-labelledby="activity-heading">
-          <div className="flex items-center justify-between gap-3">
-            <h2 id="activity-heading" className="text-base font-semibold">Actividad reciente</h2>
-            <Link to={sectionPath(STORE_SECTIONS.orders)} className="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-primary">Ver todo<ArrowRight className="size-3.5" aria-hidden="true" /></Link>
-          </div>
-          {orders === undefined ? <div className="pt-4"><PageSkeleton label="Cargando actividad" /></div> : orders.length === 0 ? <div className="flex min-h-52 flex-col items-center justify-center gap-3 text-center">
-            <span className="dashboard-icon"><ShoppingCart aria-hidden="true" /></span>
-            <p className="text-sm font-medium">Todavía no hay compras</p>
-            <p className="max-w-52 text-xs leading-6 text-muted-foreground">Las compras de este mercado aparecerán acá.</p>
-          </div> : <ul className="mt-4 space-y-3">{orders.slice(0, 5).map(order => <li key={order._id} className="order-status dashboard-order space-y-3" data-order-status={order.status}>
-            <div className="flex items-start justify-between gap-3"><p className="min-w-0 truncate text-sm font-medium">{order.buyer?.name || order.buyer?.email || 'Compra iniciada'}</p><span className="shrink-0 text-sm font-semibold">{formatMoney(order.total, order.currency)}</span></div>
-            <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-muted-foreground">{formatDate(order.createdAt)}</span><OrderStatusBadge status={order.status} /></div>
-          </li>)}</ul>}
-        </section>
+        <RecentActivity storeId={store._id} orders={orders} />
       </div>
     </div>
   </div>;

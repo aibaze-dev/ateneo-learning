@@ -205,6 +205,15 @@ El servidor dice qué precio tiene cada comprador (`unlockedStage`, `convex/lib/
 
 **Estados del cobro.** `pending` → `paid` (webhook firmado con monto y moneda iguales a la orden), `expired` (sesión abandonada), `failed` (un medio diferido como ACH o SEPA fue rechazado), `needs_review` (Stripe cobró un monto o moneda distinto a la orden, una segunda compra de la misma post-compra, o un pago de una orden que ya figuraba vencida o rechazada, incluso con el mismo identificador de pago que el rechazo: no se entregan links, el panel muestra lo cobrado y se avisa por email a `ADMIN_EMAILS`) y `refunded` (reembolso total).
 
+### Actividad de pago en el panel
+
+En **Cobros y entregas → Con actividad de pago** se ven los pedidos con registros de actividad entre los últimos 100 del mercado, incluidos los vencidos y los que quedaron sin contacto. La fecha del pedido corresponde a su creación. La actividad tiene su propia hora con segundos. El detalle del carrito en Recuperación de ventas muestra el mismo historial.
+
+- **Datos incompletos** indica que la persona tocó Pagar con el nombre o correo pendientes de completar o corregir, o que el formulario de Stripe indicaba datos incompletos. **Validación de pago** indica que Stripe pidió revisar un campo. Son validaciones normales del formulario.
+- **Intentó pagar** indica que el checkout llamó a `checkout.confirm()`. Si Stripe devuelve una validación reconocida, se corrige esa misma acción. La llamada por sí sola no certifica que el banco haya recibido el pago. **Envío interrumpido** señala un problema previo a la confirmación. **Intento sin confirmar** indica un error sin causa determinada al confirmar.
+- **Posible rechazo** procede del navegador. **Tarjeta rechazada** y **Pago rechazado** requieren un evento firmado `payment_intent.payment_failed` con evidencia de rechazo. Un fallo sin esa evidencia figura como **Intento fallido**. Verificá que el endpoint reciba ese evento. El estado del cobro se muestra aparte porque se puede reintentar y pagar el mismo pedido.
+- Se mantienen las últimas 12 acciones del navegador y los últimos 12 fallos de Stripe por transacción, separados porque no comparten un identificador de envío. No se suman como intentos distintos. El navegador registra categorías sin valores de campos ni mensajes. Puede faltar información si se cierra la página o falla la conexión. **Sin actividad registrada** también abarca pedidos anteriores a la publicación del seguimiento. No se reconstruyen clics a partir del contacto ni del vencimiento.
+
 **Disputas.** El webhook acepta automáticamente las disputas formales nuevas en estado `needs_response`: Stripe la registra como perdida y el cliente conserva el importe. Las consultas preliminares se omiten.
 
 ## Quiz
@@ -319,7 +328,7 @@ Detalle y pasos de prueba en [idiomas y monedas](docs/idiomas-y-monedas.md).
 
 ## Panel
 
-Solo entran los emails de `ADMIN_EMAILS`. El sidebar elige la oferta y lista sus mercados; dentro de un mercado, el encabezado muestra siempre su bandera y su idioma. Rutas en `src/panel/Panel.jsx`:
+Solo entran los emails de `ADMIN_EMAILS`. El sidebar elige la oferta y lista sus mercados; dentro de un mercado, el encabezado muestra siempre su bandera y su idioma. Tocar un mercado abre sus analíticas (`marketEntryPath`), o la misma sección si ya estabas en una de otro mercado; el inicio del mercado es una sección más de su menú. Rutas en `src/panel/Panel.jsx`:
 
 | Ruta | Pantalla |
 | --- | --- |
@@ -426,7 +435,7 @@ Antes de subir, el panel reduce las fotos JPG y PNG y las convierte a WebP (`src
 
 ## Analíticas
 
-`/panel/tiendas/:storeId/analiticas` muestra primero el **balance histórico del mercado** en USD. Las tarjetas de ingresos netos, gasto publicitario, balance, ROAS y CPA usan los mismos cálculos que la fila del mercado en Analíticas generales. El balance equivale a la ganancia de esa fila. «Editar gasto» permite previsualizar el resultado antes de guardar y «Ver embudo y extras» abre el mismo detalle histórico. Debajo aparece «Audiencia en vivo».
+`/panel/tiendas/:storeId/analiticas` muestra primero el **balance histórico del mercado** en USD. Las tarjetas de ingresos netos, gasto publicitario, balance, ROAS y CPA usan los mismos cálculos que la fila del mercado en Analíticas generales. El balance equivale a la ganancia de esa fila. «Editar gasto» permite previsualizar el resultado antes de guardar y «Ver embudo y extras» abre el mismo detalle histórico. Debajo aparece «Audiencia en vivo». Junto al gráfico del período está «Actividad reciente», las últimas cinco órdenes del mercado en cualquier estado: es el mismo bloque del inicio del mercado (`src/panel/sales/RecentActivity.jsx`) y no depende del período. «Personas y compras» por sistema, dispositivo o navegador queda al final del informe.
 
 **Visitas del período** abre en «Últimas 3 horas». Se pueden elegir las últimas 3 o 12 horas, hoy, 7 días, 30 días, todo el historial o un rango personalizado de hasta 366 días. Los períodos por horas y «Hoy» se actualizan cada minuto. Las tarjetas cuentan personas únicas en el mercado, en la landing o el quiz y en el checkout, además de ventas principales. El gráfico de actividad y el desglose por dispositivo cuentan también los pagos de postcompra. En «Embudo y anuncios», elegir una campaña filtra juntos el embudo y la tabla de atribución. El período no modifica el balance histórico ni los totales de Meta Ads, porque el gasto se carga acumulado.
 

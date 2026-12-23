@@ -16,12 +16,13 @@ const start = vi.fn();
 const resume = vi.fn();
 let delivery;
 const update = vi.fn();
+const recordPaymentActivity = vi.fn(async () => {});
 const save = vi.fn(async () => {});
 const session = total => ({ currency: 'usd', total: { total: { minorUnitsAmount: total } } });
 let checkout, loadFailure, elementFailure, changePayment;
 vi.mock('convex/react', () => ({
   useAction: ref => ({ 'checkout:start': start, 'checkout:updateExtras': update, 'checkout:resumeRedirect': resume })[getFunctionName(ref)],
-  useMutation: () => save, useQuery: ref => getFunctionName(ref) === 'storefront:getDelivery' ? delivery : undefined,
+  useMutation: ref => getFunctionName(ref) === 'checkout:recordPaymentActivity' ? recordPaymentActivity : save, useQuery: ref => getFunctionName(ref) === 'storefront:getDelivery' ? delivery : undefined,
   useConvexAuth: () => ({ isAuthenticated: false, isLoading: false }),
   useConvexConnectionState: () => ({ isWebSocketConnected: false }),
 }));
@@ -69,6 +70,7 @@ let now = Date.now();
 
 beforeEach(() => {
   capture.mockClear();
+  recordPaymentActivity.mockClear();
   delivery = undefined;
   resume.mockReset();
   sessionStorage.removeItem(storageKeys.redirectProof(first.sessionId));
@@ -767,4 +769,59 @@ it('adds and removes an extra after a translator replaces the action text', asyn
     expect(find('#stripe-field')).toBe(field);
   }
   expect(checkout.confirm).not.toHaveBeenCalled();
+});
+
+it('observes native validation once per tap even for contact fields outside the form', async () => {
+  await open();
+  for (const [field, expected] of [['name', 'name'], ['email', 'contact']]) {
+    const input = find('input[name=' + field + ']');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click(pay);
+    expect(recordPaymentActivity.mock.calls.at(-1)[0]).toEqual({ sessionId: first.sessionId, id: expect.any(String), kind: expected });
+  }
+  expect(recordPaymentActivity).toHaveBeenCalledTimes(2);
+  expect(checkout.confirm).not.toHaveBeenCalled();
+  expect(capture).not.toHaveBeenCalled();
+});
+
+it('updates the same observation on validation and never sends private values or confirms a decline itself', async () => {
+  await open();
+  for (const [error, kind] of [
+    [{ message: 'El número de tu tarjeta está incompleto.' }, 'payment_data'],
+    [{ code: 'incomplete_cvc', message: 'private' }, 'payment_data'],
+    [{ code: 'paymentFailed', paymentFailed: { declineCode: 'insufficient_funds' } }, 'decline_reported'],
+    [{ code: 'paymentFailed', paymentFailed: { declineCode: null } }, 'unconfirmed'],
+  ]) {
+    checkout.confirm.mockResolvedValueOnce({ type: 'error', error });
+    await click(pay);
+    const [[submitted], [result]] = recordPaymentActivity.mock.calls.slice(-2);
+    expect(submitted).toEqual({ sessionId: first.sessionId, id: expect.any(String), kind: 'confirm' });
+    expect(result).toEqual({ ...submitted, kind });
+  }
+  expect(new Set(recordPaymentActivity.mock.calls.map(([arg]) => arg.id)).size).toBe(4);
+});
+
+it('does not block Stripe or convert a failed name update into a confirmation attempt', async () => {
+  await open();
+  checkout.updateIndividualName.mockRejectedValueOnce(new Error('offline'));
+  await click(pay);
+  expect(recordPaymentActivity.mock.calls.map(([arg]) => arg.kind)).toEqual(['interrupted']);
+  recordPaymentActivity.mockRejectedValueOnce(new Error('unavailable'));
+  await click(pay);
+  expect(checkout.confirm).toHaveBeenCalledOnce();
+});
+
+it('records an incomplete Payment Element without reading its fields or blocking a wallet', async () => {
+  await open();
+  changePayment({ complete: false, value: { type: 'card' } });
+  checkout.confirm.mockResolvedValueOnce({ type: 'error', error: { code: 'incomplete_number' } });
+  await click(pay);
+  expect(recordPaymentActivity.mock.calls.map(([arg]) => arg.kind)).toEqual(['incomplete']);
+  changePayment({ complete: false, value: { type: 'apple_pay' } });
+  await click(pay);
+  expect(checkout.confirm).toHaveBeenCalledTimes(2);
+  expect(recordPaymentActivity.mock.calls.at(-1)[0].kind).toBe('confirm');
 });

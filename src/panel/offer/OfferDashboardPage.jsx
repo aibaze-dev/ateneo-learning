@@ -4,7 +4,7 @@ import { useAction, useMutation, useQuery } from 'convex/react';
 import { ArrowRight, CircleCheck, CircleDashed, Languages, LoaderCircle, Plus } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { errorText } from '@/lib/format.js';
-import { OFFER_SECTIONS, STORE_SECTIONS, offerPath, offerSectionPath, offersPath, productPath, productsPath, storePath, storeSectionPath } from '@/lib/panel-routes.js';
+import { OFFER_SECTIONS, STORE_SECTIONS, marketEntryPath, offerPath, offerSectionPath, offersPath, productPath, productsPath, storePath, storeSectionPath } from '@/lib/panel-routes.js';
 import { STORE_LANGUAGES, languageLabel } from '../../../shared/languages.js';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -82,7 +82,7 @@ function MarketRow({ market, offerId }) {
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant={tasks.selling ? 'secondary' : 'outline'}>{taskSummary(tasks)}</Badge>
         <Button asChild variant="outline"><Link to={storeSectionPath(market.storeId, STORE_SECTIONS.prices)}>Precios</Link></Button>
-        <Button asChild><Link to={storePath(market.storeId)}>Entrar<ArrowRight aria-hidden="true" /></Link></Button>
+        <Button asChild><Link to={marketEntryPath(market.storeId)}>Entrar<ArrowRight aria-hidden="true" /></Link></Button>
       </div>
     </div>
     <MarketChecklist tasks={tasks} />
