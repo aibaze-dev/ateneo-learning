@@ -8,7 +8,7 @@ import { OrderSummary, PurchaseLanding, PurchaseResult, PurchaseSection } from '
 import { paidTotal } from '../../shared/currencies.js';
 import { Video } from './PurchaseVideo.jsx';
 import { openedFromEmail, videoSource } from '../../shared/post-purchase.js';
-import { purchaseTheme } from '../../shared/purchase-theme.js';
+import { presentationColors, purchaseTheme } from '../../shared/purchase-theme.js';
 import PostPurchaseOffer from './PostPurchasePage.jsx';
 import PurchaseCelebration from './PurchaseCelebration.jsx';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -142,7 +142,7 @@ export function CheckoutView({ view, via, cartReturn, initialBuyer, preview = fa
   const extras = offer.upsells.length > 0 && <CheckoutExtras items={offer.upsells} selected={selected} copy={copy}
     money={money} disabled={locked} onChange={changeExtras} />;
 
-  const page = <div className="checkout-page checkout-main min-h-screen" style={purchaseTheme(content?.style?.accentColor)}>
+  const page = <div className="checkout-page checkout-main min-h-screen" style={purchaseTheme(content?.style)}>
     <CheckoutHeader copy={copy} />
     {cartReturn && <ReturnNotice language={view.store.language} ended={cartReturn.view.ended} changed={cartReturn.view.changed} />}
     <main className="checkout-layout">
@@ -282,7 +282,7 @@ export function DownsellOfferView({ view, initialFinal = false, restored = false
   const bonuses = offer.bonuses.length;
   const extrasNotice = (restored || offer.upsells.length > 0) && <p className="text-sm">{copy.pageSubtitle}</p>;
   const bonusLabel = checkoutText(checkout, bonuses === 1 ? 'oneBonus' : 'manyBonuses', { cantidad: bonuses });
-  const theme = purchaseTheme(view.content?.style?.accentColor);
+  const theme = purchaseTheme(view.content?.style);
   const back = backPath(view, origin);
   const leave = () => {
     setFinalOpen(false);
@@ -331,7 +331,7 @@ export function DownsellOfferView({ view, initialFinal = false, restored = false
       {restored && <ReturnNotice language={store.language} changed={changed} />}
       {preview ? <CheckoutPaymentPreview copy={checkout} session totalLabel={totalLabel(price)} onPay={onPreviewPay && (() => onPreviewPay(price))} />
         : <SessionPayment metaCapi={store.metaCapi} pixelIds={store.metaPixelIds} flow={store.id} copy={checkout}
-            accentColor={view.content?.style?.accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret}
+            colors={view.content?.style} key={payment.clientSecret} clientSecret={payment.clientSecret}
             orderId={payment.orderId} sessionId={payment.sessionId} redirectProof={payment.attemptId} expiresAt={payment.expiresAt} onRenew={() => onPay(useFinal, true)}
             total={current.total} currency={current.currency} totalLabel={totalLabel(price)} askContact initialBuyer={initialBuyer}
             deliveryAttempt={payment.attemptId} requireName={payment.requireName ?? true} />}
@@ -444,7 +444,7 @@ function PurchaseThankYou({ sessionId, via, subdomain, fromEmail }) {
     for (const storage of preview ? [] : celebratedIn) storage.set(storageKeys.purchaseCelebrated(sessionId), '1');
     setPhase('done');
   }
-  const presentation = delivery?.presentation ?? { accentColor: context?.content?.style?.accentColor, ...context?.content?.footer, language: context?.store?.language ?? '' };
+  const presentation = delivery?.presentation ?? { colors: context?.content?.style, ...context?.content?.footer, language: context?.store?.language ?? '' };
   useStoreDocument({ language: presentation.language, title: presentation.brandName || delivery?.storeName || context?.store?.name });
   const paid = delivery?.status === 'paid';
   useEffect(() => {
@@ -464,7 +464,7 @@ function PurchaseThankYou({ sessionId, via, subdomain, fromEmail }) {
     if (proof) return <RedirectReturn sessionId={sessionId} proof={proof} delivery={delivery} presentation={presentation} supportChat={supportChat} />;
   }
   return <PurchaseResult status={sessionId && delivery === undefined ? 'loading' : delivery?.status ?? 'missing'} presentation={presentation} storeName={delivery?.storeName ?? context?.store?.name} emailed={delivery?.emailed} deliveries={deliveries} order={paid ? { items: delivery.items, total: delivery.total, currency: delivery.currency } : null} entrance={entrance} supportChat={supportChat}
-    offer={paid && delivery.postPurchaseOffer && <PostPurchaseOffer pixelIds={delivery.metaPixelIds} flow={delivery.purchaseEventId} key={delivery.postPurchaseOffer.currency} offer={delivery.postPurchaseOffer} sessionId={sessionId} via={via} paid={delivery.currency} accentColor={presentation.accentColor} ready={phase === 'done'} fromEmail={fromEmail} test={preview} />}>
+    offer={paid && delivery.postPurchaseOffer && <PostPurchaseOffer pixelIds={delivery.metaPixelIds} flow={delivery.purchaseEventId} key={delivery.postPurchaseOffer.currency} offer={delivery.postPurchaseOffer} sessionId={sessionId} via={via} paid={delivery.currency} colors={presentationColors(presentation)} ready={phase === 'done'} fromEmail={fromEmail} test={preview} />}>
     {paid && phase !== 'done' && <PurchaseCelebration productName={product?.name ?? ''} coverUrl={cover} presentation={presentation} onExitStart={() => { setHandoff(true); setPhase('leaving'); }} onDone={finishCelebration} />}
   </PurchaseResult>;
 }
@@ -517,7 +517,7 @@ function RedirectReturn({ sessionId, proof, delivery, presentation, supportChat 
         {isPostPurchase && <p>{labels.paymentNote}</p>}
         <SessionPayment clientSecret={retry.clientSecret} sessionId={sessionId} orderId={retry.orderId} beforeConfirm={beforeConfirm}
           total={total} currency={currency} totalLabel={paidTotal(delivery)} askContact={!isPostPurchase} initialBuyer={retry.buyer} requireName={retry.requireName}
-          copy={copy} accentColor={presentation.accentColor} />
+          copy={copy} colors={presentationColors(presentation)} />
       </div>
     </PurchaseSection>
   </PurchaseLanding>;

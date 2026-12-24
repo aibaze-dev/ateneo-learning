@@ -7,7 +7,10 @@ import { cleanCheckout, publishCheckout, storedCheckout } from './lib/purchase';
 import { offerSources, translationOf } from './lib/localize';
 import { resolveSale } from './lib/sale';
 import { purchaseSender } from './lib/resend';
-import { cleanCheckoutColor } from '../shared/checkout-content.js';
+import { cleanCheckoutColor, purchasePresentation, shownCheckout } from '../shared/checkout-content.js';
+import { COLOR_ROLES } from '../shared/purchase-theme.js';
+import { BASE_CURRENCY } from '../shared/currencies.js';
+import { deliveryEmail } from './lib/email_templates';
 
 // The checkout of an offer: /checkout, /oferta, /post-purchase, their popups, the post-purchase offer
 // and the color that paints them. It belongs to the offer, so it is edited and published once
@@ -73,6 +76,31 @@ export const preview = query({
   },
 });
 
+// The delivery email as this market would receive it, for the editor's preview: the brand and
+// links the draft has saved, the colors of the form (`style`, saved or not) and an example
+// purchase of the product the editor names. Nothing is sent and nothing is saved.
+export const previewEmail = query({
+  args: {
+    offerId: v.id('offers'), storeId: v.id('stores'),
+    style: v.object(Object.fromEntries(COLOR_ROLES.map(role => [role, v.optional(v.string())]))),
+    sample: v.object({ storeName: v.string(), productName: v.string(), price: v.number() }),
+  },
+  handler: async (ctx, { offerId, storeId, style, sample }) => {
+    await requireAdmin(ctx);
+    const store = await ctx.db.get(storeId);
+    const offer = await ctx.db.get(offerId);
+    if (!offer || store?.offerId !== offerId) fail('El mercado no pertenece a esta oferta.');
+    const content = shownCheckout({ ...storedCheckout(offer, true), purchaseStyle: style }, store.language);
+    return deliveryEmail({
+      status: 'paid', email: null, charged: null, reviewReason: 'amount', paymentIntentId: '',
+      presentation: purchasePresentation(content, store.language), storeName: sample.storeName,
+      buyer: { email: 'comprador@example.com', name: '' }, currency: BASE_CURRENCY, total: sample.price,
+      items: [{ name: sample.productName, role: 'main', price: sample.price }],
+      deliveries: [{ productName: sample.productName, title: sample.productName, url: 'https://example.com/', kind: 'file', role: 'main' }],
+    }).html;
+  },
+});
+
 // The color sent by the agent that built the landing (POST CHECKOUT_COLOR_PATH<offerId> in
 // http.ts, which checks the upload token). It goes to the draft: publishing stays in the panel.
 // null: no such offer, or the value is not a color.
@@ -83,7 +111,9 @@ export const uploadColor = internalMutation({
     const offer = id && await ctx.db.get(id);
     const accentColor = cleanCheckoutColor(color);
     if (!id || !offer || accentColor === null) return null;
-    await ctx.db.patch(id, { purchaseDraft: { ...storedCheckout(offer, true), purchaseStyle: { accentColor } } });
+    const draft = storedCheckout(offer, true);
+    // Only the main color arrives: the categories the seller set stay as they are.
+    await ctx.db.patch(id, { purchaseDraft: { ...draft, purchaseStyle: { ...draft.purchaseStyle, accentColor } } });
     return { color: accentColor, live: (offer.purchasePublished?.purchaseStyle?.accentColor ?? '') === accentColor };
   },
 });

@@ -5,11 +5,14 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { PostPurchasePreview } from './PostPurchasePreview.jsx';
 import { POST_PURCHASE_PREVIEW_STAGES } from '../../../shared/post-purchase.js';
+import { colorFocusCss, colorRow } from './color-roles.js';
 
 // The checkout's editor preview: /checkout, its popups and /post-purchase.
 // A separate viewport makes it use the exact public mobile/desktop styles.
+// `colorFocus` is the color the seller is editing: what it paints is outlined and brought into
+// view, and `onColorTarget` asks for the page that shows it when the current one does not.
 const DOCUMENT = '<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="preview-root"></div></body></html>';
-export default function CheckoutFrame({ view, mode, target = 'checkout', previewRevision = 0, checkoutState = 'ready', postState = 'offer', postAsModal = true, onPostStageChange, onPreviewExtras, onSelectSection, onTargetChange, onPreviewPay, purchasePrice }) {
+export default function CheckoutFrame({ view, mode, target = 'checkout', previewRevision = 0, checkoutState = 'ready', postState = 'offer', postAsModal = true, onPostStageChange, onPreviewExtras, onSelectSection, onTargetChange, colorFocus = null, onColorTarget, onPreviewPay, purchasePrice }) {
   const [root, setRoot] = useState(null);
   const viewportRef = useRef(null);
   const [controls, setControls] = useState(null);
@@ -39,17 +42,75 @@ export default function CheckoutFrame({ view, mode, target = 'checkout', preview
     resize();
     return () => { observer.disconnect(); window.removeEventListener('resize', resize); };
   }, [frameWidth, frameHeight]);
+  // The frame shows the editor's own stylesheets. One can arrive, or change, after the frame
+  // loaded (a screen opened later): each copy follows its original, without reloading the rest.
+  const copies = useRef(new Map());
+  function syncStyles(doc) {
+    const sources = new Set(document.querySelectorAll('style, link[rel="stylesheet"]'));
+    for (const [source, copy] of copies.current) {
+      if (sources.has(source) && copy.ownerDocument === doc && copy.isConnected) continue;
+      copy.remove();
+      copies.current.delete(source);
+    }
+    for (const source of sources) {
+      const copy = copies.current.get(source);
+      if (!copy) {
+        const added = source.cloneNode(true);
+        added.setAttribute('data-preview-style', '');
+        doc.head.append(added);
+        copies.current.set(source, added);
+      } else if (source.tagName === 'STYLE' && copy.textContent !== source.textContent) copy.textContent = source.textContent;
+    }
+  }
+  const [frameDocument, setFrameDocument] = useState(null);
   function ready(event) {
     const doc = event.currentTarget.contentDocument;
     doc.documentElement.lang = storeLocale(view.store?.language);
     doc.head.querySelectorAll('[data-preview-style]').forEach(node => node.remove());
-    document.querySelectorAll('style, link[rel="stylesheet"]').forEach(node => {
-      const copy = node.cloneNode(true);
-      copy.setAttribute('data-preview-style', '');
-      doc.head.append(copy);
-    });
+    copies.current.clear();
+    syncStyles(doc);
+    setFrameDocument(doc);
     setRoot(doc.getElementById('preview-root'));
   }
+  useEffect(() => {
+    if (!frameDocument) return;
+    let frame = 0;
+    const observer = new MutationObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => syncStyles(frameDocument));
+    });
+    observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
+  }, [frameDocument]);
+  // What the color being edited paints: outlined, and scrolled into view once per page.
+  const pointed = useRef('');
+  useEffect(() => {
+    const doc = root?.ownerDocument;
+    if (!doc) return;
+    let style = doc.head.querySelector('style[data-color-focus]');
+    if (!style) {
+      style = doc.createElement('style');
+      style.setAttribute('data-color-focus', '');
+      doc.head.append(style);
+    }
+    style.textContent = colorFocusCss(colorFocus);
+    const row = colorRow(colorFocus);
+    if (!row?.marks.length) { pointed.current = ''; return; }
+    const frame = requestAnimationFrame(() => {
+      // A browser that does not read one of the selectors still finds the others.
+      const first = row.marks.map(mark => { try { return doc.querySelector(mark); } catch { return null; } }).find(Boolean);
+      const here = `${colorFocus}:${target}:${previewRevision}`;
+      if (first && pointed.current !== here) {
+        pointed.current = here;
+        first.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      } else if (!first && target !== row.target && pointed.current !== colorFocus) {
+        // Ask once: a market without that page keeps the one it shows.
+        pointed.current = colorFocus;
+        onColorTarget?.(row.target);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [root, colorFocus, target, previewRevision]); // eslint-disable-line react-hooks/exhaustive-deps
   let screen;
   if (target.startsWith('post')) {
     const selected = view.previewExtras ?? [];

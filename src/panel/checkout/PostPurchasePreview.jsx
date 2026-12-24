@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { RESULT_STATES, postLabels } from '../../../shared/purchase-copy.js';
 import { checkoutConfig } from '../../../shared/checkout-copy.js';
 import { purchasePresentation } from '../../../shared/checkout-content.js';
-import { purchaseTheme } from '../../../shared/purchase-theme.js';
+import { presentationColors, purchaseTheme } from '../../../shared/purchase-theme.js';
 import { PreviewDialog } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { CheckoutPaymentPreview } from '@/storefront/CheckoutPayment.jsx';
@@ -106,7 +106,7 @@ export function PostPurchasePreview({ view, stage = 'offer', modal = true, state
       {celebrating && <PurchaseCelebration productName={product.name} coverUrl={cover} presentation={presentation}
         onExitStart={() => setPhase('leaving')} onDone={() => setPhase('arrived')} />}
     </PurchaseResult>
-    {!celebrating && active && open && <PreviewDialog className="offer-dialog post-offer-dialog max-w-lg" style={purchaseTheme(presentation.accentColor)}
+    {!celebrating && active && open && <PreviewDialog className="offer-dialog post-offer-dialog max-w-lg" style={purchaseTheme(presentationColors(presentation))}
       aria-label={labels.offerDescription} closeLabel={labels.close} locked={locked} onDismiss={dismiss}>
       {stage === 'wheel'
         ? <PostPurchaseWheel offer={configuredOffer} {...turn} onWon={() => { setWon(true); showStage('downsell', true); }}

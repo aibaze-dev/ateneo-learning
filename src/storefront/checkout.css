@@ -1,6 +1,7 @@
-/* Checkout uses the offer palette in purchaseTheme(), including in the editor iframe. */
+/* Checkout uses the offer palette in purchaseTheme(), including in the editor iframe: the band, the
+   pay button, the step numbers and the canvas behind the cards each follow their own category. */
 .checkout-page { font-family: 'Nunito Sans Variable', 'Nunito Sans', system-ui, sans-serif; color: var(--foreground); overflow-wrap: anywhere; }
-.checkout-main { background: color-mix(in srgb, var(--border) 48%, var(--card)); }
+.checkout-main { background: var(--purchase-canvas); }
 .checkout-layout { display: grid; grid-template-columns: minmax(0, 1fr); width: min(100%, 680px); margin-inline: auto; padding: 16px clamp(12px, 4vw, 24px) 24px; }
 .checkout-layout :is(input, iframe, button, a) { scroll-margin-block: 64px 20px; }
 .checkout-layout :is(button, a):focus-visible { outline: 3px solid var(--purchase-action); outline-offset: 3px; }
@@ -11,7 +12,7 @@
 .checkout-page > .purchase-toast-region { position: static; margin-inline: auto; padding-bottom: 16px; }
 
 /* The clock occupies a fixed amount of space, even as digits change. */
-.checkout-urgency-bar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 8px 12px; background: var(--purchase-action); color: var(--purchase-on-action); font-size: 15px; font-weight: 700; }
+.checkout-urgency-bar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 8px 12px; background: var(--purchase-band); color: var(--purchase-on-band); font-size: 15px; font-weight: 700; }
 .checkout-urgency-bar svg { flex-shrink: 0; }
 .checkout-urgency-clock { display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; padding: 4px 10px; border-radius: 8px; background: #0002; color: inherit; font: 800 17px/22px 'Nunito Sans Variable', system-ui, sans-serif; font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1px currentColor; }
 
@@ -50,14 +51,14 @@
 
 /* Heading and field sizes are shared by live, loading and preview states. */
 .checkout-contact-card legend, .checkout-payment-card h2 { font-size: 19px; font-weight: 800; line-height: 1.25; gap: 10px; margin-bottom: 12px; }
-.checkout-step-number { display: inline-grid; place-items: center; flex-shrink: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--checkout-green); color: white; font-size: 15px; font-weight: 800; }
+.checkout-step-number { display: inline-grid; place-items: center; flex-shrink: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--purchase-step); color: var(--purchase-on-step); font-size: 15px; font-weight: 800; }
 .checkout-contact-card fieldset { min-width: 0; }
 .checkout-contact-card label { font-size: 14px; font-weight: 700; }
 .checkout-contact-card input { height: 48px; background: var(--card); font-size: 16px; padding-inline: 14px; border-radius: 9px; }
 .checkout-contact-card p { font-size: 13px; }
 .checkout-payment-card { min-height: 136px; }
 .checkout-payment-card .grid { align-items: end; }
-.checkout-page :is(.checkout-pay, .checkout-bundle) { height: auto; white-space: normal; padding-block: 14px; background: var(--purchase-action); color: var(--purchase-on-action); border-radius: 12px; line-height: 1.3; font-weight: 800; }
+.checkout-page :is(.checkout-pay, .checkout-bundle) { height: auto; white-space: normal; padding-block: 14px; background: var(--purchase-button); color: var(--purchase-on-button); border-radius: 12px; line-height: 1.3; font-weight: 800; }
 .checkout-page :is(.checkout-pay, .checkout-bundle):hover:not(:disabled) { filter: brightness(.94); }
 .checkout-page .checkout-pay { min-height: 56px; font-size: 19px; }
 .checkout-page .checkout-pay svg { width: 20px; height: 20px; }

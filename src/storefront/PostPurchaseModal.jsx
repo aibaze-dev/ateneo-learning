@@ -23,7 +23,7 @@ import { claimReopen, funnelStore, postOfferDeadline, postPurchaseStage } from '
 // open, its step and, with `pay`, that the buyer already accepted; and `spinning`, the turn of
 // either wheel. `onClosed` comes once it is off the screen. `paid` is the currency the buyer paid
 // the purchase in: the offer is written, and charged, in it.
-export default function PostPurchaseModal({ offer, pixelIds, flow, sessionId, via, accentColor, videoPosition, paid, fromEmail = false, canPurchase, modal, onModal, onClosed, spinning, onSpin, onBusyChange }) {
+export default function PostPurchaseModal({ offer, pixelIds, flow, sessionId, via, colors, videoPosition, paid, fromEmail = false, canPurchase, modal, onModal, onClosed, spinning, onSpin, onBusyChange }) {
   // The receipt can predate a change of currency. The new offer carries its own.
   const { currency } = offer;
   const { open, stage } = modal;
@@ -117,13 +117,13 @@ export default function PostPurchaseModal({ offer, pixelIds, flow, sessionId, vi
   const guard = event => { if (paying || busy || spinning) event.preventDefault(); };
 
   return <Dialog open={open} onOpenChange={next => { if (!next && !paying && !busy && !spinning) dismiss(); }}>
-    <DialogContent closeLabel={labels.close} className="offer-dialog post-offer-dialog max-w-lg" style={purchaseTheme(accentColor)} onInteractOutside={guard} onEscapeKeyDown={guard} onCloseAutoFocus={onClosed}>
+    <DialogContent closeLabel={labels.close} className="offer-dialog post-offer-dialog max-w-lg" style={purchaseTheme(colors)} onInteractOutside={guard} onEscapeKeyDown={guard} onCloseAutoFocus={onClosed}>
       {stage === 'wheel' ? <PostPurchaseWheel offer={offer} onSpin={onSpin} onBusyChange={onBusyChange} onWon={() => { setWon(true); show({ open: true, stage: 'downsell', pay: false }); }} onDecline={dismiss} Title={DialogTitle} Description={DialogDescription} />
       : <PostPurchaseOfferCard offer={offer} currency={currency} money={money} stage={stage} won={won} deadline={deadline} videoPosition={videoPosition} showVideo={!modal.pay} busy={busy} error={error} canPurchase={canPurchase}
         onAccept={accept} onDecline={dismiss} Title={DialogTitle} Description={DialogDescription}
         payment={payment?.stage === stage ? <>
           {fromEmail && offer.buyer && <p className="text-sm break-words" data-clarity-mask="true">{[offer.buyer.name, offer.buyer.email].filter(Boolean).join(' · ')}</p>}
-          <SessionPayment redirectProof={sessionId} metaCapi={offer.metaCapi} pixelIds={pixelIds} flow={flow} copy={checkoutConfig({ content: offer.content, store: { language: offer.content?.language || undefined } })} accentColor={accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret} orderId={payment.orderId} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={renew} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} onPayingChange={setPaying} />
+          <SessionPayment redirectProof={sessionId} metaCapi={offer.metaCapi} pixelIds={pixelIds} flow={flow} copy={checkoutConfig({ content: offer.content, store: { language: offer.content?.language || undefined } })} colors={colors} key={payment.clientSecret} clientSecret={payment.clientSecret} orderId={payment.orderId} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={renew} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} onPayingChange={setPaying} />
         </> : null} />}
     </DialogContent>
   </Dialog>;

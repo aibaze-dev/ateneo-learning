@@ -19,7 +19,7 @@ export const api = {
   products: { list: ref('products:list'), create: ref('products:create'), update: ref('products:update'), setTexts: ref('products:setTexts'), reorder: ref('products:reorder'), remove: ref('products:remove') },
   stores: { list: ref('stores:list'), get: ref('stores:get'), sale: ref('stores:sale'), create: ref('stores:create'), setStatus: ref('stores:setStatus'), setPrices: ref('stores:setPrices'), remove: ref('stores:remove'), setSubdomain: ref('stores:setSubdomain'), setDirectCheckout: ref('stores:setDirectCheckout') },
   landings: { list: ref('landings:list'), getForStore: ref('landings:getForStore'), unpublish: ref('landings:unpublish') },
-  offerCheckout: { get: ref('offer_checkout:get'), saveDraft: ref('offer_checkout:saveDraft'), publish: ref('offer_checkout:publish'), preview: ref('offer_checkout:preview') },
+  offerCheckout: { get: ref('offer_checkout:get'), saveDraft: ref('offer_checkout:saveDraft'), publish: ref('offer_checkout:publish'), preview: ref('offer_checkout:preview'), previewEmail: ref('offer_checkout:previewEmail') },
   adTotals: { list: ref('ad_totals:list'), save: ref('ad_totals:save'), saveOfferSpend: ref('ad_totals:saveOfferSpend') },
   orders: { list: ref('orders:list'), recentSales: ref('orders:recentSales') },
   recovery: { page: ref('recovery_report:page'), detail: ref('recovery_report:detail'), errorsByStore: ref('recovery:errorsByStore') },

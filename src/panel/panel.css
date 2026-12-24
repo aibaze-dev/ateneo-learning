@@ -134,6 +134,11 @@
 .editor-preview-viewport { background: var(--muted); padding: 16px; overflow: clip; }
 .editor-preview-canvas { margin-inline: auto; overflow: clip; border-radius: 8px; }
 .editor-preview-viewport iframe { display: block; border: none; background: white; }
+.checkout-color-list { display: grid; gap: 4px; }
+.checkout-color-row { display: flex; align-items: flex-start; gap: 14px; padding: 12px; border: 1px solid transparent; border-radius: 12px; }
+.checkout-color-row + .checkout-color-row { border-top-color: var(--border); border-top-left-radius: 0; border-top-right-radius: 0; }
+/* The color the preview is pointing at. */
+.checkout-color-row[data-active] { border-color: var(--primary); border-radius: 12px; background: var(--accent); }
 [data-editor-section] { cursor: pointer; }
 [data-editor-section]:is(:hover, :focus-visible):not(:has([data-editor-section]:hover)) { outline: 3px solid var(--primary); outline-offset: -3px; }
 [data-editor-section] button:disabled { pointer-events: none; }

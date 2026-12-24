@@ -26,7 +26,7 @@
   animation: celebration-book-in 900ms 1000ms cubic-bezier(.2, 1.25, .35, 1) both, celebration-book-float 3.4s 1.9s ease-in-out infinite; }
 .celebration-book::before { content: ''; position: absolute; inset: 0 auto 0 0; z-index: 2; width: 12px; background: linear-gradient(90deg, #00000038, #ffffff26 45%, #0000001a); }
 .celebration-book img { width: 100%; height: 100%; object-fit: cover; }
-.celebration-cover { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 20px 16px 18px 22px; text-align: left; color: var(--purchase-cta-text); background: radial-gradient(circle at 85% 12%, #ffffff40 0 22%, transparent 23%), linear-gradient(155deg, var(--purchase-cta-start), var(--purchase-banner-start) 55%, var(--purchase-cta-end)); }
+.celebration-cover { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 20px 16px 18px 22px; text-align: left; color: var(--purchase-on-banner); background: radial-gradient(circle at 85% 12%, #ffffff40 0 22%, transparent 23%), linear-gradient(155deg, var(--purchase-banner-deep), var(--purchase-banner-start) 55%, var(--purchase-banner-end)); }
 .celebration-cover svg { width: 28px; height: 28px; opacity: .9; }
 .celebration-cover strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 5; font-size: 17px; font-weight: 850; line-height: 1.15; letter-spacing: -.02em; }
 .celebration-cover i { width: 44px; height: 3px; border-radius: 3px; background: currentColor; opacity: .55; }
@@ -60,7 +60,7 @@
 .purchase-celebration .celebration-copy p.celebration-text { margin: 0; max-width: 32ch; color: var(--muted); font-size: clamp(17px, 2.5vw, 21px); font-weight: 650; line-height: 1.45; text-wrap: balance; animation: celebration-rise 700ms 2150ms cubic-bezier(.2, 1.2, .4, 1) both; }
 
 .celebration-progress { position: absolute; bottom: 28px; left: 50%; z-index: 2; width: min(200px, 46vw); height: 4px; overflow: hidden; border-radius: 99px; background: var(--line); transform: translateX(-50%); transition: opacity 200ms; }
-.celebration-progress span { display: block; height: 100%; background: linear-gradient(90deg, var(--purchase-cta-start), var(--purchase-cta-end)); transform-origin: left; animation: celebration-progress var(--celebration-duration) linear forwards; }
+.celebration-progress span { display: block; height: 100%; background: linear-gradient(90deg, var(--purchase-banner-deep), var(--purchase-banner-end)); transform-origin: left; animation: celebration-progress var(--celebration-duration) linear forwards; }
 
 /* Exit: copy and icons go first, the paper dissolves, the book flies to its card. */
 .is-leaving .celebration-copy { opacity: 0; transform: translateY(-12px); }

@@ -3,12 +3,14 @@ import { api } from './api';
 import { backend, signedIn, openStore, openCheckout, content, ADMIN } from './helpers';
 import { createQuizTemplate } from '../shared/quiz.js';
 import { customAdjustPrompt, customLandingPrompt } from '../shared/custom-landing.js';
-import { CHECKOUT_COLOR_ERROR, CHECKOUT_COLOR_PATH, checkoutColorPrompt, cleanCheckoutColor } from '../shared/checkout-content.js';
-import { DEFAULT_ACCENT } from '../shared/purchase-theme.js';
+import { CHECKOUT_COLOR_ERROR, CHECKOUT_COLOR_PATH, COLOR_LABELS, checkoutColorPrompt, cleanCheckoutColor, cleanPurchaseStyle } from '../shared/checkout-content.js';
+import { COLOR_ROLES, DEFAULT_ACCENT, purchaseColors, purchaseTheme } from '../shared/purchase-theme.js';
 
 const token = 'test-upload-token';
 const HTML = '<div class="hero"><h1>Guía</h1><a href="/checkout">Comprar por {{price}}</a></div>';
 const PURPLE = '#7c3aed';
+// A checkout's colors as its editor reads them: every category, empty while not set.
+const colors = set => ({ ...Object.fromEntries(COLOR_ROLES.map(role => [role, ''])), ...set });
 beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', ADMIN); vi.stubEnv('UPLOAD_TOKEN', token); });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -144,7 +146,7 @@ describe('the color sent to an offer’s checkout', () => {
 
   it('is set from the editor too, where only a hex is saved', async () => {
     const f = await fixture();
-    for (const accentColor of ['pink', '#fff', '7c3aed', 'rgb(1,2,3)']) await expect(f.saveCheckout({ ...content, purchaseStyle: { accentColor } }), accentColor).rejects.toThrow('Color del checkout');
+    for (const accentColor of ['pink', '#fff', '7c3aed', 'rgb(1,2,3)']) await expect(f.saveCheckout({ ...content, purchaseStyle: { accentColor } }), accentColor).rejects.toThrow('Color principal: usá un color hexadecimal');
     expect(await f.draftColor()).toBe('');
     await f.saveCheckout({ ...content, purchaseStyle: { accentColor: PURPLE } });
     expect(await f.draftColor()).toBe(PURPLE);
@@ -153,6 +155,67 @@ describe('the color sent to an offer’s checkout', () => {
     await f.saveCheckout({ ...content, purchaseStyle: { accentColor: '' } });
     await f.publish();
     expect(await f.accent()).toBe(DEFAULT_ACCENT);
+  });
+
+  it('saves a color per category, each optional, and reaches buyers only when published', async () => {
+    const f = await fixture();
+    const shown = async () => (await f.t.query(api.storefront.getCheckout, { subdomain: 'guide' })).content.style;
+    const style = { accentColor: PURPLE, buttonColor: '#0B7A75', bandColor: '', highlightColor: '#16a34a', backgroundColor: '#f3ead7', darkColor: '#102040' };
+    await f.saveCheckout({ ...content, purchaseStyle: style });
+    // Lower case; a category left empty is not saved and follows the main color.
+    const draft = { accentColor: PURPLE, buttonColor: '#0b7a75', highlightColor: '#16a34a', backgroundColor: '#f3ead7', darkColor: '#102040' };
+    const saved = colors(draft);
+    expect((await f.checkout()).draft.purchaseStyle).toEqual(draft);
+    expect(await shown()).toEqual(purchaseColors());
+    await f.publish();
+    expect(await shown()).toEqual(saved);
+    // Every page and email around the purchase is dressed with the same colors.
+    expect((await f.t.query(api.contact_requests.page, { subdomain: 'guide' })).presentation.colors).toEqual(saved);
+
+    // The color the seller's agent sends is the main one: the categories stay.
+    expect((await f.sendColor({ color: '#2040A0' })).status).toBe(200);
+    expect((await f.checkout()).draft.purchaseStyle).toEqual({ ...draft, accentColor: '#2040a0' });
+    expect((await shown()).accentColor).toBe(PURPLE);
+  });
+
+  it('refuses a category that is not a hex, and a page background too dark for its text', async () => {
+    const f = await fixture();
+    for (const [role, label] of Object.entries(COLOR_LABELS)) {
+      await expect(f.saveCheckout({ ...content, purchaseStyle: { accentColor: PURPLE, [role]: 'teal' } }), role).rejects.toThrow(`${label}: usá un color hexadecimal`);
+    }
+    for (const backgroundColor of ['#111827', '#f56b20', '#808080']) {
+      await expect(f.saveCheckout({ ...content, purchaseStyle: { backgroundColor } }), backgroundColor).rejects.toThrow('Fondos: elegí un tono claro');
+    }
+    expect((await f.checkout()).draft.purchaseStyle).toEqual(colors());
+    // Saved, only the main color and the categories that were set take room.
+    expect(cleanPurchaseStyle({ backgroundColor: '#F3EAD7' })).toEqual({ style: { accentColor: '', backgroundColor: '#f3ead7' } });
+    expect(cleanPurchaseStyle()).toEqual({ style: { accentColor: '' } });
+  });
+
+  it('shows the admin the delivery email with the colors being edited, without saving or sending', async () => {
+    const f = await fixture();
+    const style = { accentColor: '#2040a0', bandColor: '#0b7a75', backgroundColor: '#f3ead7' };
+    const args = { offerId: f.offerId, storeId: f.storeId, style, sample: { storeName: 'Tienda', productName: 'Guía práctica', price: 2700 } };
+    const html = await f.admin.query(api.offer_checkout.previewEmail, args);
+    const theme = purchaseTheme(style);
+    // The header in the band color, the canvas in the chosen background, the links in the accent.
+    for (const tone of ['#0b7a75', '#f3ead7', theme['--purchase-action'], theme['--purchase-ink']]) expect(html).toContain(tone);
+    expect(html).toContain('Guía práctica');
+    // No tone of the default orange is left in an email of another color.
+    expect(html).not.toMatch(/fffaf5|fff5eb|30251f|71635a|f0e3d7|27170e|743407|f56b20/i);
+    await expect(f.t.query(api.offer_checkout.previewEmail, args)).rejects.toThrow();
+    expect((await f.checkout()).draft.purchaseStyle.accentColor).toBe('');
+  });
+
+  it('keeps the band color of a published checkout painting only the band, as it did', async () => {
+    const f = await fixture();
+    await f.saveCheckout({ ...content, checkout: { ...content.checkout, urgencyColor: '#AA5500' } });
+    await f.publish();
+    const shown = (await f.t.query(api.storefront.getCheckout, { subdomain: 'guide' })).content;
+    expect(shown.checkout.urgencyColor).toBe('#aa5500');
+    // The headers of the pages after it are not a category the seller set: they follow the main color.
+    expect(shown.style.bandColor).toBe('');
+    expect(purchaseTheme(shown.style)).toEqual(purchaseTheme());
   });
 });
 

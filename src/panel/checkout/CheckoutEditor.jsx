@@ -18,13 +18,14 @@ import { POST_PURCHASE_PREVIEW_STAGES, discountedPrice, finalPostPurchasePercent
 import { POST_EMAIL_DESCRIPTION, POST_FINAL_DELAY, RESULT_STATES, POST_OPTION_FIELDS, POPUP_OPTION_FIELDS, postOptions, popupOptions, PURCHASE_PREVIEW_STATES, POPUP_PREVIEW_TARGETS } from '../../../shared/purchase-copy.js';
 import { CHECKOUT_FLAGS, checkoutConfig } from '../../../shared/checkout-copy.js';
 import { checkoutColorPrompt, checkoutPending, cleanCheckoutColor, normalizeCheckout, shownCheckout } from '../../../shared/checkout-content.js';
-import { CHECKOUT_IDENTITY_MAX, isHexColor } from '../../../shared/limits.js';
+import { CHECKOUT_IDENTITY_MAX } from '../../../shared/limits.js';
 import { CHECKOUT_SECTIONS as SECTIONS, CHECKOUT_TABS as TABS, checkoutSectionTab } from '../../../shared/checkout-sections.js';
-import { DEFAULT_ACCENT, purchaseTheme } from '../../../shared/purchase-theme.js';
 import { OptionFields } from './OptionFields.jsx';
 import PopupJourney from './PopupJourney.jsx';
 import CheckoutContentFields from './CheckoutContentFields.jsx';
 import CheckoutFrame from './CheckoutFrame.jsx';
+import { ColorFields } from './ColorFields.jsx';
+import { EmailPreview } from './EmailPreview.jsx';
 import { VideoField } from '../media/ImageField.jsx';
 import { usePromptCopy } from '../media/usePromptCopy.js';
 import { BASE_CURRENCY } from '../../../shared/currencies.js';
@@ -68,6 +69,11 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
   const [showPreview, setShowPreview] = useState(false);
   // Post-purchase preview: the page with the modal it opens with, or the page alone.
   const [postAsModal, setPostAsModal] = useState(true);
+  // The color being edited: the preview outlines what it paints, and a little after the seller
+  // leaves the field it stops.
+  const [colorFocus, setColorFocus] = useState(null);
+  const colorTimer = useRef(null);
+  useEffect(() => () => clearTimeout(colorTimer.current), []);
   const errorRef = useRef(null);
   const prompt = usePromptCopy();
   // The options of the checkout with the value each one has while the seller has not set it.
@@ -91,7 +97,7 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
     if (draftColor === knownColor) return;
     setKnownColor(draftColor);
     if (form.purchaseStyle.accentColor !== knownColor) return;
-    const next = { ...form, purchaseStyle: { accentColor: draftColor } };
+    const next = { ...form, purchaseStyle: { ...form.purchaseStyle, accentColor: draftColor } };
     if (!dirty) setSaved(JSON.stringify(next));
     setForm(next);
     setNotice('El borrador recibió un color nuevo. Revisá la vista previa y publicá.');
@@ -112,7 +118,6 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
     const deliverables = storeProductDeliverables(product, language).map(link => ({ title: link.title, kind: isDownloadable(link) ? 'file' : 'link' }));
     return { deliverables, featured: product.featured, productId: product._id, coverUrl: storeProductCover(product, language), ...storeProductCopy(product, language) };
   };
-  const ownColor = isHexColor(content.purchaseStyle.accentColor) ? content.purchaseStyle.accentColor : '';
   const mainProduct = productForPreview(store.offer.mainProductId);
   const postProduct = productForPreview(store.postPurchase.productId);
   // The preview shows the checkout as this market's buyers will read it.
@@ -158,6 +163,23 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
       setShowPreview(true);
       requestAnimationFrame(() => document.querySelector('.editor-preview-viewport')?.scrollIntoView({ block: 'center' }));
     }
+  }
+  function focusColor(role) {
+    clearTimeout(colorTimer.current);
+    setColorFocus(role);
+  }
+  function blurColor() {
+    clearTimeout(colorTimer.current);
+    colorTimer.current = setTimeout(() => setColorFocus(null), 2500);
+  }
+  // The page that shows a color, opened in the preview without leaving this tab of the editor.
+  function showColorPage(target) {
+    setPreviewTarget(target);
+    setPreviewRevision(value => value + 1);
+    setPostState('offer');
+    setPostAsModal(true);
+    setCheckoutState('ready');
+    setPurchase(null);
   }
   function previewPayment(price) {
     jump('post', showPreview);
@@ -283,16 +305,12 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
     </>,
     checkout: <CheckoutContentFields copy={content.checkout} onChange={patch => change('checkout', patch)} disabled={Boolean(busy)} pricesPath={storeId ? storeSectionPath(storeId, STORE_SECTIONS.prices) : undefined} onOpenPopups={() => openSection('popupCheckout')}>
       <section id="checkoutColor" className="dashboard-card space-y-4 p-5 sm:p-6">
-        <h2 className="text-lg font-semibold">Color del checkout</h2>
-        <Field label="Color" hint="Pinta el checkout, sus popups, /oferta, /post-purchase y los emails de compra, en todos los mercados. El texto de los botones ajusta su contraste solo.">{ids => <div className="flex flex-wrap items-center gap-3">
-          <input {...ids} type="color" className="h-11 w-14 cursor-pointer rounded border" value={ownColor || DEFAULT_ACCENT} onChange={event => change('purchaseStyle', { accentColor: event.target.value })} disabled={Boolean(busy)} />
-          <span className="text-sm text-muted-foreground">{ownColor ? `Color propio: ${ownColor}` : 'Color por defecto'}</span>
-          {ownColor && <Button type="button" variant="ghost" size="sm" disabled={Boolean(busy)} onClick={() => change('purchaseStyle', { accentColor: '' })}>Volver al color por defecto</Button>}
-        </div>}</Field>
-        <Field label="Color de la franja de pago seguro" hint="Si lo dejás sin personalizar, se ajusta al color del checkout.">{ids => <div className="flex flex-wrap items-center gap-3">
-          <input {...ids} type="color" className="h-11 w-14 cursor-pointer rounded border" value={content.checkout.urgencyColor || purchaseTheme(ownColor)['--purchase-action']} disabled={Boolean(busy)} onChange={event => change('checkout', { urgencyColor: event.target.value })} />
-          {content.checkout.urgencyColor && <Button type="button" variant="ghost" size="sm" disabled={Boolean(busy)} onClick={() => change('checkout', { urgencyColor: '' })}><RotateCcw aria-hidden="true" />Usar la paleta del checkout</Button>}
-        </div>}</Field>
+        <div className="space-y-2">
+          <h2 className="text-lg font-semibold">Colores</h2>
+          <p className="text-sm leading-6 text-muted-foreground">Pintan el checkout, sus popups, /oferta, /post-purchase y los emails de compra, en todos los mercados. Elegí el principal y, si querés, el de cada categoría: las que dejes en automático salen del principal. Al editar un color, la vista previa muestra y resalta lo que pinta.</p>
+        </div>
+        <ColorFields style={form.purchaseStyle} bandOnly={content.checkout.urgencyColor} disabled={Boolean(busy)} active={colorFocus}
+          onChange={patch => change('purchaseStyle', patch)} onBandOnly={urgencyColor => change('checkout', { urgencyColor })} onFocus={focusColor} onBlur={blurColor} />
         <div className="space-y-2">
           <Button type="button" variant="outline" disabled={Boolean(prompt.copying)} onClick={() => prompt.copy('color', upload => checkoutColorPrompt({ upload, offerId: offer._id, offerName: offer.name }))}>
             {prompt.copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}{prompt.copying ? 'Preparando prompt…' : prompt.copied ? 'Prompt copiado' : 'Copiar prompt de color'}
@@ -340,8 +358,8 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
             </div>
           </div>
           <div className="editor-preview-options">
-            <Field label="Página de la vista previa">{ids => <NativeSelect {...ids} value={previewTarget} onChange={event => { const target = event.target.value; jump(target, showPreview); setActiveTab(target.startsWith('popup') ? 'popups' : target === 'checkout' ? 'checkout' : activeTab === 'popups' ? 'popups' : 'post'); }}>
-              <option value="checkout">Checkout</option><option value="post-thanks">/post-purchase · sin oferta</option><option value="post">/post-purchase · oferta inicial</option>{Object.entries(POPUP_PREVIEW_TARGETS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}<option value="post-wheel">/post-purchase · ruleta</option><option value="post-downsell">/post-purchase · precio ganado</option><option value="post-final">/post-purchase · último descuento</option>
+            <Field label="Página de la vista previa">{ids => <NativeSelect {...ids} value={previewTarget} onChange={event => { const target = event.target.value; jump(target, showPreview); if (target !== 'email') setActiveTab(target.startsWith('popup') ? 'popups' : target === 'checkout' ? 'checkout' : activeTab === 'popups' ? 'popups' : 'post'); }}>
+              <option value="checkout">Checkout</option><option value="email">Email de entrega</option><option value="post-thanks">/post-purchase · sin oferta</option><option value="post">/post-purchase · oferta inicial</option>{Object.entries(POPUP_PREVIEW_TARGETS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}<option value="post-wheel">/post-purchase · ruleta</option><option value="post-downsell">/post-purchase · precio ganado</option><option value="post-final">/post-purchase · último descuento</option>
             </NativeSelect>}</Field>
             {previewTarget.startsWith('post') && <Field label="Estado de post-compra">{ids => <NativeSelect {...ids} value={postState} onChange={event => {
               setPostState(event.target.value);
@@ -350,8 +368,10 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
             {previewTarget === 'post' && postState === 'offer' && <label className="col-span-full flex min-h-11 items-center gap-3 text-sm font-medium"><Switch aria-label="Mostrar la oferta como modal" checked={postAsModal} onCheckedChange={checked => { setPostAsModal(checked); setPreviewRevision(value => value + 1); }} />Ver el modal sobre la página</label>}
             {previewTarget === 'checkout' && <Field label="Estado del checkout">{ids => <NativeSelect {...ids} value={checkoutState} onChange={event => setCheckoutState(event.target.value)}>{Object.entries({ ready: 'Formulario listo', loadingSecure: 'Carga inicial', loading: 'Cargando medios', processing: 'Procesando pago', unavailable: 'Pagos deshabilitados', error: 'Error de confirmación', loadError: 'Error de carga', methodError: 'Error del medio', sessionError: 'Error al iniciar', changedError: 'Precio actualizado', emailError: 'Falta email', exit: 'Popup al salir' }).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</NativeSelect>}</Field>}
           </div>
-          {preview ? <CheckoutFrame key={storeId} onPreviewExtras={ids => setSelections(current => ({ ...current, [storeId]: ids }))} previewRevision={previewRevision} view={preview} mode={mode} target={previewTarget} checkoutState={checkoutState} postState={postState} onPostStageChange={followPostPurchase} postAsModal={postAsModal} onSelectSection={showPreview ? undefined : openSection}
-            onTargetChange={target => { setCheckoutState('ready'); setPreviewTarget(target); }}
+          {preview && previewTarget === 'email' ? <EmailPreview offerId={offer._id} storeId={storeId} style={form.purchaseStyle} mode={mode}
+            sample={{ storeName: preview.store.name, productName: preview.offer.main.name, price: preview.offer.main.price }} />
+          : preview ? <CheckoutFrame key={storeId} onPreviewExtras={ids => setSelections(current => ({ ...current, [storeId]: ids }))} previewRevision={previewRevision} view={preview} mode={mode} target={previewTarget} checkoutState={checkoutState} postState={postState} onPostStageChange={followPostPurchase} postAsModal={postAsModal} onSelectSection={showPreview ? undefined : openSection}
+            onTargetChange={target => { setCheckoutState('ready'); setPreviewTarget(target); }} colorFocus={colorFocus} onColorTarget={showColorPage}
             onPreviewPay={previewPayment} purchasePrice={purchase?.storeId === storeId ? purchase.price : null} /> : <p className="p-6 text-sm">La vista previa requiere un mercado con producto principal, traducción y precio.</p>}
         </aside>}
       </div>

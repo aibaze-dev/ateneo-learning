@@ -10,14 +10,14 @@ import { useState } from 'react';
 import { ArrowDown, ArrowRight, BookOpen, LifeBuoy, Check, MessageCircle, Download, ExternalLink, Gift, Globe, LoaderCircle, MailWarning, PlusCircle, Receipt, Star } from 'lucide-react';
 import { groupDeliveries } from '../../shared/delivery-groups.js';
 import { downloadFile, isDownloadable } from '../../shared/download.js';
-import { purchaseTheme } from '../../shared/purchase-theme.js';
+import { presentationColors, purchaseTheme } from '../../shared/purchase-theme.js';
 import { paidTotal, buyerAmount as money } from '../../shared/currencies.js';
 
 // Thank-you page shell: the checkout's palette, masthead and footer.
 export function PurchaseLanding({ presentation = {}, storeName = '', eyebrow, title, subtitle, busy = false, preview = false, className = '', hero = null, children }) {
   const edit = usePreviewSection();
   const labels = postLabels(presentation);
-  return <div className={`purchase-pages purchase-landing ${className}`.trim()} style={purchaseTheme(presentation.accentColor)}>
+  return <div className={`purchase-pages purchase-landing ${className}`.trim()} style={purchaseTheme(presentationColors(presentation))}>
     <main>
       {hero ?? <header className="purchase-masthead">
         <div className="purchase-container purchase-slim">

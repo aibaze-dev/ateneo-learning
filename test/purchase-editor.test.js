@@ -116,7 +116,7 @@ describe('the checkout has its own editor, in the offer', () => {
 // A checkout with every field its validator has, none left at its default: a switch is turned
 // the other way, a number is the largest it may be, a text is one its seller wrote.
 const STORED_VIDEO = 'https://example-123.convex.cloud/api/storage/4e364f57-c5e6-4e8f-a3cb-0d97e097b5dc';
-const TEXTS = { accentColor: '#0055aa', urgencyColor: '#aa5500', url: STORED_VIDEO, termsUrl: 'https://example.com/terms', privacyUrl: 'https://example.com/privacy', refundUrl: 'https://example.com/refund', icon: 'star' };
+const TEXTS = { accentColor: '#0055aa', buttonColor: '#aa0055', bandColor: '#5500aa', highlightColor: '#00aa55', backgroundColor: '#f5f0e6', darkColor: '#102040', urgencyColor: '#aa5500', url: STORED_VIDEO, termsUrl: 'https://example.com/terms', privacyUrl: 'https://example.com/privacy', refundUrl: 'https://example.com/refund', icon: 'star' };
 const NUMBERS = { ...Object.fromEntries(Object.entries(CHECKOUT_BOOST_NUMBERS).map(([key, field]) => [key, field.max])), days: 365 };
 function filled(validator, path = []) {
   const key = path.at(-1);

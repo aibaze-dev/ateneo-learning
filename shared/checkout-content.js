@@ -1,7 +1,7 @@
 import { CHECKOUT_VERSION, checkoutOptions } from './checkout-copy.js';
 import { POST_PURCHASE_CONTENT } from './post-purchase.js';
 import { tieTexts } from './locales/index.js';
-import { DEFAULT_ACCENT } from './purchase-theme.js';
+import { COLOR_ROLES, isLightBackground, purchaseColors } from './purchase-theme.js';
 import { NOTICE_REGION_BY_LANGUAGE } from './purchase-notices.js';
 import { isHexColor } from './limits.js';
 
@@ -12,8 +12,9 @@ import { isHexColor } from './limits.js';
 export const EMPTY_CHECKOUT = {
   version: CHECKOUT_VERSION,
   checkout: {}, postOptions: {}, popupOptions: {},
-  // A hex, or empty for the default color (DEFAULT_ACCENT in purchase-theme.js).
-  purchaseStyle: { accentColor: '' },
+  // One hex per category of color, or empty: the main one then is the default color and each
+  // other follows the main one (shared/purchase-theme.js).
+  purchaseStyle: Object.fromEntries(COLOR_ROLES.map(role => [role, ''])),
   postPurchaseBenefits: POST_PURCHASE_CONTENT.postPurchaseBenefits,
   postPurchaseVideo: POST_PURCHASE_CONTENT.postPurchaseVideo,
   guarantee: { enabled: true, mode: 'lifetime', text: '' },
@@ -47,24 +48,46 @@ export function normalizeCheckout(content = {}, language) {
 const comparable = content => JSON.stringify(normalizeCheckout(content, 'en'));
 export const checkoutPending = (draft, published) => Boolean(draft) && comparable(draft) !== comparable(published);
 
-// The checkout as one market shows it: the document, the color that paints its pages (its own
-// or the default) and the region its example purchase notices come from.
+// The checkout as one market shows it: the document, the colors that paint its pages (the main
+// one, its own or the default, and each category the seller chose) and the region its example
+// purchase notices come from.
 export const shownCheckout = (content, language) => ({
   ...upgradeCheckout(content),
-  style: { accentColor: isHexColor(content?.purchaseStyle?.accentColor) ? content.purchaseStyle.accentColor : DEFAULT_ACCENT },
+  style: purchaseColors(content?.purchaseStyle),
   activity: { noticeRegion: NOTICE_REGION_BY_LANGUAGE[language] },
 });
 // What every page and email around a purchase is dressed with: the store's language and the
-// checkout's color, brand and legal links. `content` is a shown checkout, or none.
+// checkout's colors, brand and legal links. `content` is a shown checkout, or none.
 export const purchasePresentation = (content, language) => ({
   language: language ?? '',
   accentColor: content?.style?.accentColor ?? '',
+  colors: content?.style ?? {},
   brandName: content?.footer?.brandName ?? '',
   termsUrl: content?.footer?.termsUrl ?? '',
   privacyUrl: content?.footer?.privacyUrl ?? '',
   ...(content?.footer?.refundUrl && { refundUrl: content.footer.refundUrl }),
   ...(content?.footer?.statementDescriptor && { statementDescriptor: content.footer.statementDescriptor }),
 });
+
+// What a seller calls each color. The server names them in its errors and the editor lists them.
+export const COLOR_LABELS = {
+  accentColor: 'Color principal', buttonColor: 'Botón de compra', bandColor: 'Franja y encabezados',
+  highlightColor: 'Acentos', backgroundColor: 'Fondos', darkColor: 'Secciones oscuras',
+};
+// The colors of a checkout as they are saved: the main one always, each other only when set.
+// Returns the error to show for the first one that cannot be saved.
+export function cleanPurchaseStyle(style = {}) {
+  const saved = {};
+  for (const role of COLOR_ROLES) {
+    const color = cleanCheckoutColor(style[role] ?? '');
+    if (color === null) return { error: `${COLOR_LABELS[role]}: usá un color hexadecimal, por ejemplo #1d4ed8.` };
+    if (color || role === 'accentColor') saved[role] = color;
+  }
+  if (saved.backgroundColor && !isLightBackground(saved.backgroundColor)) {
+    return { error: `${COLOR_LABELS.backgroundColor}: elegí un tono claro. El texto de las páginas es oscuro y no se leería.` };
+  }
+  return { style: saved };
+}
 
 // The color sent for the checkout: a six-digit hex in lower case, or '' to go back to the
 // default one. null: it is neither.

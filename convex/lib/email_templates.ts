@@ -3,7 +3,7 @@ import { adminEmails } from './admin_emails';
 import { emailFileUrl, emailImageUrl } from './email_media';
 import { escapeHtml, safeUrl, type EmailMessage } from './resend';
 import type { RecoveryCopy } from './recovery_ai';
-import { purchaseTheme, DEFAULT_ACCENT } from '../../shared/purchase-theme.js';
+import { presentationColors, purchaseTheme, DEFAULT_ACCENT } from '../../shared/purchase-theme.js';
 import { attributionMetadata } from '../../shared/attribution.js';
 import { checkoutDefaults } from '../../shared/checkout-copy.js';
 import { emailStep, POST_HELP_STEP } from '../../shared/email-calendar.js';
@@ -29,7 +29,7 @@ import { isHexColor } from '../../shared/limits.js';
 
 type Message = Omit<EmailMessage, 'from'>;
 type Delivery = { productName: string; title: string; url: string; kind?: 'file' | 'link'; coverUrl?: string; role?: string };
-type Presentation = { language?: string; accentColor?: string; brandName?: string; termsUrl?: string; privacyUrl?: string; refundUrl?: string; statementDescriptor?: string };
+type Presentation = { language?: string; accentColor?: string; colors?: Record<string, string>; brandName?: string; termsUrl?: string; privacyUrl?: string; refundUrl?: string; statementDescriptor?: string };
 type Labels = Record<string, string>;
 
 // What `emails.context` reads of a transaction: the data of the delivery and review emails.
@@ -95,9 +95,9 @@ export function unsubscribeUrls(subdomain: string, id: string, siteUrl = process
 }
 
 // ---------------------------------------------------------------------------------------
-// The palette: the checkout's color (or the default when it has none) and its contrast-aware
-// action tones, same rule as the purchase pages. The page mixes its surfaces with CSS
-// `color-mix()`, which mail clients do not read, so the tints are mixed here into hex.
+// The palette: the one of the purchase pages (purchaseTheme), from the checkout's colors or the
+// default when it has none. Its tones already are hex, which is all a mail client reads; the
+// few tints only an email has are mixed here from them.
 
 const hex = (value: string) => (isHexColor(value) ? value : DEFAULT_ACCENT);
 // Mixes `color` toward `other`: amount 0 keeps the color, 1 gives `other`.
@@ -106,15 +106,18 @@ function mix(color: string, other: string, amount: number) {
   return '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - amount) + parseInt(b.slice(i, i + 2), 16) * amount).toString(16).padStart(2, '0')).join('');
 }
 
-function palette(accentColor = '') {
-  const theme = purchaseTheme(accentColor);
+function palette(colors: Record<string, string> | string = '') {
+  const theme = purchaseTheme(colors);
   const accent = theme['--purchase-accent'];
   return {
     accent, action: theme['--purchase-action'], onAction: theme['--purchase-on-action'],
-    heroStart: theme['--purchase-banner-start'], heroMid: theme['--purchase-banner-mid'], heroEnd: theme['--purchase-cta-end'], heroText: theme['--purchase-cta-text'],
-    pill: mix(theme['--purchase-banner-mid'], '#ffffff', .2), pillLine: mix(theme['--purchase-banner-mid'], '#ffffff', .42), heroSoftText: mix(theme['--purchase-cta-text'], theme['--purchase-banner-mid'], .08),
-    cream: '#fffaf5', paper: '#ffffff', soft: '#fff5eb', peach: mix(accent, '#ffffff', .91), peachLine: mix(accent, '#f0e3d7', .76),
-    kicker: mix(accent, '#ffffff', .89), ink: '#30251f', muted: '#71635a', line: '#f0e3d7', night: '#27170e', nightEnd: '#743407',
+    heroStart: theme['--purchase-banner-start'], heroMid: theme['--purchase-banner-mid'], heroEnd: theme['--purchase-banner-end'], heroText: theme['--purchase-on-banner'],
+    pill: mix(theme['--purchase-banner-mid'], '#ffffff', .2), pillLine: mix(theme['--purchase-banner-mid'], '#ffffff', .42), heroSoftText: mix(theme['--purchase-on-banner'], theme['--purchase-banner-mid'], .08),
+    // The canvas, the cards on it, the text and the rules: the page's own, so an email never keeps
+    // the tones of another color.
+    cream: theme['--purchase-paper'], paper: '#ffffff', soft: theme['--purchase-cream'], peach: mix(accent, '#ffffff', .91), peachLine: mix(accent, theme['--purchase-line'], .76),
+    kicker: mix(accent, '#ffffff', .89), ink: theme['--purchase-ink'], muted: theme['--purchase-muted'], line: theme['--purchase-line'],
+    night: theme['--purchase-night-2'], nightEnd: theme['--purchase-deep'],
     // The admin alert (reviewEmail) has its own background, header and border: a little greyer
     // than `cream`, `soft` and `line`.
     alertCanvas: '#f6f1eb', alertSoft: '#fcf6ef', alertLine: '#e9ddd1',
@@ -161,7 +164,7 @@ ${joined ? content.replace(/letter-spacing:[^;"]+;?/g, '') : content}
 function dress(data: { presentation?: Presentation; storeName: string }) {
   const presentation = data.presentation ?? {};
   return {
-    presentation, labels: postLabels(presentation) as Labels, c: palette(presentation.accentColor),
+    presentation, labels: postLabels(presentation) as Labels, c: palette(presentationColors(presentation)),
     store: presentation.brandName || data.storeName || '',
   };
 }
