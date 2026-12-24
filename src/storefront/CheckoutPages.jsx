@@ -45,6 +45,7 @@ import { countryArgs } from './visitor-country.js';
 import { backPath, purchaseReturn } from './store-paths.js';
 import { useStoreDocument } from './useStoreDocument.js';
 import { local as localStore, session as tabStore, storageKeys } from './storage.js';
+import { reveal } from './reveal.js';
 
 // The purchase pages: checkout, downsell offer and thank-you page. Storefront.jsx loads this
 // file on demand, so a visit to the custom landing or the quiz does not download them.
@@ -130,8 +131,7 @@ export function CheckoutView({ view, via, cartReturn, initialBuyer, preview = fa
   // Sends the visitor back to the step they were on; it never starts the payment.
   const exitIntent = copy.showExit && <ExitIntentModal ref={showExit} view={view} onLeave={back && (() => navigate(back))} money={money} disabled={busy} onOffer={view.downsell && popupOptions(view.content).backCheckout ? () => navigate('../oferta', { state: { ...location.state, origin, acceptOffer: true } }) : undefined} onCta={() => {
     const target = payRef.current && !payRef.current.disabled ? payRef.current : headingRef.current;
-    target?.scrollIntoView({ block: 'center' });
-    target?.focus();
+    reveal(target);
   }} />;
   useEffect(() => {
     if (preview) return;
