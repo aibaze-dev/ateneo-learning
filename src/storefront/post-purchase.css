@@ -3,7 +3,7 @@
    checkout's: shared/purchase-theme.js. */
 
 /* Top: payment confirmed, in as little height as possible. */
-.thanks-strip { padding: 20px 0; color: var(--purchase-cta-text); background: linear-gradient(125deg, var(--purchase-banner-start), var(--purchase-banner-mid) 52%, var(--purchase-cta-end)); }
+.thanks-strip { padding: 20px 0; color: var(--purchase-on-banner); background: linear-gradient(125deg, var(--purchase-banner-start), var(--purchase-banner-mid) 52%, var(--purchase-banner-end)); }
 .thanks-strip-inner { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 20px; }
 .purchase-pages.purchase-landing .thanks-strip h1 { color: inherit; font-size: clamp(20px, 2.4vw, 26px); line-height: 1.2; text-align: left; }
 .purchase-pages.purchase-landing .thanks-strip p { margin-top: 4px; color: inherit; font-size: 14px; line-height: 1.5; opacity: .95; }
@@ -59,21 +59,21 @@
 .offer-pitch-benefits li svg { flex: none; width: 20px; height: 20px; margin-top: 1px; color: var(--purchase-action); stroke-width: 3; }
 .offer-pitch-benefits small { display: block; margin-top: 2px; color: var(--page-muted); font-size: 14px; }
 
-/* The wheel follows the checkout accent. A second hue separates adjacent slices, with
+/* The wheel follows the color of the dark sections (the main one unless set). A second hue separates adjacent slices, with
    lightness bounded so the white numbers stay readable even for pale checkout colors. */
 .page-wheel, .offer-dialog:has(.offer-wheel, .wheel-prize, .offer-intro) {
-  --wheel-base: var(--purchase-action);
-  --wheel-pop: color-mix(in srgb, var(--purchase-action) 70%, black);
-  --wheel-light: color-mix(in srgb, var(--purchase-accent) 48%, white);
-  --wheel-dark: color-mix(in srgb, var(--purchase-accent) 10%, black);
-  --wheel-glow: color-mix(in srgb, var(--purchase-accent) 42%, transparent);
+  --wheel-base: var(--purchase-dark-action);
+  --wheel-pop: color-mix(in srgb, var(--purchase-dark-action) 70%, black);
+  --wheel-light: color-mix(in srgb, var(--purchase-dark) 48%, white);
+  --wheel-dark: color-mix(in srgb, var(--purchase-dark) 10%, black);
+  --wheel-glow: color-mix(in srgb, var(--purchase-dark) 42%, transparent);
   --wheel-gradient: linear-gradient(115deg, var(--wheel-base), var(--wheel-pop));
 }
 @supports (color: oklch(from red l c h)) {
   .page-wheel, .offer-dialog:has(.offer-wheel, .wheel-prize, .offer-intro) {
-    --wheel-base: oklch(from var(--purchase-accent) .52 min(c, .23) h);
-    --wheel-pop: oklch(from var(--purchase-accent) .55 min(calc(c * 1.4), .24) calc(h + var(--wheel-hue-shift)));
-    --wheel-light: oklch(from var(--purchase-accent) .83 min(c, .13) h);
+    --wheel-base: oklch(from var(--purchase-dark) .52 min(c, .23) h);
+    --wheel-pop: oklch(from var(--purchase-dark) .55 min(calc(c * 1.4), .24) calc(h + var(--wheel-hue-shift)));
+    --wheel-light: oklch(from var(--purchase-dark) .83 min(c, .13) h);
   }
 }
 .page-wheel, .offer-dialog:has(.offer-wheel, .offer-intro) {
@@ -120,7 +120,7 @@
   .wheel-invite .wheel-lead { text-align: left; }
 }
 :is(.offer-page, .offer-dialog) [data-slot='button'].wheel-action {
-  width: 100%; height: auto; min-height: 54px; padding: 14px 20px; border-radius: 999px; background: var(--wheel-gradient); color: white;
+  width: 100%; height: auto; min-height: 54px; padding: 14px 20px; border-radius: 999px; background: var(--offer-cta, var(--wheel-gradient)); color: var(--offer-cta-text, white);
   font-size: 16px; line-height: 1.25; font-weight: 950; letter-spacing: .035em; text-transform: uppercase; white-space: normal;
   box-shadow: 0 8px 28px -6px var(--wheel-glow), inset 0 1px 0 #ffffff59; transition: transform 180ms ease;
 }

@@ -69,6 +69,19 @@ describe('Checkout confirmation', () => {
       expect(unknown.confirm).toHaveBeenCalledWith({ email: 'ana@example.com' });
     }
   });
+  it('never resends the email of a session that has one when a wallet pays, and falls back to the wallet otherwise', async () => {
+    const event = { expressPaymentType: 'google_pay', billingDetails: { email: ' wallet@example.com ' } };
+    const known = { ...checkout(), email: 'ana@example.com' };
+    await confirmCheckout(known, null, { total: 1699000, currency: 'ARS' }, '', CHECKOUT_DEFAULTS, { expressEvent: event });
+    expect(known.confirm).toHaveBeenCalledExactlyOnceWith({ expressCheckoutConfirmEvent: event });
+
+    const unknown = { ...checkout(), email: null };
+    await confirmCheckout(unknown, null, { total: 1699000, currency: 'ARS' }, '', CHECKOUT_DEFAULTS, { expressEvent: event });
+    expect(unknown.confirm).toHaveBeenCalledExactlyOnceWith({ email: 'wallet@example.com', expressCheckoutConfirmEvent: event });
+    const typed = { ...checkout(), email: null };
+    await confirmCheckout(typed, null, { total: 1699000, currency: 'ARS' }, 'ana@example.com', CHECKOUT_DEFAULTS, { expressEvent: event });
+    expect(typed.confirm).toHaveBeenCalledExactlyOnceWith({ email: 'ana@example.com', expressCheckoutConfirmEvent: event });
+  });
   it.each([' ', 'invalid@email', 'a'.repeat(EMAIL_MAX) + '@email.com'])('rejects invalid email addresses', async email => {
     const stripe = checkout();
     expect((await confirmCheckout(stripe, { email }, { total: 1699000, currency: 'ARS' })).type).toBe('error');

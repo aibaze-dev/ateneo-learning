@@ -1,6 +1,7 @@
 // The sections of the checkout's editor ([number, title]) and the tab that holds each one. A
 // link to the editor may name one of them after the # to open it.
 export const CHECKOUT_SECTIONS = {
+  checkoutColor: ['', 'Colores'],
   checkoutLegal: ['§', 'Marca, enlaces legales y garantía'],
   popupCheckout: ['01', 'Salida del checkout'],
   popupBack: ['02', 'Oferta al volver atrás'],

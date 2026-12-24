@@ -5,7 +5,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { content, product } from './helpers';
 import { DEFAULT_ACCENT } from '../shared/purchase-theme.js';
-import { EMPTY_CHECKOUT, shownCheckout } from '../shared/checkout-content.js';
+import { COLOR_LABELS, EMPTY_CHECKOUT, shownCheckout } from '../shared/checkout-content.js';
+import { COLOR_ROWS, COLOR_ISSUES, colorFocusCss } from '../src/panel/checkout/color-roles.js';
+import { COLOR_ROLES, purchaseTheme } from '../shared/purchase-theme.js';
+import { Window } from 'happy-dom';
 import { CHECKOUT_SECTIONS } from '../shared/checkout-sections.js';
 import { PreviewEditing } from '../src/storefront/PreviewEditing.jsx';
 import { PostPurchasePreview } from '../src/panel/checkout/PostPurchasePreview.jsx';
@@ -28,6 +31,8 @@ const render = props => renderToStaticMarkup(createElement(MemoryRouter, null, c
 // Whether the switch of an option is on.
 const isOn = (html, label) => html.match(new RegExp(`${label}.*?aria-checked="(true|false)"`))[1] === 'true';
 const activeTab = html => html.match(/aria-selected="true"[^>]*>([^<]+)</)[1];
+// The state each color row shows: the seller's own, the default one, or following the main color.
+const chips = (html, label) => html.match(new RegExp(`rounded-full[^>]*>${label}<`, 'g')) ?? [];
 
 describe('the checkout editor', () => {
   it('shows its three tabs, the saved options and what is left to publish', () => {
@@ -44,7 +49,11 @@ describe('the checkout editor', () => {
     expect(isOn(render({ checkout: { ...checkout, draft: content } }), 'Mostrar popup al salir')).toBe(true);
     // The options of the other tabs are in the form too.
     expect(html).toContain('14:59');
-    expect(html).toContain('Color de la franja de pago seguro');
+    // One row per color of the checkout, each following the main one until the seller chooses it.
+    for (const label of Object.values(COLOR_LABELS)) expect(html).toContain(`>${label}</label>`);
+    expect(chips(html, 'Automático')).toHaveLength(5);
+    expect(chips(html, 'Por defecto')).toHaveLength(1);
+    expect(html).not.toMatch(/Volver a automático|Volver todas las categorías|Color de la franja de pago seguro/);
     expect(html).toContain('Aviso al tocar «Volver a la oferta»');
     expect(html).toContain('00:00');
     expect(html).toContain('6 personas comprando ahora');
@@ -67,8 +76,8 @@ describe('the checkout editor', () => {
 
   it('has the color of the checkout: the default one, or its own, and the prompt that sends it', () => {
     const html = render();
-    expect(html).toContain('Color del checkout');
-    expect(html).toContain('Color por defecto');
+    expect(html).toContain('>Colores</h2>');
+    expect(chips(html, 'Por defecto')).toHaveLength(1);
     expect(html).toContain(`value="${DEFAULT_ACCENT}"`);
     expect(html).toContain('Copiar prompt de color');
     expect(html).not.toContain('Volver al color por defecto');
@@ -76,7 +85,7 @@ describe('the checkout editor', () => {
     expect(html).not.toContain('color del quiz');
     expect(html).not.toContain('color automático');
     const own = render({ checkout: { ...checkout, draft: { ...checkout.draft, purchaseStyle: { accentColor: '#0055aa' } } } });
-    expect(own).toContain('Color propio: #0055aa');
+    expect(chips(own, 'Propio')).toHaveLength(1);
     expect(own).toContain('value="#0055aa"');
     expect(own).toContain('Volver al color por defecto');
     expect(own).toContain('Copiar prompt de color');
@@ -105,9 +114,31 @@ describe('the checkout editor', () => {
     expect(activeTab(render({ hash: '#postPurchaseVideo' }))).toBe('Post-compra');
   });
 
+  it('shows each color the seller chose as their own, what it did with it, and the old band color', () => {
+    const withStyle = (purchaseStyle, options = {}) => render({ checkout: { ...checkout, draft: { ...content, checkout: options, purchaseStyle } } });
+    const own = withStyle({ accentColor: '#2040a0', buttonColor: '#0b7a75', highlightColor: '#ffe45c' });
+    expect(chips(own, 'Propio')).toHaveLength(3);
+    expect(chips(own, 'Automático')).toHaveLength(3);
+    expect(own).toContain('value="#0b7a75"');
+    expect(own).toContain('Volver al color por defecto');
+    expect(own.match(/Volver a automático/g)).toHaveLength(2);
+    expect(own).toContain('Volver todas las categorías a automático');
+    expect(own).toContain(COLOR_ISSUES.darkened);
+    // A page background too dark for its text is told before saving: the server refuses it too.
+    expect(withStyle({ backgroundColor: '#111827' })).toContain(COLOR_ISSUES['too-dark']);
+    expect(withStyle({ backgroundColor: '#f3ead7' })).not.toContain(COLOR_ISSUES['too-dark']);
+    // A checkout that colored only its band keeps it, shown in the row that now paints the headers too.
+    const band = withStyle({}, { urgencyColor: '#aa5500' });
+    expect(band).toContain('value="#aa5500"');
+    expect(band).toContain('Hoy pinta solo la franja');
+    expect(chips(band, 'Propio')).toHaveLength(1);
+  });
+
   it('previews the purchase of a market, or says what that market lacks', () => {
     const empty = 'La vista previa requiere un mercado con producto principal, traducción y precio.';
     expect(render()).toContain('Vista previa');
+    // The pages a buyer sees, and the email that delivers the purchase.
+    expect(render()).toContain('<option value="email">Email de entrega</option>');
     expect(render()).not.toContain(empty);
     // A market without a main product or a price sells nothing yet: the form is still there.
     const unpriced = render({ store: { ...store, offer: { bonuses: [], upsells: [] }, postPurchase: {} } });
@@ -210,6 +241,7 @@ describe('the simulated post-purchase journey', () => {
     expect(dialog).toContain('checkout-pay');
     expect(dialog).toContain(`Pagar $${price} USD`);
     expect(dialog).not.toContain('type="email"');
+    expect(dialog).toMatch(/Pago exprés.*Medio de pago/s);
     expect(dialog).not.toContain('<iframe');
   });
 
@@ -258,5 +290,40 @@ describe('the parts of the preview that open a section of the editor', () => {
     // Every part drawn names a section of the editor, and outside the editor none is marked.
     for (const id of sectionsOf(previewOf({ stage: 'final' }) + paid)) expect(CHECKOUT_SECTIONS).toHaveProperty(id);
     expect(renderToStaticMarkup(createElement(MemoryRouter, null, createElement(PostPurchasePreview, { view })))).not.toContain('data-editor-section');
+  });
+});
+
+describe('the colors of the checkout in its preview', () => {
+  it('lists every color the checkout saves, each with the page that shows it', () => {
+    expect(COLOR_ROWS.map(row => row.role)).toEqual(COLOR_ROLES);
+    for (const row of COLOR_ROWS) expect(row, row.role).toMatchObject({ label: COLOR_LABELS[row.role], hint: expect.any(String), target: expect.any(String) });
+    // Every category follows the main color through one tone of the palette; the main color follows none.
+    expect(COLOR_ROWS.map(row => row.token && Object.hasOwn(purchaseTheme(), row.token))).toEqual([null, true, true, true, true, true]);
+    expect(colorFocusCss('accentColor')).toBe('');
+    expect(colorFocusCss('buttonColor')).toContain('.checkout-pay');
+    expect(colorFocusCss(null)).toBe('');
+  });
+
+  it('outlines something on the page it opens for each color', async () => {
+    const { CheckoutView } = await import('../src/storefront/CheckoutPages.jsx');
+    const pages = {
+      checkout: renderToStaticMarkup(createElement(MemoryRouter, null, createElement(CheckoutView, { preview: true, view }))),
+      'post-wheel': previewOf({ stage: 'wheel' }),
+    };
+    for (const row of COLOR_ROWS.filter(item => item.marks.length)) {
+      const { document } = new Window();
+      document.body.innerHTML = pages[row.target];
+      expect(pages[row.target], row.role).toBeTruthy();
+      const found = row.marks.filter(mark => { try { return document.querySelector(mark); } catch { return false; } });
+      expect(found, `${row.role} on ${row.target}`).not.toEqual([]);
+    }
+  });
+
+  it('lets the band of the preview open the colors of the editor', async () => {
+    const { CheckoutView } = await import('../src/storefront/CheckoutPages.jsx');
+    const page = createElement(CheckoutView, { preview: true, view });
+    const edited = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(PreviewEditing, { onSelectSection: () => {} }, page)));
+    expect(edited).toMatch(/<header[^>]*class="checkout-urgency-bar"[^>]*data-editor-section="checkoutColor"/);
+    expect(renderToStaticMarkup(createElement(MemoryRouter, null, page))).not.toContain('data-editor-section');
   });
 });

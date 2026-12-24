@@ -78,9 +78,38 @@ describe('main product downsell', () => {
   it('opens the discounted order in a Payment Element session that asks for contact details', async () => {
     const { t } = await campaign();
     const stripe = mockStripe();
-    await startCheckout(t, { downsell: true, elements: true });
+    // A browser still running the previous form sends a name, and is told the session needs it.
+    const legacy = { downsell: true, elements: true, attemptId: crypto.randomUUID() };
+    expect(await startCheckout(t, legacy)).toMatchObject({ requireName: true });
     expect(stripe.requests[0].body).toMatchObject({ ui_mode: 'elements', 'name_collection[individual][enabled]': 'true', 'line_items[0][price_data][unit_amount]': '2025' });
     expect(stripe.requests[0].body.customer_email).toBeUndefined();
+    // The same order reopened by the email-only form keeps its session, so the form must ask for the name.
+    expect(await startCheckout(t, { ...legacy, emailOnly: true })).toMatchObject({ sessionId: 'cs_test_1', requireName: true });
+  });
+
+  it('opens the discounted order with only an email, like the main checkout', async () => {
+    const { t } = await campaign();
+    const stripe = mockStripe();
+    const args = { downsell: true, elements: true, emailOnly: true, attemptId: crypto.randomUUID() };
+    const first = await startCheckout(t, args);
+    expect(first).toMatchObject({ requireName: false });
+    expect(stripe.requests[0].body).toMatchObject({ ui_mode: 'elements', 'line_items[0][price_data][unit_amount]': '2025' });
+    expect(stripe.requests[0].body['name_collection[individual][enabled]']).toBeUndefined();
+    expect(await startCheckout(t, args)).toEqual(first);
+  });
+
+  it('delivers the discounted order to the address its own attempt chose before paying', async () => {
+    const { t } = await campaign();
+    mockStripe();
+    const attemptId = crypto.randomUUID();
+    const { sessionId } = await startCheckout(t, { downsell: true, elements: true, emailOnly: true, attemptId });
+    const save = patch => t.mutation(api.checkout.setDeliveryEmail, { sessionId, attemptId, email: 'chosen@example.com', ...patch });
+    // /oferta does not charge when this is refused: only the attempt that opened the order can choose.
+    expect(await save({ attemptId: crypto.randomUUID() })).toBe(false);
+    expect(await save({})).toBe(true);
+    await sendWebhook(t, paidSession(sessionId, 2025, { customer_details: { email: 'wallet@example.com', name: 'Wallet Owner' } }));
+    expect((await rows(t, 'orders'))[0]).toMatchObject({ status: 'paid', downsell: true, buyer: { email: 'chosen@example.com' } });
+    expect(await save({ email: 'late@example.com' })).toBe(false);
   });
 
   it('charges the main product at the final price shown on /oferta', async () => {

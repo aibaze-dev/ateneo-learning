@@ -42,9 +42,8 @@ export default function ExitIntentModal({ ref, view, onCta, onOffer, onLeave, di
   }, [scope, open, disabled, show]);
 
   const copy = exitIntentCopy(view, money);
-  const accent = view.content.style?.accentColor;
   // The same look as the post-purchase modal: same palette and CTA.
-  const theme = purchaseTheme(accent);
+  const theme = purchaseTheme(view.content.style);
   const finish = action => { afterClose.current = action; setStage(null); };
 
   // The dialog stays mounted so it can hand the focus back when it closes.

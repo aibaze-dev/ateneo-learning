@@ -13,7 +13,7 @@ export function ExitIntentPreview({ view, discount, onDismiss, onDiscount, onOff
   const copy = exitIntentCopy(view, visitorPrices(null).money);
   const back = backPopupConfig(view);
   const canDiscount = view.downsell && popupOptions(view.content).backCheckout;
-  return <PreviewDialog className="offer-dialog" style={purchaseTheme(view.content.style?.accentColor)}
+  return <PreviewDialog className="offer-dialog" style={purchaseTheme(view.content.style)}
     aria-label={discount ? back.modalTitle : copy.title} closeLabel={checkoutConfig(view).exitClose} onDismiss={onDismiss}>
     {discount
       ? <BackPopupContent copy={back} Title={PlainTitle} Description={PlainDescription} onAccept={onOffer} onDecline={onDismiss} />

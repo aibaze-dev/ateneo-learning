@@ -71,7 +71,8 @@ type OpenOrder = {
   idempotencyKey: string; expiresAt: number; customerEmail?: string; attribution?: Doc<'orders'>['attribution'];
 };
 // `currency` and `total` are what the session charges, for the page to check against what it shows.
-type StartedSession = { orderId: Id<'orders'>; upsellProductIds?: Id<'products'>[]; clientSecret: string; sessionId: string; expiresAt: number; currency: string; total: number };
+// `requireName`: Stripe only confirms this session with a name, so the form has to ask for it.
+type StartedSession = { orderId: Id<'orders'>; upsellProductIds?: Id<'products'>[]; clientSecret: string; sessionId: string; expiresAt: number; currency: string; total: number; requireName: boolean };
 type Snapshot = ReturnType<typeof buildInitialOrder>;
 
 const lineItems = (items: { name: string; price: number }[]) =>
@@ -317,14 +318,14 @@ async function openSession(ctx: { runMutation: (ref: any, args: any) => Promise<
       if (session.payment_status !== 'unpaid' || !await expireLegacyCheckout(secretKey, sessionId)) fail('No se pudo recuperar esta compra.');
       throw new ConvexError({ code: 'return_attempt_ended' });
     }
-    return { orderId: order.orderId, sessionId, clientSecret: session.client_secret, expiresAt: order.expiresAt * 1000, total, currency, upsellProductIds };
+    return { orderId: order.orderId, sessionId, clientSecret: session.client_secret, expiresAt: order.expiresAt * 1000, total, currency, upsellProductIds, requireName: requiresIndividualName(session) };
   }
   // The return address is built on the server from SITE_URL, never from a browser value.
   const base = route === 'subdomain' ? `${site.protocol}//${order.subdomain}.${site.host}` : `${site.origin}/l/${order.subdomain}`;
   const session = await createEmbeddedCheckoutSession(secretKey, {
     elements,
     locale: order.paymentLocale,
-    // Older clients still call updateIndividualName. Only the new main form opts out.
+    // Older clients still call updateIndividualName. Only a form that asks for the email alone opts out.
     collectName: !emailOnly && !order.customerEmail,
     customerEmail: elements ? order.customerEmail : undefined,
     orderId: order.orderId,
@@ -345,7 +346,7 @@ async function openSession(ctx: { runMutation: (ref: any, args: any) => Promise<
     console.error('Stripe returned a different session for an order that already has one', order.orderId);
     throw new ConvexError('Este pago ya se inició en otra ventana. Recargá la página para continuar.');
   }
-  return { orderId: order.orderId, ...(order.upsellProductIds && { upsellProductIds: order.upsellProductIds }), clientSecret: session.clientSecret, sessionId: session.id, expiresAt: session.expiresAt, currency: order.currency, total: order.total };
+  return { orderId: order.orderId, ...(order.upsellProductIds && { upsellProductIds: order.upsellProductIds }), clientSecret: session.clientSecret, sessionId: session.id, expiresAt: session.expiresAt, currency: order.currency, total: order.total, requireName: session.requireName };
 }
 
 export const start = action({
@@ -357,7 +358,7 @@ export const start = action({
       // Best effort: not knowing where the buyer is never blocks a sale.
       ip: normalizeIp(await clientIp(ctx).catch(() => null)) ?? undefined,
     });
-    return await openSession(ctx, order, args.via, args.elements, args.meta, Boolean(args.elements && args.emailOnly && !args.downsell));
+    return await openSession(ctx, order, args.via, args.elements, args.meta, Boolean(args.elements && args.emailOnly));
   },
 });
 

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { backend, signedIn, openStore, openCheckout, mockResend } from './helpers';
 import { postLabels } from '../shared/purchase-copy.js';
-import { DEFAULT_ACCENT } from '../shared/purchase-theme.js';
+import { DEFAULT_ACCENT, purchaseColors } from '../shared/purchase-theme.js';
 import { clientIp } from '../convex/lib/request_ip';
 
 // convex-test does not implement getRequestMetadata: only the transport address is replaced.
@@ -70,7 +70,7 @@ describe('public support form', () => {
     const page = await t.query(api.contact_requests.page, { subdomain });
     expect(page.storeName).toBe('Libro');
     // Its texts follow the store's language; the color is the brand's until the checkout sets one.
-    expect(page.presentation).toEqual({ language: 'en', accentColor: DEFAULT_ACCENT, brandName: '', termsUrl: '', privacyUrl: '' });
+    expect(page.presentation).toEqual({ language: 'en', accentColor: DEFAULT_ACCENT, colors: purchaseColors(), brandName: '', termsUrl: '', privacyUrl: '' });
     await t.run(async ctx => ctx.db.patch((await ctx.db.query('stores').first())._id, { language: 'pt' }));
     expect((await t.query(api.contact_requests.page, { subdomain })).presentation.language).toBe('pt');
     expect(await t.query(api.contact_requests.page, { subdomain: 'missing-store' })).toBeNull();

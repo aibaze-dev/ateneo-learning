@@ -252,7 +252,7 @@ describe('payment session expiry', () => {
     // With them, what the session charges: the page checks it against what it shows.
     const orderId = (await rows(t, 'orders'))[0]._id;
     expect(stripe.requests[0].body.client_reference_id).toBe(orderId);
-    expect(session).toEqual({ orderId, clientSecret: 'secret_1', sessionId: 'cs_test_1', expiresAt: sent, currency: 'USD', total: 2700 });
+    expect(session).toEqual({ orderId, clientSecret: 'secret_1', sessionId: 'cs_test_1', expiresAt: sent, currency: 'USD', total: 2700, requireName: false });
     expect((await rows(t, 'transactions'))[0].stripeSessionExpiresAt).toBe(sent);
   });
 

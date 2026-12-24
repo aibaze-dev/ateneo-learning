@@ -120,7 +120,7 @@ export function PostPurchasePitch({ offer, currency, money = amount => buyerAmou
 // The offer on the buyer's page and the modal over it. `ready`: the celebration ended, so the
 // modal may open. `paid` is the currency of the purchase, which the offer is charged in. `test`
 // is an admin's test purchase: the whole flow, with nothing saved and nothing to pay.
-export default function PostPurchaseOffer({ offer, pixelIds, flow, sessionId, via, accentColor, paid, ready, fromEmail = false, test = false }) {
+export default function PostPurchaseOffer({ offer, pixelIds, flow, sessionId, via, colors, paid, ready, fromEmail = false, test = false }) {
   const spinWheel = useMutation(api.postPurchase.spin);
   const { money } = useVisitorPrices({ store: { currency: offer.currency } }, { currency: paid ?? offer.currency });
   // A test purchase has no order to keep the discount on.
@@ -175,6 +175,6 @@ export default function PostPurchaseOffer({ offer, pixelIds, flow, sessionId, vi
   return <>
     <PostPurchasePitch offer={current} currency={offer.currency} money={money} stage={stage} videoPosition={videoPosition} showVideo={wheelOut} showWheel={wheelOut && (spinning || canSpin(current))} canPurchase={canPurchase} busy={spinning}
       onAccept={() => setModal({ open: true, stage, pay: true })} wheelTitle={wheelTitle} {...wheel} onWon={() => {}} />
-    {ready && (test || visible) && <PostPurchaseModal pixelIds={pixelIds} flow={flow} videoPosition={videoPosition} offer={current} sessionId={sessionId} via={via} paid={paid} accentColor={accentColor} fromEmail={fromEmail} canPurchase={canPurchase} modal={modal} onModal={changeModal} onClosed={showWheel} spinning={spinning} {...wheel} />}
+    {ready && (test || visible) && <PostPurchaseModal pixelIds={pixelIds} flow={flow} videoPosition={videoPosition} offer={current} sessionId={sessionId} via={via} paid={paid} colors={colors} fromEmail={fromEmail} canPurchase={canPurchase} modal={modal} onModal={changeModal} onClosed={showWheel} spinning={spinning} {...wheel} />}
   </>;
 }

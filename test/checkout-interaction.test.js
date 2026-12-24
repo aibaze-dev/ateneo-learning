@@ -12,6 +12,8 @@ import ErrorBoundary from '../src/components/ErrorBoundary.jsx';
 
 const capture = vi.hoisted(() => vi.fn());
 vi.mock('../src/lib/sentry-client.js', () => ({ createSender: () => capture }));
+const paymentInfo = vi.hoisted(() => vi.fn());
+vi.mock('../src/lib/pixel.js', async original => ({ ...await original(), trackPaymentInfo: paymentInfo }));
 const start = vi.fn();
 const resume = vi.fn();
 let delivery, rates, cartStatus;
@@ -82,6 +84,7 @@ let now = Date.now();
 
 beforeEach(() => {
   capture.mockClear();
+  paymentInfo.mockClear();
   recordPaymentActivity.mockClear();
   setDeliveryEmail.mockClear();
   save.mockClear();
@@ -124,9 +127,10 @@ async function open(currentView = view) {
   await act(async () => vi.advanceTimersByTimeAsync(300));
 }
 
+// A session opened by an older form: Stripe still needs a name to confirm it.
 async function openDownsell() {
   await act(async () => root.render(createElement(SessionPayment, {
-    ...first, totalLabel: '$27', askContact: true, initialBuyer: { name: 'Ana', email: 'ana@example.com' },
+    ...first, totalLabel: '$27', askContact: true, requireName: true, initialBuyer: { name: 'Ana', email: 'ana@example.com' },
   })));
 }
 
@@ -154,7 +158,7 @@ it('opens every payment form on the card, with wallets behind it and no PayPal',
   await act(async () => root.unmount());
   root = createRoot(document.body.appendChild(document.createElement('div')));
   paymentOptions = undefined;
-  // Offer, retry and post-purchase share this form and have no express buttons to move wallets to.
+  // Offer, retry and post-purchase share this form. A session that needs a name has no express buttons to move wallets to.
   await openDownsell();
   cardFirst();
   paymentOptions = undefined;
@@ -265,7 +269,8 @@ it.each([
   await click(pay);
   expect(start).not.toHaveBeenCalled();
   expect(checkout.runServerUpdate).not.toHaveBeenCalled();
-  expect(checkout.updateIndividualName).toHaveBeenCalledTimes(askContact ? 1 : 0);
+  // Neither asks for a name: only a session opened by an older form does.
+  expect(checkout.updateIndividualName).not.toHaveBeenCalled();
   expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith(askContact ? { email: buyer.email } : undefined);
 });
 
@@ -1208,4 +1213,89 @@ it('leaves the card and email usable when express methods are unavailable or fai
   expect(find('#wallet').parentElement.hasAttribute('inert')).toBe(true);
   await click(pay);
   expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith({ email: 'ana@example.com' });
+});
+
+const secondary = props => act(async () => root.render(createElement(SessionPayment, { ...first, totalLabel: '$27', ...props })));
+
+it('offers the wallets above every secondary form, except when its session still needs a name', async () => {
+  methods = { applePay: true };
+  await secondary({ askContact: true, requireName: true });
+  expect(find('#wallet')).toBeNull();
+  expect(find('input[name=name]')).not.toBeNull();
+  await secondary({ askContact: true });
+  expect(find('input[name=name]')).toBeNull();
+  expect(find('#wallet').compareDocumentPosition(find('input[name=email]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(find('#wallet').compareDocumentPosition(find('#stripe-field')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('saves the recipient of an offer before a wallet charges it, and does not charge when it cannot', async () => {
+  methods = { googlePay: true };
+  const attemptId = 'b3a1c0de-0000-4000-8000-000000000001';
+  await secondary({ askContact: true, deliveryAttempt: attemptId });
+  const event = wallet('wallet@example.com');
+  await act(async () => express.onConfirm(event));
+  expect(setDeliveryEmail).toHaveBeenCalledExactlyOnceWith({ sessionId: first.sessionId, attemptId, email: 'wallet@example.com' });
+  expect(checkout.updateIndividualName).not.toHaveBeenCalled();
+  expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith({ email: 'wallet@example.com', expressCheckoutConfirmEvent: event });
+  expect(event.paymentFailed).not.toHaveBeenCalled();
+  expect(paymentInfo.mock.calls.at(-1)[4]).toBe(false);
+
+  setDeliveryEmail.mockResolvedValueOnce(false);
+  const refused = wallet('wallet@example.com');
+  await act(async () => express.onConfirm(refused));
+  expect(refused.paymentFailed).toHaveBeenCalledOnce();
+  expect(checkout.confirm).toHaveBeenCalledOnce();
+  // The card follows the same rule on this form.
+  setDeliveryEmail.mockClear();
+  await secondary({ askContact: true, deliveryAttempt: attemptId, initialBuyer: { email: 'ana@example.com' } });
+  await click(pay);
+  expect(setDeliveryEmail).toHaveBeenCalledExactlyOnceWith({ sessionId: first.sessionId, attemptId, email: 'ana@example.com' });
+  expect(checkout.confirm).toHaveBeenLastCalledWith({ email: 'ana@example.com' });
+});
+
+it('lets a wallet pay a post-purchase with the email of its session and without choosing a recipient', async () => {
+  methods = { link: true };
+  checkout.email = 'ana@example.com';
+  await secondary({ redirectProof: 'cs_test_parent' });
+  expect(find('input[name=email]')).toBeNull();
+  const event = wallet('other@example.com');
+  await act(async () => express.onConfirm(event));
+  expect(setDeliveryEmail).not.toHaveBeenCalled();
+  expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith({ expressCheckoutConfirmEvent: event });
+  expect(event.paymentFailed).not.toHaveBeenCalled();
+  // Meta counts this payment as the additional purchase, as the card does.
+  expect(paymentInfo.mock.calls.at(-1)[4]).toBe(true);
+});
+
+it('runs the retry check, not the recipient shortcut, before a wallet confirms a returned payment', async () => {
+  methods = { applePay: true };
+  checkout.status = { type: 'open' };
+  const beforeConfirm = vi.fn(async () => true);
+  await secondary({ askContact: true, deliveryAttempt: 'b3a1c0de-0000-4000-8000-000000000002', beforeConfirm });
+  const event = wallet('wallet@example.com');
+  await act(async () => express.onConfirm(event));
+  expect(beforeConfirm).toHaveBeenCalledExactlyOnceWith('wallet@example.com');
+  expect(setDeliveryEmail).not.toHaveBeenCalled();
+  expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith({ email: 'wallet@example.com', expressCheckoutConfirmEvent: event });
+});
+
+it('offers the wallets on a returned payment, except when its session still needs a name', async () => {
+  methods = { googlePay: true };
+  const retry = prepareReturn();
+  await returnPage();
+  await act(async () => {});
+  expect(find('#wallet').compareDocumentPosition(find('input[name=email]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const event = wallet('wallet@example.com');
+  await act(async () => express.onConfirm(event));
+  expect(resume).toHaveBeenCalledTimes(2);
+  expect(setDeliveryEmail).toHaveBeenCalledExactlyOnceWith({ sessionId: first.sessionId, attemptId: 'attempt', email: 'ana@example.com' });
+  expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith({ email: 'ana@example.com', expressCheckoutConfirmEvent: event });
+
+  await act(async () => root.unmount());
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  resume.mockResolvedValue({ ...retry, requireName: true });
+  await returnPage();
+  await act(async () => {});
+  expect(find('input[name=name]')).not.toBeNull();
+  expect(find('#wallet')).toBeNull();
 });

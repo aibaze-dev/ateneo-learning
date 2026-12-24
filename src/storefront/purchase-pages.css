@@ -43,7 +43,7 @@
 .purchase-pages.purchase-landing .purchase-section { padding-block: 64px; }
 .purchase-pages.purchase-landing .purchase-eyebrow { color: var(--purchase-action); font-size: 11px; font-weight: 800; letter-spacing: .12em; }
 .purchase-pages.purchase-landing .purchase-soft { background: linear-gradient(180deg, var(--page-soft), white); }
-.purchase-masthead { background: linear-gradient(120deg, var(--purchase-banner-start), var(--purchase-banner-mid) 52%, var(--purchase-cta-end)); color: var(--purchase-cta-text); padding: 32px 0; }
+.purchase-masthead { background: linear-gradient(120deg, var(--purchase-banner-start), var(--purchase-banner-mid) 52%, var(--purchase-banner-end)); color: var(--purchase-on-banner); padding: 32px 0; }
 .purchase-pages.purchase-landing .purchase-hero-heading { margin: 0; text-align: left; max-width: 620px; }
 .purchase-pages.purchase-landing .purchase-hero-heading h1 { font-size: clamp(26px, 2.4vw, 30px); line-height: 1.15; }
 .purchase-pages.purchase-landing .purchase-hero-heading p { margin-top: 14px; font-size: 15px; line-height: 1.6; color: inherit; }
@@ -74,7 +74,7 @@
 /* The /oferta page shares the offer palette: its CTAs and pills match the post-purchase modal. */
 .offer-page { --primary: var(--purchase-action); --primary-foreground: var(--purchase-on-action); --ring: var(--purchase-action); }
 :is(.offer-dialog, .offer-page) [data-slot='badge'][data-variant='default'] { background: linear-gradient(135deg, var(--purchase-cta-start), var(--purchase-cta-end)); color: var(--purchase-cta-text); border-color: transparent; font-weight: 800; }
-:is(.offer-dialog, .offer-page) [data-slot='button'][data-variant='default'] { background: linear-gradient(135deg, var(--purchase-cta-start), var(--purchase-cta-end)); color: var(--purchase-cta-text); border: 1px solid #ffffff40; border-radius: 14px; font-weight: 850; box-shadow: 0 8px 24px color-mix(in srgb, var(--purchase-accent) 32%, transparent), inset 0 1px 0 #ffffff59; }
+:is(.offer-dialog, .offer-page) [data-slot='button'][data-variant='default'] { background: linear-gradient(135deg, var(--purchase-cta-start), var(--purchase-cta-end)); color: var(--purchase-cta-text); border: 1px solid #ffffff40; border-radius: 14px; font-weight: 850; box-shadow: 0 8px 24px color-mix(in srgb, var(--purchase-cta-glow) 32%, transparent), inset 0 1px 0 #ffffff59; }
 @media (max-width: 540px) {
   .offer-dialog [data-slot='dialog-title'] { font-size: 26px; }
 }
@@ -116,7 +116,7 @@
 /* Pages (apps, external links) are named as a site, next to the product name. */
 .purchase-web { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 2px 8px; border: 1px solid color-mix(in srgb, var(--purchase-accent) 30%, var(--page-border)); border-radius: 99px; background: white; color: var(--purchase-action); font-size: 11px; font-weight: 850; letter-spacing: .04em; text-transform: uppercase; vertical-align: 2px; }
 .purchase-web svg { width: 12px; height: 12px; }
-.purchase-open { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 18px; border: 1px solid #ffffff26; border-radius: 11px; background: linear-gradient(135deg, var(--purchase-cta-start), var(--purchase-cta-end)); color: var(--purchase-cta-text); box-shadow: 0 6px 16px color-mix(in srgb, var(--purchase-accent) 28%, transparent); font-size: 14px; font-weight: 800; white-space: nowrap; transition: filter 180ms ease; }
+.purchase-open { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 18px; border: 1px solid #ffffff26; border-radius: 11px; background: linear-gradient(135deg, var(--purchase-cta-start), var(--purchase-cta-end)); color: var(--purchase-cta-text); box-shadow: 0 6px 16px color-mix(in srgb, var(--purchase-cta-glow) 28%, transparent); font-size: 14px; font-weight: 800; white-space: nowrap; transition: filter 180ms ease; }
 .purchase-open:hover:not(.is-disabled):not(:disabled) { filter: saturate(1.08) brightness(1.04); }
 .purchase-open:disabled { cursor: progress; opacity: .85; }
 .purchase-open.is-secondary { border-color: color-mix(in srgb, var(--purchase-action) 45%, transparent); background: white; color: var(--purchase-action); box-shadow: none; }

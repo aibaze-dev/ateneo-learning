@@ -3,7 +3,7 @@ import { cleanText, cleanUrl, fail } from './validation';
 import { localized, translationOf } from './localize';
 import { CHECKOUT_BOOST_NUMBERS } from '../../shared/checkout-copy.js';
 import { CHECKOUT_IDENTITY_MAX } from '../../shared/limits.js';
-import { EMPTY_CHECKOUT, cleanCheckoutColor, shownCheckout, upgradeCheckout } from '../../shared/checkout-content.js';
+import { EMPTY_CHECKOUT, cleanCheckoutColor, cleanPurchaseStyle, shownCheckout, upgradeCheckout } from '../../shared/checkout-content.js';
 import { moveContent } from '../../shared/locales/index.js';
 import { postPurchaseContent, videoSource } from '../../shared/post-purchase.js';
 
@@ -25,8 +25,8 @@ export function cleanCheckout(content: Checkout, language: string): Checkout {
   const urgencyColor = cleanCheckoutColor(options.urgencyColor ?? '');
   if (urgencyColor === null) fail('Color de la franja de pago seguro: elegí un color válido (#RRGGBB).');
   // Saved in lower case, as the color sent by the seller's agent is (cleanCheckoutColor).
-  const accentColor = cleanCheckoutColor(content.purchaseStyle?.accentColor ?? '');
-  if (accentColor === null) fail('Color del checkout: usá un color hexadecimal, por ejemplo #1d4ed8.');
+  const colors = cleanPurchaseStyle(content.purchaseStyle);
+  if (colors.error) fail(colors.error);
   const days = content.guarantee?.days;
   if (days !== undefined && (!Number.isInteger(days) || days < 1 || days > 365)) fail('Garantía: ingresá entre 1 y 365 días.');
   cleanText(content.guarantee?.text ?? '', 'Garantía', 1200);
@@ -41,7 +41,7 @@ export function cleanCheckout(content: Checkout, language: string): Checkout {
     ...upgradeCheckout({ version: content.version, checkout: { ...options, urgencyColor } }),
     postOptions: content.postOptions ?? {},
     popupOptions: content.popupOptions ?? {},
-    purchaseStyle: { accentColor },
+    purchaseStyle: colors.style,
     postPurchaseBenefits: {
       enabled: content.postPurchaseBenefits?.enabled ?? true,
       title: cleanText(post.postPurchaseBenefits.title, 'Título de beneficios post-compra', 120),
@@ -80,7 +80,7 @@ export async function purchaseContent(ctx: QueryCtx, store: Store, draft = false
   const offer = await ctx.db.get(store.offerId);
   const saved = storedCheckout(offer, draft);
   const content = offer ? localized(saved, await translationOf(ctx, offer, store.language)) : saved;
-  return shownCheckout(content, store.language) as Checkout & { style: { accentColor: string }; activity: { noticeRegion: string } };
+  return shownCheckout(content, store.language) as Checkout & { style: Record<string, string>; activity: { noticeRegion: string } };
 }
 export type PurchaseContent = Awaited<ReturnType<typeof purchaseContent>>;
 

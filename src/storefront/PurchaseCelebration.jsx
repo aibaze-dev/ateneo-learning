@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Check, Cpu, GraduationCap, Lightbulb } from 'lucide-react';
 import { postLabels, purchaseText } from '../../shared/purchase-copy.js';
-import { purchaseTheme } from '../../shared/purchase-theme.js';
+import { presentationColors, purchaseTheme } from '../../shared/purchase-theme.js';
 import { createConfetti, tint } from './confetti.js';
 import './purchase-celebration.css';
 
@@ -49,7 +49,7 @@ function Book({ productName, coverUrl }) {
 // entrance underneath, and `onDone` comes once the book has landed.
 export default function PurchaseCelebration({ productName = '', coverUrl = '', presentation = {}, onExitStart, onDone }) {
   const labels = postLabels(presentation);
-  const theme = purchaseTheme(presentation.accentColor);
+  const theme = purchaseTheme(presentationColors(presentation));
   const reduced = useMemo(() => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches), []);
   const [leaving, setLeaving] = useState(false);
   const canvas = useRef(null);

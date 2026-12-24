@@ -2,6 +2,7 @@ import { browsers, deviceTypes, operatingSystems } from '../shared/platform.js';
 import { POST_OPTION_FIELDS, POPUP_OPTION_FIELDS } from '../shared/purchase-copy.js';
 import { CHECKOUT_VERSION, CHECKOUT_FIXED, CHECKOUT_BOOST_NUMBERS, CHECKOUT_FLAGS } from '../shared/checkout-copy.js';
 import { ATTRIBUTION_FIELDS } from '../shared/attribution.js';
+import { COLOR_ROLES } from '../shared/purchase-theme.js';
 import { CART_STEPS, POST_STEPS, POST_HELP_STEP } from '../shared/email-calendar.js';
 import { PAYMENT_LOCALES, STORE_LANGUAGE_CODES } from '../shared/languages.js';
 import { defineSchema, defineTable } from 'convex/server';
@@ -68,8 +69,9 @@ export const checkoutContent = v.object({
   })),
   postOptions: optionalFlags(POST_OPTION_FIELDS),
   popupOptions: optionalFlags(POPUP_OPTION_FIELDS),
-  // A hex. Empty: the default color (shared/purchase-theme.js DEFAULT_ACCENT).
-  purchaseStyle: v.optional(v.object({ accentColor: v.optional(v.string()) })),
+  // One hex per category of color (shared/purchase-theme.js COLOR_ROLES). An empty main color is
+  // the default one; any other left out follows the main color.
+  purchaseStyle: v.optional(v.object(Object.fromEntries(COLOR_ROLES.map(role => [role, v.optional(v.string())])))),
   postPurchaseBenefits: v.optional(v.object({
     enabled: v.optional(v.boolean()), title: v.string(), subtitle: v.optional(v.string()),
     items: v.array(v.object({ title: v.string(), description: v.string(), icon: v.string() })),
