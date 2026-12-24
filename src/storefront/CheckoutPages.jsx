@@ -203,7 +203,7 @@ export function DownsellOffer({ view, via, cartReturn }) {
     try {
       const charged = charge(final ? downsell.finalPrice : downsell.price);
       attempt = await attemptFor(final ? 'final' : 'downsell', fresh, cartReturn?.token, view.subdomain, charged.currency);
-      const result = await startCart(start, attempt, { subdomain: view.subdomain, upsellProductIds: [], ...attemptArgs(attempt), via, downsell: true, finalDownsell: final, elements: true, origin, currency: charged.currency, ...detectPlatform(), ...countryArgs(), ...metaArgs(view.store), ...(cartReturn ? { returnToken: cartReturn.token } : {
+      const result = await startCart(start, attempt, { subdomain: view.subdomain, upsellProductIds: [], ...attemptArgs(attempt), via, downsell: true, finalDownsell: final, elements: true, emailOnly: true, origin, currency: charged.currency, ...detectPlatform(), ...countryArgs(), ...metaArgs(view.store), ...(cartReturn ? { returnToken: cartReturn.token } : {
         landingBriefId: state?.landingBriefId, ...attributionArgs(view.subdomain),
         ...(origin === 'quiz' ? { quizToken: readQuizToken(view.subdomain) } : {}),
       }) });
@@ -333,7 +333,8 @@ export function DownsellOfferView({ view, initialFinal = false, restored = false
         : <SessionPayment metaCapi={store.metaCapi} pixelIds={store.metaPixelIds} flow={store.id} copy={checkout}
             accentColor={view.content?.style?.accentColor} key={payment.clientSecret} clientSecret={payment.clientSecret}
             orderId={payment.orderId} sessionId={payment.sessionId} redirectProof={payment.attemptId} expiresAt={payment.expiresAt} onRenew={() => onPay(useFinal, true)}
-            total={current.total} currency={current.currency} totalLabel={totalLabel(price)} askContact initialBuyer={initialBuyer} />}
+            total={current.total} currency={current.currency} totalLabel={totalLabel(price)} askContact initialBuyer={initialBuyer}
+            deliveryAttempt={payment.attemptId} requireName={payment.requireName ?? true} />}
     </main> : <main className="offer-dialog main-invitation" aria-label={copy.pageTitle}>
       <div className="offer-intro">
         <div className="offer-intro-body" tabIndex={0} role="region" aria-label={copy.offerLabel}>

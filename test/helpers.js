@@ -63,6 +63,7 @@ export function mockStripe({ fail = false, failFirst = 0 } = {}) {
     const session = id ? { ...sessions.get(id) } : {
       id: `cs_test_${++created}`, client_secret: `secret_${created}`, status: 'open',
       expires_at: Number(body.expires_at), client_reference_id: body.client_reference_id,
+      ...(body['name_collection[individual][enabled]'] === 'true' && { name_collection: { individual: { enabled: true, optional: false } } }),
     };
     session.amount_total = Object.entries(body).filter(([field]) => field.endsWith('[unit_amount]'))
       .reduce((sum, [field, price]) => sum + Number(price) * Number(body[field.replace('[price_data][unit_amount]', '[quantity]')]), 0);

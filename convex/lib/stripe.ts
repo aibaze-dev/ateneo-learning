@@ -166,7 +166,7 @@ export async function createEmbeddedCheckoutSession(secretKey: string, input: {
   }
   // A replayed idempotency key returns the original session, with its original expiry.
   const expiresAt = (typeof session.expires_at === 'number' ? session.expires_at : input.expiresAt) * 1000;
-  return { id: session.id as string, clientSecret: session.client_secret as string, expiresAt };
+  return { id: session.id as string, clientSecret: session.client_secret as string, expiresAt, requireName: requiresIndividualName(session) };
 }
 
 // The currencies Stripe charges this account's customers in (its country's presentment

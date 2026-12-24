@@ -9,6 +9,7 @@ const viewed = vi.fn(async () => {});
 const confirm = vi.fn(async () => ({ type: 'success' }));
 const buyer = { email: 'ana@example.com', name: 'Ana' };
 const checkout = { currency: 'usd', email: buyer.email, total: { total: { minorUnitsAmount: 2820 } }, confirm };
+let express;
 vi.mock('convex/react', () => ({
   useAction: () => start,
   useMutation: ref => getFunctionName(ref) === 'post_purchase:viewed' ? viewed : undefined,
@@ -18,6 +19,11 @@ vi.mock('@stripe/stripe-js/pure', () => ({ loadStripe: () => Promise.resolve(nul
 vi.mock('@stripe/react-stripe-js/checkout', () => ({
   CheckoutElementsProvider: ({ children }) => children,
   useCheckoutElements: () => ({ type: 'success', checkout }),
+  ExpressCheckoutElement: props => {
+    express = props;
+    useEffect(() => { props.onReady({ availablePaymentMethods: { link: true } }); }, []);
+    return createElement('div', { id: 'wallet' });
+  },
   PaymentElement: ({ onReady }) => {
     useEffect(() => { onReady(); }, []);
     return createElement('input', { id: 'stripe-field' });
@@ -68,6 +74,15 @@ it('waits for visibility before opening the latest unlocked checkout and only co
   expect(confirm).not.toHaveBeenCalled();
   await act(async () => dialog.querySelector('.checkout-pay').click());
   expect(confirm).toHaveBeenCalledOnce();
+  // The wallets sit above the form, as in the main checkout, and pay with the session's own email.
+  const wallet = dialog.querySelector('#wallet');
+  expect(wallet.compareDocumentPosition(dialog.querySelector('#stripe-field')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(wallet.parentElement.hasAttribute('inert')).toBe(false);
+  const event = { expressPaymentType: 'link', billingDetails: { email: 'other@example.com' }, paymentFailed: vi.fn() };
+  await act(async () => express.onConfirm(event));
+  expect(confirm).toHaveBeenLastCalledWith({ expressCheckoutConfirmEvent: event });
+  expect(event.paymentFailed).not.toHaveBeenCalled();
+  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
 });
 
 it('does not start a checkout for a first visit to the wheel', async () => {

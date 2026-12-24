@@ -19,9 +19,9 @@ export async function confirmCheckout(checkout, buyer, expected, email = '', cop
   // Only an empty field can fall back to the wallet. Never replace an explicit delivery address.
   const contact = buyer
     ? buyer.email.trim() || expressEvent?.billingDetails?.email?.trim() || ''
-    : (checkout.email || email).trim();
+    : (checkout.email || email).trim() || expressEvent?.billingDetails?.email?.trim() || '';
   if (contact.length > EMAIL_MAX || !EMAIL_PATTERN.test(contact)) return invalid('email', copy.emailError);
-  // Downsell and legacy sessions still need a name. Never send a hidden quiz name to Stripe.
+  // Only a session opened by an older form still needs a name. Never send a hidden quiz name to Stripe.
   if (buyer && expected.requireName) {
     const name = buyer.name?.trim().replace(/\s+/g, ' ');
     if (!name) return invalid('name', copy.nameError);
@@ -33,6 +33,8 @@ export async function confirmCheckout(checkout, buyer, expected, email = '', cop
   if (beforeConfirm && !(await beforeConfirm(contact))) return invalid('pending', copy.confirmError);
   if (!matchesCheckout(checkout, expected)) return invalid('changed', copy.changedError);
   onStep?.('confirm');
-  if (expressEvent) return checkout.confirm({ email: contact, expressCheckoutConfirmEvent: expressEvent });
-  return checkout.confirm(!buyer && checkout.email ? undefined : { email: contact });
+  // A session that already has its email is confirmed without sending another, wallet included.
+  const known = !buyer && checkout.email;
+  if (expressEvent) return checkout.confirm({ ...(!known && { email: contact }), expressCheckoutConfirmEvent: expressEvent });
+  return checkout.confirm(known ? undefined : { email: contact });
 }

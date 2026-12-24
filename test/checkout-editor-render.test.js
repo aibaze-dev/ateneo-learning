@@ -210,6 +210,7 @@ describe('the simulated post-purchase journey', () => {
     expect(dialog).toContain('checkout-pay');
     expect(dialog).toContain(`Pagar $${price} USD`);
     expect(dialog).not.toContain('type="email"');
+    expect(dialog).toMatch(/Pago exprés.*Medio de pago/s);
     expect(dialog).not.toContain('<iframe');
   });
 
