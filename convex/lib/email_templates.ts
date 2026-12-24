@@ -111,6 +111,8 @@ function palette(colors: Record<string, string> | string = '') {
   const accent = theme['--purchase-accent'];
   return {
     accent, action: theme['--purchase-action'], onAction: theme['--purchase-on-action'],
+    // The buttons that open or sell: the page's own, with the text measured against their darker end.
+    cta: theme['--purchase-cta-start'], ctaEnd: theme['--purchase-cta-end'], ctaText: theme['--purchase-cta-text'],
     heroStart: theme['--purchase-banner-start'], heroMid: theme['--purchase-banner-mid'], heroEnd: theme['--purchase-banner-end'], heroText: theme['--purchase-on-banner'],
     pill: mix(theme['--purchase-banner-mid'], '#ffffff', .2), pillLine: mix(theme['--purchase-banner-mid'], '#ffffff', .42), heroSoftText: mix(theme['--purchase-on-banner'], theme['--purchase-banner-mid'], .08),
     // The canvas, the cards on it, the text and the rules: the page's own, so an email never keeps
@@ -197,8 +199,8 @@ ${legalFooter(look, note)}</table>`,
 function button(href: string, label: string, c: Palette, variant: 'solid' | 'outline' | 'white', size: 'lg' | 'md' = 'md') {
   const pad = size === 'lg' ? '16px 32px' : '11px 20px';
   const font = size === 'lg' ? 16 : 14;
-  const look = variant === 'white' ? { bg: '#ffffff', fg: c.action, border: '#ffffff' } : variant === 'solid' ? { bg: c.action, fg: c.onAction, border: c.action } : { bg: '#ffffff', fg: c.action, border: c.peachLine };
-  const gradient = variant === 'solid' ? `background-image:linear-gradient(135deg,${c.heroStart},${c.heroEnd});` : '';
+  const look = variant === 'white' ? { bg: '#ffffff', fg: c.action, border: '#ffffff' } : variant === 'solid' ? { bg: c.cta, fg: c.ctaText, border: c.cta } : { bg: '#ffffff', fg: c.action, border: c.peachLine };
+  const gradient = variant === 'solid' ? `background-image:linear-gradient(135deg,${c.cta},${c.ctaEnd});` : '';
   return `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:separate"><tr><td align="center" bgcolor="${look.bg}" style="border-radius:12px;${gradient}mso-padding-alt:${pad}"><a href="${escapeHtml(href)}" target="_blank" style="display:inline-block;padding:${pad};border:1px solid ${look.border};border-radius:12px;font-family:${FONT};font-size:${font}px;line-height:20px;font-weight:800;text-decoration:none;color:${look.fg};mso-padding-alt:0">${label}</a></td></tr></table>`;
 }
 

@@ -87,6 +87,8 @@ export function purchaseTheme(value) {
   const button = colors.buttonColor || accent;
   const tunedButton = tuned && !colors.buttonColor;
   const ctaStart = tunedButton ? '#ff4d00' : shade(button, .92);
+  const ctaEnd = tunedButton ? '#ff9e3d' : button;
+  const ctaText = tunedButton ? '#ffffff' : buttonInk(ctaStart);
 
   // The secure-payment band of the checkout and the headers of the pages and emails after it.
   const band = colors.bandColor || accent;
@@ -111,14 +113,18 @@ export function purchaseTheme(value) {
   // Dark sections (the wheel, the offer dialogs) and what is written on them.
   const dark = colors.darkColor || accent;
   const tunedDark = tuned && !colors.darkColor;
+  const ownOfferButtons = Boolean(colors.buttonColor || colors.darkColor);
 
   return {
     '--purchase-accent': highlight,
     '--purchase-action': action, '--purchase-on-action': readableOn(action),
     // Step numbers keep the green of «included» until the seller chooses the accents.
     '--purchase-step': colors.highlightColor ? action : '#07803b', '--purchase-on-step': colors.highlightColor ? readableOn(action) : '#ffffff',
-    '--purchase-cta-start': ctaStart, '--purchase-cta-end': tunedButton ? '#ff9e3d' : button,
-    '--purchase-cta-text': tunedButton ? '#ffffff' : buttonInk(ctaStart), '--purchase-cta-glow': button,
+    '--purchase-cta-start': ctaStart, '--purchase-cta-end': ctaEnd, '--purchase-cta-text': ctaText, '--purchase-cta-glow': button,
+    // The buttons of the dark sections wear the wheel's own gradient (post-purchase.css) while
+    // everything follows the main color. Once the seller chooses the buttons, or a color for the
+    // dark sections that a button would fade into, they are buttons like the rest.
+    '--offer-cta': ownOfferButtons ? `linear-gradient(115deg, ${ctaStart}, ${ctaEnd})` : 'initial', '--offer-cta-text': ownOfferButtons ? ctaText : 'initial',
     '--purchase-button': colors.buttonColor || mainAction, '--purchase-on-button': colors.buttonColor ? buttonInk(button) : readableOn(mainAction),
     '--purchase-band': colors.bandColor || mainAction, '--purchase-on-band': colors.bandColor ? bestInk(band) : readableOn(mainAction),
     '--purchase-banner-deep': bannerDeep, '--purchase-banner-start': tunedBand ? '#e83a00' : shade(band, .85),

@@ -22,7 +22,7 @@ describe('checkout palette', () => {
     expect(Object.keys(blue)).toEqual(Object.keys(purchaseTheme()));
     // Every tone is a hex: what color-mix(in srgb, #2040a0 12%, #141414) paints.
     expect(blue['--purchase-ink']).toBe('#151925');
-    for (const [token, value] of Object.entries(blue)) if (token !== '--wheel-hue-shift') expect(`${token}: ${value}`).toMatch(/: #[0-9a-f]{6}$/);
+    for (const [token, value] of Object.entries(blue)) if (token.startsWith('--purchase-')) expect(`${token}: ${value}`).toMatch(/: #[0-9a-f]{6}$/);
     expect(blue['--purchase-cta-start']).toBe('#1d3b93');
     // The default orange keeps its hand-tuned tones.
     expect(purchaseTheme()['--purchase-action']).toBe('#b9380b');
@@ -61,17 +61,19 @@ describe('checkout palette', () => {
       '--purchase-banner-deep': old['--purchase-cta-start'], '--purchase-banner-end': old['--purchase-cta-end'], '--purchase-on-banner': old['--purchase-cta-text'],
       '--purchase-cta-glow': accent, '--purchase-dark': accent, '--purchase-dark-action': old['--purchase-action'],
       '--purchase-step': '#07803b', '--purchase-on-step': '#ffffff', '--purchase-canvas': '#f1f3f5',
+      // The buttons of the dark sections keep the wheel's gradient: no value of their own.
+      '--offer-cta': 'initial', '--offer-cta-text': 'initial',
     });
     // The same whether the checkout saved just that color or every category empty.
     expect(purchaseTheme({ accentColor: accent, buttonColor: '', bandColor: '' })).toEqual(theme);
   });
 
   const CATEGORY_TOKENS = {
-    buttonColor: ['cta-start', 'cta-end', 'cta-text', 'cta-glow', 'button', 'on-button'],
+    buttonColor: ['cta-start', 'cta-end', 'cta-text', 'cta-glow', 'button', 'on-button', '--offer-cta', '--offer-cta-text'],
     bandColor: ['band', 'on-band', 'banner-deep', 'banner-start', 'banner-mid', 'banner-end', 'on-banner'],
     highlightColor: ['accent', 'action', 'on-action', 'step', 'on-step'],
     backgroundColor: ['paper', 'cream', 'peach', 'edge', 'line', 'canvas', 'muted', 'action', 'on-action'],
-    darkColor: ['dark', 'dark-action', 'night-2', 'deep', 'on-night'],
+    darkColor: ['dark', 'dark-action', 'night-2', 'deep', 'on-night', '--offer-cta', '--offer-cta-text'],
   };
   it.each(Object.keys(CATEGORY_TOKENS))('lets a seller choose %s without moving any other category', role => {
     expect(COLOR_ROLES).toContain(role);
@@ -86,6 +88,11 @@ describe('checkout palette', () => {
     }
     expect(purchaseTheme({ buttonColor: '#0b7a75' })).toMatchObject({ '--purchase-button': '#0b7a75', '--purchase-cta-end': '#0b7a75', '--purchase-accent': DEFAULT_ACCENT });
     expect(purchaseTheme({ bandColor: '#0B7A75' })['--purchase-band']).toBe('#0b7a75');
+    // A button of the dark sections is a button: it takes the color of the buttons, never a dull
+    // tone of the dark color. With its own dark color and no button color, it takes the main one.
+    expect(purchaseTheme({ accentColor: '#2040a0', buttonColor: '#d9480f', darkColor: '#102040' })).toMatchObject({ '--offer-cta': 'linear-gradient(115deg, #c8420e, #d9480f)', '--offer-cta-text': '#ffffff' });
+    expect(purchaseTheme({ accentColor: '#2040a0', darkColor: '#102040' })['--offer-cta']).toBe('linear-gradient(115deg, #1d3b93, #2040a0)');
+    expect(purchaseTheme({ accentColor: '#2040a0', bandColor: '#0b7a75' })['--offer-cta']).toBe('initial');
     expect(purchaseTheme({ backgroundColor: '#f3ead7' })).toMatchObject({ '--purchase-paper': '#f3ead7', '--purchase-canvas': '#f3ead7' });
   });
 

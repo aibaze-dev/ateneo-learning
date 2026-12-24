@@ -4,7 +4,8 @@ import { backend, signedIn, openStore, openCheckout, content, ADMIN } from './he
 import { createQuizTemplate } from '../shared/quiz.js';
 import { customAdjustPrompt, customLandingPrompt } from '../shared/custom-landing.js';
 import { CHECKOUT_COLOR_ERROR, CHECKOUT_COLOR_PATH, COLOR_LABELS, checkoutColorPrompt, cleanCheckoutColor, cleanPurchaseStyle } from '../shared/checkout-content.js';
-import { COLOR_ROLES, DEFAULT_ACCENT, purchaseColors, purchaseTheme } from '../shared/purchase-theme.js';
+import { COLOR_ROLES, DEFAULT_ACCENT, contrast, purchaseColors, purchaseTheme } from '../shared/purchase-theme.js';
+import { deliveryEmail } from '../convex/lib/email_templates.ts';
 
 const token = 'test-upload-token';
 const HTML = '<div class="hero"><h1>Guía</h1><a href="/checkout">Comprar por {{price}}</a></div>';
@@ -190,6 +191,33 @@ describe('the color sent to an offer’s checkout', () => {
     // Saved, only the main color and the categories that were set take room.
     expect(cleanPurchaseStyle({ backgroundColor: '#F3EAD7' })).toEqual({ style: { accentColor: '', backgroundColor: '#f3ead7' } });
     expect(cleanPurchaseStyle()).toEqual({ style: { accentColor: '' } });
+  });
+
+  it('paints the buttons of an email like the ones of the pages, with text that reads on them', () => {
+    const mixes = [
+      { accentColor: '#fde047' }, { accentColor: '#0e8f46', bandColor: '#fde047' },
+      { accentColor: '#1d4ed8', bandColor: '#fde68a', highlightColor: '#111827' },
+      { accentColor: '#0e8f46', buttonColor: '#d9480f', bandColor: '#5b21b6', highlightColor: '#0369a1' },
+      { accentColor: '#2040a0', buttonColor: '#ffe45c', bandColor: '#111827' },
+    ];
+    for (const mix of mixes) {
+      const { html } = deliveryEmail({
+        status: 'paid', email: { status: 'pending', attempts: 0 }, storeName: 'Tienda', buyer: { email: 'a@example.com', name: '' },
+        currency: 'USD', total: 2000, charged: null, reviewReason: 'amount', paymentIntentId: '', presentation: { language: 'es', accentColor: mix.accentColor, colors: mix },
+        items: [{ name: 'Ebook', role: 'main', price: 2000 }, { name: 'Bono', role: 'bonus', price: 0 }],
+        deliveries: [{ productName: 'Ebook', title: 'PDF', url: 'https://files.example.com/book.pdf', kind: 'file', role: 'main' }, { productName: 'Bono', title: 'Sitio', url: 'https://example.com/bono', kind: 'link', role: 'bonus' }],
+      });
+      const theme = purchaseTheme(mix);
+      const solid = [...html.matchAll(/bgcolor="(#[0-9a-f]{6})" style="border-radius:12px;background-image:linear-gradient\(135deg,(#[0-9a-f]{6}),(#[0-9a-f]{6})\);[^>]*><a [^>]*?[;"]color:(#[0-9a-f]{6})/g)];
+      expect(solid.length).toBeGreaterThan(0);
+      for (const [, fallback, start, end, text] of solid) {
+        // The same button as `.purchase-open` on the thanks page, never the band's tones under
+        // a text measured against another color.
+        expect([fallback, start, end, text]).toEqual([theme['--purchase-cta-start'], theme['--purchase-cta-start'], theme['--purchase-cta-end'], theme['--purchase-cta-text']]);
+        expect(contrast(text, fallback)).toBeGreaterThanOrEqual(3);
+        expect(contrast(text, end)).toBeGreaterThanOrEqual(3);
+      }
+    }
   });
 
   it('shows the admin the delivery email with the colors being edited, without saving or sending', async () => {

@@ -120,7 +120,7 @@
   .wheel-invite .wheel-lead { text-align: left; }
 }
 :is(.offer-page, .offer-dialog) [data-slot='button'].wheel-action {
-  width: 100%; height: auto; min-height: 54px; padding: 14px 20px; border-radius: 999px; background: var(--wheel-gradient); color: white;
+  width: 100%; height: auto; min-height: 54px; padding: 14px 20px; border-radius: 999px; background: var(--offer-cta, var(--wheel-gradient)); color: var(--offer-cta-text, white);
   font-size: 16px; line-height: 1.25; font-weight: 950; letter-spacing: .035em; text-transform: uppercase; white-space: normal;
   box-shadow: 0 8px 28px -6px var(--wheel-glow), inset 0 1px 0 #ffffff59; transition: transform 180ms ease;
 }

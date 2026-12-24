@@ -173,7 +173,7 @@ Los textos fijos de las páginas de compra (botones, avisos, errores, etiquetas 
 
 | Campo | Categoría | Pinta |
 |---|---|---|
-| `buttonColor` | Botón de compra | «Accede ahora», «Pagar» y los botones de las ofertas |
+| `buttonColor` | Botón de compra | «Accede ahora», «Pagar», los botones de las ofertas y los de acceso («Descargar», «Ir al sitio») de la página de gracias y de los emails |
 | `bandColor` | Franja y encabezados | La franja «Pago seguro», la cabecera de gracias, la portada de la celebración y el encabezado de los emails |
 | `highlightColor` | Acentos | Números de pasos, enlaces, bordes de lo seleccionado, foco y la pestaña activa de Stripe (`stripeAppearance` en `src/storefront/CheckoutPayment.jsx`) |
 | `backgroundColor` | Fondos | El fondo de las páginas y los bloques destacados |
