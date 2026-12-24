@@ -24,6 +24,7 @@ import { detectPlatform } from './device-type.js';
 import { countryArgs } from './visitor-country.js';
 import { StepNumber } from './CheckoutBoosters.jsx';
 import { purchaseTheme } from '../../shared/purchase-theme.js';
+import { reveal, useInvalidField } from './reveal.js';
 
 export const stripeKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY;
 // Stripe.js is only loaded when a payment form is actually shown.
@@ -54,14 +55,16 @@ export function stripeAppearance(colors) {
 const stepIcon = (copy, Icon, step) => copy.numberedSteps && step ? <StepNumber value={step} /> : <Icon aria-hidden="true" />;
 
 // Every checkout asks only for the email. A session opened by an older form can still need a name.
-export function PersonalDetails({ buyer, setBuyer, disabled, formId, onBlur, requireName = false, copy = CHECKOUT_DEFAULTS }) {
+export function PersonalDetails({ buyer, setBuyer, disabled, formId, onBlur, requireName = false, emailInvalid = false, copy = CHECKOUT_DEFAULTS }) {
   const change = (key, value) => setBuyer(current => ({ ...current, [key]: value }));
+  const wrongName = useInvalidField();
   return <fieldset disabled={disabled} onBlur={onBlur} className="checkout-personal space-y-3">
     <legend className="mb-3 flex items-center gap-3 text-2xl font-bold">{stepIcon(copy, UserRound, 1)}{copy.personalTitle}</legend>
     <div className={requireName ? 'grid gap-5 sm:grid-cols-2' : undefined}>
-      <CheckoutEmail copy={copy} hint={copy.emailHint} formId={formId} value={buyer.email} disabled={disabled} onChange={email => change('email', email)} />
-      {requireName && <Field label={copy.nameLabel}>{ids => <Input {...ids} form={formId} name="name" type="text" placeholder={copy.namePlaceholder}
-        autoComplete="name" required maxLength={NAME_MAX} value={buyer.name} disabled={disabled} onChange={event => change('name', event.target.value)} />}</Field>}
+      <CheckoutEmail copy={copy} hint={copy.emailHint} formId={formId} value={buyer.email} disabled={disabled} invalid={emailInvalid} onChange={email => change('email', email)} />
+      {requireName && <Field label={copy.nameLabel} error={wrongName.invalid ? copy.nameError : ''}>{ids => <Input {...ids} form={formId} name="name" type="text" placeholder={copy.namePlaceholder}
+        autoComplete="name" required maxLength={NAME_MAX} value={buyer.name} disabled={disabled} onInvalid={wrongName.onInvalid}
+        onChange={event => { change('name', event.target.value); wrongName.clear(); }} />}</Field>}
     </div>
   </fieldset>;
 }
@@ -249,9 +252,13 @@ function PaymentForm({ sessionId, orderId, cart, expressTarget, requireName = fa
     setFailure({ trace, message, declined: paymentDeclined(error), localError });
   }
   useEffect(() => {
+    if (!failure) return;
+    // The buyer pressed pay from the bottom of the page: take them to what stopped it. A contact
+    // the checkout refused shows its message under its field, as when the browser stops the form.
+    const field = formRef.current?.elements.namedItem(failure.localError);
+    if (field instanceof HTMLInputElement) { if (field.reportValidity()) reveal(field); }
+    else reveal(errorRef.current, 'start');
     // A commit error can reach the boundary after passive effects have run.
-    if (failure?.localError === 'email') formRef.current?.elements.namedItem('email')?.focus();
-    if (failure?.declined) errorRef.current?.focus();
     if (failure?.trace) queueMicrotask(() => buyerStep('payment.displayed', { trace: failure.trace }));
   }, [failure]);
   const [ready, setReady] = useState(false);
@@ -383,11 +390,11 @@ function PaymentForm({ sessionId, orderId, cart, expressTarget, requireName = fa
       <ExpressPayment copy={copy} disabled={Boolean(busy || sessionBlocked)} onConfirm={submit} />, expressTarget)}
     <section className={cart ? 'checkout-payment-card space-y-4' : 'space-y-6'}>
       <h2 className="flex items-center gap-3 text-2xl font-bold">{stepIcon(copy, CreditCard, buyer ? 2 : 0)}{copy.paymentTitle}</h2>
-      {failure?.declined && state.type !== 'error'
+      {state.type === 'error' ? <ErrorAlert>{copy.loadError}</ErrorAlert> : failure?.declined
         ? <Alert ref={errorRef} tabIndex={-1} variant="destructive" className="scroll-mt-24">
           <AlertDescription><span>{failure.message}</span><strong>{copy.retryPayment}</strong></AlertDescription>
         </Alert>
-        : <ErrorAlert>{state.type === 'error' ? copy.loadError : failure?.message}</ErrorAlert>}
+        : <ErrorAlert ref={errorRef} tabIndex={-1} className="scroll-mt-24">{failure?.message}</ErrorAlert>}
       {askEmail && <CheckoutEmail copy={copy} hint={copy.emailHint} value={email} disabled={busy} onChange={setEmail} />}
       {state.type === 'success' && <PaymentElement options={PAYMENT_ELEMENT_OPTIONS}
         onChange={change => {
@@ -526,7 +533,7 @@ export function SessionPayment({ clientSecret, sessionId, orderId, redirectProof
 export function CheckoutPaymentPreview({ copy, totalLabel, extras, state = 'ready', askContact = true, onPay, session = false }) {
   const [buyer, setBuyer] = useState({ email: '', name: '' });
   const paymentLabels = PAYMENT_PREVIEW_LABELS[copy.paymentLocale] ?? PAYMENT_PREVIEW_LABELS.en;
-  const messages = { loading: copy.loading, loadingSecure: copy.loadingSecure, unavailable: copy.unavailable, error: copy.confirmError, loadError: copy.loadError, methodError: copy.methodError, sessionError: copy.sessionError, changedError: copy.changedError, emailError: copy.emailError };
+  const messages = { loading: copy.loading, loadingSecure: copy.loadingSecure, unavailable: copy.unavailable, error: copy.confirmError, loadError: copy.loadError, methodError: copy.methodError, sessionError: copy.sessionError, changedError: copy.changedError };
   const showCard = !['loadingSecure', 'unavailable', 'sessionError', 'loadError'].includes(state);
   // Every checkout offers the wallets above its form; a post-purchase has no contact below them.
   const express = <div className="mb-4 flex items-center justify-center gap-2 rounded-lg border bg-muted py-3 text-sm font-bold">
@@ -536,7 +543,7 @@ export function CheckoutPaymentPreview({ copy, totalLabel, extras, state = 'read
     {!askContact && express}
     {askContact && <section className={session ? undefined : 'checkout-contact-card'}>
       {express}
-      <PersonalDetails buyer={buyer} setBuyer={setBuyer} copy={copy} disabled={state === 'processing'} />
+      <PersonalDetails buyer={buyer} setBuyer={setBuyer} copy={copy} disabled={state === 'processing'} emailInvalid={state === 'emailError'} />
     </section>}
     <section className={session ? 'space-y-6' : 'checkout-payment-card space-y-4'}>
       <h2 className="flex items-center gap-3 text-2xl font-bold">{stepIcon(copy, CreditCard, askContact ? 2 : 0)}{copy.paymentTitle}</h2>

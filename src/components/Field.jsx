@@ -4,19 +4,24 @@ import { Label } from './ui/label';
 import { Alert, AlertDescription } from './ui/alert';
 import { Skeleton } from './ui/skeleton';
 
-// Label, control and help text wired together. `children` receives the ids to attach.
-export function Field({ label, hint, className = '', children }) {
+// Label, control, error and help text wired together. `children` receives the ids to attach.
+// `error` is what is wrong with the value: it goes right under the control, before the help.
+export function Field({ label, hint, error, className = '', children }) {
   const id = useId();
+  const described = [error && `${id}-error`, hint && `${id}-hint`].filter(Boolean).join(' ');
   return <div className={`space-y-2.5 ${className}`}>
     <Label htmlFor={id}>{label}</Label>
-    {children({ id, 'aria-describedby': hint ? `${id}-hint` : undefined })}
+    {children({ id, 'aria-describedby': described || undefined, 'aria-invalid': error ? true : undefined })}
+    {error && <p id={`${id}-error`} role="alert" className="flex items-start gap-1.5 text-sm font-semibold leading-5 text-destructive">
+      <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{error}
+    </p>}
     {hint && <p id={`${id}-hint`} className="text-xs leading-5 text-muted-foreground">{hint}</p>}
   </div>;
 }
 
-export function ErrorAlert({ children }) {
+export function ErrorAlert({ children, ...props }) {
   if (!children) return null;
-  return <Alert variant="destructive"><CircleAlert aria-hidden="true" /><AlertDescription>{children}</AlertDescription></Alert>;
+  return <Alert variant="destructive" {...props}><CircleAlert aria-hidden="true" /><AlertDescription>{children}</AlertDescription></Alert>;
 }
 
 export function PageSkeleton({ label = 'Cargando' }) {

@@ -850,6 +850,54 @@ it('observes native validation once per tap even for contact fields outside the 
   expect(capture).not.toHaveBeenCalled();
 });
 
+// Pressing pay from the bottom of a long page: whatever stopped it is brought into view.
+it('takes the buyer to a wrong email with the checkout’s own message and to the alert of a refused payment', async () => {
+  const scrolled = vi.fn();
+  const original = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = scrolled;
+  try {
+    await open();
+    const input = find('input[name=email]');
+    const type = value => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const message = () => document.getElementById(`${input.id}-error`);
+    // Empty, and an address the browser accepts but the checkout refuses before charging.
+    for (const value of ['', 'ana@correo']) {
+      scrolled.mockClear();
+      await type(value);
+      expect(message()).toBeNull();
+      const invalid = vi.fn();
+      input.addEventListener('invalid', invalid, { once: true });
+      await click(pay);
+      // The browser's bubble is cancelled: only the checkout's message is shown.
+      expect(invalid.mock.calls[0][0].defaultPrevented).toBe(true);
+      expect(message().textContent).toBe(checkoutConfig(view).emailError);
+      expect(message().getAttribute('role')).toBe('alert');
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+      expect(input.getAttribute('aria-describedby').split(' ')).toContain(message().id);
+      expect(scrolled.mock.contexts).toEqual([input]);
+      expect(scrolled).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' });
+      expect(document.activeElement).toBe(input);
+      expect(checkout.confirm).not.toHaveBeenCalled();
+    }
+    // Typing takes the message away, and a valid address reaches Stripe.
+    await type('ana@example.com');
+    expect(message()).toBeNull();
+    expect(input.hasAttribute('aria-invalid')).toBe(false);
+    // Card details missing: Stripe's message, at the top of the screen with the form under it.
+    scrolled.mockClear();
+    checkout.confirm.mockResolvedValueOnce({ type: 'error', error: { message: 'Introduce los datos de tu tarjeta.' } });
+    await click(pay);
+    const alert = find('form [role="alert"]');
+    expect(alert.textContent).toBe('Introduce los datos de tu tarjeta.');
+    expect(scrolled.mock.contexts).toEqual([alert]);
+    expect(scrolled).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' });
+    expect(document.activeElement).toBe(alert);
+  } finally { Element.prototype.scrollIntoView = original; }
+});
+
 it('updates the same observation on validation and never sends private values or confirms a decline itself', async () => {
   await open();
   for (const [error, kind] of [
