@@ -11,7 +11,7 @@ import { ArrowUpRight, BadgePercent, Bell, CircleAlert, LifeBuoy, BarChart3, Boo
 import brand from '@/config/brandData.json';
 import { api } from '@/lib/api.js';
 import { authClient } from '@/lib/auth-client.js';
-import { OFFER_SECTIONS, STORE_SECTIONS, globalAnalyticsPath, globalPath, globalRecoveryPath, languagesPath, newOfferPath, newProductPath, offerPath, offerSectionPath, offersPath, panelRoute, productPath, recoveryErrorsPath, storePath, storeSectionPath, storesPath } from '@/lib/panel-routes.js';
+import { OFFER_SECTIONS, QUERY, STORE_SECTIONS, globalAnalyticsPath, globalPath, globalRecoveryPath, languagesPath, newOfferPath, newProductPath, offerPath, offerSectionPath, offersPath, panelRoute, productPath, recoveryErrorsPath, storePath, storeSectionPath, storesPath } from '@/lib/panel-routes.js';
 import { findLanguage } from '../../shared/languages.js';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -31,6 +31,8 @@ import OfferDashboardPage from './offer/OfferDashboardPage.jsx';
 import StorePricesPage from './market/StorePricesPage.jsx';
 import StoreSettingsPage from './market/StoreSettingsPage.jsx';
 import { FLOW_NAMES } from './sales/recovery-status.js';
+import { stripeBell } from './sales/risk-notice.js';
+import { RiskNotices } from './sales/RiskNotices.jsx';
 import OrdersPage from './sales/OrdersPage.jsx';
 import StoreDashboardPage from './market/StoreDashboardPage.jsx';
 import OfferCheckoutPage from './checkout/OfferCheckoutPage.jsx';
@@ -100,7 +102,16 @@ function NotificationsBell() {
   const failures = useQuery(api.recovery.errorsByStore, {})?.stores || [];
   const briefs = useQuery(api.customLandings.briefNotices, {}) ?? [];
   const readNotice = useMutation(api.customLandings.readBriefNotice);
-  const hasFailures = failures.length > 0 || briefs.length > 0;
+  const [minute, setMinute] = useState(() => Math.floor(Date.now() / 60000));
+  const risk = useQuery(api.disputes.notices, { minute });
+  const refresh = !!risk?.usage?.nextAt;
+  useEffect(() => {
+    if (!refresh) return;
+    const timer = setInterval(() => setMinute(Math.floor(Date.now() / 60000)), 60000);
+    return () => clearInterval(timer);
+  }, [refresh]);
+  const { attention, label: stripeLabel } = stripeBell(risk);
+  const hasFailures = failures.length > 0 || briefs.length > 0 || attention;
   const openNotice = ({ storeId, landingId, briefId, noticeAt, status }) => {
     // If the acknowledgement fails the result stays unread for the next visit.
     readNotice({ landingId, briefId, noticeAt, status }).catch(() => {});
@@ -111,16 +122,17 @@ function NotificationsBell() {
   // A store's count stops past the limit, so a total that includes one is only a minimum.
   const capped = count => count > support.limit ? `${support.limit}+` : String(count);
   const total = rows.reduce((sum, row) => sum + Math.min(row.open, support.limit), 0);
-  if (!total && !hasFailures) return null;
+  if (!total && !hasFailures && !risk?.items?.length) return null;
   const messages = total ? `soporte abierto: ${total}${rows.some(row => row.open > support.limit) ? '+' : ''} ${total === 1 ? 'mensaje' : 'mensajes'}` : '';
-  const summary = [messages, failures.length ? 'hay emails de recuperación que no salieron' : '', briefs.length ? 'falló el análisis de una landing' : ''].filter(Boolean).join(', ');
+  const summary = [messages, stripeLabel, failures.length ? 'hay emails de recuperación que no salieron' : '', briefs.length ? 'falló el análisis de una landing' : ''].filter(Boolean).join(', ');
   const label = 'Notificaciones: ' + summary;
   return <DropdownMenu.Root>
     <DropdownMenu.Trigger asChild>
       <Button type="button" variant="outline" size="icon" className="relative" aria-label={label} title={label}>
         <Bell aria-hidden="true" />
         {total > 0 && <span className="absolute -top-1.5 -right-1.5 min-w-5 rounded-full bg-primary px-1 text-center text-[11px] leading-5 font-semibold text-primary-foreground" aria-hidden="true">{total > 99 ? '99+' : total}</span>}
-        {hasFailures && <span className="absolute -right-1 -bottom-1 size-3 rounded-full border-2 border-background bg-destructive" aria-hidden="true" />}
+        {(hasFailures || risk?.unread > 0) && <span className={cn('absolute -right-1 -bottom-1 size-3 rounded-full border-2 border-background',
+          hasFailures ? 'bg-destructive' : 'bg-muted-foreground')} aria-hidden="true" />}
       </Button>
     </DropdownMenu.Trigger>
     <DropdownMenu.Content className="workspace-store-menu workspace-support-menu" sideOffset={8} align="end" collisionPadding={12}>
@@ -150,6 +162,7 @@ function NotificationsBell() {
             Falló la ficha comercial</span>
         </DropdownMenu.Item>)}
       </DropdownMenu.Group>}
+      <RiskNotices data={risk} />
     </DropdownMenu.Content>
   </DropdownMenu.Root>;
 }
@@ -276,7 +289,7 @@ export function WorkspaceLayout({ user, offers = [], offer = null, stores, selec
 function Workspace({ user }) {
   const offers = useQuery(api.offers.list, {});
   const stores = useQuery(api.stores.list, {});
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const requestedStore = matchPath(`${storePath(':storeId')}/*`, pathname)?.params.storeId;
   // The form of a new offer lives where an offer would: it is not one.
   const requestedOffer = matchPath(`${newOfferPath}/*`, pathname) ? null : matchPath(`${offerPath(':offerId')}/*`, pathname)?.params.offerId;
@@ -313,7 +326,7 @@ function Workspace({ user }) {
         <Route path={storeRoute(STORE_SECTIONS.custom)} element={<Suspense fallback={<PageSkeleton label="Cargando" />}><CustomLandingPage /></Suspense>} />
         <Route path={storeRoute(STORE_SECTIONS.contacts)} element={<Suspense fallback={<PageSkeleton label="Cargando" />}><QuizContacts /></Suspense>} />
         <Route path={offerRoute(OFFER_SECTIONS.checkout)} element={<OfferCheckoutPage />} />
-        <Route path={storeRoute(STORE_SECTIONS.orders)} element={<OrdersPage />} />
+        <Route path={storeRoute(STORE_SECTIONS.orders)} element={<OrdersPage orderId={new URLSearchParams(search).get(QUERY.order)} />} />
         <Route path={storeRoute(STORE_SECTIONS.failed)} element={<Suspense fallback={<PageSkeleton label="Cargando" />}><RecoveryPage /></Suspense>} />
         <Route path={storeRoute(STORE_SECTIONS.support)} element={<Suspense fallback={<PageSkeleton label="Cargando" />}><SupportInboxPage /></Suspense>} />
         <Route path={panelRoute(languagesPath)} element={<LanguagesPage />} />

@@ -137,6 +137,7 @@ export default {
     "error": "Mesajınızı gönderemedik. Birkaç dakika sonra tekrar deneyin.",
     "newChat": "Yeni bir görüşme başlatın",
     "label": "{tienda} ile görüşme",
+    "acknowledgement": "Mesajınızı aldık. Ekibimiz size 24 saatten kısa sürede yanıt verecek.",
     "waiting": "Mesaj gönderildi. En kısa sürede yanıt vereceğiz.",
     "hint": "Göndermek için Enter · Yeni satır için Shift + Enter",
     "statusOpen": "Açık",

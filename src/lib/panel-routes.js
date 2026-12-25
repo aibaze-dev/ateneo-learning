@@ -35,7 +35,7 @@ export const STORE_SECTIONS = {
   settings: 'configuracion',
 };
 // What a link carries besides its address.
-export const QUERY = { language: 'idioma', market: 'mercado', role: 'rol', recoveryErrors: 'errores' };
+export const QUERY = { order: 'pedido', language: 'idioma', market: 'mercado', role: 'rol', recoveryErrors: 'errores' };
 // The switch on a market's home that opens its checkout without a landing or a quiz.
 export const DIRECT_CHECKOUT_ID = 'checkout-directo';
 
@@ -60,6 +60,7 @@ export const storePath = storeId => `${storesPath}/${storeId}`;
 export const storeSectionPath = (storeId, section) => withSection(storePath(storeId), section);
 // Where picking a market leads: straight to its numbers. Its home is one more section of the menu.
 export const marketEntryPath = storeId => storeSectionPath(storeId, STORE_SECTIONS.analytics);
+export const orderPath = (storeId, orderId) => withQuery(storeSectionPath(storeId, STORE_SECTIONS.orders), QUERY.order, orderId);
 export const recoveryErrorsPath = (storeId, flow) => withQuery(storeSectionPath(storeId, STORE_SECTIONS.failed), QUERY.recoveryErrors, flow);
 export const directCheckoutPath = storeId => `${storePath(storeId)}#${DIRECT_CHECKOUT_ID}`;
 

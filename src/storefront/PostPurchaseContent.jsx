@@ -220,6 +220,15 @@ function SpamNotice({ language, sender }) {
 export function PurchaseResult({ status = 'paid', presentation = {}, storeName, deliveries = [], order = null, emailed = true, preview = false, entrance = '', supportChat = null, offer = null, children }) {
   const copy = postLabels(presentation);
   const spam = <SpamNotice language={presentation.language} sender={presentation.sender} />;
+  if ((status === 'refunded' || status === 'lost') && deliveries.length) {
+    return <PurchaseLanding preview={preview} presentation={presentation} storeName={storeName}
+      title={status === 'refunded' ? copy.refundedTitle : copy.linksTitle}>
+      <PurchaseSection>
+        <DeliveryLinks deliveries={deliveries} preview={preview} labels={copy} />
+        <SupportBand labels={copy} preview={preview} chat={supportChat} language={presentation.language} storeName={presentation.brandName || storeName} />
+      </PurchaseSection>
+    </PurchaseLanding>;
+  }
   if (status !== 'paid') {
     const titles = { loading: 'loadingTitle', missing: 'missingTitle', pending: 'pendingTitle', needs_review: 'reviewTitle', refunded: 'refundedTitle', failed: 'failedTitle', expired: 'failedTitle' };
     const messages = { loading: 'loadingTitle', missing: 'missingText', pending: 'pendingText', needs_review: 'reviewText', refunded: 'refundedText', failed: 'failedText', expired: 'expiredText' };

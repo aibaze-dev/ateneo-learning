@@ -38,6 +38,17 @@ it('keeps one result per tap, even if a provisional observation arrives late', a
   expect(await read()).toMatchObject({ status: 'expired', activity: order.activity });
 });
 
+it('replaces the provisional tap with a wallet left without paying', async () => {
+  const { read, record } = await checkout();
+  for (const provisional of ['confirm', 'incomplete']) {
+    const id = crypto.randomUUID();
+    await record(provisional, id);
+    await record('wallet_unfinished', id);
+    await record('confirm', id);
+  }
+  expect((await read()).activity.attempts.map(item => item.kind)).toEqual(['wallet_unfinished', 'wallet_unfinished']);
+});
+
 it('bounds observations and prevents forged Stripe results, foreign sessions and free text', async () => {
   const { record, read } = await checkout();
   await record('email', 'private@example.com');

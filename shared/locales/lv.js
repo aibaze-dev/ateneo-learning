@@ -137,6 +137,7 @@ export default {
     "error": "Ziņu neizdevās nosūtīt. Mēģiniet vēlreiz pēc dažām minūtēm.",
     "newChat": "Sākt jaunu sarunu",
     "label": "Saruna: {tienda}",
+    "acknowledgement": "Saņēmām jūsu ziņu. Mūsu komanda atbildēs mazāk nekā 24 stundu laikā.",
     "waiting": "Ziņa nosūtīta. Atbildēsim pēc iespējas ātrāk.",
     "hint": "Enter – nosūtīt · Shift + Enter – jauna rinda",
     "statusOpen": "Atvērta",

@@ -1,3 +1,4 @@
+import { settle } from './lib/settlement';
 import { platformFields } from '../shared/platform.js';
 import { resolveCartReturn } from './lib/email_returns';
 import { checkoutRecord, verifiedLandingBriefId } from './lib/landing_records';
@@ -500,7 +501,7 @@ export const recordPaymentActivity = mutation({
     const previous = attempts.find(item => item.id === id);
     if (previous) {
       const provisional = previous.kind === 'confirm' || previous.kind === 'incomplete';
-      const result = kind === 'payment_data' || kind === 'unconfirmed' || kind === 'decline_reported';
+      const result = kind === 'payment_data' || kind === 'unconfirmed' || kind === 'decline_reported' || kind === 'wallet_unfinished';
       const completed = previous.kind === 'incomplete' && kind === 'confirm';
       if (!provisional || !(result || completed)) return null;
       previous.kind = kind;
@@ -672,6 +673,7 @@ async function applyPayment(ctx: MutationCtx, transaction: Doc<'transactions'>, 
   if (status === 'needs_review') console.error('Stripe charge held for review', reviewReason, event.eventId);
   await setStatus(ctx, transaction, status, {
     ...stripeIds, deliveryEmail: undefined,
+    ...(status === 'paid' ? { accessGrantedAt: Date.now() } : {}),
     paidAt: Date.now(), storeId: order?.storeId, livemode: event.livemode,
     ...(refundedAmount ? { refundedAmount } : {}),
     ...(reviewReason ? { charged, reviewReason } : {}),
@@ -724,6 +726,7 @@ export const handleStripeEvent = internalMutation({
     currency: v.optional(v.string()),
     email: v.optional(v.string()),
     name: v.optional(v.string()),
+    chargeId: v.optional(v.string()),
     refunded: v.optional(v.boolean()),
     refundedAmount: v.optional(v.number()),
   },
@@ -788,13 +791,21 @@ export const handleStripeEvent = internalMutation({
       if (!transaction || transaction.status === 'pending' || transaction.status === 'failed' || transaction.status === 'expired') {
         // The refund may precede a late success on a failed payment intent.
         outcome = 'deferred';
-      } else if (transaction.status === 'paid' || transaction.status === 'needs_review') {
-        const charged = transaction.charged?.amount ?? transaction.amount;
-        if (event.refunded || refundedAmount >= charged) {
-          await setStatus(ctx, transaction, 'refunded', { refundedAmount: charged });
-          outcome = 'processed';
-        } else if (refundedAmount > (transaction.refundedAmount ?? 0)) {
-          await ctx.db.patch(transaction._id, { refundedAmount });
+      } else if ((event.livemode !== undefined && transaction.livemode !== undefined && event.livemode !== transaction.livemode) ||
+          (event.currency && event.currency.toUpperCase() !== (transaction.charged?.currency ?? transaction.currency).toUpperCase())) {
+        outcome = 'rejected';
+      } else {
+        const amount = event.refunded ? transaction.charged?.amount ?? transaction.amount : refundedAmount;
+        // Stripe may report a charge while the preventive refund is pending.
+        // Its worker reconciles the final status, including cancellations.
+        const live = transaction.livemode;
+        const preventive = event.chargeId && live !== undefined
+          ? await ctx.db.query('preventiveRefunds').withIndex('by_charge', q =>
+            q.eq('live', live).eq('chargeId', event.chargeId!)).unique() : null;
+        if (preventive && ['pending','reserved'].includes(preventive.state)) {
+          outcome = 'ignored';
+        } else if (amount > (transaction.refundedAmount ?? 0)) {
+          await settle(ctx, transaction, amount);
           outcome = 'processed';
         }
       }

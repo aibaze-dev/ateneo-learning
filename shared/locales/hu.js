@@ -137,6 +137,7 @@ export default {
     "error": "Nem sikerült elküldeni az üzenetét. Próbálja újra néhány perc múlva.",
     "newChat": "Új beszélgetés indítása",
     "label": "Beszélgetés · {tienda}",
+    "acknowledgement": "Megkaptuk az üzenetedet. Csapatunk 24 órán belül válaszol.",
     "waiting": "Üzenet elküldve. A lehető leghamarabb válaszolunk.",
     "hint": "Enter: küldés · Shift + Enter: új sor",
     "statusOpen": "Nyitott",

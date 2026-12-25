@@ -951,6 +951,36 @@ it('records an incomplete Payment Element without reading its fields or blocking
   }
 });
 
+// Seen in production: a wallet tab is chosen, its sheet returns no payment and Stripe asks for card details.
+it('names a wallet left without paying and offers the buyer another way to pay', async () => {
+  await open();
+  const copy = checkoutConfig(view);
+  const answer = { code: null, message: 'Introduce los datos de tu tarjeta.' };
+  const kinds = () => recordPaymentActivity.mock.calls.map(([arg]) => arg.kind);
+  const alert = () => find('form [role="alert"]').textContent;
+  for (const type of ['google_pay', 'apple_pay']) {
+    recordPaymentActivity.mockClear();
+    changePayment({ complete: true, value: { type } });
+    checkout.confirm.mockResolvedValueOnce({ type: 'error', error: answer });
+    await click(pay);
+    expect(kinds()).toEqual(['confirm', 'wallet_unfinished']);
+    expect(alert()).toBe(copy.confirmError + copy.retryPayment);
+  }
+  // A payment the wallet did send and Stripe failed stays unclassified, with Stripe's own words.
+  recordPaymentActivity.mockClear();
+  checkout.confirm.mockResolvedValueOnce({ type: 'error', error: { code: 'paymentFailed', message: 'Stripe', paymentFailed: { declineCode: null } } });
+  await click(pay);
+  expect(kinds()).toEqual(['confirm', 'unconfirmed']);
+  expect(alert()).toBe('Stripe');
+  // The same answer on the card tab is about the card.
+  recordPaymentActivity.mockClear();
+  changePayment({ complete: true, value: { type: 'card' } });
+  checkout.confirm.mockResolvedValueOnce({ type: 'error', error: answer });
+  await click(pay);
+  expect(kinds()).toEqual(['confirm', 'unconfirmed']);
+  expect(alert()).toBe(answer.message);
+});
+
 it('changes the promise for a delayed payment, retaining the updated total and email', async () => {
   await open();
   const copy = checkoutConfig(view);

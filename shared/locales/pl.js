@@ -115,6 +115,7 @@ export default {
     error: 'Nie udało się wysłać wiadomości. Spróbuj ponownie za kilka minut.',
     newChat: 'Rozpocznij nową rozmowę',
     label: 'Rozmowa ze sklepem {tienda}',
+    acknowledgement: 'Otrzymaliśmy Twoją wiadomość. Nasz zespół odpowie w ciągu 24 godzin.',
     waiting: 'Wiadomość wysłana. Odpowiemy najszybciej, jak to możliwe.',
     hint: 'Enter – wyślij · Shift + Enter – nowa linia',
     statusOpen: 'Otwarta',

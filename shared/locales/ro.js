@@ -137,6 +137,7 @@ export default {
     "error": "Nu am putut trimite mesajul dvs. Încercați din nou peste câteva minute.",
     "newChat": "Începeți o conversație nouă",
     "label": "Conversație cu {tienda}",
+    "acknowledgement": "Am primit mesajul tău. Echipa noastră îți va răspunde în mai puțin de 24 de ore.",
     "waiting": "Mesaj trimis. Vă vom răspunde cât mai curând posibil.",
     "hint": "Enter pentru a trimite · Shift + Enter pentru un rând nou",
     "statusOpen": "Deschisă",

@@ -137,6 +137,7 @@ export default {
     "error": "Teie sõnumit ei õnnestunud saata. Proovige mõne minuti pärast uuesti.",
     "newChat": "Alusta uut vestlust",
     "label": "Vestlus · {tienda}",
+    "acknowledgement": "Saime sinu sõnumi kätte. Meie tiim vastab sulle vähem kui 24 tunni jooksul.",
     "waiting": "Sõnum saadetud. Vastame esimesel võimalusel.",
     "hint": "Enter saadab · Shift + Enter lisab uue rea",
     "statusOpen": "Avatud",

@@ -137,6 +137,7 @@ export default {
     "error": "Ekki tókst að senda skilaboðin. Reyndu aftur eftir nokkrar mínútur.",
     "newChat": "Hefja nýtt samtal",
     "label": "Samtal · {tienda}",
+    "acknowledgement": "Við höfum fengið skilaboðin þín. Teymið okkar svarar þér innan 24 klukkustunda.",
     "waiting": "Skilaboð send. Við svörum eins fljótt og hægt er.",
     "hint": "Enter til að senda · Shift + Enter fyrir nýja línu",
     "statusOpen": "Opið",

@@ -137,6 +137,7 @@ export default {
     "error": "Zprávu se nepodařilo odeslat. Zkuste to znovu za pár minut.",
     "newChat": "Začít novou konverzaci",
     "label": "Konverzace: {tienda}",
+    "acknowledgement": "Vaši zprávu jsme obdrželi. Náš tým vám odpoví za méně než 24 hodin.",
     "waiting": "Zpráva odeslána. Odpovíme co nejdříve.",
     "hint": "Enter odešle zprávu · Shift + Enter vloží nový řádek",
     "statusOpen": "Otevřená",

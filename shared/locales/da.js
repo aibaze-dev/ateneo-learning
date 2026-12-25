@@ -137,6 +137,7 @@ export default {
     "error": "Vi kunne ikke sende din besked. Prøv igen om et par minutter.",
     "newChat": "Start en ny samtale",
     "label": "Samtale med {tienda}",
+    "acknowledgement": "Vi har modtaget din besked. Vores team svarer dig inden for 24 timer.",
     "waiting": "Beskeden er sendt. Vi svarer så hurtigt som muligt.",
     "hint": "Enter for at sende · Shift + Enter for ny linje",
     "statusOpen": "Åben",

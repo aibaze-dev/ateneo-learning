@@ -137,6 +137,7 @@ export default {
     "error": "Nous n’avons pas pu envoyer votre message. Réessayez dans quelques minutes.",
     "newChat": "Démarrer une nouvelle conversation",
     "label": "Conversation avec {tienda}",
+    "acknowledgement": "Nous avons reçu votre message. Notre équipe vous répondra en moins de 24 heures.",
     "waiting": "Message envoyé. Nous vous répondrons dès que possible.",
     "hint": "Entrée pour envoyer · Maj + Entrée pour aller à la ligne",
     "statusOpen": "Ouverte",

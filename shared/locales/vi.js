@@ -137,6 +137,7 @@ export default {
     "error": "Không thể gửi tin nhắn của bạn. Vui lòng thử lại sau vài phút.",
     "newChat": "Bắt đầu cuộc trò chuyện mới",
     "label": "Cuộc trò chuyện với {tienda}",
+    "acknowledgement": "Chúng tôi đã nhận được tin nhắn của bạn. Đội ngũ của chúng tôi sẽ phản hồi trong vòng chưa đầy 24 giờ.",
     "waiting": "Đã gửi tin nhắn. Chúng tôi sẽ trả lời trong thời gian sớm nhất.",
     "hint": "Enter để gửi · Shift + Enter để xuống dòng",
     "statusOpen": "Đang mở",

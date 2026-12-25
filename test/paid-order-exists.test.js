@@ -70,13 +70,13 @@ describe('POST /api/orders/paid-exists', () => {
     expect(await exists(t, storeId, 'ana@example.com')).toBe(false);
   });
 
-  it('is false again once the order is refunded', async () => {
+  it('preserves app access once the order is refunded', async () => {
     const { t, offerId } = await campaign();
     mockStripe(); mockResend(); mockDiscord();
     const { sessionId } = await start(t);
     await pay(t, sessionId, 'ana@example.com');
     await sendWebhook(t, stripeEvent('charge.refunded', { payment_intent: `pi_${sessionId}`, refunded: true }));
-    expect(await exists(t, offerId, 'ana@example.com')).toBe(false);
+    expect(await exists(t, offerId, 'ana@example.com')).toBe(true);
   });
 
   it('answers false for a malformed or unknown offer id', async () => {

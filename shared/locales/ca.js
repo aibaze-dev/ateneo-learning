@@ -137,6 +137,7 @@ export default {
     "error": "No hem pogut enviar el vostre missatge. Torneu-ho a provar d’aquí a uns minuts.",
     "newChat": "Començar una conversa nova",
     "label": "Conversa amb {tienda}",
+    "acknowledgement": "Hem rebut el teu missatge. El nostre equip et respondrà en menys de 24 hores.",
     "waiting": "Missatge enviat. Us respondrem tan aviat com puguem.",
     "hint": "Retorn per enviar · Maj + Retorn per fer una línia nova",
     "statusOpen": "Oberta",

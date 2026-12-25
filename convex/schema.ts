@@ -118,13 +118,14 @@ export const savedDownsell = v.object({
 // needs_review: Stripe charged an amount or currency that differs from the order.
 export const paymentStatus = v.union(
   v.literal('pending'), v.literal('paid'), v.literal('expired'), v.literal('refunded'),
-  v.literal('failed'), v.literal('needs_review'),
+  v.literal('failed'), v.literal('needs_review'), v.literal('lost'),
 );
 
 // Browser observations are never proof of a charge or a rejection.
 export const paymentObservation = v.union(
   v.literal('email'), v.literal('name'), v.literal('contact'), v.literal('incomplete'), v.literal('payment_data'),
   v.literal('confirm'), v.literal('decline_reported'), v.literal('unconfirmed'), v.literal('interrupted'),
+  v.literal('wallet_unfinished'),
 );
 export const stripeFailure = v.union(v.literal('card_declined'), v.literal('declined'), v.literal('failed'));
 
@@ -396,6 +397,8 @@ export default defineSchema({
     emailCredit: v.optional(emailCredit),
     // Cumulative amount in the original currency, in the same units as amount.
     refundedAmount: v.optional(v.number()),
+    disputeLoss: v.optional(v.number()),
+    accessGrantedAt: v.optional(v.number()),
     status: paymentStatus,
     amount: v.number(),
     currency: v.string(),
@@ -461,6 +464,7 @@ export default defineSchema({
   // Public support form (/soporte, linked from the purchase email). The email is what the
   // buyer typed, not verified: it is a way to find their order and reply, never a login.
   contactRequests: defineTable({
+    acknowledgement: v.optional(emailDelivery),
     storeId: v.id('stores'),
     email: v.string(),
     message: v.string(),
@@ -541,6 +545,25 @@ export default defineSchema({
   // Who asked for no more promotional emails (`emailKey` is lib/buyer_email.ts's). It covers every
   // store: they all write from the same address. The purchase and support emails still go out.
   emailOptOuts: defineTable({ emailKey: v.string() }).index('by_email', ['emailKey']),
+  // One case per Stripe object. A bank inquiry can become a formal dispute.
+  riskCases: defineTable({
+    objectId: v.string(), live: v.boolean(), radar: v.boolean(), eventId: v.string(),
+    acceptedByAteneoAt: v.optional(v.number()),
+    chargeId: v.optional(v.string()), orderId: v.optional(v.id('orders')),
+    amount: v.optional(v.number()), currency: v.optional(v.string()), dueAt: v.optional(v.number()),
+    status: v.string(), outcome: v.string(), updatedAt: v.number(), unread: v.boolean(), manual: v.boolean(),
+  }).index('by_object', ['live','objectId']).index('by_order', ['orderId'])
+    .index('by_manual', ['manual','updatedAt']).index('by_unread', ['unread','updatedAt']),
+  preventiveRefunds: defineTable({
+    live: v.boolean(), chargeId: v.string(), caseId: v.id('riskCases'),
+    amount: v.number(), prior: v.number(), refundId: v.optional(v.string()),
+    state: v.union(v.literal('reserved'), v.literal('pending'), v.literal('succeeded'), v.literal('failed')),
+    countedAt: v.number(),
+  }).index('by_charge', ['live','chargeId']).index('by_state', ['live','state','countedAt']),
+  refundControls: defineTable({
+    live: v.boolean(), paused: v.boolean(), pausedAt: v.optional(v.number()),
+    resumedAt: v.optional(v.number()), resumedBy: v.optional(v.string()),
+  }).index('by_mode', ['live']),
   webhookEvents: defineTable({
     stripeEventId: v.string(),
     type: v.string(),

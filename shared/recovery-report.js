@@ -19,13 +19,13 @@ function emailPerformance() {
     click({ key }) { clicks.add(key); },
     payment(item) {
       payments.push(item);
-      if (item.amount > item.refunded) buyers.add(item.key);
+      if (item.amount > item.refunded + (item.loss ?? 0)) buyers.add(item.key);
       revenue[item.kind] += item.usd ?? 0;
     },
     finish() {
       // Payment dates govern money. Only a payment credited to a send in this
       // very cohort can enter its conversion rate, even on a repeat sequence.
-      const converted = new Set(payments.filter(p => p.amount > p.refunded && sent.has(p.emailId) && recipients.has(p.key)).map(p => p.key)).size;
+      const converted = new Set(payments.filter(p => p.amount > p.refunded + (p.loss ?? 0) && sent.has(p.emailId) && recipients.has(p.key)).map(p => p.key)).size;
       return {
         sent: sent.size, recipients: recipients.size, clicks: clicks.size, buyers: buyers.size, converted,
         conversion: recipients.size ? converted / recipients.size : null,
@@ -75,7 +75,7 @@ export function recoveryReport(flow) {
       if (item.test) { test++; return; }
       if (item.review) { review++; return; }
       if (!key) return;
-      if (item.amount > item.refunded) {
+      if (item.amount > item.refunded + (item.loss ?? 0)) {
         funnel.paid.add(key);
         if (!item.kind) funnel.direct.add(key);
       }

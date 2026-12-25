@@ -124,6 +124,7 @@ export default {
     error: 'We couldn’t send your message. Try again in a few minutes.',
     newChat: 'Start a new conversation',
     label: 'Conversation with {tienda}',
+    acknowledgement: 'We received your message. Our team will reply in less than 24 hours.',
     waiting: 'Message sent. We’ll answer as soon as possible.',
     hint: 'Enter to send · Shift + Enter for a new line',
     statusOpen: 'Open',

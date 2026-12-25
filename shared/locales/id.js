@@ -137,6 +137,7 @@ export default {
     "error": "Kami tidak dapat mengirim pesan Anda. Coba lagi dalam beberapa menit.",
     "newChat": "Mulai percakapan baru",
     "label": "Percakapan dengan {tienda}",
+    "acknowledgement": "Kami sudah menerima pesanmu. Tim kami akan membalas dalam waktu kurang dari 24 jam.",
     "waiting": "Pesan terkirim. Kami akan membalas secepatnya.",
     "hint": "Enter untuk mengirim · Shift + Enter untuk baris baru",
     "statusOpen": "Aktif",

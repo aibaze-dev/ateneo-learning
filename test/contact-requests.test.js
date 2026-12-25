@@ -126,10 +126,13 @@ describe('support inbox in the panel', () => {
     ]);
     expect(JSON.stringify(await t.query(api.contact_requests.thread, { subdomain, chat }))).not.toContain('files.example.com');
     await t.run(async ctx => {
-      await ctx.db.patch(postId, { status: 'refunded' });
-      await ctx.db.patch(orderId, { status: 'refunded' });
+      for (const id of [postId, orderId]) {
+        const tx = await ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', id)).unique();
+        await ctx.db.patch(id, { status: 'refunded' });
+        await ctx.db.patch(tx._id, { status: 'refunded', accessGrantedAt: tx._creationTime });
+      }
     });
-    expect(await admin.query(query, args)).toEqual([]);
+    expect(await admin.query(query, args)).toEqual(links);
   });
 
   it('keeps copied links for a linked legacy order when its product is gone', async () => {
@@ -198,7 +201,10 @@ describe('replying by email from the panel', () => {
   const configure = () => { vi.stubEnv('RESEND_API_KEY', 're_test_only'); vi.stubEnv('EMAIL_FROM', 'Tienda <ventas@example.com>'); vi.stubEnv('SITE_URL', 'https://shop.example.com'); };
   async function inbox() {
     const context = await store();
+    const key = process.env.RESEND_API_KEY;
+    vi.stubEnv('RESEND_API_KEY', '');
     await context.t.mutation(api.contact_requests.create, { subdomain: context.subdomain, email: 'ana@example.com', message: 'I can’t open <b>the PDF</b>.\nPlease help.' });
+    vi.stubEnv('RESEND_API_KEY', key);
     const [request] = await context.admin.query(api.contact_requests.list, { storeId: context.storeId });
     return { ...context, request };
   }
@@ -363,4 +369,47 @@ describe('support link in the purchase email', async () => {
     expect(without.html).not.toContain('Need help?');
     expect(without.text).not.toContain('Contact support');
   });
+});
+
+it('acknowledges only the opening message, without changing the support queue or quoting public form input', async () => {
+  const { t, subdomain, admin, storeId } = await store();
+  vi.useFakeTimers();
+  vi.stubEnv('RESEND_API_KEY', 'test');
+  vi.stubEnv('EMAIL_FROM', 'Tienda <ventas@example.com>');
+  const resend = mockResend([500, 200, 200]);
+  const args = { subdomain, email: 'ana@example.com', message: 'See https://example.org/private' };
+  const { chat } = await t.mutation(api.contact_requests.create, args);
+  for (const message of ['Another message', 'Third question']) await t.mutation(api.contact_requests.send, { subdomain, chat, message });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  const thread = await t.query(api.contact_requests.thread, { subdomain, chat });
+  expect(thread).toMatchObject({ acknowledged: true, status: 'open' });
+  expect(thread.messages.map(m => m.from)).toEqual(['buyer','buyer','buyer']);
+  expect(resend.emails).toHaveLength(2);
+  expect(resend.emails[0].headers['Idempotency-Key']).toMatch(/^support-ack-/);
+  expect(resend.emails[1].headers['Idempotency-Key']).toBe(resend.emails[0].headers['Idempotency-Key']);
+  expect(resend.emails[1].body.text).toContain('less than 24 hours');
+  expect(resend.emails[1].body.html).not.toContain('example.org/private');
+  const [request] = await admin.query(api.contact_requests.list, { storeId });
+  expect(request).toMatchObject({ status: 'open', lastFrom: 'buyer' });
+  await t.mutation(api.contact_requests.create, args);
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(resend.emails).toHaveLength(3);
+  expect(resend.emails[2].headers['Idempotency-Key']).not.toBe(resend.emails[0].headers['Idempotency-Key']);
+});
+
+it('keeps the conversation open and allows a human reply after a permanent receipt error', async () => {
+  const { t, subdomain, admin, storeId } = await store();
+  vi.useFakeTimers();
+  vi.stubEnv('RESEND_API_KEY', 'test');
+  vi.stubEnv('EMAIL_FROM', 'Tienda <ventas@example.com>');
+  const resend = mockResend([400, 200]);
+  const { chat } = await t.mutation(api.contact_requests.create, { subdomain, email: 'help@example.com', message: 'Can you help me with my PDF?' });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  const [request] = await admin.query(api.contact_requests.list, { storeId });
+  expect(request).toMatchObject({ status: 'open', lastFrom: 'buyer', replies: [] });
+  expect((await t.run(ctx => ctx.db.get(request._id))).acknowledgement.status).toBe('failed');
+  await admin.mutation(api.contact_requests.reply, { id: request._id, message: 'Of course!' });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect((await t.query(api.contact_requests.thread, { subdomain, chat })).messages.at(-1).text).toBe('Of course!');
+  expect(resend.emails).toHaveLength(2);
 });

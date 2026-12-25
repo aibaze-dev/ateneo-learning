@@ -55,6 +55,10 @@ Los compradores no tienen cuenta: se representan con los datos de su compra.
 
 ### Stripe y cobro
 
+- **Prevención de contracargos.** Radar solo avisa en la campanita. Las consultas bancarias que requieren respuesta activan la devolución del saldo del cobro verificado sin tope de importe ni marca de fraude. Si el pago aún figura pendiente, Ateneo vuelve a verificarlo antes de actuar. Tras tres reintegros automáticos por consultas en 24 horas móviles por entorno, la pausa se mantiene hasta la reactivación manual por el administrador. El cupo se conserva.
+- **Disputas y accesos.** Las disputas formales elegibles se aceptan sin tope de importe, independientemente de la pausa. Las pérdidas y devoluciones reducen los ingresos una vez. Las devoluciones manuales por garantía también conservan los accesos ya concedidos. Las compras retenidas siguen sin acceso.
+- **Soporte.** Al abrir una conversación se acusa recibo una sola vez por chat y email en el idioma del mercado. Se promete una respuesta en menos de 24 horas. La consulta sigue pendiente hasta la intervención del equipo.
+
 - **Precios dinámicos**: no depender de `priceId` preconfigurados. El backend toma los precios de Convex y calcula el total según el principal y los extras elegidos.
 - **El navegador dice qué quiere comprar; no decide el importe ni confirma el pago.**
 - **Se guarda una copia de los importes y la moneda al crear la compra.** Una edición posterior no cambia una compra iniciada ni histórica.
@@ -90,7 +94,7 @@ Los compradores no tienen cuenta: se representan con los datos de su compra.
 
 ### Panel y acceso
 
-- **Avisos pendientes.** La campanita aparece solo por consultas de soporte abiertas, emails de recuperación fallidos o errores del análisis de una landing publicada. Los análisis exitosos se ven en el editor.
+- **Avisos pendientes.** La campanita incluye todas las alertas y disputas de Stripe, el estado del límite preventivo, los errores de recuperación y los análisis fallidos. El número sigue contando solo soporte abierto. Radar y los casos resueltos usan un indicador neutro. Una disputa perdida solo se presenta como aceptada por Ateneo si Stripe confirmó el cierre solicitado por Ateneo. Los análisis exitosos se ven en el editor.
 - **Gastos por mercado.** En Analíticas generales se pueden editar juntos los totales históricos en USD de los mercados de una oferta. Se guardan en una única operación y son los mismos que se consultan y editan desde cada mercado.
 - **Acceso por lista de emails** (`ADMIN_EMAILS`). No hay tabla de usuarios ni roles; el registro está cerrado. Registrarse nunca otorga administración.
 - **Sin matriz de permisos, equipos ni organizaciones.** Simplificar permisos no significa exponer funciones administrativas: toda función privada valida el acceso en el servidor.

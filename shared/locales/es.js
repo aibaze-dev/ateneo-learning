@@ -124,6 +124,7 @@ export default {
     error: 'No pudimos enviar tu mensaje. Inténtalo de nuevo en unos minutos.',
     newChat: 'Empezar una conversación nueva',
     label: 'Conversación con {tienda}',
+    acknowledgement: 'Recibimos tu mensaje. Nuestro equipo te responderá en menos de 24 horas.',
     waiting: 'Mensaje enviado. Te responderemos lo antes posible.',
     hint: 'Enter para enviar · Shift + Enter para una línea nueva',
     statusOpen: 'Abierta',

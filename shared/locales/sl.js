@@ -137,6 +137,7 @@ export default {
     "error": "Sporočila ni bilo mogoče poslati. Poskusite znova čez nekaj minut.",
     "newChat": "Začnite nov pogovor",
     "label": "Pogovor s trgovino {tienda}",
+    "acknowledgement": "Prejeli smo vaše sporočilo. Naša ekipa vam bo odgovorila v manj kot 24 urah.",
     "waiting": "Sporočilo je poslano. Odgovorili bomo čim prej.",
     "hint": "Enter za pošiljanje · Shift + Enter za novo vrstico",
     "statusOpen": "Odprt",

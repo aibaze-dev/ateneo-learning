@@ -137,6 +137,7 @@ export default {
     "error": "Nuk mundëm ta dërgonim mesazhin tuaj. Provoni përsëri pas disa minutash.",
     "newChat": "Nisni një bisedë të re",
     "label": "Biseda me dyqanin {tienda}",
+    "acknowledgement": "E morëm mesazhin tënd. Ekipi ynë do të të përgjigjet në më pak se 24 orë.",
     "waiting": "Mesazhi u dërgua. Do t’ju përgjigjemi sa më shpejt të jetë e mundur.",
     "hint": "Enter për ta dërguar · Shift + Enter për një rresht të ri",
     "statusOpen": "E hapur",

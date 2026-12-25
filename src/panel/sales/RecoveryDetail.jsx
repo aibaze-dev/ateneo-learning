@@ -69,6 +69,7 @@ function Payments({ payments, flow }) {
       {p.market?.label && <p className="text-xs font-medium text-muted-foreground">{p.market.label}</p>}
       <p>{p.name && p.name + ' · '}{p.key}</p>
       <p>Cobro de {formatMoney(p.amount, p.currency)} · {formatDate(p.at)}</p>
+      {p.loss > 0 && <p>Disputa perdida por {formatMoney(p.loss, p.currency)}</p>}
       {p.refunded > 0 && <p>Reembolso {p.refunded === p.amount ? 'total' : 'parcial'} de {formatMoney(p.refunded, p.currency)}</p>}
       <p className="text-xs leading-5 text-muted-foreground">
         {p.sentAt != null && <>Envío del {formatDate(p.sentAt)} · </>}

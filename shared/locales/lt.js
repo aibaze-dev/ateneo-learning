@@ -115,6 +115,7 @@ export default {
     error: 'Nepavyko išsiųsti žinutės. Bandykite dar kartą po kelių minučių.',
     newChat: 'Pradėti naują pokalbį',
     label: 'Pokalbis su „{tienda}“',
+    acknowledgement: 'Gavome jūsų žinutę. Mūsų komanda atsakys greičiau nei per 24 valandas.',
     waiting: 'Žinutė išsiųsta. Atsakysime kuo greičiau.',
     hint: 'Enter – siųsti · Shift + Enter – nauja eilutė',
     statusOpen: 'Atviras',

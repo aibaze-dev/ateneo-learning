@@ -3,14 +3,14 @@ import { platformFields } from '../shared/platform.js';
 import { internalQuery, query, type Doc, type QueryCtx } from './lib/functions';
 import { v } from 'convex/values';
 import { requireAdmin } from './lib/permissions';
-import { liveDeliveries } from './lib/deliveries';
+import { liveDeliveries, hasDelivery } from './lib/deliveries';
 import { emailKey } from './lib/buyer_email';
 import { marketName, offerName } from './lib/sale';
 import { buyerOrders } from './lib/buyer_orders';
 import { paymentAmounts } from '../shared/profitability.js';
 import { emailTimeline } from './lib/email_timeline';
 
-// Whether the offer has a paid order whose buyer email matches (ignoring case and spaces), in
+// Whether the offer has an order with granted access whose buyer email matches (ignoring case and spaces), in
 // any of its stores. With `productId`, only an order that includes that product counts: an app
 // sold as an extra or after the purchase asks for itself. Only a yes/no leaves: no order, product
 // or buyer data. Called by the HTTP route, which authenticates the caller; an unknown or
@@ -22,9 +22,13 @@ export const hasPaidOrder = internalQuery({
     const key = emailKey(email);
     if (!id || !key) return false;
     const orders = await buyerOrders(ctx, id, key, ['paid']);
-    if (productId === undefined) return orders.length > 0;
-    const product = ctx.db.normalizeId('products', productId);
-    return Boolean(product) && orders.some(order => order.items.some(item => item.productId === product));
+    const product = productId === undefined ? null : ctx.db.normalizeId('products', productId);
+    const matches = (order: Doc<'orders'>) => productId === undefined || order.items.some(item => item.productId === product);
+    if (orders.some(matches)) return true;
+    for (const order of await buyerOrders(ctx, id, key, ['refunded', 'lost'])) {
+      if (matches(order) && hasDelivery(await ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', order._id)).first())) return true;
+    }
+    return false;
   },
 });
 
@@ -67,10 +71,12 @@ async function postEmails(ctx: QueryCtx, order: Doc<'orders'>) {
 
 // "Cobros y entregas" in the panel: the latest orders with their charge and links.
 export const list = query({
-  args: { storeId: v.optional(v.id('stores')) },
-  handler: async (ctx, { storeId }) => {
+  args: { storeId: v.optional(v.id('stores')), orderId: v.optional(v.string()) },
+  handler: async (ctx, { storeId, orderId }) => {
     await requireAdmin(ctx);
-    const orders = await (storeId
+    const id = orderId && ctx.db.normalizeId('orders', orderId);
+    const specific = id && await ctx.db.get(id);
+    const orders = orderId ? (specific && specific.storeId === storeId ? [specific] : []) : await (storeId
       ? ctx.db.query('orders').withIndex('by_store', q => q.eq('storeId', storeId))
       : ctx.db.query('orders')).order('desc').take(100);
     return await Promise.all(orders.map(async order => {
@@ -90,6 +96,8 @@ export const list = query({
         country: order.country ?? null,
         attribution: order.attribution ?? null,
         status: order.status,
+        disputeLoss: transaction && paymentAmounts(order, transaction).loss,
+        refundedAmount: transaction?.refundedAmount,
         currency: order.currency,
         total: order.total,
         items: order.items.map(item => ({ name: item.name, role: item.role, price: item.price })),

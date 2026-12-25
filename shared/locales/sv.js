@@ -137,6 +137,7 @@ export default {
     "error": "Det gick inte att skicka ditt meddelande. Försök igen om några minuter.",
     "newChat": "Starta en ny konversation",
     "label": "Konversation med {tienda}",
+    "acknowledgement": "Vi har tagit emot ditt meddelande. Vårt team svarar dig inom 24 timmar.",
     "waiting": "Meddelandet har skickats. Vi svarar så snart som möjligt.",
     "hint": "Enter för att skicka · Skift + Enter för ny rad",
     "statusOpen": "Öppen",
