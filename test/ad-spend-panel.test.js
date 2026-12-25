@@ -162,6 +162,13 @@ describe('the import seen from Analíticas generales', () => {
     expect(html).not.toContain('GoldenSpark');
     expect(html).not.toContain('ID unidentified-1');
     expect(html).not.toContain('Meta rechazó las últimas consultas');
+    // Each one can be said not to apply; the ones that do not are listed apart, to count them again.
+    expect(html).toContain('aria-label="FR-White-Split no aplica"');
+    expect(html).not.toContain('Campañas que no aplican');
+    const old = { campaignId: '99', name: 'Vieja', storeId: null, excluded: true, spend: 41595, unidentified: false };
+    queries['ad_spend:status'] = { ...queries['ad_spend:status'], campaigns: [old] };
+    const withOld = renderToStaticMarkup(createElement(AdImport));
+    for (const text of ['Campañas que no aplican (1)', 'Vieja', 'ID 99', formatMoney(41595, 'USD'), 'Volver a contar Vieja', 'tampoco en el total de Ateneo']) expect(withOld).toContain(text);
     // While the scheduled sync leaves Meta alone, it says until when.
     queries['ad_spend:status'] = { ...queries['ad_spend:status'], restingUntil: Date.UTC(2026, 11, 25, 9, 30) };
     expect(renderToStaticMarkup(createElement(AdImport))).toContain('Meta rechazó las últimas consultas. Para no insistir, la sincronización automática espera hasta las');
@@ -178,6 +185,7 @@ describe('the campaigns of a market', () => {
     { campaignId: '103', name: 'Español · Broad', storeId: null, spend: 9000, unidentified: false },
     { campaignId: '104', name: 'ES Retargeting', storeId: 's1', spend: 400, unidentified: false },
     { campaignId: 'unidentified-1', name: 'Gasto sin identificar · Digital Books', storeId: null, spend: 500, unidentified: true },
+    { campaignId: '105', name: 'Español · vieja', storeId: null, excluded: true, spend: 70000, unidentified: false },
   ];
   const ids = list => list.map(campaign => campaign.campaignId);
 
@@ -189,6 +197,8 @@ describe('the campaigns of a market', () => {
     expect(ids(campaignChoices(campaigns, 's1', '102'))).toEqual(['102']);
     expect(ids(campaignChoices(campaigns, 's1', 'retargeting'))).toEqual([]);
     expect(ids(campaignChoices(campaigns, 's1', 'unidentified'))).toEqual([]);
+    // One the seller said does not apply is not offered to any market.
+    expect(ids(campaignChoices(campaigns, 's1', 'vieja'))).toEqual([]);
     expect(marketCampaigns(campaigns, 's2')).toMatchObject({ spend: 21137, summary: `una campaña de Meta · ${formatMoney(21137, 'USD')} gastados` });
     expect(marketCampaigns(campaigns, 's3')).toMatchObject({ own: [], summary: 'Sin campañas de Meta' });
   });

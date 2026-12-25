@@ -44,7 +44,7 @@ async function setup(meta = {}) {
   // Absent fields come back as undefined, so a test can say a campaign has no market.
   const campaign = async id => {
     const row = (await rows(t, 'adCampaigns')).find(found => found.campaignId === id);
-    return row && { storeId: undefined, unidentified: undefined, ...row };
+    return row && { storeId: undefined, unidentified: undefined, excluded: undefined, ...row };
   };
   const assign = (campaignId, store) => admin.mutation(api.ad_spend.assign, { campaignId, storeId: store });
   return { t, admin, storeId, other, ads, sync, visit, campaign, assign };
@@ -314,6 +314,36 @@ describe('the market of a Meta campaign', () => {
     const saved = await campaign('c1');
     expect(Array.from(saved.cleanName)).toHaveLength(150);
     expect(saved.cleanName.startsWith('🇬🇧 CBO 1-1 TEST [1] 24/12 ñ')).toBe(true);
+  });
+
+  it('counts nowhere a campaign the seller said does not apply, until it is counted again', async () => {
+    const { t, admin, storeId, sync, campaign, assign } = await setup({ rows: [promo, spent('old', YESTERDAY, 19, 900, { name: 'Vieja' })] });
+    const exclude = (campaignId, excluded) => admin.mutation(api.ad_spend.exclude, { campaignId, excluded });
+    const loose = async () => (await admin.action(api.analytics.offerBalance, { offerId: null })).unassigned;
+    await sync();
+    await assign('old', storeId);
+    expect(await loose()).toMatchObject({ campaigns: 1, spend: 541 });
+    // It leaves its market, the list of campaigns to place and the total of Ateneo.
+    await exclude('old', true);
+    await exclude('c1', true);
+    expect(await campaign('old')).toMatchObject({ storeId: undefined, excluded: true });
+    expect(await loose()).toBeNull();
+    let status = await admin.query(api.ad_spend.status, { storeId });
+    expect(status.unassigned).toEqual([]);
+    expect(status.campaigns.map(row => [row.campaignId, row.excluded, row.storeId])).toEqual([['c1', true, null], ['old', true, null]]);
+    expect((await admin.action(api.analytics.rollingActivity, { storeId, hours: 3 })).ads.profit).toMatchObject({ pending: 'none', spend: null });
+    // The import keeps it up to date and never brings it back by itself.
+    await sync();
+    expect(await campaign('old')).toMatchObject({ excluded: true, spend: 900 });
+    // Counted again, or given a market, it is back with all it spent.
+    await exclude('c1', false);
+    await assign('old', storeId);
+    expect(await campaign('old')).toMatchObject({ storeId, excluded: undefined });
+    status = await admin.query(api.ad_spend.status, { storeId });
+    expect(status.unassigned.map(row => row.campaignId)).toEqual(['c1']);
+    expect(await loose()).toMatchObject({ campaigns: 1, spend: 541 });
+    await expect(exclude('nope', true)).rejects.toThrow(/ya no está en la importación/);
+    await expect(t.mutation(api.ad_spend.exclude, { campaignId: 'c1', excluded: true })).rejects.toThrow();
   });
 
   it('leaves its campaigns without a market when the market is deleted', async () => {

@@ -14,11 +14,12 @@ const spendOf = campaigns => campaigns.reduce((sum, campaign) => sum + campaign.
 export const campaignDetail = campaign => campaign.unidentified ? 'Meta no lo atribuye a ninguna campaña de la lista' : `ID ${campaign.campaignId}`;
 
 // The campaigns a market can take, for its picker: the ones without a market first, then the
-// ones of other markets, each group by what it spent. `search` narrows them to the ones whose
-// name or ID has every word typed, whatever its accents or capitals.
+// ones of other markets, each group by what it spent. One the seller said does not apply is
+// not offered. `search` narrows them to the ones whose name or ID has every word typed,
+// whatever its accents or capitals.
 export function campaignChoices(campaigns = [], storeId, search = '') {
   const words = plainLetters(search).split(/\s+/).filter(Boolean);
-  return campaigns.filter(campaign => campaign.storeId !== storeId)
+  return campaigns.filter(campaign => campaign.storeId !== storeId && !campaign.excluded)
     .filter(campaign => {
       const text = plainLetters(`${campaign.name} ${campaign.unidentified ? '' : campaign.campaignId}`);
       return words.every(word => text.includes(word));

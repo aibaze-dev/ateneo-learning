@@ -20,6 +20,8 @@ import business from '../src/config/businessData.json';
 // - The seller says which market each campaign belongs to, by hand (`assign`). Nothing is ever
 //   assigned or moved on its own, so the spend of a market is exactly the campaigns chosen for
 //   it. Until a campaign has a market its spend counts for Ateneo as a whole and for no market.
+//   A campaign the seller marked as not applying (`exclude`) counts nowhere at all; it is still
+//   imported, so it can be counted again with its whole history.
 // - A market with imported campaigns uses their spend in every balance; the totals typed by
 //   hand (ad_totals.ts) are only what a market without any falls back to.
 // - Meta blocks an app for little, so the import asks for as little as it can: one request at a
@@ -394,7 +396,21 @@ export const assign = mutation({
     const campaign = await ctx.db.query('adCampaigns').withIndex('by_campaign', q => q.eq('campaignId', campaignId)).unique();
     if (!campaign) fail('La campaña ya no está en la importación.');
     if (storeId && !await ctx.db.get(storeId)) fail('El mercado ya no existe.');
-    await ctx.db.patch(campaign._id, { storeId: storeId ?? undefined });
+    // Choosing a market for it says it applies.
+    await ctx.db.patch(campaign._id, { storeId: storeId ?? undefined, ...(storeId ? { excluded: undefined } : {}) });
+    return null;
+  },
+});
+
+// The seller's word that a campaign does not apply: it leaves its market and every balance,
+// until the seller counts it again.
+export const exclude = mutation({
+  args: { campaignId: v.string(), excluded: v.boolean() },
+  handler: async (ctx, { campaignId, excluded }) => {
+    await requireAdmin(ctx);
+    const campaign = await ctx.db.query('adCampaigns').withIndex('by_campaign', q => q.eq('campaignId', campaignId)).unique();
+    if (!campaign) fail('La campaña ya no está en la importación.');
+    await ctx.db.patch(campaign._id, excluded ? { excluded: true, storeId: undefined } : { excluded: undefined });
     return null;
   },
 });
@@ -416,7 +432,7 @@ export const closeAccount = mutation({
 
 const campaignView = (row: Doc<'adCampaigns'>) => ({
   campaignId: row.campaignId, accountId: row.accountId, name: row.name, cleanName: row.cleanName, storeId: row.storeId ?? null,
-  unidentified: Boolean(row.unidentified), spend: row.spend, impressions: row.impressions, clicks: row.clicks,
+  excluded: Boolean(row.excluded), unidentified: Boolean(row.unidentified), spend: row.spend, impressions: row.impressions, clicks: row.clicks,
 });
 
 // What a report of one market needs before it reads any spend: its campaigns and how far each
@@ -449,7 +465,8 @@ export const days = internalQuery({
 
 // What the import knows, for the panel: the accounts, each marked when the given market has
 // campaigns in it, every campaign with its market, for the seller to choose, and the ones still
-// without a market. One of those that spent nothing changes no balance, so it is not listed.
+// without a market. One of those that spent nothing changes no balance, so it is not listed,
+// and neither is one the seller said does not apply.
 // `restingUntil`: until when the scheduled sync leaves Meta alone after being turned down.
 export const status = query({
   args: { storeId: v.optional(v.id('stores')) },
@@ -468,7 +485,7 @@ export const status = query({
       configured: adsTokens().length > 0, autoSync: process.env.META_ADS_AUTO_SYNC === 'true', accounts,
       restingUntil: rest > Date.now() ? rest : null,
       campaigns: campaigns.map(campaignView),
-      unassigned: campaigns.filter(row => !row.storeId && row.spend > 0).map(campaignView),
+      unassigned: campaigns.filter(row => !row.storeId && !row.excluded && row.spend > 0).map(campaignView),
     };
   },
 });

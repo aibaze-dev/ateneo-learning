@@ -296,7 +296,8 @@ export default defineSchema({
   // One row per Meta campaign, with its totals since it started. `cleanName` is its name as an
   // ad link would carry it (cleanAttribution): in the reports of its market, the visits that
   // only carry that name are its own (shared/attribution.js). `storeId` is the market the
-  // seller chose for it; without one its spend counts for no market.
+  // seller chose for it; without one its spend counts for no market. `excluded`: the seller
+  // said it does not apply, so it counts nowhere, not even for Ateneo as a whole.
   // `unidentified`: what an ad account spent in campaigns Meta did not list.
   adCampaigns: defineTable({
     accountId: v.string(),
@@ -305,6 +306,7 @@ export default defineSchema({
     cleanName: v.string(),
     unidentified: v.optional(v.boolean()),
     storeId: v.optional(v.id('stores')),
+    excluded: v.optional(v.boolean()),
     spend: v.number(),
     impressions: v.number(),
     clicks: v.number(),
