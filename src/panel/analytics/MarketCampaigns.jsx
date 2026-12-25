@@ -43,7 +43,7 @@ function Picker({ store, campaigns, busy, onAssign, onClose }) {
           {found.map(campaign => {
             const other = campaign.storeId ? owner(campaign) : null;
             return <Campaign key={campaign.campaignId} campaign={campaign} note={campaign.storeId ? `Hoy en ${other ? marketName(other) : 'otro mercado'}` : ''}>
-              <Button variant="outline" disabled={busy} aria-label={`${campaign.storeId ? 'Mover acá' : 'Agregar'} ${campaign.name}`} onClick={() => onAssign(campaign.campaignId, store._id)}>
+              <Button type="button" variant="outline" disabled={busy} aria-label={`${campaign.storeId ? 'Mover acá' : 'Agregar'} ${campaign.name}`} onClick={() => onAssign(campaign.campaignId, store._id)}>
                 {campaign.storeId ? 'Mover acá' : 'Agregar'}
               </Button>
             </Campaign>;
@@ -56,8 +56,10 @@ function Picker({ store, campaigns, busy, onAssign, onClose }) {
 
 // Which Meta campaigns are this market's: the seller's choice, and the only thing that decides
 // whose spend it counts. A campaign without a market is no one's, and that is no warning.
-// `status` is ad_spend:status; `onChange` reads the balances again.
-export default function MarketCampaigns({ store, status, onChange }) {
+// `status` is ad_spend:status; `onChange` reads the balances again; `expanded` shows the list
+// open, where the campaigns are what the page is about. Every button says its type, so the
+// block can sit next to a form.
+export default function MarketCampaigns({ store, status, onChange, expanded = false }) {
   const assign = useMutation(api.adSpend.assign);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -83,16 +85,16 @@ export default function MarketCampaigns({ store, status, onChange }) {
         <h2 id="meta-campaigns-title" className="flex items-center gap-2 text-lg font-semibold tracking-tight"><Megaphone size={19} aria-hidden="true" />Campañas de Meta de este mercado</h2>
         <p className="mt-1 text-xs leading-5 text-muted-foreground">{summary} · El gasto del mercado es la suma de sus campañas.</p>
       </div>
-      <Button variant="outline" onClick={() => setPicking(true)}><Plus aria-hidden="true" />Agregar campañas</Button>
+      <Button type="button" variant="outline" onClick={() => setPicking(true)}><Plus aria-hidden="true" />Agregar campañas</Button>
     </header>
     <ErrorAlert>{error}</ErrorAlert>
-    {own.length > 0 ? <details className="group">
+    {own.length > 0 ? <details className="group" open={expanded || undefined}>
       <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-md border px-3 text-sm font-medium hover:bg-accent">
         Ver las campañas del mercado<ChevronDown size={16} className="group-open:rotate-180" aria-hidden="true" />
       </summary>
       <ul className="mt-1 divide-y">
         {own.map(campaign => <Campaign key={campaign.campaignId} campaign={campaign}>
-          <Button variant="outline" disabled={busy} aria-label={`Quitar ${campaign.name}`} onClick={() => move(campaign.campaignId, null)}>Quitar</Button>
+          <Button type="button" variant="outline" disabled={busy} aria-label={`Quitar ${campaign.name}`} onClick={() => move(campaign.campaignId, null)}>Quitar</Button>
         </Campaign>)}
       </ul>
     </details> : <p className="text-sm text-muted-foreground">Este mercado todavía no tiene campañas de Meta: su balance usa el gasto cargado a mano.</p>}

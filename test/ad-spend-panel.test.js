@@ -207,6 +207,9 @@ describe('the campaigns of a market', () => {
     const status = { configured: true, campaigns, unassigned: campaigns.filter(campaign => !campaign.storeId) };
     const html = renderToStaticMarkup(createElement(MarketCampaigns, { store: { _id: 's1', name: 'Oferta Uno' }, status }));
     for (const text of ['Campañas de Meta de este mercado', `una campaña de Meta · ${formatMoney(400, 'USD')} gastados`, 'Agregar campañas', 'ES Retargeting', 'ID 104', 'Quitar ES Retargeting']) expect(html).toContain(text);
+    // The list starts closed in the analytics and open in the settings of the market.
+    expect(html).not.toContain('<details class="group" open');
+    expect(renderToStaticMarkup(createElement(MarketCampaigns, { store: { _id: 's1', name: 'Oferta Uno' }, status, expanded: true }))).toContain('<details class="group" open');
     // A campaign without a market is no one's: the market says nothing about it.
     expect(html).not.toContain('Español · Broad');
     expect(html).not.toContain('sin mercado');
