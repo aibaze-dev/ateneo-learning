@@ -126,8 +126,9 @@ async function readBalanceInputs(ctx: QueryCtx, { offerId, storeId }: BalanceArg
       // The spend imported from Meta for its campaigns, which replaces the typed totals.
       imported: campaigns.length ? sumFigures(campaigns) : null };
   }));
-  // Every ad account spends on Ateneo alone, so what has no market yet still counts in its total.
-  const loose = offerId === null ? (await campaignsOf(undefined)).filter(campaign => campaign.spend > 0) : [];
+  // Every ad account spends on Ateneo alone, so what has no market yet still counts in its
+  // total, except the campaigns the seller said do not apply.
+  const loose = offerId === null ? (await campaignsOf(undefined)).filter(campaign => campaign.spend > 0 && !campaign.excluded) : [];
   return { fx, stores: markets, unassigned: loose.length ? { campaigns: loose.length, ...sumFigures(loose) } : null };
 }
 
