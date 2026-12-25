@@ -1,10 +1,11 @@
-import { useId, useState } from 'react';
-import { Banknote, ShoppingBag, TrendingUp } from 'lucide-react';
+import { useId, useMemo, useState } from 'react';
+import { Banknote, Megaphone, ShoppingBag, TrendingUp } from 'lucide-react';
 import { Area, Bar, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button } from '@/components/ui/button';
 import { incomeSubtotal } from '../../../shared/profitability.js';
 import { formatClock, formatNumber, formatPeople, formatUsd } from '@/lib/format.js';
 import CampaignAnalytics from './CampaignAnalytics.jsx';
+import { campaignAliases } from '../../../shared/attribution.js';
 
 const axis = { axisLine: false, tickLine: false, tick: { fill: 'var(--muted-foreground)', fontSize: 11 } };
 // Unique people of each hour or day. The figure next to the label is the period's own count:
@@ -13,6 +14,7 @@ const visits = { key: 'uniques', label: 'Personas', color: 'var(--chart-2)' };
 const sales = { key: 'purchases', label: 'Pagos', color: 'var(--order-paid)' };
 
 const countDomain = [0, max => Math.max(1, max)];
+const NO_CAMPAIGNS = [];
 const tooltipStyle = { background: 'var(--popover)', color: 'var(--popover-foreground)', border: '1px solid var(--border)', borderRadius: 12, fontSize: 12 };
 const activitySeries = [visits, sales];
 
@@ -92,6 +94,8 @@ function Trend({ title, icon: Icon, value, series, points, format = formatNumber
 export default function PeriodAnalytics({ data, intervals, aside }) {
   const syncId = useId();
   const { total } = data;
+  const campaigns = data.ads?.campaigns ?? NO_CAMPAIGNS;
+  const aliases = useMemo(() => campaignAliases(campaigns), [campaigns]);
   const hourly = Boolean(data.hours);
   const unit = hourly ? 'Por hora' : 'Por día';
   const points = intervals.map(row => {
@@ -103,14 +107,16 @@ export default function PeriodAnalytics({ data, intervals, aside }) {
       <ActivityChart points={points} total={total} unit={unit} syncId={syncId} />
       {aside}
     </div>
-    <CampaignAnalytics sources={data.sources} total={total} />
+    <CampaignAnalytics sources={data.sources} total={total} aliases={aliases} />
     <details className="dashboard-card px-5 py-2">
-      <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">Ver evolución de pagos e ingresos netos</summary>
-      <div className="grid gap-4 py-3 @[44rem]:grid-cols-2">
+      <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">Ver evolución de pagos, ingresos netos{campaigns.length > 0 && ' y gasto publicitario'}</summary>
+      <div className={'grid gap-4 py-3 @[44rem]:grid-cols-2' + (campaigns.length ? ' @[70rem]:grid-cols-3' : '')}>
         <Trend title="Pagos" icon={ShoppingBag} value={total.purchases} series={sales} points={points} unit={unit} syncId={syncId} />
         <Trend title={'Ingresos netos · USD' + (total.partialIncome ? ' · Parcial' : '')} icon={Banknote} value={incomeSubtotal(total)}
           series={{ key: 'amount', label: 'Ingresos netos', color: 'var(--chart-4)' }} format={formatUsd}
           points={points.map(row => ({ ...row, amount: incomeSubtotal(row) }))} unit={unit} syncId={syncId} />
+        {campaigns.length > 0 && <Trend title="Gasto publicitario · USD" icon={Megaphone} value={total.adSpend}
+          series={{ key: 'adSpend', label: 'Gasto publicitario', color: 'var(--chart-1)' }} format={formatUsd} points={points} unit={unit} syncId={syncId} />}
       </div>
     </details>
   </>;

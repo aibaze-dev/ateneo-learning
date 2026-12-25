@@ -2,6 +2,9 @@ import type { Doc, Id } from './functions';
 import { metaCookie, pixelIds } from '../../shared/pixels.js';
 import { normalizeIp } from './analytics_ip';
 
+// Meta's Graph API, with the version every call of the project uses.
+export const META_GRAPH = 'https://graph.facebook.com/v25.0';
+
 // Server secrets are scoped to individual pixels. Invalid config disables the connection.
 export function metaToken(pixelId: string): string | undefined {
   if (!process.env.META_CAPI_TOKENS || !/^\d+$/.test(pixelId)) return;

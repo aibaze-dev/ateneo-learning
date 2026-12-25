@@ -254,7 +254,8 @@ export default defineSchema({
 
   // Meta Ads totals since the store started, typed by an admin from Ads Manager. One row for the
   // whole store (campaign '') and one per campaign, keyed like groupSources(rows, 'campaign').
-  // Only "Todo el historial" uses them. Spend is in the minor unit of its currency.
+  // Only "Todo el historial" uses them, and only for a market without campaigns imported from
+  // Meta (adCampaigns): the imported spend replaces them. Spend is in the minor unit of its currency.
   adTotals: defineTable({
     storeId: v.id('stores'),
     campaign: v.string(),
@@ -263,6 +264,72 @@ export default defineSchema({
     clicks: v.optional(v.number()),
     updatedAt: v.number(),
   }).index('by_store_campaign', ['storeId', 'campaign']),
+
+  // Ad spend imported from Meta (convex/ad_spend.ts), in cents of the base currency. An ad
+  // account of another currency is not Ateneo's and is never imported.
+  // A business portfolio Meta turned down, or whose quota was running out, in its last runs:
+  // how many in a row and until when the scheduled sync leaves it alone. No row otherwise.
+  adPortfolios: defineTable({
+    label: v.string(),
+    failures: v.number(),
+    retryAt: v.number(),
+  }).index('by_label', ['label']),
+  // One row per ad account each configured token sees. `visible`: the token still sees it.
+  // `closedAt`: given up by hand after it stopped being visible; from then on it counts as
+  // covered with no spend. `backfill`: the earliest account day imported so far, while the
+  // first import is still walking back to `firstDay`; absent once it got there.
+  adAccounts: defineTable({
+    accountId: v.string(),
+    portfolio: v.string(),
+    name: v.string(),
+    currency: v.string(),
+    timeZone: v.string(),
+    visible: v.boolean(),
+    closedAt: v.optional(v.number()),
+    syncedAt: v.optional(v.number()),
+    error: v.optional(v.string()),
+    errorAt: v.optional(v.number()),
+    firstDay: v.optional(v.string()),
+    backfill: v.optional(v.string()),
+    backfillAt: v.optional(v.number()),
+  }).index('by_account', ['accountId']),
+  // One row per Meta campaign, with its totals since it started. `cleanName` is its name as an
+  // ad link would carry it (cleanAttribution): in the reports of its market, the visits that
+  // only carry that name are its own (shared/attribution.js). `storeId` is the market the
+  // seller chose for it; without one its spend counts for no market.
+  // `unidentified`: what an ad account spent in campaigns Meta did not list.
+  adCampaigns: defineTable({
+    accountId: v.string(),
+    campaignId: v.string(),
+    name: v.string(),
+    cleanName: v.string(),
+    unidentified: v.optional(v.boolean()),
+    storeId: v.optional(v.id('stores')),
+    spend: v.number(),
+    impressions: v.number(),
+    clicks: v.number(),
+  }).index('by_campaign', ['campaignId']).index('by_store', ['storeId']),
+  // A campaign's spend in one clock hour of its ad account, or in one whole account day
+  // (`span: 'day'`) before the 13 months Meta keeps hours for. `start` is the instant it
+  // begins; `day` is the account's date, the unit an import replaces.
+  adSpend: defineTable({
+    accountId: v.string(),
+    campaignId: v.string(),
+    start: v.number(),
+    span: v.union(v.literal('hour'), v.literal('day')),
+    day: v.string(),
+    spend: v.number(),
+    impressions: v.number(),
+    clicks: v.number(),
+  }).index('by_campaign_start', ['campaignId', 'start']).index('by_account_day', ['accountId', 'day']),
+  // The same spend added up by campaign and business day, written with its hours.
+  adSpendDays: defineTable({
+    campaignId: v.string(),
+    day: v.string(),
+    spend: v.number(),
+    impressions: v.number(),
+    clicks: v.number(),
+  }).index('by_campaign_day', ['campaignId', 'day']),
 
   // A store sells one offer in one market: a language, at its own address and prices. An offer
   // has one store per language, and the language does not change afterwards. Its prices are in

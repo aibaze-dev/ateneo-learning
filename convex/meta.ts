@@ -2,7 +2,7 @@ import { v } from 'convex/values';
 import { internal } from './_generated/api';
 import { internalAction, internalMutation, internalQuery, mutation, type Doc, type MutationCtx } from './lib/functions';
 import { metaBrowser, metaContext } from './schema';
-import { activeCapiPixels, metaToken, purchaseEventId } from './lib/meta';
+import { META_GRAPH, activeCapiPixels, metaToken, purchaseEventId } from './lib/meta';
 import { metaCookie, pixelAmount, pixelIds } from '../shared/pixels.js';
 
 // Stripe can open before the pixel sets its cookies. Only enrich an active checkout
@@ -86,7 +86,7 @@ export const sendPurchase = internalAction({
     let retry = true;
     let status = 0;
     try {
-      const response = await fetch(`https://graph.facebook.com/v25.0/${pixelId}/events`, {
+      const response = await fetch(`${META_GRAPH}/${pixelId}/events`, {
         method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });

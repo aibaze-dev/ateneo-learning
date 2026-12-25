@@ -6,6 +6,8 @@ import { Tabs } from 'radix-ui';
 import OfferBalance from './OfferBalance.jsx';
 import LiveAnalytics from './LiveAnalytics.jsx';
 import PeriodAnalytics from './PeriodAnalytics.jsx';
+import PeriodProfit from './PeriodProfit.jsx';
+import MarketCampaigns from './MarketCampaigns.jsx';
 import AnalyticsCharts from './AnalyticsCharts.jsx';
 import DeviceBreakdown from './DeviceBreakdown.jsx';
 import RecentActivity from '../sales/RecentActivity.jsx';
@@ -40,8 +42,9 @@ function periodNote(preset, custom, valid) {
 }
 
 // `activity`: the market's latest orders. They do not depend on the period, so they show even
-// when the period has nothing to chart.
-export function AnalyticsResults({ data, activity }) {
+// when the period has nothing to chart. `adTools`: the ad accounts and the on-demand import of
+// the spend, for the profitability of the period.
+export function AnalyticsResults({ data, activity, adTools }) {
   const { total } = data;
   const hasActivity = total.views > 0 || total.purchases > 0;
   const intervals = useMemo(() => (data.hours ?? data.days).map(chartCounts), [data.hours, data.days]);
@@ -52,6 +55,7 @@ export function AnalyticsResults({ data, activity }) {
     { label: 'Ventas principales', key: 'checkoutPurchases', icon: BadgeCheck, color: 'var(--order-paid)' },
   ];
   return <div className="analytics-results space-y-5">
+    {data.ads && <PeriodProfit ads={data.ads} hourly={Boolean(data.hours)} accounts={adTools?.accounts} sync={adTools?.sync} />}
     <section aria-label="Visitas del período">
       <header className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <h2 className="text-xl font-semibold tracking-tight">Visitas del período</h2>
@@ -155,13 +159,13 @@ function useReport({ storeId, preset, from, to, enabled = true, refresh }) {
   return { ...result, retry: () => setRetry(value => value + 1) };
 }
 
-function PeriodReport({ store, preset, from, to, history, activity }) {
+function PeriodReport({ store, preset, from, to, history, activity, adTools }) {
   const lifetime = preset === 'all';
   const period = useReport({ storeId: store?._id, preset, from, to, enabled: !lifetime });
   const { data, error, retry } = lifetime ? history : period;
   return <>
     {error ? <div className="space-y-3"><ErrorAlert>{error}</ErrorAlert><Button variant="outline" onClick={retry}>Volver a intentar</Button></div>
-      : data ? <AnalyticsResults data={data} activity={activity} /> : <PageSkeleton label="Calculando las métricas del período" />}
+      : data ? <AnalyticsResults data={data} activity={activity} adTools={adTools} /> : <PageSkeleton label="Calculando las métricas del período" />}
   </>;
 }
 
@@ -200,6 +204,21 @@ function AnalyticsPage({ store }) {
   const history = useReport({ storeId: store?._id, preset: 'all', enabled: showAds, refresh });
   const ads = useMetaAds(store, history, showAds);
   const orders = useQuery(api.orders.list, showAds ? { storeId: store._id } : 'skip');
+  const adStatus = useQuery(api.adSpend.status, showAds ? { storeId: store._id } : 'skip');
+  const importSpend = useAction(api.adSpend.refresh);
+  const [syncing, setSyncing] = useState({ busy: false, error: '' });
+  // Asks Meta for the latest spend, then reads every report of the page again.
+  async function syncSpend() {
+    setSyncing({ busy: true, error: '' });
+    try {
+      const { errors } = await importSpend({});
+      setSyncing({ busy: false, error: errors.length ? 'Meta no respondió para todas las cuentas: ' + errors.join(' · ') : '' });
+      setRefresh(value => value + 1);
+    } catch (error) {
+      setSyncing({ busy: false, error: errorText(error, 'No se pudo sincronizar el gasto de Meta.') });
+    }
+  }
+  const adTools = { accounts: adStatus?.accounts, sync: adStatus?.configured ? { run: syncSpend, ...syncing } : undefined };
   const historical = preset === 'custom';
   const valid = !historical || validRange(custom.from, custom.to);
   const from = historical ? custom.from : undefined;
@@ -218,6 +237,7 @@ function AnalyticsPage({ store }) {
       </div>
     </header>
     {showAds && <MarketAdSummary ads={ads} history={history} store={store} />}
+    {showAds && <MarketCampaigns store={store} status={adStatus} onChange={() => setRefresh(value => value + 1)} />}
     {isAuthenticated && <LiveAnalytics storeId={store._id} />}
     <section aria-label="Seleccionar período" className="space-y-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -236,7 +256,7 @@ function AnalyticsPage({ store }) {
       </div>}
       {!valid && <p role="alert" className="text-sm text-destructive">Elegí fechas válidas, en orden, con un máximo de 366 días.</p>}
     </section>
-    {valid && (isAuthenticated ? <PeriodReport key={[preset, from, to, refresh].join('/')} store={store} preset={preset} from={from} to={to} history={history} activity={<RecentActivity storeId={store._id} orders={orders} />} /> : <PageSkeleton label="Conectando con las analíticas" />)}
+    {valid && (isAuthenticated ? <PeriodReport key={[preset, from, to, refresh].join('/')} store={store} preset={preset} from={from} to={to} history={history} adTools={adTools} activity={<RecentActivity storeId={store._id} orders={orders} />} /> : <PageSkeleton label="Conectando con las analíticas" />)}
     {showAds && <MetaAdsSection ads={ads} history={history} />}
   </div>;
 }

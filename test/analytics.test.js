@@ -73,12 +73,18 @@ describe('live storefront analytics', () => {
 });
 
 describe('rolling store activity', () => {
-  it('fills all twelve hours, paginates visits and counts only the selected store’s confirmed payments by paidAt', async () => {
+  it('fills every clock hour up to the one in course, paginates visits and counts only the selected store’s confirmed payments by paidAt', async () => {
     const { t, admin, offerId, storeId, another } = await campaign();
     const other = await another();
     const hour = 3_600_000;
-    const end = Date.now() + 60_000;
-    const start = end - 12 * hour;
+    // The visits are stored now, so "now" for the report is twenty past the next clock hour:
+    // they fall in the last complete hour, and the window opens at the hour that holds
+    // "twelve hours ago". Too close to that hour, wait for it to pass.
+    if (hour - Date.now() % hour < 5_000) await new Promise(resolve => setTimeout(resolve, 5_100));
+    const stored = Date.now();
+    const top = Math.floor(stored / hour) * hour + hour;
+    const end = top + 20 * 60_000;
+    const start = top - 12 * hour;
     await t.run(async ctx => {
       for (let i = 0; i < 252; i++) {
         await ctx.db.insert('pageViews', { storeId: i === 251 ? other : storeId, deviceType: 'desktop', day: '2026-01-01', page: i < 42 ? 'checkout' : 'landing', eventId: String(i) });
@@ -95,23 +101,25 @@ describe('rolling store activity', () => {
     vi.spyOn(Date, 'now').mockReturnValue(end);
     await expect(t.action(api.analytics.rollingActivity, { storeId })).rejects.toThrow();
     const result = await admin.action(api.analytics.rollingActivity, { storeId });
-    expect(result.hours.map(h => h.visits)).toEqual([...Array(11).fill(0), 251]);
-    expect(result.hours.map(h => h.purchases)).toEqual([1, 2, ...Array(9).fill(0), 1]);
+    expect(result.hours.map(h => h.visits)).toEqual([...Array(11).fill(0), 251, 0]);
+    expect(result.hours.map(h => h.purchases)).toEqual([1, 2, ...Array(10).fill(0), 1]);
     expect(result.total).toMatchObject({ landingViews: 209, checkoutViews: 42, purchases: 4, checkoutPurchases: 4, revenue: { USD: 5800 } });
     expect(result.browsers.unknown).toMatchObject({ views: 251, checkoutPurchases: 4 });
     expect(result.devices).toMatchObject({ desktop: { views: 251, purchases: 0 }, tablet: { views: 0, purchases: 4 } });
     expect(result.hours[1].revenue).toEqual({ USD: 2000 });
     const recent = await admin.action(api.analytics.rollingActivity, { storeId, hours: 3 });
-    expect(recent.hours.map(h => h.start)).toEqual([end - 3 * hour, end - 2 * hour, end - hour]);
-    expect(recent.hours.map(h => h.views)).toEqual([0, 0, 251]);
-    expect(recent.hours.map(h => h.purchases)).toEqual([0, 0, 1]);
+    expect(recent.hours.map(h => h.start)).toEqual([top - 3 * hour, top - 2 * hour, top - hour, top]);
+    expect(recent.hours.map(h => h.views)).toEqual([0, 0, 251, 0]);
+    expect(recent.hours.map(h => h.purchases)).toEqual([0, 0, 0, 1]);
+    // Without imported campaigns the spend is pending, never zero.
+    expect(recent.ads.profit).toMatchObject({ pending: 'none', spend: null, from: top - 3 * hour, until: top });
     expect(recent.total).toMatchObject({ views: 251, purchases: 1, revenue: { USD: 1900 } });
     const day = dateKey(end - 60_000, business.timeZone);
     const today = await admin.action(api.analytics.rollingActivity, { storeId, day });
     expect(today.day).toBe(day);
     expect(today.hours[0].start).toBe(startOfDate(day, business.timeZone));
     expect(today.hours.at(-1).end).toBe(Math.min(end, startOfDate(shiftDate(day, 1), business.timeZone)));
-    expect(today.total.views).toBe(251);
+    expect(today.total.views).toBe(dateKey(stored, business.timeZone) === day ? 251 : 0);
     expect(result.hours[0].start).toBe(start);
     expect(result.hours.at(-1).end).toBe(result.asOf);
   });
@@ -353,7 +361,7 @@ describe('IP identity and daily timeline', () => {
       { _id: 'd', _creationTime: 4, day: '2026-11-03', page: 'checkout', ipHash: 'other' },
       { _id: 'e', _creationTime: 5, day: '2026-11-03', page: 'checkout' },
     ]);
-    expect(report.finish().total).toEqual({ views: 5, landingViews: 2, checkoutViews: 3, unknownIpViews: 1, missingCheckout: true, purchases: 0, checkoutPurchases: 0, revenue: {}, uniques: 2, landingUniques: 1, checkoutUniques: 2 });
+    expect(report.finish().total).toEqual({ views: 5, landingViews: 2, checkoutViews: 3, unknownIpViews: 1, missingCheckout: true, purchases: 0, checkoutPurchases: 0, revenue: {}, adSpend: 0, adClicks: 0, adImpressions: 0, uniques: 2, landingUniques: 1, checkoutUniques: 2 });
     expect(report.finish().days.map(day => day.uniques)).toEqual([1, 0, 2]);
   });
 

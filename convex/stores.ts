@@ -131,6 +131,8 @@ export const remove = mutation({
     }
     await removeMarketRows(ctx, store);
     for (const row of await ctx.db.query('adTotals').withIndex('by_store_campaign', q => q.eq('storeId', id)).collect()) await ctx.db.delete(row._id);
+    // Its Meta campaigns are left without a market, in sight again for the seller to place.
+    for (const row of await ctx.db.query('adCampaigns').withIndex('by_store', q => q.eq('storeId', id)).collect()) await ctx.db.patch(row._id, { storeId: undefined });
     for (const row of await ctx.db.query('checkoutPresence').withIndex('by_store_seen', q => q.eq('storeId', id)).collect()) await ctx.db.delete(row._id);
     await ctx.db.delete(id);
     return null;

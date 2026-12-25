@@ -64,7 +64,14 @@ const LEVELS = {
   placement: { name: 'term' },
   source: { name: 'source' },
 };
-const levelKey = (attribution, level) => attribution?.[LEVELS[level].id] || attribution?.[LEVELS[level].name] || '';
+// A link from before the template carried IDs names its campaign only, and Meta campaigns with
+// the same name are one campaign to the seller. `aliases` (campaignAliases) says which ID a
+// campaign is known by, from its name or from the ID of a namesake, so all its visits are one
+// campaign and not several.
+const campaignIdOf = (attribution, aliases) => attribution?.campaignId
+  ? aliases?.ids.get(attribution.campaignId) ?? attribution.campaignId : aliases?.names.get(attribution?.campaign) ?? '';
+const levelKey = (attribution, level, aliases) => (level === 'campaign' ? campaignIdOf(attribution, aliases) : attribution?.[LEVELS[level].id])
+  || attribution?.[LEVELS[level].name] || '';
 const levelName = (attribution, level) => attribution?.[LEVELS[level].name] || attribution?.[LEVELS[level].id] || '';
 
 // One row per distinct link (campaign, ad set, ad, placement and source). IDs identify a
@@ -82,31 +89,45 @@ export function createSourceRow(attribution) {
   return { attribution: attribution ?? null, landingViews: 0, checkoutViews: 0, landingPeople: 0, checkoutPeople: 0, purchases: 0, revenue: {} };
 }
 
-const groupKey = (attribution, levels) => attribution && levels.some(level => levelKey(attribution, level))
-  ? JSON.stringify(levels.map(level => levelKey(attribution, level))) : '';
+const groupKey = (attribution, levels, aliases) => attribution && levels.some(level => levelKey(attribution, level, aliases))
+  ? JSON.stringify(levels.map(level => levelKey(attribution, level, aliases))) : '';
 
-export const campaignKey = attribution => groupKey(attribution, ['campaign']);
+export const campaignKey = (attribution, aliases) => groupKey(attribution, ['campaign'], aliases);
+// The key of a campaign known only by its ID or only by its name.
+export const campaignIdKey = id => JSON.stringify([id]);
+
+// How the imported campaigns of a market are known in its reports (analytics.ts adsResult).
+// `names`: in the market the seller chose for a campaign, the visits that only carry its name
+// are its own. `ids`: the IDs of the campaigns with the same name, which are shown as one. Any
+// other name or ID stays a row of its own.
+export function campaignAliases(campaigns = []) {
+  const names = new Map(campaigns.filter(campaign => campaign.cleanName).map(campaign => [campaign.cleanName, campaign.campaignId]));
+  const ids = new Map(campaigns.flatMap(campaign => (campaign.ids ?? []).map(id => [id, campaign.campaignId])));
+  return { names, ids };
+}
 
 // Rows of one campaign. `key` is the key groupSources(rows, 'campaign') gives that campaign.
-export function filterByCampaign(rows, key) {
-  return rows.filter(row => campaignKey(row.attribution) === key);
+export function filterByCampaign(rows, key, aliases) {
+  return rows.filter(row => campaignKey(row.attribution, aliases) === key);
 }
 
 const money = group => incomeSubtotal(group) ?? -1;
 
 // Adds up the rows of a report by one dimension. Rows without campaign data stay together
 // in a single row with an empty name. `id` is the campaign, ad set or ad ID of the group,
-// when the link carried one.
-export function groupSources(rows, dimension) {
+// when the link carried one, or the one `aliases` gives the name of a campaign.
+export function groupSources(rows, dimension, aliases) {
   const { levels } = SOURCE_DIMENSIONS[dimension];
-  const last = LEVELS[levels.at(-1)];
+  const lastLevel = levels.at(-1);
+  const last = LEVELS[lastLevel];
   const groups = new Map();
   for (const row of rows) {
-    const key = groupKey(row.attribution, levels);
+    const key = groupKey(row.attribution, levels, aliases);
     let group = groups.get(key);
     if (!group) {
       const names = key ? levels.map(level => levelName(row.attribution, level) || '—') : [];
-      group = { key, id: (key && last.id && row.attribution[last.id]) || '', name: names.at(-1) ?? '', parents: names.slice(0, -1), landingViews: 0, checkoutViews: 0, landingPeople: 0, checkoutPeople: 0, purchases: 0, revenue: {} };
+      const id = !key || !last.id ? '' : lastLevel === 'campaign' ? campaignIdOf(row.attribution, aliases) : row.attribution[last.id] || '';
+      group = { key, id, name: names.at(-1) ?? '', parents: names.slice(0, -1), landingViews: 0, checkoutViews: 0, landingPeople: 0, checkoutPeople: 0, purchases: 0, revenue: {} };
       groups.set(key, group);
     }
     group.landingViews += row.landingViews;
