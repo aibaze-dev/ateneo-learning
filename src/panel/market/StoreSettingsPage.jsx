@@ -13,13 +13,16 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
 import { MarketLabel } from '../PanelContext.jsx';
+import MarketCampaigns from '../analytics/MarketCampaigns.jsx';
 
-// A store's own settings: its address and whether it sells. Its language is the market it was
-// opened for; the name, the products and the pixel belong to the offer.
+// A store's own settings: its address, whether it sells and which Meta campaigns are its own.
+// Its language is the market it was opened for; the name, the products and the pixel belong to
+// the offer. The campaigns are saved as they are chosen, so they sit outside the form.
 export default function StoreSettingsPage() {
   const { storeId } = useParams();
   const navigate = useNavigate();
   const store = useQuery(api.stores.get, { id: storeId });
+  const adStatus = useQuery(api.adSpend.status, { storeId });
   const setSubdomain = useMutation(api.stores.setSubdomain);
   const setStatus = useMutation(api.stores.setStatus);
   const remove = useMutation(api.stores.remove);
@@ -54,7 +57,7 @@ export default function StoreSettingsPage() {
     catch (failure) { setError(errorText(failure, 'No se pudo eliminar el mercado.')); setBusy(false); }
   }
 
-  return <form onSubmit={submit} className="mx-auto max-w-3xl space-y-6" aria-busy={busy}>
+  return <div className="mx-auto max-w-3xl space-y-6"><form onSubmit={submit} className="space-y-6" aria-busy={busy}>
     <div className="space-y-3">
       <Button asChild variant="ghost" className="-ml-3"><Link to={storePath(storeId)}><ArrowLeft aria-hidden="true" />Inicio del mercado</Link></Button>
       <h1 className="text-3xl font-semibold tracking-tight">Configuración del mercado</h1>
@@ -86,5 +89,7 @@ export default function StoreSettingsPage() {
       <p className="flex-1 text-sm text-muted-foreground" role="status">{saved && <span className="inline-flex items-center gap-2"><Check className="size-4" aria-hidden="true" />Cambios guardados.</span>}</p>
       <Button type="button" variant="ghost" className="text-destructive" disabled={busy} onClick={removeStore}>Eliminar mercado</Button>
     </div>
-  </form>;
+  </form>
+    <MarketCampaigns store={store} status={adStatus} expanded />
+  </div>;
 }
