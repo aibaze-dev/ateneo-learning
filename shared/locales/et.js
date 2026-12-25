@@ -122,7 +122,6 @@ export default {
     "supportSend": "Saada sõnum",
     "supportSending": "Saatmine…",
     "supportSentTitle": "Sõnum saadetud",
-    "supportSentText": "Täname! Vastame esimesel võimalusel aadressile {email}.",
     "supportError": "Teie sõnumit ei õnnestunud saata. Kontrollige välju ja proovige uuesti.",
     "supportBack": "Tagasi poodi"
   },

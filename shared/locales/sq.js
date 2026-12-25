@@ -122,7 +122,6 @@ export default {
     "supportSend": "Dërgoni mesazhin",
     "supportSending": "Po dërgohet…",
     "supportSentTitle": "Mesazhi u dërgua",
-    "supportSentText": "Faleminderit! Do t’ju përgjigjemi në {email} sa më shpejt të jetë e mundur.",
     "supportError": "Nuk mundëm ta dërgonim mesazhin tuaj. Kontrolloni fushat dhe provoni përsëri.",
     "supportBack": "Kthehuni te dyqani"
   },

@@ -122,7 +122,6 @@ export default {
     "supportSend": "メッセージを送る",
     "supportSending": "送信中…",
     "supportSentTitle": "メッセージを送信しました",
-    "supportSentText": "ありがとうございます。できるだけ早く{email}宛てにお返事します。",
     "supportError": "メッセージを送信できませんでした。入力内容を確認して、もう一度お試しください。",
     "supportBack": "ストアに戻る"
   },

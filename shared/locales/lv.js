@@ -122,7 +122,6 @@ export default {
     "supportSend": "Nosūtīt ziņu",
     "supportSending": "Notiek nosūtīšana…",
     "supportSentTitle": "Ziņa nosūtīta",
-    "supportSentText": "Paldies! Pēc iespējas ātrāk atbildēsim uz {email}.",
     "supportError": "Ziņu neizdevās nosūtīt. Pārbaudiet laukus un mēģiniet vēlreiz.",
     "supportBack": "Atpakaļ uz veikalu"
   },

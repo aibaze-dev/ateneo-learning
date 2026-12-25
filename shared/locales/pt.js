@@ -109,7 +109,6 @@ export default {
     supportSend: 'Enviar mensagem',
     supportSending: 'Enviando…',
     supportSentTitle: 'Mensagem enviada',
-    supportSentText: 'Obrigado! Vamos responder para {email} o quanto antes.',
     supportError: 'Não conseguimos enviar sua mensagem. Confira os campos e tente novamente.',
     supportBack: 'Voltar para a loja',
   },

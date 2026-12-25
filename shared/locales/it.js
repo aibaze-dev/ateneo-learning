@@ -122,7 +122,6 @@ export default {
     "supportSend": "Invia il messaggio",
     "supportSending": "Invio in corso…",
     "supportSentTitle": "Messaggio inviato",
-    "supportSentText": "Grazie! Ti risponderemo all’indirizzo {email} il prima possibile.",
     "supportError": "Non siamo riusciti a inviare il tuo messaggio. Controlla i campi e riprova.",
     "supportBack": "Torna al negozio"
   },

@@ -1,13 +1,14 @@
 import Stripe from 'stripe';
-import { anyApi } from 'convex/server';
 import { v } from 'convex/values';
+import { internal } from './_generated/api';
 import { internalAction, internalMutation, internalQuery, mutation, query, type Doc, type QueryCtx, type MutationCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
+import { CONFIRMED_STATUSES } from './lib/buyer_orders';
 import { settle } from './lib/settlement';
 import { DAY_MS as DAY } from '../shared/analytics.js';
 import { fromStripeAmount, stripeAmount } from '../shared/currencies.js';
 
-const jobs = anyApi.disputes;
+const jobs = internal.disputes;
 const LIMIT = 3;
 const PAYMENT_RETRY_MS = [2000, 10000, 30000, 90000];
 const liveMode = () => /^(sk|rk)_live_/.test(process.env.STRIPE_SECRET_KEY ?? '');
@@ -115,7 +116,7 @@ export const decide = internalMutation({
     }
     const order = tx && await ctx.db.get(tx.orderId);
     if (!tx || !order || !d.orderId || order._id !== d.orderId || tx.livemode !== live || order.status !== tx.status ||
-        !['paid', 'lost', 'refunded'].includes(tx.status) || tx.reviewReason || order.currency !== currency ||
+        !CONFIRMED_STATUSES.includes(tx.status) || tx.reviewReason || order.currency !== currency ||
         tx.currency !== currency || d.amount !== tx.amount || order.total !== tx.amount || d.amount <= 0 ||
         (item.chargeId && item.chargeId !== chargeId) || (item.orderId && item.orderId !== order._id)) {
       if (!item.orderId) await ctx.db.patch(caseId, { status, amount: d.disputedAmount, currency, dueAt });
@@ -258,13 +259,14 @@ export const recordRefund = internalMutation({
 function refundResult(row: Reservation, item: Case, refund: Stripe.Refund) {
   if (stripeId(refund.charge) !== row.chargeId || refund.amount !== stripeAmount(row.amount, item.currency!) ||
       refund.currency.toUpperCase() !== item.currency || refund.metadata?.ateneoReservation !== row._id) throw new Error('Unexpected refund');
-  return { id: row._id, refundId: refund.id, state: refund.status === 'succeeded' ? 'succeeded'
-    : ['failed','canceled'].includes(refund.status ?? '') ? 'failed' : 'pending' };
+  const state: Exclude<Reservation['state'], 'reserved'> = refund.status === 'succeeded' ? 'succeeded'
+    : ['failed','canceled'].includes(refund.status ?? '') ? 'failed' : 'pending';
+  return { id: row._id, refundId: refund.id, state };
 }
 
 export const refund = internalAction({
   args: refundArgs,
-  handler: async (ctx, { id }) => {
+  handler: async (ctx, { id }): Promise<void> => {
     const data: RefundContext | null = await ctx.runQuery(jobs.refundContext, { id });
     if (!data || data.row.state !== 'reserved') return;
     const { row, item, tx, paused } = data;
@@ -277,7 +279,8 @@ export const refund = internalAction({
           current.chargeId !== row.chargeId || current.orderId !== item.orderId || current.intentId !== tx.stripePaymentIntentId ||
           current.currency !== item.currency || current.amount !== row.prior + row.amount || current.refunded !== row.prior ||
           (tx.refundedAmount ?? 0) !== row.prior) {
-        return await ctx.runMutation(jobs.recordRefund, { id, state: 'failed' });
+        await ctx.runMutation(jobs.recordRefund, { id, state: 'failed' });
+        return;
       }
       posting = true;
       const result = await stripe.refunds.create({

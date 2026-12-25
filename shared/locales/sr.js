@@ -122,7 +122,6 @@ export default {
     "supportSend": "Пошаљите поруку",
     "supportSending": "Слање…",
     "supportSentTitle": "Порука је послата",
-    "supportSentText": "Хвала! Одговорићемо вам што пре на адресу {email}.",
     "supportError": "Нисмо успели да пошаљемо поруку. Проверите поља и покушајте поново.",
     "supportBack": "Назад у продавницу"
   },

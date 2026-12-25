@@ -100,7 +100,6 @@ export default {
     supportSend: 'Siųsti žinutę',
     supportSending: 'Siunčiama…',
     supportSentTitle: 'Žinutė išsiųsta',
-    supportSentText: 'Ačiū! Atsakysime adresu {email} kuo greičiau.',
     supportError: 'Nepavyko išsiųsti žinutės. Patikrinkite laukus ir bandykite dar kartą.',
     supportBack: 'Grįžti į parduotuvę',
   },

@@ -122,7 +122,6 @@ export default {
     "supportSend": "Bericht versturen",
     "supportSending": "Wordt verstuurd…",
     "supportSentTitle": "Bericht verstuurd",
-    "supportSentText": "Bedankt! We antwoorden zo snel mogelijk op {email}.",
     "supportError": "We konden uw bericht niet versturen. Controleer de velden en probeer het opnieuw.",
     "supportBack": "Terug naar de winkel"
   },

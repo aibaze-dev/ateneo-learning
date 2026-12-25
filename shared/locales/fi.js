@@ -122,7 +122,6 @@ export default {
     "supportSend": "Lähetä viesti",
     "supportSending": "Lähetetään…",
     "supportSentTitle": "Viesti lähetetty",
-    "supportSentText": "Kiitos! Vastaamme mahdollisimman pian tähän osoitteeseen: {email}.",
     "supportError": "Viestin lähettäminen epäonnistui. Tarkista kentät ja yritä uudelleen.",
     "supportBack": "Takaisin kauppaan"
   },

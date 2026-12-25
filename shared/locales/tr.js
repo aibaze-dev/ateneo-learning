@@ -122,7 +122,6 @@ export default {
     "supportSend": "Mesajı gönderin",
     "supportSending": "Gönderiliyor…",
     "supportSentTitle": "Mesaj gönderildi",
-    "supportSentText": "Teşekkürler! En kısa sürede {email} adresine yanıt vereceğiz.",
     "supportError": "Mesajınızı gönderemedik. Alanları kontrol edip tekrar deneyin.",
     "supportBack": "Mağazaya dönün"
   },

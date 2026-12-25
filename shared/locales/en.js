@@ -109,7 +109,6 @@ export default {
     supportSend: 'Send message',
     supportSending: 'Sending…',
     supportSentTitle: 'Message sent',
-    supportSentText: 'Thanks! We’ll reply to {email} as soon as possible.',
     supportError: 'We couldn’t send your message. Check the fields and try again.',
     supportBack: 'Back to the store',
   },

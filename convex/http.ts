@@ -1,4 +1,4 @@
-import { anyApi, httpRouter } from 'convex/server';
+import { httpRouter } from 'convex/server';
 import Stripe from 'stripe';
 import { registerStaticRoutes } from '@convex-dev/static-hosting';
 import { components, internal } from './_generated/api';
@@ -133,7 +133,7 @@ http.route({
         event.type === 'charge.dispute.closed' || event.type === 'radar.early_fraud_warning.created') {
       const objectId = event.data.object.id;
       if (!objectId || typeof event.livemode !== 'boolean') return new Response('Invalid risk event', { status: 400 });
-      await ctx.runMutation(anyApi.disputes.receive, {
+      await ctx.runMutation(internal.disputes.receive, {
         objectId, type: event.type, eventId: event.id, live: event.livemode, foreign: !!event.account,
       });
       return new Response(null, { status: 200 });

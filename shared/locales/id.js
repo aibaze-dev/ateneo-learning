@@ -122,7 +122,6 @@ export default {
     "supportSend": "Kirim pesan",
     "supportSending": "Mengirim…",
     "supportSentTitle": "Pesan terkirim",
-    "supportSentText": "Terima kasih! Kami akan membalas ke {email} secepatnya.",
     "supportError": "Kami tidak dapat mengirim pesan Anda. Periksa isian Anda dan coba lagi.",
     "supportBack": "Kembali ke toko"
   },

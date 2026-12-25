@@ -122,7 +122,6 @@ export default {
     "supportSend": "Send besked",
     "supportSending": "Sender…",
     "supportSentTitle": "Beskeden er sendt",
-    "supportSentText": "Tak! Vi svarer til {email} så hurtigt som muligt.",
     "supportError": "Vi kunne ikke sende din besked. Tjek felterne, og prøv igen.",
     "supportBack": "Tilbage til butikken"
   },

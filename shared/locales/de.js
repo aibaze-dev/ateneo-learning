@@ -122,7 +122,6 @@ export default {
     "supportSend": "Nachricht senden",
     "supportSending": "Wird gesendet…",
     "supportSentTitle": "Nachricht gesendet",
-    "supportSentText": "Vielen Dank! Wir antworten Ihnen so schnell wie möglich an {email}.",
     "supportError": "Ihre Nachricht konnte nicht gesendet werden. Überprüfen Sie die Felder und versuchen Sie es erneut.",
     "supportBack": "Zurück zum Shop"
   },

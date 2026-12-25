@@ -122,7 +122,6 @@ export default {
     "supportSend": "Trimiteți mesajul",
     "supportSending": "Se trimite…",
     "supportSentTitle": "Mesaj trimis",
-    "supportSentText": "Vă mulțumim! Vă vom răspunde la {email} cât mai curând posibil.",
     "supportError": "Nu am putut trimite mesajul dvs. Verificați câmpurile și încercați din nou.",
     "supportBack": "Înapoi la magazin"
   },

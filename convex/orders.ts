@@ -6,7 +6,7 @@ import { requireAdmin } from './lib/permissions';
 import { liveDeliveries, hasDelivery } from './lib/deliveries';
 import { emailKey } from './lib/buyer_email';
 import { marketName, offerName } from './lib/sale';
-import { buyerOrders } from './lib/buyer_orders';
+import { RETURNED_STATUSES, buyerOrders } from './lib/buyer_orders';
 import { paymentAmounts } from '../shared/profitability.js';
 import { emailTimeline } from './lib/email_timeline';
 
@@ -25,7 +25,7 @@ export const hasPaidOrder = internalQuery({
     const product = productId === undefined ? null : ctx.db.normalizeId('products', productId);
     const matches = (order: Doc<'orders'>) => productId === undefined || order.items.some(item => item.productId === product);
     if (orders.some(matches)) return true;
-    for (const order of await buyerOrders(ctx, id, key, ['refunded', 'lost'])) {
+    for (const order of await buyerOrders(ctx, id, key, [...RETURNED_STATUSES])) {
       if (matches(order) && hasDelivery(await ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', order._id)).first())) return true;
     }
     return false;

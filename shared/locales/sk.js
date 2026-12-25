@@ -122,7 +122,6 @@ export default {
     "supportSend": "Odoslať správu",
     "supportSending": "Odosiela sa…",
     "supportSentTitle": "Správa odoslaná",
-    "supportSentText": "Ďakujeme! Čo najskôr vám odpovieme na {email}.",
     "supportError": "Správu sa nepodarilo odoslať. Skontrolujte vyplnené polia a skúste to znova.",
     "supportBack": "Späť do obchodu"
   },

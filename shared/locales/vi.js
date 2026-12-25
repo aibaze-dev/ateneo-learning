@@ -122,7 +122,6 @@ export default {
     "supportSend": "Gửi tin nhắn",
     "supportSending": "Đang gửi…",
     "supportSentTitle": "Đã gửi tin nhắn",
-    "supportSentText": "Cảm ơn bạn! Chúng tôi sẽ trả lời qua {email} trong thời gian sớm nhất.",
     "supportError": "Không thể gửi tin nhắn của bạn. Vui lòng kiểm tra các ô đã điền và thử lại.",
     "supportBack": "Quay lại cửa hàng"
   },

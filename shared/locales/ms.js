@@ -122,7 +122,6 @@ export default {
     "supportSend": "Hantar mesej",
     "supportSending": "Sedang menghantar…",
     "supportSentTitle": "Mesej telah dihantar",
-    "supportSentText": "Terima kasih! Kami akan membalas ke {email} secepat mungkin.",
     "supportError": "Kami tidak dapat menghantar mesej anda. Semak maklumat yang diisi dan cuba lagi.",
     "supportBack": "Kembali ke kedai"
   },

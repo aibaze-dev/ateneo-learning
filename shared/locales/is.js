@@ -122,7 +122,6 @@ export default {
     "supportSend": "Senda skilaboð",
     "supportSending": "Sendi…",
     "supportSentTitle": "Skilaboð send",
-    "supportSentText": "Takk! Við svörum eins fljótt og hægt er á þetta netfang: {email}.",
     "supportError": "Ekki tókst að senda skilaboðin. Athugaðu reitina og reyndu aftur.",
     "supportBack": "Aftur í verslunina"
   },

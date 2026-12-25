@@ -122,7 +122,6 @@ export default {
     "supportSend": "Enviar el missatge",
     "supportSending": "S’està enviant…",
     "supportSentTitle": "Missatge enviat",
-    "supportSentText": "Gràcies! Us respondrem a {email} tan aviat com puguem.",
     "supportError": "No hem pogut enviar el vostre missatge. Reviseu els camps i torneu-ho a provar.",
     "supportBack": "Tornar a la botiga"
   },

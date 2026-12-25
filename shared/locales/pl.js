@@ -100,7 +100,6 @@ export default {
     supportSend: 'Wyślij wiadomość',
     supportSending: 'Wysyłanie…',
     supportSentTitle: 'Wiadomość wysłana',
-    supportSentText: 'Dziękujemy! Odpowiemy na adres {email} najszybciej, jak to możliwe.',
     supportError: 'Nie udało się wysłać wiadomości. Sprawdź pola i spróbuj ponownie.',
     supportBack: 'Wróć do sklepu',
   },

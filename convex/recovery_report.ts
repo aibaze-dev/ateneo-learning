@@ -10,6 +10,7 @@ import { emailTimeline } from './lib/email_timeline';
 import { promotionsPaused } from './lib/opt_outs';
 import { resendSettings } from './lib/resend';
 import { emailKey } from './lib/buyer_email';
+import { CONFIRMED_STATUSES } from './lib/buyer_orders';
 import { deliveryState } from '../shared/recovery.js';
 import { recoveredAmounts } from '../shared/recovery-report.js';
 
@@ -26,7 +27,7 @@ async function paymentFact(ctx: QueryCtx, payment: Doc<'transactions'>, flow: Fl
   const fact = { type: 'payment', id: payment._id, at: payment.paidAt };
   if (payment.livemode === false) return { ...fact, test: true };
   if (payment.status === 'needs_review' || payment.reviewReason) return { ...fact, review: true };
-  if (!payment.livemode || !['paid','refunded','lost'].includes(payment.status)) return null;
+  if (!payment.livemode || !CONFIRMED_STATUSES.includes(payment.status)) return null;
   const parent = order.parentOrderId ? await ctx.db.get(order.parentOrderId) : order;
   const key = order.buyerEmailKey || parent?.buyerEmailKey;
   const paid = { ...fact, key, name: parent?.buyer?.name, purchaseId: order._id, ...recoveredAmounts(order, payment) };

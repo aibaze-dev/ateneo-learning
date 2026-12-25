@@ -122,7 +122,6 @@ export default {
     "supportSend": "Üzenet küldése",
     "supportSending": "Küldés…",
     "supportSentTitle": "Üzenet elküldve",
-    "supportSentText": "Köszönjük! A lehető leghamarabb válaszolunk erre a címre: {email}.",
     "supportError": "Nem sikerült elküldeni az üzenetét. Ellenőrizze a mezőket, és próbálja újra.",
     "supportBack": "Vissza az áruházba"
   },

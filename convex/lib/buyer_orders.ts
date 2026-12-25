@@ -9,6 +9,12 @@ export async function buyerOrders(ctx: QueryCtx, offerId: Id<'offers'>, emailKey
   return found.flat();
 }
 
+// A confirmed charge that was given back in full: by refunds or by a lost dispute.
+export const RETURNED_STATUSES: readonly Doc<'orders'>['status'][] = ['refunded', 'lost'];
+// Every state of a confirmed charge that matched its order. A returned one keeps what it
+// delivered only with the marker `hasDelivery` checks (lib/deliveries.ts).
+export const CONFIRMED_STATUSES: readonly Doc<'orders'>['status'][] = ['paid', ...RETURNED_STATUSES];
+
 // Someone already bought once Stripe charged them: the order is paid, held for review, or was
 // paid and then refunded. A pending, expired or failed order is not a purchase.
 export const BOUGHT_STATUSES = ['paid', 'needs_review', 'refunded', 'lost'] as const satisfies readonly Doc<'orders'>['status'][];

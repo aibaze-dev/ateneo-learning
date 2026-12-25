@@ -122,7 +122,6 @@ export default {
     "supportSend": "Надіслати повідомлення",
     "supportSending": "Надсилання…",
     "supportSentTitle": "Повідомлення надіслано",
-    "supportSentText": "Дякуємо! Ми відповімо на {email} якнайшвидше.",
     "supportError": "Не вдалося надіслати повідомлення. Перевірте поля та спробуйте ще раз.",
     "supportBack": "Повернутися до магазину"
   },

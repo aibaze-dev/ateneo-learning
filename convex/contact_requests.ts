@@ -3,6 +3,7 @@ import { marketName, publicStoreName } from './lib/sale';
 import { internal } from './_generated/api';
 import { internalAction, internalMutation, internalQuery, mutation, query } from './lib/functions';
 import { emailKey } from './lib/buyer_email';
+import { CONFIRMED_STATUSES, RETURNED_STATUSES } from './lib/buyer_orders';
 import { paidDeliveries, type Delivery } from './lib/deliveries';
 import { requireAdmin } from './lib/permissions';
 import { checkoutRecord } from './lib/landing_records';
@@ -235,7 +236,7 @@ export const deliveries = query({
     const request = await ctx.db.get(id);
     if (!request) return [];
     const orders = await paidByEmail(ctx, request.storeId, request.email).collect();
-    for (const status of ['refunded', 'lost'] as const) {
+    for (const status of RETURNED_STATUSES) {
       orders.push(...await ctx.db.query('orders').withIndex('by_store_status_email', q =>
         q.eq('storeId', request.storeId).eq('status', status).eq('buyerEmailKey', emailKey(request.email))).collect());
     }
@@ -251,7 +252,7 @@ export const deliveries = query({
     }
     const links = new Map<string, Omit<Delivery, 'coverUrl'>>();
     for (const order of orders) {
-      if (order.storeId !== request.storeId || !['paid', 'refunded', 'lost'].includes(order.status) || emailKey(order.buyer?.email) !== emailKey(request.email)) continue;
+      if (order.storeId !== request.storeId || !CONFIRMED_STATUSES.includes(order.status) || emailKey(order.buyer?.email) !== emailKey(request.email)) continue;
       for (const { productName, role, title, url, kind } of await paidDeliveries(ctx, order)) {
         links.set(JSON.stringify([role, productName, title, url]), { productName, role, title, url, kind });
       }
