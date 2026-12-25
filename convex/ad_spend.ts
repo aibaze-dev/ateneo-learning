@@ -162,7 +162,8 @@ async function runSync(ctx: ActionCtx, days: number, patient: boolean) {
     await ctx.runMutation(refs.setBackfill, { accountId: walk.next.accountId });
     await ctx.scheduler.runAfter(BACKFILL_PACE_MS, refs.backfill, {});
   }
-  return { synced, errors, usage: Math.round(Math.max(0, ...tokens.map(entry => entry.used))) };
+  // With one decimal: the share of the quota a few requests use is a fraction of one percent.
+  return { synced, errors, usage: Math.round(Math.max(0, ...tokens.map(entry => entry.used)) * 10) / 10 };
 }
 
 // The cron runs in every environment, and only production sets META_ADS_AUTO_SYNC, so a
