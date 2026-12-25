@@ -122,7 +122,6 @@ export default {
     "supportSend": "Hantar mesej",
     "supportSending": "Sedang menghantar…",
     "supportSentTitle": "Mesej telah dihantar",
-    "supportSentText": "Terima kasih! Kami akan membalas ke {email} secepat mungkin.",
     "supportError": "Kami tidak dapat menghantar mesej anda. Semak maklumat yang diisi dan cuba lagi.",
     "supportBack": "Kembali ke kedai"
   },
@@ -137,6 +136,7 @@ export default {
     "error": "Kami tidak dapat menghantar mesej anda. Cuba lagi dalam beberapa minit.",
     "newChat": "Mulakan perbualan baharu",
     "label": "Perbualan dengan {tienda}",
+    "acknowledgement": "Kami telah menerima mesej anda. Pasukan kami akan membalas dalam masa kurang daripada 24 jam.",
     "waiting": "Mesej telah dihantar. Kami akan membalas secepat mungkin.",
     "hint": "Enter untuk menghantar · Shift + Enter untuk baris baharu",
     "statusOpen": "Aktif",

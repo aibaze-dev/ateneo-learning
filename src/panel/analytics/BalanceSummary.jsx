@@ -3,7 +3,8 @@ import { cn } from '@/lib/utils.js';
 import { formatBalanceValue } from '@/lib/format.js';
 import { balanceWarnings } from '@/lib/ad-totals.js';
 
-export default function BalanceSummary({ row, market = false }) {
+// `pending`: for an imported spend, why it is pending or null (balanceWarnings).
+export default function BalanceSummary({ row, market = false, pending }) {
   const cards = [
     ['income', 'Ingresos netos', Banknote, 'text-chart-1', 'Ticket medio', 'ticket', row.partialIncome],
     ['spend', 'Gasto publicitario', Megaphone, 'text-chart-4', market ? 'Clics' : 'CPA', market ? 'clicks' : 'cpa', row.partialSpend],
@@ -39,7 +40,7 @@ export default function BalanceSummary({ row, market = false }) {
         </div>;
       })}
     </dl>
-    {market && balanceWarnings(row).map(message => <p key={message} className="text-sm text-muted-foreground">{message}</p>)}
+    {market && balanceWarnings(row, pending).map(message => <p key={message} className="text-sm text-muted-foreground">{message}</p>)}
     {row.spend === 0 && !row.partialSpend && <p className="text-sm text-muted-foreground">El ROAS requiere un gasto mayor que cero.</p>}
     {market && !row.purchases && <p className="text-sm text-muted-foreground">El CPA aparece con la primera compra principal pagada.</p>}
   </>;

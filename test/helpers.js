@@ -101,6 +101,54 @@ export function mockDiscord(url, status = 204) {
   return { messages };
 }
 
+// Replaces only Meta's Marketing API for ad accounts and insights, on top of whatever fetch is
+// installed. `accounts` is what a token sees ({ account_id, name, currency, timezone_name }) and
+// `rows` what was spent: { account, campaign, name, day, hour, spend (cents), impressions, clicks }.
+// A row with `unlisted` counts in the account total and in no campaign. Both lists, `failList`
+// and `failAccounts` can change between requests; `requests` records every one.
+export function mockMetaAds({ accounts = [], rows = [], pageSize = 500 } = {}) {
+  const previousFetch = globalThis.fetch;
+  // `usage`: the share of its quota, in percent, Meta reports with every answer.
+  const state = { accounts, rows, pageSize, requests: [], failList: false, failAccounts: new Set(), usage: 0 };
+  vi.stubGlobal('fetch', async (url, init) => {
+    const target = new URL(String(url));
+    const path = target.pathname.replace(/^\/v[\d.]+\//, '');
+    const insights = /^act_(\d+)\/insights$/.exec(path);
+    if (target.hostname !== 'graph.facebook.com' || (path !== 'me/adaccounts' && !insights)) return previousFetch(url, init);
+    const params = Object.fromEntries(target.searchParams);
+    state.requests.push({ path, params, at: Date.now() });
+    const headers = state.usage ? { 'x-business-use-case-usage': JSON.stringify({ 123: [{ type: 'ads_insights', call_count: state.usage, total_cputime: 1, total_time: 2, estimated_time_to_regain_access: 0 }] }) } : {};
+    const error = (message, code) => Response.json({ error: { message, code } }, { status: 400, headers });
+    let data = state.accounts;
+    if (!insights && state.failList) return error(`Invalid OAuth access token ${params.access_token}`, 190);
+    if (insights) {
+      if (state.failAccounts.has(insights[1])) return error('User request limit reached', 17);
+      const range = params.time_range ? JSON.parse(params.time_range) : { since: '0000', until: '9999' };
+      const byCampaign = params.level === 'campaign';
+      const groups = new Map();
+      for (const row of state.rows) {
+        if (row.account !== insights[1] || row.day < range.since || row.day > range.until || (byCampaign && row.unlisted)) continue;
+        const hour = params.breakdowns ? String(row.hour ?? 0).padStart(2, '0') : '';
+        const key = [byCampaign ? row.campaign : '', row.day, hour].join('|');
+        const group = groups.get(key) ?? {
+          ...(byCampaign ? { campaign_id: row.campaign, campaign_name: row.name } : {}), date_start: row.day, date_stop: row.day,
+          ...(hour ? { [params.breakdowns]: `${hour}:00:00 - ${hour}:59:59` } : {}), spend: 0, impressions: 0, clicks: 0,
+        };
+        for (const field of ['spend', 'impressions', 'clicks']) group[field] += row[field] ?? 0;
+        groups.set(key, group);
+      }
+      data = [...groups.values()].map(({ spend, impressions, clicks, ...group }) => ({ ...group, spend: (spend / 100).toFixed(2), impressions: String(impressions), inline_link_clicks: String(clicks) }));
+    }
+    const offset = Number(params.after ?? 0);
+    const more = offset + state.pageSize < data.length;
+    return Response.json({
+      data: data.slice(offset, offset + state.pageSize),
+      paging: { cursors: { after: String(offset + state.pageSize) }, ...(more ? { next: `https://graph.facebook.com/next?access_token=${params.access_token}` } : {}) },
+    }, { headers });
+  });
+  return state;
+}
+
 let eventCounter = 0;
 export function stripeEvent(type, object, id = `evt_${++eventCounter}`) {
   return { id, type, data: { object } };

@@ -8,7 +8,7 @@ import { v } from 'convex/values';
 import { presencePage } from './schema';
 import { mutation, query, type Doc, type QueryCtx } from './lib/functions';
 import { buildSaleView, buildPostPurchaseView, mainOffer } from './lib/sale_view';
-import { liveDeliveries, paidDeliveries, productDeliverables } from './lib/deliveries';
+import { hasDelivery, liveDeliveries, paidDeliveries, productDeliverables } from './lib/deliveries';
 import { tookPostPurchase, unlockedStage } from './lib/post_purchase';
 import { liveSale, publicStoreName, resolveSale, type Sale } from './lib/sale';
 import { requireAdmin } from './lib/permissions';
@@ -101,15 +101,16 @@ export const getDelivery = query({
     // The color and the brand of the checkout, so the thank-you page matches it.
     const content = store ? await purchaseContent(ctx, store) : null;
 
-    let deliveries = paid ? await liveDeliveries(ctx, order, transaction.deliveries) : [];
-    if (paid && order.parentOrderId) deliveries = [...await paidDeliveries(ctx, await ctx.db.get(order.parentOrderId)), ...deliveries];
+    const accessible = hasDelivery(transaction);
+    let deliveries = accessible ? await liveDeliveries(ctx, order, transaction.deliveries) : [];
+    if (accessible && order.parentOrderId) deliveries = [...await paidDeliveries(ctx, await ctx.db.get(order.parentOrderId)), ...deliveries];
 
     let postPurchaseOffer = null;
-    if (paid && !order.parentOrderId) {
+    if (accessible && !order.parentOrderId) {
       const children = await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', order._id)).collect();
       // The emails and the browser lead back to the first purchase: it also hands over the second.
       for (const child of children) deliveries.push(...await paidDeliveries(ctx, child));
-      if (sale?.postPurchase.enabled && !await tookPostPurchase(ctx, order, children, sale.postPurchase.productId)) {
+      if (paid && sale?.postPurchase.enabled && !await tookPostPurchase(ctx, order, children, sale.postPurchase.productId)) {
         const view = await buildPostPurchaseView(ctx, sale, content ?? undefined);
         const resumePayment = order.postPaymentStartedAt !== undefined || children.some(child =>
           child.checkoutStartedAt !== undefined || child.status === 'failed' || child.status === 'expired');

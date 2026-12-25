@@ -1,4 +1,4 @@
-import { BadgeX, CircleCheck, ClipboardPenLine, Send, CircleHelp, RotateCcw } from 'lucide-react';
+import { BadgeX, CircleCheck, ClipboardPenLine, Send, CircleHelp, RotateCcw, Wallet } from 'lucide-react';
 import { formatPaymentTime } from '@/lib/format.js';
 import { PAYMENT_HISTORY_LIMIT } from '../../../shared/limits.js';
 
@@ -9,6 +9,7 @@ const observations = {
   email: validation('Correo', 'Tocó Pagar con el correo vacío o inválido.'),
   incomplete: validation('Medio de pago', 'Al tocar Pagar, Stripe indicaba que faltaban datos de pago.'),
   payment_data: { Icon: ClipboardPenLine, label: 'Validación de pago', detail: 'Tocó Pagar y Stripe pidió completar o corregir los datos de pago.' },
+  wallet_unfinished: { Icon: Wallet, label: 'Billetera sin completar', detail: 'Tocó Pagar con Google Pay o Apple Pay elegido y la billetera no devolvió un pago. Suele ser que la cerró sin pagar.' },
   confirm: { Icon: Send, label: 'Intentó pagar', detail: 'Se solicitó la confirmación a Stripe.' },
   interrupted: { Icon: CircleHelp, label: 'Envío interrumpido', detail: 'El checkout se detuvo antes de pedir la confirmación. Revisá Sentry.' },
   unconfirmed: { Icon: CircleHelp, label: 'Intento sin confirmar', detail: 'El checkout recibió un error al confirmar que no pudo clasificar. Revisá Sentry.' },
@@ -44,7 +45,7 @@ function paidLabel(attempts, failures) {
 
 export function PaymentActivity({ order }) {
   const paid = order.status === 'paid';
-  const refunded = order.status === 'refunded';
+  const refunded = order.status === 'refunded' || order.status === 'lost';
   const settled = paid || refunded;
   if (!settled && !hasPaymentActivity(order)) {
     return <span className="text-xs text-muted-foreground">Sin actividad registrada</span>;
@@ -62,7 +63,7 @@ export function PaymentActivity({ order }) {
     {settled ? <div className="space-y-1">
       <p className="flex items-start gap-1.5 font-semibold">
         <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-        {refunded ? 'Pago reembolsado' : paidLabel(attempts, failures)}
+        {order.status === 'lost' ? 'Disputa perdida' : refunded ? 'Pago reembolsado' : paidLabel(attempts, failures)}
       </p>
       {paid && order.paidAt != null && <p className="tabular-nums text-muted-foreground">Confirmado a las {formatPaymentTime(order.paidAt)}</p>}
     </div> : <>

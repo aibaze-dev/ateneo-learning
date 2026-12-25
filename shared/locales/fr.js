@@ -122,7 +122,6 @@ export default {
     "supportSend": "Envoyer le message",
     "supportSending": "Envoi en cours…",
     "supportSentTitle": "Message envoyé",
-    "supportSentText": "Merci ! Nous vous répondrons à l’adresse {email} dès que possible.",
     "supportError": "Nous n’avons pas pu envoyer votre message. Vérifiez les champs et réessayez.",
     "supportBack": "Retour à la boutique"
   },
@@ -137,6 +136,7 @@ export default {
     "error": "Nous n’avons pas pu envoyer votre message. Réessayez dans quelques minutes.",
     "newChat": "Démarrer une nouvelle conversation",
     "label": "Conversation avec {tienda}",
+    "acknowledgement": "Nous avons reçu votre message. Notre équipe vous répondra en moins de 24 heures.",
     "waiting": "Message envoyé. Nous vous répondrons dès que possible.",
     "hint": "Entrée pour envoyer · Maj + Entrée pour aller à la ligne",
     "statusOpen": "Ouverte",

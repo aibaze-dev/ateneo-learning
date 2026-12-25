@@ -406,6 +406,7 @@ describe('Recuperación de ventas', () => {
 
   it.each([
     [['email', 'incomplete', 'payment_data', 'interrupted', 'confirm'], [], 'Pago exitoso al primer intento'],
+    [['wallet_unfinished', 'confirm'], [], 'Pago exitoso al primer intento'],
     [['decline_reported', 'confirm'], ['card_declined'], 'Pago exitoso tras 2 intentos'],
     [['unconfirmed', 'decline_reported', 'confirm'], ['card_declined'], 'Pago exitoso tras 3 intentos'],
     [[], [], 'Pago confirmado por Stripe'],
@@ -428,11 +429,14 @@ describe('Recuperación de ventas', () => {
     detail.mockReturnValue([
       { ...base, _id: 'old' },
       { ...base, _id: 'incomplete', activity: { attempts: [email], failures: [] } },
+      { ...base, _id: 'wallet', activity: { attempts: [{ kind: 'wallet_unfinished', at: now }], failures: [] } },
       { ...base, _id: 'retry', status: 'paid', activity: { attempts: [email, confirm], failures: [decline] } },
     ]);
     await render('market', '/cobros', OrdersPage);
     await click('Con actividad de pago');
     expect(contents()).toContain('Datos incompletos');
+    expect(contents()).toContain('Billetera sin completar');
+    expect(contents()).not.toContain('Revisá Sentry');
     expect(contents()).toContain('Vencido');
     expect(contents()).toContain('Ver historial de pago');
     expect(contents()).toContain('Intentó pagar');

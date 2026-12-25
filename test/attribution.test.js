@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { backend, signedIn, mockStripe, stripeEvent, sendWebhook, openStore, WEBHOOK_SECRET, ADMIN, rows, paidSession } from './helpers';
-import { ATTRIBUTION_MAX_LENGTH, MAX_SOURCE_ROWS, attributionMetadata, cleanAttribution, filterByCampaign, groupSources, parseAttribution, sortSources, topSource } from '../shared/attribution.js';
+import { ATTRIBUTION_MAX_LENGTH, MAX_SOURCE_ROWS, attributionMetadata, campaignAliases, campaignIdKey, campaignKey, cleanAttribution, filterByCampaign, groupSources, parseAttribution, sortSources, topSource } from '../shared/attribution.js';
 import { createReport, dateKey } from '../shared/analytics.js';
 import { ATTRIBUTION_TTL_MS, attributionStorageKey, createAttributionStore } from '../src/storefront/attribution.js';
 import { createQuizTemplate, newStep } from '../shared/quiz.js';
@@ -126,6 +126,45 @@ describe('campaign report', () => {
     expect(groupSources(rows, 'adset').map(row => row.name)).toEqual(['Conjunto Mujeres 25-34', '']);
     expect(groupSources(rows, 'placement').map(row => row.name)).toEqual(['Instagram_Reels', 'Facebook_Feed', '']);
     expect(groupSources(rows, 'source').map(row => [row.name, row.purchases])).toEqual([['ig', 1], ['fb', 1], ['', 1]]);
+  });
+
+  it('joins the visits that only name a campaign with the ones that carry its ID', () => {
+    // The old link template carried names only; the campaign is the same one.
+    const OLD = { source: 'ig', medium: 'Conjunto viejo', campaign: AD.campaign, content: 'Video viejo' };
+    const STRANGER = { source: 'ig', campaign: 'Otra campaña' };
+    const report = createReport(day, day);
+    report.add([view('landing', AD), view('landing', OLD), view('landing', OLD), view('landing', STRANGER)]);
+    report.addPurchases([sale(2700, AD), sale(4700, OLD), sale(1000, STRANGER)]);
+    const rows = report.finish().sources;
+    // Without knowing they are the same campaign, it shows twice.
+    expect(groupSources(rows, 'campaign').map(row => [row.key, row.purchases])).toEqual([[`["${AD.campaign}"]`, 1], [`["${AD.campaignId}"]`, 1], ['["Otra campaña"]', 1]]);
+    // The campaigns the seller chose for the market: a name none of them has stays a row of its own.
+    const aliases = campaignAliases([{ campaignId: AD.campaignId, cleanName: AD.campaign }, { campaignId: '999', cleanName: 'Sin visitas' }]);
+    const joined = groupSources(rows, 'campaign', aliases);
+    expect(joined.map(row => [row.key, row.id, row.landingPeople, row.purchases, row.revenue.USD])).toEqual([
+      [campaignIdKey(AD.campaignId), AD.campaignId, 3, 2, 7400], ['["Otra campaña"]', '', 1, 1, 1000],
+    ]);
+    expect(campaignKey(OLD, aliases)).toBe(campaignKey(AD, aliases));
+    // The filter of the campaign brings its old and its new links, each still its own ad.
+    const own = filterByCampaign(rows, campaignIdKey(AD.campaignId), aliases);
+    expect(own).toHaveLength(2);
+    expect(groupSources(own, 'ad', aliases).map(row => [row.name, row.parents[0], row.purchases])).toEqual([['Video viejo', AD.campaign, 1], ['Video testimonio', AD.campaign, 1]]);
+  });
+
+  it('shows the campaigns of Meta with the same name as one', () => {
+    const TWIN = { ...AD, campaignId: '120210000000777', content: 'Video del duplicado', adId: '120210000000778' };
+    const OLD = { source: 'ig', campaign: AD.campaign };
+    const report = createReport(day, day);
+    report.add([view('landing', AD), view('landing', TWIN), view('landing', OLD)]);
+    report.addPurchases([sale(2700, AD), sale(4700, TWIN), sale(1000, OLD)]);
+    const rows = report.finish().sources;
+    expect(groupSources(rows, 'campaign')).toHaveLength(3);
+    // As the report of a market sends them: one entry, under the lowest ID, with all its IDs.
+    const aliases = campaignAliases([{ campaignId: AD.campaignId, ids: [AD.campaignId, TWIN.campaignId], cleanName: AD.campaign }]);
+    expect(groupSources(rows, 'campaign', aliases).map(row => [row.key, row.id, row.landingPeople, row.purchases, row.revenue.USD])).toEqual([[campaignIdKey(AD.campaignId), AD.campaignId, 3, 3, 8400]]);
+    expect(filterByCampaign(rows, campaignIdKey(AD.campaignId), aliases)).toHaveLength(3);
+    // Each ad is still its own row, inside the one campaign.
+    expect(groupSources(rows, 'ad', aliases).map(row => row.parents[0])).toEqual([AD.campaign, AD.campaign, AD.campaign]);
   });
 
   it('answers which ad of one campaign brings more visits, checkouts and purchases', () => {

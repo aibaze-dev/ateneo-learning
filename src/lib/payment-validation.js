@@ -22,3 +22,12 @@ export function paymentDataInvalid(error) {
   const message = typeof error?.message === 'string' ? error.message.trim().replaceAll('’', "'") : '';
   return cardValidationMessages.some(pattern => pattern.test(message));
 }
+
+// A wallet chosen in the Payment Element opens its sheet when the checkout confirms. When
+// no payment comes back from it, Checkout answers as it does for an empty card form: a
+// localized message about card details, without a code or a type.
+const wallets = new Set(['apple_pay', 'google_pay']);
+
+export function walletUnfinished(error, method) {
+  return wallets.has(method) && error?.code == null && error?.type == null && !paymentDataInvalid(error);
+}

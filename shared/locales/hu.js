@@ -122,7 +122,6 @@ export default {
     "supportSend": "Üzenet küldése",
     "supportSending": "Küldés…",
     "supportSentTitle": "Üzenet elküldve",
-    "supportSentText": "Köszönjük! A lehető leghamarabb válaszolunk erre a címre: {email}.",
     "supportError": "Nem sikerült elküldeni az üzenetét. Ellenőrizze a mezőket, és próbálja újra.",
     "supportBack": "Vissza az áruházba"
   },
@@ -137,6 +136,7 @@ export default {
     "error": "Nem sikerült elküldeni az üzenetét. Próbálja újra néhány perc múlva.",
     "newChat": "Új beszélgetés indítása",
     "label": "Beszélgetés · {tienda}",
+    "acknowledgement": "Megkaptuk az üzenetedet. Csapatunk 24 órán belül válaszol.",
     "waiting": "Üzenet elküldve. A lehető leghamarabb válaszolunk.",
     "hint": "Enter: küldés · Shift + Enter: új sor",
     "statusOpen": "Nyitott",

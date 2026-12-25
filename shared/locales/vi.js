@@ -122,7 +122,6 @@ export default {
     "supportSend": "Gửi tin nhắn",
     "supportSending": "Đang gửi…",
     "supportSentTitle": "Đã gửi tin nhắn",
-    "supportSentText": "Cảm ơn bạn! Chúng tôi sẽ trả lời qua {email} trong thời gian sớm nhất.",
     "supportError": "Không thể gửi tin nhắn của bạn. Vui lòng kiểm tra các ô đã điền và thử lại.",
     "supportBack": "Quay lại cửa hàng"
   },
@@ -137,6 +136,7 @@ export default {
     "error": "Không thể gửi tin nhắn của bạn. Vui lòng thử lại sau vài phút.",
     "newChat": "Bắt đầu cuộc trò chuyện mới",
     "label": "Cuộc trò chuyện với {tienda}",
+    "acknowledgement": "Chúng tôi đã nhận được tin nhắn của bạn. Đội ngũ của chúng tôi sẽ phản hồi trong vòng chưa đầy 24 giờ.",
     "waiting": "Đã gửi tin nhắn. Chúng tôi sẽ trả lời trong thời gian sớm nhất.",
     "hint": "Enter để gửi · Shift + Enter để xuống dòng",
     "statusOpen": "Đang mở",

@@ -122,7 +122,6 @@ export default {
     "supportSend": "Nachricht senden",
     "supportSending": "Wird gesendet…",
     "supportSentTitle": "Nachricht gesendet",
-    "supportSentText": "Vielen Dank! Wir antworten Ihnen so schnell wie möglich an {email}.",
     "supportError": "Ihre Nachricht konnte nicht gesendet werden. Überprüfen Sie die Felder und versuchen Sie es erneut.",
     "supportBack": "Zurück zum Shop"
   },
@@ -137,6 +136,7 @@ export default {
     "error": "Ihre Nachricht konnte nicht gesendet werden. Versuchen Sie es in ein paar Minuten erneut.",
     "newChat": "Neue Unterhaltung beginnen",
     "label": "Unterhaltung mit {tienda}",
+    "acknowledgement": "Wir haben deine Nachricht erhalten. Unser Team antwortet dir in weniger als 24 Stunden.",
     "waiting": "Nachricht gesendet. Wir antworten so schnell wie möglich.",
     "hint": "Enter zum Senden · Umschalt + Enter für eine neue Zeile",
     "statusOpen": "Offen",

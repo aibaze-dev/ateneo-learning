@@ -122,7 +122,6 @@ export default {
     "supportSend": "메시지 보내기",
     "supportSending": "전송 중…",
     "supportSentTitle": "메시지를 보냈습니다",
-    "supportSentText": "감사합니다! 최대한 빨리 답변드리겠습니다. 답변받을 이메일: {email}",
     "supportError": "메시지를 보내지 못했습니다. 입력한 내용을 확인하고 다시 시도해 주세요.",
     "supportBack": "스토어로 돌아가기"
   },
@@ -137,6 +136,7 @@ export default {
     "error": "메시지를 보내지 못했습니다. 몇 분 후에 다시 시도해 주세요.",
     "newChat": "새 대화 시작하기",
     "label": "대화 상대: {tienda}",
+    "acknowledgement": "메시지를 받았습니다. 담당 팀이 24시간 이내에 답변드리겠습니다.",
     "waiting": "메시지를 보냈습니다. 최대한 빨리 답변드리겠습니다.",
     "hint": "Enter로 전송 · Shift + Enter로 줄바꿈",
     "statusOpen": "진행 중",

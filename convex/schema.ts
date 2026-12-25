@@ -118,13 +118,14 @@ export const savedDownsell = v.object({
 // needs_review: Stripe charged an amount or currency that differs from the order.
 export const paymentStatus = v.union(
   v.literal('pending'), v.literal('paid'), v.literal('expired'), v.literal('refunded'),
-  v.literal('failed'), v.literal('needs_review'),
+  v.literal('failed'), v.literal('needs_review'), v.literal('lost'),
 );
 
 // Browser observations are never proof of a charge or a rejection.
 export const paymentObservation = v.union(
   v.literal('email'), v.literal('name'), v.literal('contact'), v.literal('incomplete'), v.literal('payment_data'),
   v.literal('confirm'), v.literal('decline_reported'), v.literal('unconfirmed'), v.literal('interrupted'),
+  v.literal('wallet_unfinished'),
 );
 export const stripeFailure = v.union(v.literal('card_declined'), v.literal('declined'), v.literal('failed'));
 
@@ -253,7 +254,8 @@ export default defineSchema({
 
   // Meta Ads totals since the store started, typed by an admin from Ads Manager. One row for the
   // whole store (campaign '') and one per campaign, keyed like groupSources(rows, 'campaign').
-  // Only "Todo el historial" uses them. Spend is in the minor unit of its currency.
+  // Only "Todo el historial" uses them, and only for a market without campaigns imported from
+  // Meta (adCampaigns): the imported spend replaces them. Spend is in the minor unit of its currency.
   adTotals: defineTable({
     storeId: v.id('stores'),
     campaign: v.string(),
@@ -262,6 +264,72 @@ export default defineSchema({
     clicks: v.optional(v.number()),
     updatedAt: v.number(),
   }).index('by_store_campaign', ['storeId', 'campaign']),
+
+  // Ad spend imported from Meta (convex/ad_spend.ts), in cents of the base currency. An ad
+  // account of another currency is not Ateneo's and is never imported.
+  // A business portfolio Meta turned down, or whose quota was running out, in its last runs:
+  // how many in a row and until when the scheduled sync leaves it alone. No row otherwise.
+  adPortfolios: defineTable({
+    label: v.string(),
+    failures: v.number(),
+    retryAt: v.number(),
+  }).index('by_label', ['label']),
+  // One row per ad account each configured token sees. `visible`: the token still sees it.
+  // `closedAt`: given up by hand after it stopped being visible; from then on it counts as
+  // covered with no spend. `backfill`: the earliest account day imported so far, while the
+  // first import is still walking back to `firstDay`; absent once it got there.
+  adAccounts: defineTable({
+    accountId: v.string(),
+    portfolio: v.string(),
+    name: v.string(),
+    currency: v.string(),
+    timeZone: v.string(),
+    visible: v.boolean(),
+    closedAt: v.optional(v.number()),
+    syncedAt: v.optional(v.number()),
+    error: v.optional(v.string()),
+    errorAt: v.optional(v.number()),
+    firstDay: v.optional(v.string()),
+    backfill: v.optional(v.string()),
+    backfillAt: v.optional(v.number()),
+  }).index('by_account', ['accountId']),
+  // One row per Meta campaign, with its totals since it started. `cleanName` is its name as an
+  // ad link would carry it (cleanAttribution): in the reports of its market, the visits that
+  // only carry that name are its own (shared/attribution.js). `storeId` is the market the
+  // seller chose for it; without one its spend counts for no market.
+  // `unidentified`: what an ad account spent in campaigns Meta did not list.
+  adCampaigns: defineTable({
+    accountId: v.string(),
+    campaignId: v.string(),
+    name: v.string(),
+    cleanName: v.string(),
+    unidentified: v.optional(v.boolean()),
+    storeId: v.optional(v.id('stores')),
+    spend: v.number(),
+    impressions: v.number(),
+    clicks: v.number(),
+  }).index('by_campaign', ['campaignId']).index('by_store', ['storeId']),
+  // A campaign's spend in one clock hour of its ad account, or in one whole account day
+  // (`span: 'day'`) before the 13 months Meta keeps hours for. `start` is the instant it
+  // begins; `day` is the account's date, the unit an import replaces.
+  adSpend: defineTable({
+    accountId: v.string(),
+    campaignId: v.string(),
+    start: v.number(),
+    span: v.union(v.literal('hour'), v.literal('day')),
+    day: v.string(),
+    spend: v.number(),
+    impressions: v.number(),
+    clicks: v.number(),
+  }).index('by_campaign_start', ['campaignId', 'start']).index('by_account_day', ['accountId', 'day']),
+  // The same spend added up by campaign and business day, written with its hours.
+  adSpendDays: defineTable({
+    campaignId: v.string(),
+    day: v.string(),
+    spend: v.number(),
+    impressions: v.number(),
+    clicks: v.number(),
+  }).index('by_campaign_day', ['campaignId', 'day']),
 
   // A store sells one offer in one market: a language, at its own address and prices. An offer
   // has one store per language, and the language does not change afterwards. Its prices are in
@@ -396,6 +464,8 @@ export default defineSchema({
     emailCredit: v.optional(emailCredit),
     // Cumulative amount in the original currency, in the same units as amount.
     refundedAmount: v.optional(v.number()),
+    disputeLoss: v.optional(v.number()),
+    accessGrantedAt: v.optional(v.number()),
     status: paymentStatus,
     amount: v.number(),
     currency: v.string(),
@@ -461,6 +531,7 @@ export default defineSchema({
   // Public support form (/soporte, linked from the purchase email). The email is what the
   // buyer typed, not verified: it is a way to find their order and reply, never a login.
   contactRequests: defineTable({
+    acknowledgement: v.optional(emailDelivery),
     storeId: v.id('stores'),
     email: v.string(),
     message: v.string(),
@@ -541,6 +612,25 @@ export default defineSchema({
   // Who asked for no more promotional emails (`emailKey` is lib/buyer_email.ts's). It covers every
   // store: they all write from the same address. The purchase and support emails still go out.
   emailOptOuts: defineTable({ emailKey: v.string() }).index('by_email', ['emailKey']),
+  // One case per Stripe object. A bank inquiry can become a formal dispute.
+  riskCases: defineTable({
+    objectId: v.string(), live: v.boolean(), radar: v.boolean(), eventId: v.string(),
+    acceptedByAteneoAt: v.optional(v.number()),
+    chargeId: v.optional(v.string()), orderId: v.optional(v.id('orders')),
+    amount: v.optional(v.number()), currency: v.optional(v.string()), dueAt: v.optional(v.number()),
+    status: v.string(), outcome: v.string(), updatedAt: v.number(), unread: v.boolean(), manual: v.boolean(),
+  }).index('by_object', ['live','objectId']).index('by_order', ['orderId'])
+    .index('by_manual', ['manual','updatedAt']).index('by_unread', ['unread','updatedAt']),
+  preventiveRefunds: defineTable({
+    live: v.boolean(), chargeId: v.string(), caseId: v.id('riskCases'),
+    amount: v.number(), prior: v.number(), refundId: v.optional(v.string()),
+    state: v.union(v.literal('reserved'), v.literal('pending'), v.literal('succeeded'), v.literal('failed')),
+    countedAt: v.number(),
+  }).index('by_charge', ['live','chargeId']).index('by_state', ['live','state','countedAt']),
+  refundControls: defineTable({
+    live: v.boolean(), paused: v.boolean(), pausedAt: v.optional(v.number()),
+    resumedAt: v.optional(v.number()), resumedBy: v.optional(v.string()),
+  }).index('by_mode', ['live']),
   webhookEvents: defineTable({
     stripeEventId: v.string(),
     type: v.string(),

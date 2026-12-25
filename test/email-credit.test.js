@@ -156,7 +156,7 @@ describe('cumulative charge refunds', () => {
     await sendWebhook(t, refund(2700));
     await sendWebhook(t, refund(2000));
     expect((await report()).total).toMatchObject({ assisted: 0, payments: [{ emailId, refunded: 2700, usd: 0 }] });
-    expect((await t.query(api.storefront.getDelivery, { sessionId })).deliveries).toEqual([]);
+    expect((await t.query(api.storefront.getDelivery, { sessionId })).deliveries).toHaveLength(2);
   });
 
   it('keeps the source of a payment fully refunded in advance and sends no delivery', async () => {

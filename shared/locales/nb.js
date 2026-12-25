@@ -122,7 +122,6 @@ export default {
     "supportSend": "Send melding",
     "supportSending": "Sender…",
     "supportSentTitle": "Meldingen er sendt",
-    "supportSentText": "Takk! Vi svarer til {email} så snart som mulig.",
     "supportError": "Vi kunne ikke sende meldingen din. Sjekk feltene og prøv igjen.",
     "supportBack": "Tilbake til butikken"
   },
@@ -137,6 +136,7 @@ export default {
     "error": "Vi kunne ikke sende meldingen din. Prøv igjen om noen minutter.",
     "newChat": "Start en ny samtale",
     "label": "Samtale med {tienda}",
+    "acknowledgement": "Vi har mottatt meldingen din. Teamet vårt svarer deg innen 24 timer.",
     "waiting": "Meldingen er sendt. Vi svarer så snart som mulig.",
     "hint": "Enter for å sende · Shift + Enter for ny linje",
     "statusOpen": "Åpen",

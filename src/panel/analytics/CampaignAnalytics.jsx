@@ -21,21 +21,23 @@ const COLUMNS = [
 const LEADERS = [['landingPeople', 'Más personas en la landing'], ['checkoutPeople', 'Más personas en el checkout'], ['purchases', 'Más compras']];
 
 // People, purchases and revenue of the period by the campaign parameters of the ad link.
-export default function CampaignAnalytics({ total, sources = [] }) {
+// `aliases` joins the visits that only name a campaign with the ones that carry its ID
+// (shared/attribution.js campaignAliases).
+export default function CampaignAnalytics({ total, sources = [], aliases }) {
   const selectId = useId();
   const [dimension, setDimension] = useState('ad');
   const [selected, setSelected] = useState('');
   const [sort, setSort] = useState({ column: 'purchases', descending: true });
   const tracked = sources.some(row => row.attribution);
-  const byCampaign = useMemo(() => groupSources(sources, 'campaign'), [sources]);
+  const byCampaign = useMemo(() => groupSources(sources, 'campaign', aliases), [sources, aliases]);
   const campaigns = byCampaign.filter(row => row.key);
   // The campaign may leave the report when the period refreshes.
   const selectedCampaign = campaigns.find(row => row.key === selected);
   const campaign = selectedCampaign?.key ?? '';
   const groups = useMemo(() => {
     if (dimension === 'campaign') return selectedCampaign ? [selectedCampaign] : byCampaign;
-    return groupSources(campaign ? filterByCampaign(sources, campaign) : sources, dimension);
-  }, [sources, dimension, byCampaign, selectedCampaign, campaign]);
+    return groupSources(campaign ? filterByCampaign(sources, campaign, aliases) : sources, dimension, aliases);
+  }, [sources, dimension, byCampaign, selectedCampaign, campaign, aliases]);
   const rows = sortSources(groups, sort.column, sort.descending);
   const label = SOURCE_DIMENSIONS[dimension].label;
   const leaders = groups.filter(row => row.key).length > 1 ? LEADERS.map(([metric, title]) => ({ metric, title, row: topSource(groups, metric) })) : [];

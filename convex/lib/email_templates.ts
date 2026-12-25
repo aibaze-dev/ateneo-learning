@@ -9,7 +9,7 @@ import { checkoutDefaults } from '../../shared/checkout-copy.js';
 import { emailStep, POST_HELP_STEP } from '../../shared/email-calendar.js';
 import { RECOVERY_CAMPAIGN } from '../../shared/recovery.js';
 import { FROM_EMAIL, POST_PURCHASE_PATH, UNSUBSCRIBE_PATH } from '../../shared/post-purchase.js';
-import { legalLinks, offerEmailCopy, wheelCopy, postLabels, purchaseText, recoveryCopy, RECOVERY_COPY, supportReplyCopy, SUPPORT_REPLY_COPY } from '../../shared/purchase-copy.js';
+import { legalLinks, offerEmailCopy, wheelCopy, postLabels, purchaseText, recoveryCopy, RECOVERY_COPY, supportChatCopy, supportReplyCopy, SUPPORT_REPLY_COPY } from '../../shared/purchase-copy.js';
 import { groupDeliveries } from '../../shared/delivery-groups.js';
 import { isDownloadable } from '../../shared/download.js';
 import { formatMoney, paidTotal, buyerAmount } from '../../shared/currencies.js';
@@ -373,6 +373,19 @@ const paragraphs = (value: string) => escapeHtml(value).replace(/\r?\n/g, '<br>'
 
 export function supportReplySubject(language: string, store: string) {
   return purchaseText(supportReplyCopy(language), 'subject', { tienda: store }).trim();
+}
+
+// This goes to an unverified address. Never echo public form input or include a private chat key.
+export function acknowledgementEmail(data: Omit<SupportReply, 'question' | 'reply'>): Message {
+  const look = dress(data);
+  const lang = data.language || 'en';
+  const text = supportChatCopy(lang).acknowledgement;
+  const subject = postLabels({}, lang).supportSentTitle + ' · ' + look.store;
+  const html = buyerShell(look, {
+    lang, subject, preheader: text,
+    rows: `<tr><td class="email-pad" style="padding:32px;background:${look.c.paper};color:${look.c.ink};border-radius:18px;font-size:16px;line-height:1.6">${escapeHtml(text)}</td></tr>`,
+  });
+  return { to: [data.to], subject, html, text };
 }
 
 export function supportReplyEmail(data: SupportReply): Message {

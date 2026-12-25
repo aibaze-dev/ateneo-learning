@@ -122,7 +122,6 @@ export default {
     "supportSend": "Pošaljite poruku",
     "supportSending": "Slanje…",
     "supportSentTitle": "Poruka je poslana",
-    "supportSentText": "Hvala! Odgovorit ćemo vam što prije na adresu {email}.",
     "supportError": "Nismo uspjeli poslati poruku. Provjerite polja i pokušajte ponovno.",
     "supportBack": "Natrag u trgovinu"
   },
@@ -137,6 +136,7 @@ export default {
     "error": "Nismo uspjeli poslati poruku. Pokušajte ponovno za nekoliko minuta.",
     "newChat": "Započnite novi razgovor",
     "label": "Razgovor s trgovinom {tienda}",
+    "acknowledgement": "Primili smo tvoju poruku. Naš će ti tim odgovoriti za manje od 24 sata.",
     "waiting": "Poruka je poslana. Odgovorit ćemo što prije.",
     "hint": "Enter za slanje · Shift + Enter za novi redak",
     "statusOpen": "Otvoren",

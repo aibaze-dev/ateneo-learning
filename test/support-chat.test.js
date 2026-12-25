@@ -30,7 +30,7 @@ describe('support chat, buyer side', () => {
   it('shows the conversation to whoever holds its key, live with the store’s answers', async () => {
     const { t, admin, storeId, key, request } = await chat();
     const thread = () => t.query(api.contact_requests.thread, { subdomain: 'chat-tienda', chat: key });
-    expect(await thread()).toEqual({ email: 'ana@example.com', status: 'open', messages: [{ id: request._id, from: 'buyer', text: 'I can’t open the PDF.', at: expect.any(Number) }] });
+    expect(await thread()).toEqual({ acknowledged: true, email: 'ana@example.com', status: 'open', messages: [{ id: request._id, from: 'buyer', text: 'I can’t open the PDF.', at: expect.any(Number) }] });
 
     await admin.mutation(api.contact_requests.reply, { id: request._id, message: 'Try this link.' });
     await t.mutation(api.contact_requests.send, { subdomain: 'chat-tienda', chat: key, message: '  It works, thanks!  ' });
@@ -107,13 +107,14 @@ describe('support chat, buyer side', () => {
 
   it('quotes the buyer’s latest message in the answer email and links to the chat', async () => {
     vi.stubEnv('RESEND_API_KEY', 're_test_only'); vi.stubEnv('EMAIL_FROM', 'Tienda <ventas@example.com>'); vi.stubEnv('SITE_URL', 'https://shop.example.com');
-    const { t, admin, key, request } = await chat();
-    await t.mutation(api.contact_requests.send, { subdomain: 'chat-tienda', chat: key, message: 'Also, the bonus is missing.' });
     vi.useFakeTimers();
     const resend = mockResend();
+    const { t, admin, key, request } = await chat();
+    await t.mutation(api.contact_requests.send, { subdomain: 'chat-tienda', chat: key, message: 'Also, the bonus is missing.' });
     await admin.mutation(api.contact_requests.reply, { id: request._id, message: 'Both fixed.' });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
-    const { body } = resend.emails[0];
+    expect(resend.emails).toHaveLength(2);
+    const { body } = resend.emails.find(row => row.headers['Idempotency-Key'].startsWith('support-reply-'));
     expect(body.html).toContain('Also, the bonus is missing.');
     expect(body.html).not.toContain('I can’t open the PDF.');
     expect(body.html).toContain(`href="https://shop.example.com/l/chat-tienda/soporte?chat=${encodeURIComponent(key)}"`);

@@ -122,7 +122,6 @@ export default {
     "supportSend": "Skicka meddelande",
     "supportSending": "Skickar…",
     "supportSentTitle": "Meddelandet har skickats",
-    "supportSentText": "Tack! Vi svarar till {email} så snart som möjligt.",
     "supportError": "Det gick inte att skicka ditt meddelande. Kontrollera fälten och försök igen.",
     "supportBack": "Tillbaka till butiken"
   },
@@ -137,6 +136,7 @@ export default {
     "error": "Det gick inte att skicka ditt meddelande. Försök igen om några minuter.",
     "newChat": "Starta en ny konversation",
     "label": "Konversation med {tienda}",
+    "acknowledgement": "Vi har tagit emot ditt meddelande. Vårt team svarar dig inom 24 timmar.",
     "waiting": "Meddelandet har skickats. Vi svarar så snart som möjligt.",
     "hint": "Enter för att skicka · Skift + Enter för ny rad",
     "statusOpen": "Öppen",

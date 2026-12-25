@@ -122,7 +122,6 @@ export default {
     "supportSend": "Nosūtīt ziņu",
     "supportSending": "Notiek nosūtīšana…",
     "supportSentTitle": "Ziņa nosūtīta",
-    "supportSentText": "Paldies! Pēc iespējas ātrāk atbildēsim uz {email}.",
     "supportError": "Ziņu neizdevās nosūtīt. Pārbaudiet laukus un mēģiniet vēlreiz.",
     "supportBack": "Atpakaļ uz veikalu"
   },
@@ -137,6 +136,7 @@ export default {
     "error": "Ziņu neizdevās nosūtīt. Mēģiniet vēlreiz pēc dažām minūtēm.",
     "newChat": "Sākt jaunu sarunu",
     "label": "Saruna: {tienda}",
+    "acknowledgement": "Saņēmām jūsu ziņu. Mūsu komanda atbildēs mazāk nekā 24 stundu laikā.",
     "waiting": "Ziņa nosūtīta. Atbildēsim pēc iespējas ātrāk.",
     "hint": "Enter – nosūtīt · Shift + Enter – jauna rinda",
     "statusOpen": "Atvērta",

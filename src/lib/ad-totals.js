@@ -1,6 +1,8 @@
 import { fromMinor, toMinor } from './format.js';
 
-export function campaignLabel({ name, id }) {
+// `ids`: the Meta campaigns with that name, when they are shown as one.
+export function campaignLabel({ name, id, ids }) {
+  if (ids?.length > 1) return `${name} · ${ids.length} campañas`;
   return id && id !== name ? name + ' · ' + id : name;
 }
 
@@ -49,10 +51,13 @@ export function sameAsSaved(values, row) {
   return sameSpend && AD_COUNT_FIELDS.every(field => (values[field] ?? null) === (row?.[field] ?? null));
 }
 
-export function balanceWarnings(row) {
+// `pending` replaces what is said about a typed spend when the spend is the imported one: why
+// it is pending (src/lib/ad-spend.js pendingSpend), or null when it is not.
+export function balanceWarnings(row, pending) {
   const warnings = [];
   if (row.missingIncome.length) warnings.push('Falta el valor original en USD de cobros en ' + row.missingIncome.join(', ') + '.');
-  if (row.missingRate) warnings.push('Falta la cotización del gasto en ' + row.missingRate + '.');
+  if (pending !== undefined) { if (pending) warnings.push(pending); }
+  else if (row.missingRate) warnings.push('Falta la cotización del gasto en ' + row.missingRate + '.');
   else if (row.spend == null) warnings.push('Gasto pendiente de carga.');
   return warnings;
 }

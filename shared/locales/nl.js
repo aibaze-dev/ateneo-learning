@@ -122,7 +122,6 @@ export default {
     "supportSend": "Bericht versturen",
     "supportSending": "Wordt verstuurd…",
     "supportSentTitle": "Bericht verstuurd",
-    "supportSentText": "Bedankt! We antwoorden zo snel mogelijk op {email}.",
     "supportError": "We konden uw bericht niet versturen. Controleer de velden en probeer het opnieuw.",
     "supportBack": "Terug naar de winkel"
   },
@@ -137,6 +136,7 @@ export default {
     "error": "We konden uw bericht niet versturen. Probeer het over een paar minuten opnieuw.",
     "newChat": "Nieuw gesprek starten",
     "label": "Gesprek met {tienda}",
+    "acknowledgement": "We hebben je bericht ontvangen. Ons team reageert binnen 24 uur.",
     "waiting": "Bericht verstuurd. We antwoorden zo snel mogelijk.",
     "hint": "Enter om te versturen · Shift + Enter voor een nieuwe regel",
     "statusOpen": "Open",

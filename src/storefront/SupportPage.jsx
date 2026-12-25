@@ -124,7 +124,7 @@ export function SupportView({ data, thread = null, initialEmail = '', onSend, on
         : sentTo ? <div className="support-sent" role="status" aria-live="polite">
           <span className="support-sent-check" aria-hidden="true"><Check /></span>
           <h2>{labels.supportSentTitle}</h2>
-          <p>{purchaseText(labels, 'supportSentText', { email: sentTo })}</p>
+          <p>{fixed.acknowledgement}</p>
           <Link className="purchase-open is-secondary" to=".."><ArrowLeft aria-hidden="true" />{labels.supportBack}</Link>
         </div> : <form className="support-form" onSubmit={onSubmit} noValidate>
           <label className="support-field" htmlFor={`${ids}-email`}>
@@ -222,11 +222,15 @@ export function SupportChat({ thread, language, storeName, onReply, onNewChat })
   thread.messages.forEach((message, index) => {
     const previous = thread.messages[index - 1];
     if (!previous || dayKey(previous.at) !== dayKey(message.at)) items.push(<li key={`day-${message.id}`} className="support-chat-day"><span>{dayLabel(message.at, locale)}</span></li>);
-    const continued = previous && previous.from === message.from && dayKey(previous.at) === dayKey(message.at) && message.at - previous.at < GROUP_MS;
+    const continued = !(index === 1 && thread.acknowledged) && previous && previous.from === message.from && dayKey(previous.at) === dayKey(message.at) && message.at - previous.at < GROUP_MS;
     items.push(<li key={message.id} className={`support-bubble is-${message.from}${continued ? ' is-continued' : ''}`}>
       {!continued && <span className="support-bubble-author">{message.from === 'buyer' ? copy.you : storeName}</span>}
       <p>{message.text}</p>
       <time dateTime={new Date(message.at).toISOString()}>{time.format(message.at)}</time>
+    </li>);
+    if (!index && thread.acknowledged) items.push(<li key="ack" className="support-bubble is-store">
+      <span className="support-bubble-author">{storeName}</span>
+      <p>{copy.acknowledgement}</p>
     </li>);
   });
 
@@ -250,7 +254,7 @@ export function SupportChat({ thread, language, storeName, onReply, onNewChat })
       </ol>
       {!pending && (closed
         ? <p className="support-chat-status" role="status">{copy.closed}</p>
-        : last?.from === 'buyer' && <p className="support-chat-status" role="status"><Check aria-hidden="true" />{copy.waiting}</p>)}
+        : last?.from === 'buyer' && (!thread.acknowledged || thread.messages.length > 1) && <p className="support-chat-status" role="status"><Check aria-hidden="true" />{copy.waiting}</p>)}
     </div>
 
     <form className="support-chat-composer" onSubmit={submit}>

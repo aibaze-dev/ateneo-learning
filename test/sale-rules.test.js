@@ -349,7 +349,7 @@ describe('POST /api/orders/paid-exists with a product', () => {
     expect(await exists(t, { offerId, email: 'otra@example.com', productId: ids.main })).toBe(false);
   });
 
-  it('counts the product of a post-purchase order once that order is paid, and forgets it when refunded', async () => {
+  it('counts the product of a post-purchase order once that order is paid, and keeps access when refunded', async () => {
     const { t, offerId, ids, sessionId } = await sold();
     const app = { offerId, email: 'ana@example.com', productId: ids.app };
     const post = await t.action(api.checkout.startPostPurchase, { parentSessionId: sessionId, attemptId: crypto.randomUUID(), via: 'path' });
@@ -358,7 +358,7 @@ describe('POST /api/orders/paid-exists with a product', () => {
     await pay(t, post.sessionId, 4700, 'ana@example.com');
     expect(await exists(t, app)).toBe(true);
     await sendWebhook(t, stripeEvent('charge.refunded', { payment_intent: `pi_${post.sessionId}`, refunded: true }));
-    expect(await exists(t, app)).toBe(false);
+    expect(await exists(t, app)).toBe(true);
     // The first order is still paid.
     expect(await exists(t, { ...app, productId: ids.main })).toBe(true);
   });

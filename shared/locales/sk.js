@@ -122,7 +122,6 @@ export default {
     "supportSend": "Odoslať správu",
     "supportSending": "Odosiela sa…",
     "supportSentTitle": "Správa odoslaná",
-    "supportSentText": "Ďakujeme! Čo najskôr vám odpovieme na {email}.",
     "supportError": "Správu sa nepodarilo odoslať. Skontrolujte vyplnené polia a skúste to znova.",
     "supportBack": "Späť do obchodu"
   },
@@ -137,6 +136,7 @@ export default {
     "error": "Správu sa nepodarilo odoslať. Skúste to znova o pár minút.",
     "newChat": "Začať novú konverzáciu",
     "label": "Konverzácia: {tienda}",
+    "acknowledgement": "Vašu správu sme dostali. Náš tím vám odpovie za menej ako 24 hodín.",
     "waiting": "Správa odoslaná. Odpovieme čo najskôr.",
     "hint": "Enter odošle správu · Shift + Enter vloží nový riadok",
     "statusOpen": "Otvorená",

@@ -1,4 +1,4 @@
-import { paymentDataInvalid } from '@/lib/payment-validation.js';
+import { paymentDataInvalid, walletUnfinished } from '@/lib/payment-validation.js';
 import { buyerStep, reportBuyerError } from '@/lib/sentry.js';
 import { CHECKOUT_DEFAULTS, PAYMENT_PREVIEW_LABELS, checkoutConfig, checkoutText } from '../../shared/checkout-copy.js';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -147,10 +147,13 @@ const PAYMENT_ELEMENT_OPTIONS = {
   layout: 'tabs', wallets: { link: 'never' }, fields: { billingDetails: { address: 'if_required' } },
   paymentMethodOrder: ['card', 'apple_pay', 'google_pay'],
 };
+// With `auto` Stripe decides by itself whether to offer Google Pay here, and on Android it left
+// it out: the wallet then showed as a tab of the card form instead. `always` offers it on every
+// browser that supports it, so it stays with the other express buttons.
 const EXPRESS_OPTIONS = {
   buttonHeight: 44,
   layout: { maxColumns: 2, maxRows: 1, overflow: 'auto' },
-  paymentMethods: { applePay: 'auto', googlePay: 'auto', link: 'auto', paypal: 'never', amazonPay: 'never', klarna: 'never' },
+  paymentMethods: { applePay: 'auto', googlePay: 'always', link: 'auto', paypal: 'never', amazonPay: 'never', klarna: 'never' },
 };
 const MOBILE_EXPRESS_OPTIONS = {
   ...EXPRESS_OPTIONS,
@@ -247,9 +250,11 @@ function PaymentForm({ sessionId, orderId, cart, expressTarget, requireName = fa
   const [failure, setFailure] = useState(null);
   const formRef = useRef(null);
   const errorRef = useRef(null);
-  function showFailure(trace, error, localError) {
-    const message = typeof error?.message === 'string' && error.message.trim() ? error.message : copy.confirmError;
-    setFailure({ trace, message, declined: paymentDeclined(error), localError });
+  // A wallet left without paying gets the checkout's own words and the way out: Stripe's
+  // answer asks for the details of a card the buyer never chose to type.
+  function showFailure(trace, error, localError, wallet = false) {
+    const message = !wallet && typeof error?.message === 'string' && error.message.trim() ? error.message : copy.confirmError;
+    setFailure({ trace, message, retry: wallet || paymentDeclined(error), localError });
   }
   useEffect(() => {
     if (!failure) return;
@@ -324,6 +329,9 @@ function PaymentForm({ sessionId, orderId, cart, expressTarget, requireName = fa
     // A confirm call can still be stopped inside Elements. Snapshot its completeness
     // without reading the fields or blocking wallets that collect details later.
     const incomplete = !expressEvent && paymentComplete.current === false;
+    // An express button opens its sheet before this point, so only the form's own tab counts.
+    const tab = expressEvent ? undefined : paymentMethod.current;
+    const wallet = error => walletUnfinished(error, tab);
     let step;
     function observeFailure(error, localError, returned = false) {
       if (localError === 'name' || localError === 'email') observe(localError, observationId);
@@ -331,6 +339,8 @@ function PaymentForm({ sessionId, orderId, cart, expressTarget, requireName = fa
       else if (paymentDeclined(error)) observe('decline_reported', observationId);
       else if (returned && paymentDataInvalid(error)) {
         if (!incomplete) observe('payment_data', observationId);
+      } else if (returned && wallet(error)) {
+        observe('wallet_unfinished', observationId);
       // Stripe answers a validation with a localized message and no code. One the checkout
       // does not recognize is already explained by the details the Payment Element was missing.
       } else if (!(returned && incomplete && error?.code == null && error?.type == null)) observe('unconfirmed', observationId);
@@ -370,7 +380,7 @@ function PaymentForm({ sessionId, orderId, cart, expressTarget, requireName = fa
           reportBuyerError('stripe-confirm', result.error, { trace, step, livemode, orderId, returned: true });
         }
         buyerStep('payment.returned_error', { trace });
-        showFailure(trace, result.error, result.localError);
+        showFailure(trace, result.error, result.localError, !result.localError && wallet(result.error));
       } else {
         if (incomplete) observe('confirm', observationId);
         buyerStep('payment.returned_success', { trace });
@@ -390,7 +400,7 @@ function PaymentForm({ sessionId, orderId, cart, expressTarget, requireName = fa
       <ExpressPayment copy={copy} disabled={Boolean(busy || sessionBlocked)} onConfirm={submit} />, expressTarget)}
     <section className={cart ? 'checkout-payment-card space-y-4' : 'space-y-6'}>
       <h2 className="flex items-center gap-3 text-2xl font-bold">{stepIcon(copy, CreditCard, buyer ? 2 : 0)}{copy.paymentTitle}</h2>
-      {state.type === 'error' ? <ErrorAlert>{copy.loadError}</ErrorAlert> : failure?.declined
+      {state.type === 'error' ? <ErrorAlert>{copy.loadError}</ErrorAlert> : failure?.retry
         ? <Alert ref={errorRef} tabIndex={-1} variant="destructive" className="scroll-mt-24">
           <AlertDescription><span>{failure.message}</span><strong>{copy.retryPayment}</strong></AlertDescription>
         </Alert>

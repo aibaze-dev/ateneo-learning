@@ -9,7 +9,7 @@ import { ErrorAlert } from '@/components/Field.jsx';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api.js';
 import { adDraftFrom, parseAdDraft, sameAsSaved } from '@/lib/ad-totals.js';
-import { amountHint, errorText, formatMoney } from '@/lib/format.js';
+import { amountHint, errorText, formatMoney, formatUsd } from '@/lib/format.js';
 import { MarketLabel } from '../PanelContext.jsx';
 
 export default function OfferSpendDialog(props) {
@@ -32,6 +32,8 @@ function SpendForm({ offer, markets, onSaved, onClose, busy, setBusy }) {
   const changes = [];
   const rows = markets.map(market => {
     const { storeId, savedSpend, updatedAt } = market;
+    // A market with spend imported from Meta has nothing to type.
+    if (market.importedSpend != null) return { market, imported: true };
     // A converted amount is for display only. Never write it back as USD.
     const saved = { spend: savedSpend };
     const draft = adDraftFrom(saved);
@@ -70,8 +72,12 @@ function SpendForm({ offer, markets, onSaved, onClose, busy, setBusy }) {
     <form className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(5rem,1fr)_auto] gap-4" onSubmit={submit}>
       <p className="text-sm leading-5">Ingresá el gasto total acumulado en USD. {amountHint('USD')}</p>
       <div className="relative min-h-0 divide-y overflow-y-auto overscroll-contain border-y">
-        {rows.map(({ market, value, legacy, invalid, clearing }) => {
+        {rows.map(({ market, value, legacy, invalid, clearing, imported }) => {
           const { storeId, savedSpend } = market;
+          if (imported) return <div key={storeId} className="grid grid-cols-[minmax(0,1fr)_44%] items-center gap-x-2 gap-y-1 px-1 py-3">
+            <p className="text-sm font-medium [overflow-wrap:anywhere]"><MarketLabel store={market} /></p>
+            <p className="text-right text-sm tabular-nums">{formatUsd(market.importedSpend)}<span className="block text-xs text-muted-foreground">Importado de Meta</span></p>
+          </div>;
           const hint = invalid ? 'Ingresá un importe válido.' : clearing ? 'Se borrará el gasto guardado.'
             : legacy ? 'Dejá vacío para conservar ' + formatMoney(savedSpend.amount, savedSpend.currency) + '.' : '';
           return <div key={storeId} className="grid grid-cols-[minmax(0,1fr)_44%] items-center gap-x-2 gap-y-1 px-1 py-3">

@@ -11,26 +11,27 @@ import { campaignLabel } from './recovery-status.js';
 import { EmailTimeline } from './EmailTimeline.jsx';
 import { PRODUCT_ROLE } from '../products/product-roles.js';
 
-const STATUS_FILTERS = { paid: 'Pagadas', pending: 'Pendientes', activity: 'Con actividad de pago', refunded: 'Reembolsadas', all: 'Todas' };
+const STATUS_FILTERS = { paid: 'Pagadas', pending: 'Pendientes', activity: 'Con actividad de pago', refunded: 'Reembolsadas', lost: 'Disputas perdidas', all: 'Todas' };
 const REVIEW_REASONS = { cart: ' por una selección de productos distinta a la registrada', amount: ' y no coincide con la orden', duplicate: ' por una oferta post-compra que ya estaba pagada', late: ' por una orden vencida o rechazada' };
 
-export default function OrdersPage() {
+export default function OrdersPage({ orderId } = {}) {
   const { store } = usePanelContext();
   const [now] = useState(() => Date.now());
   const [status, setStatus] = useState('paid');
-  const orders = useQuery(api.orders.list, store ? { storeId: store._id } : 'skip');
-  const visibleOrders = status === 'all' ? orders : orders?.filter(status === 'activity' ? hasPaymentActivity : order => order.status === status);
+  const orders = useQuery(api.orders.list, store ? { storeId: store._id, ...(orderId ? { orderId } : {}) } : 'skip');
+  const visibleOrders = orderId || status === 'all' ? orders : orders?.filter(status === 'activity' ? hasPaymentActivity : order => order.status === status);
   return <div className="space-y-6">
     <div className="space-y-1">
       <h1 className="text-3xl font-semibold tracking-tight">Cobros y entregas</h1>
-      <p className="text-sm leading-6 text-muted-foreground">Últimos 100 pedidos de {store?.name || 'este mercado'}. La actividad incluye los pedidos vencidos. Los datos incompletos son validaciones normales del formulario.</p>
+      {orderId ? <a className="text-sm text-primary" href="?">Ver todos los pedidos</a> :
+      <p className="text-sm leading-6 text-muted-foreground">Últimos 100 pedidos de {store?.name || 'este mercado'}. La actividad incluye los pedidos vencidos. Los datos incompletos son validaciones normales del formulario.</p>}
     </div>
 
-    <div className="segmented" role="group" aria-label="Filtrar pedidos">
+    {!orderId && <div className="segmented" role="group" aria-label="Filtrar pedidos">
       {Object.entries(STATUS_FILTERS).map(([value, label]) =>
         <button type="button" key={value} aria-pressed={status === value} className={status === value ? 'is-active' : ''} onClick={() => setStatus(value)}>{label}</button>
       )}
-    </div>
+    </div>}
     {orders === undefined && <PageSkeleton label="Cargando cobros" />}
     {orders?.length === 0 && <EmptyState title="Todavía no hay compras">
       <p>Cuando alguien inicie un pago desde una landing publicada, va a aparecer acá con su estado.</p>
@@ -46,6 +47,8 @@ export default function OrdersPage() {
             {order.storeName || '—'}{order.isPostPurchase && <span className="block text-xs text-muted-foreground">Oferta post-compra</span>}{order.downsell && <span className="block text-xs text-muted-foreground">{order.finalDownsell ? 'Con último descuento' : 'Con descuento de downsell'}</span>}{campaignLabel(order.attribution) && <span className="block text-xs break-words text-muted-foreground">Campaña: {campaignLabel(order.attribution)}</span>}</TableCell>
           <TableCell className="min-w-32 space-y-2"><p className="font-semibold">{formatMoney(order.total, order.currency)}</p>
             <OrderStatusBadge status={order.status} />
+            {order.refundedAmount > 0 && <p className="text-xs">Devuelto · {formatMoney(order.refundedAmount, order.charged?.currency ?? order.currency)}</p>}
+            {order.disputeLoss > 0 && <p className="text-xs">Pérdida por disputa · {formatMoney(order.disputeLoss, order.currency)}</p>}
             {order.status === 'needs_review' && order.charged && <p className="mt-2 text-xs leading-5 text-muted-foreground">Stripe cobró {formatMoney(order.charged.amount, order.charged.currency)}{REVIEW_REASONS[order.reviewReason] ?? ''}. Revisá el pago {order.stripePaymentIntentId} en Stripe: reembolsalo o entregá a mano.</p>}</TableCell>
           <TableCell className="min-w-56 md:w-1/4">
             <p className="mb-2 text-xs font-medium text-muted-foreground md:hidden">Actividad de pago</p>

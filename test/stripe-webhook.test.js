@@ -6,43 +6,6 @@ import { campaign, campaignEnv, start, paidSession } from './campaign-fixture';
 campaignEnv();
 
 describe('stripe webhook and delivery', () => {
-  it('accepts a signed dispute once, including when Stripe redelivers the original snapshot', async () => {
-    const t = backend();
-    const dispute = { id: 'dp_test', status: 'needs_response' };
-    const event = stripeEvent('charge.dispute.created', dispute);
-    const stripeApi = vi.fn()
-      .mockResolvedValueOnce(Response.json(dispute))
-      .mockResolvedValueOnce(Response.json({ ...dispute, status: 'lost' }))
-      .mockResolvedValueOnce(Response.json({ ...dispute, status: 'lost' }));
-    vi.stubGlobal('fetch', stripeApi);
-    expect((await sendWebhook(t, event, { secret: 'whsec_wrong' })).status).toBe(400);
-    expect(stripeApi).not.toHaveBeenCalled();
-    expect((await sendWebhook(t, event)).status).toBe(200);
-    expect((await sendWebhook(t, event)).status).toBe(200);
-    const url = 'https://api.stripe.com/v1/disputes/dp_test';
-    expect(stripeApi.mock.calls.map(([path, init]) => [init.method, path])).toEqual([
-      ['GET', url], ['POST', url + '/close'], ['GET', url],
-    ]);
-    expect(new Headers(stripeApi.mock.calls[1][1].headers).get('Idempotency-Key')).toBe('accept-dispute-dp_test');
-  });
-
-  it('skips inquiries and lets Stripe retry a failed dispute closure', async () => {
-    const t = backend();
-    const dispute = { id: 'dp_test', status: 'needs_response' };
-    const event = stripeEvent('charge.dispute.created', dispute);
-    const stripeApi = vi.fn()
-      .mockResolvedValueOnce(Response.json(dispute))
-      .mockResolvedValueOnce(Response.json({ error: { message: 'Permission denied' } }, { status: 403 }))
-      .mockResolvedValueOnce(Response.json(dispute))
-      .mockResolvedValueOnce(Response.json({ ...dispute, status: 'lost' }));
-    vi.stubGlobal('fetch', stripeApi);
-    const inquiry = stripeEvent('charge.dispute.created', { ...dispute, status: 'warning_needs_response' });
-    expect((await sendWebhook(t, inquiry)).status).toBe(200);
-    expect(stripeApi).not.toHaveBeenCalled();
-    expect((await sendWebhook(t, event)).status).toBe(502);
-    expect((await sendWebhook(t, event)).status).toBe(200);
-  });
-
   it.each([
     ['buyer@example.com', 'Ana'],
     ['other@example.com', ''],
@@ -204,7 +167,7 @@ describe('stripe webhook and delivery', () => {
     expect((await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' })).status).toBe('refunded');
   });
 
-  it('expires abandoned sessions and hides links again after a full refund', async () => {
+  it('expires abandoned sessions and keeps existing links after a full refund', async () => {
     const { t } = await campaign();
     mockStripe();
     await start(t);
@@ -217,7 +180,8 @@ describe('stripe webhook and delivery', () => {
     expect((await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_2' })).deliveries).toHaveLength(2);
     await sendWebhook(t, stripeEvent('charge.refunded', { id: 'ch_1', payment_intent: 'pi_cs_test_2', refunded: true }));
     const refunded = await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_2' });
-    expect(refunded).toMatchObject({ status: 'refunded', deliveries: [], postPurchaseOffer: null });
+    expect(refunded).toMatchObject({ status: 'refunded', postPurchaseOffer: null });
+    expect(refunded.deliveries).toHaveLength(2);
   });
 });
 

@@ -122,7 +122,6 @@ export default {
     "supportSend": "メッセージを送る",
     "supportSending": "送信中…",
     "supportSentTitle": "メッセージを送信しました",
-    "supportSentText": "ありがとうございます。できるだけ早く{email}宛てにお返事します。",
     "supportError": "メッセージを送信できませんでした。入力内容を確認して、もう一度お試しください。",
     "supportBack": "ストアに戻る"
   },
@@ -137,6 +136,7 @@ export default {
     "error": "メッセージを送信できませんでした。数分後にもう一度お試しください。",
     "newChat": "新しい会話を始める",
     "label": "{tienda}との会話",
+    "acknowledgement": "メッセージを受け付けました。担当チームが24時間以内に返信します。",
     "waiting": "メッセージを送信しました。できるだけ早くお返事します。",
     "hint": "Enterで送信 · Shift + Enterで改行",
     "statusOpen": "対応中",

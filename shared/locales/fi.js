@@ -122,7 +122,6 @@ export default {
     "supportSend": "Lähetä viesti",
     "supportSending": "Lähetetään…",
     "supportSentTitle": "Viesti lähetetty",
-    "supportSentText": "Kiitos! Vastaamme mahdollisimman pian tähän osoitteeseen: {email}.",
     "supportError": "Viestin lähettäminen epäonnistui. Tarkista kentät ja yritä uudelleen.",
     "supportBack": "Takaisin kauppaan"
   },
@@ -137,6 +136,7 @@ export default {
     "error": "Viestin lähettäminen epäonnistui. Yritä uudelleen muutaman minuutin kuluttua.",
     "newChat": "Aloita uusi keskustelu",
     "label": "Keskustelu · {tienda}",
+    "acknowledgement": "Saimme viestisi. Tiimimme vastaa sinulle alle 24 tunnissa.",
     "waiting": "Viesti lähetetty. Vastaamme mahdollisimman pian.",
     "hint": "Enter lähettää · Shift + Enter vaihtaa riviä",
     "statusOpen": "Avoin",

@@ -1,4 +1,5 @@
 import type { Doc, QueryCtx } from './functions';
+import { RETURNED_STATUSES } from './buyer_orders';
 import { storeProductCover, storeProductDeliverables } from '../../shared/product-copy.js';
 
 export type Delivery = { productName: string; title: string; url: string; kind?: 'file' | 'link'; coverUrl?: string; role?: Doc<'orders'>['items'][number]['role'] };
@@ -33,8 +34,14 @@ export async function liveDeliveries(ctx: QueryCtx, order: Doc<'orders'>, copied
   return deliveries;
 }
 
+// Prior paid orders have no marker until their first financial adjustment.
+export function hasDelivery(payment: Doc<'transactions'> | null) {
+  return !!payment && (payment.status === 'paid' ||
+    (RETURNED_STATUSES.includes(payment.status) && payment.accessGrantedAt !== undefined));
+}
+
 // What another order of the same buyer hands over: nothing until its own payment is confirmed.
 export async function paidDeliveries(ctx: QueryCtx, order: Doc<'orders'> | null) {
   const transaction = order && await ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', order._id)).first();
-  return order && transaction?.status === 'paid' ? await liveDeliveries(ctx, order, transaction.deliveries) : [];
+  return order && transaction && hasDelivery(transaction) ? await liveDeliveries(ctx, order, transaction.deliveries) : [];
 }

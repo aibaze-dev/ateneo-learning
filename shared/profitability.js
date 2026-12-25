@@ -5,9 +5,10 @@ import { BASE_CURRENCY, currencyDigits } from './currencies.js';
 export function paymentAmounts(order, payment) {
   const { amount, currency } = payment;
   const refunded = payment.status === 'refunded' ? amount : Math.min(amount, Math.max(0, payment.refundedAmount ?? 0));
+  const loss = Math.min(amount - refunded, Math.max(0, payment.disputeLoss ?? 0));
   const base = currency === BASE_CURRENCY ? amount : order.base?.currency === BASE_CURRENCY ? order.base.amount : null;
-  const usd = base === null || amount <= 0 ? null : base - Math.round(base * refunded / amount);
-  return { amount, currency, refunded, usd };
+  const usd = base === null || amount <= 0 ? null : base - Math.round(base * (refunded + loss) / amount);
+  return { amount, currency, refunded, usd, ...(loss ? { loss } : {}) };
 }
 
 // Snap only floating point noise near a whole cent or sale. Real fractions

@@ -129,36 +129,16 @@ http.route({
     if (typeof event?.id !== 'string' || typeof event?.type !== 'string' || !event.data?.object) {
       return new Response('Invalid payload', { status: 400 });
     }
-    if (event.type === 'charge.dispute.created') {
-      const { id: disputeId, status } = event.data.object;
-      if (!disputeId || !status) return new Response('Invalid dispute', { status: 400 });
-      if (status !== 'needs_response') {
-        console.info('Skipping Stripe dispute', { eventId: event.id, disputeId, status });
-        return new Response(null, { status: 200 });
-      }
-      const key = process.env.STRIPE_SECRET_KEY;
-      if (!key) {
-        console.error('Missing STRIPE_SECRET_KEY for dispute', { eventId: event.id, disputeId });
-        return new Response('Dispute handling not configured', { status: 503 });
-      }
-      try {
-        const stripe = new Stripe(key, { httpClient: Stripe.createFetchHttpClient() });
-        // Stripe may redeliver this snapshot days after the dispute was resolved.
-        const current = await stripe.disputes.retrieve(disputeId);
-        if (current.status === 'needs_response') {
-          const closed = await stripe.disputes.close(disputeId, {}, { idempotencyKey: `accept-dispute-${disputeId}` });
-          console.info('Accepted Stripe dispute', { eventId: event.id, disputeId, status: closed.status });
-        } else {
-          console.info('Stripe dispute already handled', { eventId: event.id, disputeId, status: current.status });
-        }
-      } catch (error) {
-        console.error('Failed to accept Stripe dispute', {
-          eventId: event.id, disputeId, message: error instanceof Error ? error.message : String(error),
-        });
-        return new Response('Dispute processing failed', { status: 502 });
-      }
+    if (event.type === 'charge.dispute.created' || event.type === 'charge.dispute.updated' ||
+        event.type === 'charge.dispute.closed' || event.type === 'radar.early_fraud_warning.created') {
+      const objectId = event.data.object.id;
+      if (!objectId || typeof event.livemode !== 'boolean') return new Response('Invalid risk event', { status: 400 });
+      await ctx.runMutation(internal.disputes.receive, {
+        objectId, type: event.type, eventId: event.id, live: event.livemode, foreign: !!event.account,
+      });
       return new Response(null, { status: 200 });
     }
+    if (event.type === 'charge.refunded' && event.account) return new Response(null, { status: 200 });
     const text = (value: unknown) => (typeof value === 'string' ? value : undefined);
     const session = event.type.startsWith('checkout.session.') ? event.data.object as Stripe.Checkout.Session : undefined;
     const charge = event.type === 'charge.refunded' ? event.data.object : undefined;
@@ -182,6 +162,7 @@ http.route({
       currency: text(session?.currency ?? charge?.currency ?? attempt?.currency),
       email: text(session?.customer_details?.email),
       name: text(session?.customer_details?.name),
+      chargeId: text(charge?.id),
       refunded: charge ? charge.refunded === true : undefined,
       refundedAmount: typeof charge?.amount_refunded === 'number' ? charge.amount_refunded : undefined,
     });
