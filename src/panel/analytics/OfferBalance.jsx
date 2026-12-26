@@ -18,9 +18,7 @@ import { findLanguage } from '../../../shared/languages.js';
 import { ratio } from '../../../shared/profitability.js';
 import { MarketLabel } from '../PanelContext.jsx';
 import { balanceWarnings } from '@/lib/ad-totals.js';
-import { campaignCount } from '@/lib/ad-spend.js';
 import BalanceSummary from './BalanceSummary.jsx';
-import AdImport from './AdImport.jsx';
 
 const metrics = [['profit', 'Ganancia'], ['roas', 'ROAS'], ['purchases', 'Ventas principales'], ['cpa', 'CPA']];
 const revenueGoalCents = 5_000 * 100;
@@ -163,10 +161,6 @@ function Results({ data, offerId, offers, onSelect }) {
       </p>}
       {global && <RevenueGoal total={total} />}
       <BalanceSummary row={total} />
-      {global && data.unassigned?.spend > 0 && <p className="text-sm leading-5 text-muted-foreground">
-        El gasto incluye {formatUsd(data.unassigned.spend)} de {campaignCount(data.unassigned.campaigns)} sin mercado.
-        {' '}<a className="font-medium underline underline-offset-4" href="#ad-import">Ver esas campañas</a>
-      </p>}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <BalanceDetails offerId={offerId} asOf={asOf} row={total} rateDate={rateDate} />
       </div>
@@ -220,7 +214,6 @@ export default function OfferBalance({ offers, offerId, onSelect }) {
       <p className="py-3 text-xs text-muted-foreground @[20rem]:text-sm sm:ml-auto">Todo el historial · USD</p>
     </div>
     {selected && savedFor === offerId && <p role="status" className="text-sm font-medium">Gastos guardados.</p>}
-    <AdImport onChange={() => setRefresh(value => value + 1)} />
     {!enabled ? <EmptyState title="Elegí una oferta para ver su balance">
       <ChartColumn className="mx-auto size-9 text-chart-1" aria-hidden="true" />
       <p>Compará ingresos, gasto publicitario, ganancia y ROAS de todos sus mercados.</p>

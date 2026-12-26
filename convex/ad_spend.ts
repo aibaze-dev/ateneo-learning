@@ -4,6 +4,7 @@ import { action, internalAction, internalMutation, internalQuery, mutation, quer
 import type { ActionCtx } from './_generated/server';
 import { requireAdmin } from './lib/permissions';
 import { fail } from './lib/validation';
+import { adRun } from './schema';
 import { addFigures, adsTokens, graphRows, noFigures, readInsight, sumFigures, MetaAdsError, FIGURES, HOURLY_BREAKDOWN, USAGE_LIMIT, type Figures, type MetaAccess, type SpendRow } from './lib/meta_ads';
 import { cleanAttribution } from '../shared/attribution.js';
 import { dateKey, shiftDate, startOfDate, SPEND_SYNC_MINUTES } from '../shared/analytics';
@@ -68,6 +69,7 @@ const refs = {
   backfill: makeFunctionReference<'action', Record<string, never>, null>('ad_spend:backfill'),
   resting: makeFunctionReference<'query', { portfolio: string }, boolean>('ad_spend:resting'),
   rest: makeFunctionReference<'mutation', { portfolio: string; failed: boolean }, null>('ad_spend:rest'),
+  saveRun: makeFunctionReference<'mutation', Omit<Doc<'adRuns'>, '_id' | '_creationTime'>, null>('ad_spend:saveRun'),
 };
 
 // Every account day from `since` to `until`, with its campaign rows. A day Meta says nothing
@@ -120,10 +122,12 @@ async function importDays(ctx: ActionCtx, account: Account, access: MetaAccess, 
 // of its last one, so no day is ever skipped.
 // The first answer of Meta that is not a yes ends the pass of that portfolio: nothing else is
 // asked until the next one. A `patient` pass, the scheduled one, also leaves a portfolio alone
-// while it rests.
+// while it rests. How the pass went is kept as the state of its kind (adRuns), unless it asked
+// Meta nothing: then what the last one that did found is still what there is to know.
 async function runSync(ctx: ActionCtx, days: number, patient: boolean) {
   const errors: string[] = [];
   let synced = 0;
+  let expected = 0;
   let clean = true;
   const tokens = adsTokens();
   await ctx.runMutation(refs.keepPortfolios, { portfolios: tokens.map(entry => entry.label) });
@@ -138,6 +142,7 @@ async function runSync(ctx: ActionCtx, days: number, patient: boolean) {
       accounts: listed && listed.flatMap(row => row.account_id && row.currency && row.timezone_name
         ? [{ accountId: row.account_id, name: (row.name ?? '').trim() || row.account_id, currency: row.currency, timeZone: row.timezone_name }] : []),
     });
+    expected += accounts.length;
     for (const account of listed ? accounts : []) {
       const at = Date.now();
       const today = dateKey(at, account.timeZone);
@@ -165,7 +170,14 @@ async function runSync(ctx: ActionCtx, days: number, patient: boolean) {
     await ctx.scheduler.runAfter(BACKFILL_PACE_MS, refs.backfill, {});
   }
   // With one decimal: the share of the quota a few requests use is a fraction of one percent.
-  return { synced, errors, usage: Math.round(Math.max(0, ...tokens.map(entry => entry.used)) * 10) / 10 };
+  const usage = Math.round(Math.max(0, ...tokens.map(entry => entry.used)) * 10) / 10;
+  const requests = tokens.reduce((total, entry) => total + entry.requests, 0);
+  if (requests) {
+    await ctx.runMutation(refs.saveRun, {
+      kind: days > RECENT_DAYS ? 'daily' : 'recent', at: Date.now(), manual: !patient, synced, accounts: expected, requests, usage, errors,
+    });
+  }
+  return { synced, errors, usage };
 }
 
 // The cron runs in every environment, and only production sets META_ADS_AUTO_SYNC, so a
@@ -218,6 +230,42 @@ export const backfill = internalAction({
       if (slow(error)) await ctx.runMutation(refs.rest, { portfolio: account.portfolio, failed: true });
     }
     return null;
+  },
+});
+
+const runOf = (ctx: QueryCtx, kind: Doc<'adRuns'>['kind']) => ctx.db.query('adRuns').withIndex('by_kind', q => q.eq('kind', kind)).unique();
+
+export const saveRun = internalMutation({
+  args: adRun,
+  handler: async (ctx, run) => {
+    const previous = await runOf(ctx, run.kind);
+    if (previous) await ctx.db.replace(previous._id, run);
+    else await ctx.db.insert('adRuns', run);
+    return null;
+  },
+});
+
+// Until when the scheduled sync leaves Meta alone after being turned down, or null.
+async function restingUntil(ctx: QueryCtx) {
+  const rest = Math.max(0, ...(await ctx.db.query('adPortfolios').collect()).map(row => row.retryAt));
+  return rest > Date.now() ? rest : null;
+}
+
+// How the last pass of each kind went, or null for one that never ran.
+async function lastRuns(ctx: QueryCtx) {
+  const view = (run: Doc<'adRuns'> | null) => run && { at: run.at, manual: run.manual, synced: run.synced, accounts: run.accounts, requests: run.requests, usage: run.usage, errors: run.errors };
+  return { recent: view(await runOf(ctx, 'recent')), daily: view(await runOf(ctx, 'daily')) };
+}
+
+// Whether the import needs the seller's attention, for the mark of the menu: the scheduled sync
+// is resting, or the last pass of either kind ended in an error. Not while it is not configured.
+export const health = query({
+  args: {},
+  handler: async ctx => {
+    await requireAdmin(ctx);
+    if (!adsTokens().length) return { failing: false };
+    const { recent, daily } = await lastRuns(ctx);
+    return { failing: Boolean(await restingUntil(ctx)) || [recent, daily].some(run => run && run.errors.length > 0) };
   },
 });
 
@@ -468,6 +516,7 @@ export const days = internalQuery({
 // without a market. One of those that spent nothing changes no balance, so it is not listed,
 // and neither is one the seller said does not apply.
 // `restingUntil`: until when the scheduled sync leaves Meta alone after being turned down.
+// `runs`: how the last pass of each kind went.
 export const status = query({
   args: { storeId: v.optional(v.id('stores')) },
   handler: async (ctx, { storeId }) => {
@@ -480,10 +529,9 @@ export const status = query({
       ignored: row.currency !== BASE_CURRENCY, backfilling: row.currency === BASE_CURRENCY && Boolean(row.backfill),
       inMarket: ownAccounts.has(row.accountId),
     }));
-    const rest = Math.max(0, ...(await ctx.db.query('adPortfolios').collect()).map(row => row.retryAt));
     return {
       configured: adsTokens().length > 0, autoSync: process.env.META_ADS_AUTO_SYNC === 'true', accounts,
-      restingUntil: rest > Date.now() ? rest : null,
+      restingUntil: await restingUntil(ctx), runs: await lastRuns(ctx),
       campaigns: campaigns.map(campaignView),
       unassigned: campaigns.filter(row => !row.storeId && !row.excluded && row.spend > 0).map(campaignView),
     };

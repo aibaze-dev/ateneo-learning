@@ -8,15 +8,16 @@ import { META_GRAPH } from './meta';
 
 // META_ADS_TOKENS is a JSON map of a label for each business portfolio to the system-user
 // token (ads_read only) that sees its ad accounts. Invalid config disables the import.
-// `used` is the highest share of its quota, in percent, that Meta reported in this run.
-export type MetaAccess = { label: string; token: string; used: number };
+// `used` is the highest share of its quota, in percent, that Meta reported in this run, and
+// `requests` how many times Meta was asked in it.
+export type MetaAccess = { label: string; token: string; used: number; requests: number };
 export function adsTokens(): MetaAccess[] {
   if (!process.env.META_ADS_TOKENS) return [];
   try {
     const tokens = JSON.parse(process.env.META_ADS_TOKENS);
     if (!tokens || typeof tokens !== 'object' || Array.isArray(tokens)) return [];
     return Object.entries(tokens).flatMap(([label, token]) =>
-      label.trim() && typeof token === 'string' && token.trim() ? [{ label: label.trim(), token: token.trim(), used: 0 }] : []);
+      label.trim() && typeof token === 'string' && token.trim() ? [{ label: label.trim(), token: token.trim(), used: 0, requests: 0 }] : []);
   } catch { return []; }
 }
 
@@ -63,6 +64,7 @@ async function graphPage(path: string, params: Params, access: MetaAccess): Prom
   }
   const query = new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([key, value]) => [key, String(value)])), access_token: token });
   let response: Response;
+  access.requests++;
   try { response = await fetch(`${META_GRAPH}/${path}?${query}`); }
   catch { throw new MetaAdsError('Meta did not answer'); }
   access.used = Math.max(access.used, usageOf(response.headers));

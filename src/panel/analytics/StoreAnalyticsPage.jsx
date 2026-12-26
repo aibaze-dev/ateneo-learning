@@ -7,7 +7,6 @@ import OfferBalance from './OfferBalance.jsx';
 import LiveAnalytics from './LiveAnalytics.jsx';
 import PeriodAnalytics from './PeriodAnalytics.jsx';
 import PeriodProfit from './PeriodProfit.jsx';
-import MarketCampaigns from './MarketCampaigns.jsx';
 import AnalyticsCharts from './AnalyticsCharts.jsx';
 import DeviceBreakdown from './DeviceBreakdown.jsx';
 import RecentActivity from '../sales/RecentActivity.jsx';
@@ -55,7 +54,7 @@ export function AnalyticsResults({ data, activity, adTools }) {
     { label: 'Ventas principales', key: 'checkoutPurchases', icon: BadgeCheck, color: 'var(--order-paid)' },
   ];
   return <div className="analytics-results space-y-5">
-    {data.ads && <PeriodProfit ads={data.ads} hourly={Boolean(data.hours)} accounts={adTools?.accounts} sync={adTools?.sync} />}
+    {data.ads && <PeriodProfit ads={data.ads} hourly={Boolean(data.hours)} rolling={Boolean(data.hours) && !data.day} accounts={adTools?.accounts} sync={adTools?.sync} />}
     <section aria-label="Visitas del período">
       <header className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <h2 className="text-xl font-semibold tracking-tight">Visitas del período</h2>
@@ -237,7 +236,6 @@ function AnalyticsPage({ store }) {
       </div>
     </header>
     {showAds && <MarketAdSummary ads={ads} history={history} store={store} />}
-    {showAds && <MarketCampaigns store={store} status={adStatus} onChange={() => setRefresh(value => value + 1)} />}
     {isAuthenticated && <LiveAnalytics storeId={store._id} />}
     <section aria-label="Seleccionar período" className="space-y-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

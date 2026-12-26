@@ -8,11 +8,12 @@ export const DAY_MS = 86_400_000;
 export const HOUR_MS = 3_600_000;
 
 // Ad spend imported from Meta (convex/ad_spend.ts). The import runs every SPEND_SYNC_MINUTES:
-// seldom on purpose, so Meta sees few requests. Meta refreshes its figures every 15 minutes, so
-// an hour is trusted once a good sync ran SPEND_SETTLE_MS after it closed. The import may miss
-// three runs in a row before the balances that need it go pending.
+// seldom on purpose, so Meta sees few requests. A balance sets the sales up to the moment
+// against the spend of the last import, so what was spent since then is missing until the next
+// one. The import may miss three runs in a row before the balances that need it go pending.
 export const SPEND_SYNC_MINUTES = 30;
-export const SPEND_SETTLE_MS = 30 * 60_000;
+// How far back Meta may still correct its figures: what the daily pass imports again.
+export const SPEND_SETTLED_DAYS = 28;
 export const SPEND_STALE_MS = 4 * SPEND_SYNC_MINUTES * 60_000;
 
 export function dateKey(timestamp, timeZone) {
@@ -59,23 +60,18 @@ export function floorHour(timestamp, anchor) {
   return anchor + Math.floor((timestamp - anchor) / HOUR_MS) * HOUR_MS;
 }
 
-// End of the last clock hour whose spend can be trusted after a good sync at `syncedAt`.
-export function coveredUntil(syncedAt, anchor) {
-  return floorHour(syncedAt - SPEND_SETTLE_MS, anchor);
-}
-
 // How far a period may trust the imported spend of the ad accounts a market has campaigns in:
-// `until`, the end of the last clock hour all of them cover; `from`, where the first import of
-// the slowest one got to; `stale`, the first one too long without a good sync. An account
-// given up by hand counts as covered, with no spend.
-export function spendCoverage(accounts, now, anchor) {
-  let until = floorHour(now, anchor);
+// `until`, the last moment all of them were imported; `from`, where the first import of the
+// slowest one got to; `stale`, the first one too long without a good sync. An account given
+// up by hand counts as covered, with no spend.
+export function spendCoverage(accounts, now) {
+  let until = now;
   let from = -Infinity;
   let stale = null;
   for (const account of accounts) {
     if (account.closedAt != null) continue;
     if (account.syncedAt == null || now - account.syncedAt > SPEND_STALE_MS) stale ??= account;
-    until = Math.min(until, account.syncedAt == null ? -Infinity : coveredUntil(account.syncedAt, anchor));
+    until = Math.min(until, account.syncedAt ?? -Infinity);
     if (account.coveredFrom != null) from = Math.max(from, account.coveredFrom);
   }
   return { until, from, stale };

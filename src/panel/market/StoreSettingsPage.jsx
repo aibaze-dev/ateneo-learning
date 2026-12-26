@@ -13,7 +13,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
 import { MarketLabel } from '../PanelContext.jsx';
-import MarketCampaigns from '../analytics/MarketCampaigns.jsx';
+import MarketCampaigns from './MarketCampaigns.jsx';
 
 // A store's own settings: its address, whether it sells and which Meta campaigns are its own.
 // Its language is the market it was opened for; the name, the products and the pixel belong to
@@ -90,6 +90,6 @@ export default function StoreSettingsPage() {
       <Button type="button" variant="ghost" className="text-destructive" disabled={busy} onClick={removeStore}>Eliminar mercado</Button>
     </div>
   </form>
-    <MarketCampaigns store={store} status={adStatus} expanded />
+    <MarketCampaigns store={store} status={adStatus} />
   </div>;
 }

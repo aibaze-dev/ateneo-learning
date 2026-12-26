@@ -35,6 +35,18 @@ export const productType = v.union(v.literal('e-book'), v.literal('app'));
 // A support conversation: waiting for the store, or resolved.
 export const requestStatus = v.union(v.literal('open'), v.literal('closed'));
 
+// How one pass of the Meta spend import went (convex/ad_spend.ts).
+export const adRun = {
+  kind: v.union(v.literal('recent'), v.literal('daily')),
+  at: v.number(),
+  manual: v.boolean(),
+  synced: v.number(),
+  accounts: v.number(),
+  requests: v.number(),
+  usage: v.number(),
+  errors: v.array(v.string()),
+};
+
 // Campaign parameters of the ad link (UTM and Meta IDs). Always stored through cleanAttribution.
 export const attribution = v.object(Object.fromEntries(ATTRIBUTION_FIELDS.map(field => [field, v.optional(v.string())])));
 
@@ -274,6 +286,10 @@ export default defineSchema({
     failures: v.number(),
     retryAt: v.number(),
   }).index('by_label', ['label']),
+  // How the last pass of each kind went: the one of every half hour, or asked for by hand
+  // (`recent`), and the daily one over the days Meta may still correct (`daily`). One row per
+  // kind, replaced by the next pass: it is the current state, not a history.
+  adRuns: defineTable(adRun).index('by_kind', ['kind']),
   // One row per ad account each configured token sees. `visible`: the token still sees it.
   // `closedAt`: given up by hand after it stopped being visible; from then on it counts as
   // covered with no spend. `backfill`: the earliest account day imported so far, while the

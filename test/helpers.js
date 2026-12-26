@@ -114,7 +114,9 @@ export function mockMetaAds({ accounts = [], rows = [], pageSize = 500 } = {}) {
     const target = new URL(String(url));
     const path = target.pathname.replace(/^\/v[\d.]+\//, '');
     const insights = /^act_(\d+)\/insights$/.exec(path);
-    if (target.hostname !== 'graph.facebook.com' || (path !== 'me/adaccounts' && !insights)) return previousFetch(url, init);
+    if (target.hostname !== 'graph.facebook.com') return previousFetch(url, init);
+    // No request of a test ever reaches Meta: one this mock does not know fails here.
+    if (path !== 'me/adaccounts' && !insights) throw new Error(`Meta request not mocked: ${path}`);
     const params = Object.fromEntries(target.searchParams);
     state.requests.push({ path, params, at: Date.now() });
     const headers = state.usage ? { 'x-business-use-case-usage': JSON.stringify({ 123: [{ type: 'ads_insights', call_count: state.usage, total_cputime: 1, total_time: 2, estimated_time_to_regain_access: 0 }] }) } : {};
