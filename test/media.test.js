@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
-import { backend, signedIn } from './helpers';
+import { backend, signedIn, storedFile as stored } from './helpers';
 import { MEDIA, mediaError, mediaSizeError } from '../shared/media.js';
 import { videoSource } from '../shared/post-purchase.js';
 
@@ -8,15 +8,6 @@ const ADMIN = 'uploads@example.com';
 beforeEach(() => vi.stubEnv('ADMIN_EMAILS', ADMIN));
 afterEach(() => vi.unstubAllEnvs());
 
-// convex-test omits contentType when storing a Blob; supply the metadata that
-// Convex records from the upload's Content-Type header.
-async function stored(t, contentType, size = 16) {
-  return t.run(async ctx => {
-    const id = await ctx.storage.store(new Blob(['test upload'], { type: contentType }));
-    await ctx.db.patch(id, { contentType, size });
-    return id;
-  });
-}
 
 describe('Convex file uploads', () => {
   it('restricts upload URLs and finalization to administrators', async () => {

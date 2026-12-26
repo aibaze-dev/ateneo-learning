@@ -239,6 +239,20 @@ export function claudeReply(text, { stopReason = 'end_turn' } = {}) {
 // The account most tests sign in with to use the panel; each test names it in ADMIN_EMAILS.
 export const ADMIN = 'owner@example.com';
 
+// A file as an upload leaves it in storage. convex-test omits the contentType when storing a Blob,
+// so this supplies the metadata Convex records from the upload's Content-Type header. Each file
+// has its own content: the address convex-test gives a file comes from it.
+let storedCounter = 0;
+export async function storedFile(t, contentType, size = 16) {
+  return t.run(async ctx => {
+    const id = await ctx.storage.store(new Blob([`test upload ${++storedCounter}`], { type: contentType }));
+    await ctx.db.patch(id, { contentType, size });
+    return id;
+  });
+}
+// Whether storage still has the file.
+export const fileExists = (t, storageId) => t.run(async ctx => Boolean(await ctx.db.system.get(storageId)));
+
 // Every row of a table.
 export const rows = (t, table) => t.run(ctx => ctx.db.query(table).collect());
 

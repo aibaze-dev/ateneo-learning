@@ -1,4 +1,5 @@
 import { httpRouter } from 'convex/server';
+import { ConvexError } from 'convex/values';
 import Stripe from 'stripe';
 import { registerStaticRoutes } from '@convex-dev/static-hosting';
 import { components, internal } from './_generated/api';
@@ -11,6 +12,7 @@ import { MEDIA } from '../shared/media.js';
 import { UNSUBSCRIBE_API_PATH } from './lib/email_templates';
 import { CUSTOM_MAX_BYTES, CUSTOM_STORE_VIEW, CUSTOM_TOO_BIG, CUSTOM_UPLOAD_PATH, cleanCustomHtml, customPriceValues, customStorePage, validateCustomHtml } from '../shared/custom-landing.js';
 import { CHECKOUT_COLOR_ERROR, CHECKOUT_COLOR_PATH, cleanCheckoutColor } from '../shared/checkout-content.js';
+import { PRODUCT_IMPORT_PATH, PRODUCT_UPLOAD_URL_PATH, readImport } from '../shared/product-import.js';
 
 const http = httpRouter();
 authComponent.registerRoutes(http, createAuth, { cors: true });
@@ -95,6 +97,46 @@ http.route({
     const saved = await ctx.runMutation(internal.offer_checkout.uploadColor, { offerId, color });
     if (!saved) return json({ error: 'offer_not_found' }, 404);
     return json({ ok: true, status: 'draft', ...saved });
+  }),
+});
+
+// The first load of an offer's products, by the seller's agent (shared/product-import.js). Each
+// file goes straight to storage, like an upload of the panel: an HTTP action takes far less than
+// the 100 MB a PDF may weigh. This only hands out the address for one file.
+http.route({
+  path: PRODUCT_UPLOAD_URL_PATH,
+  method: 'POST',
+  handler: httpAction(async (ctx, request) => {
+    if (!uploadAllowed(request)) return json({ error: 'unauthorized' }, 401);
+    return json({ uploadUrl: await ctx.storage.generateUploadUrl() });
+  }),
+});
+
+// The sheet with every product, each with the ids of its cover and its PDF. Same token; the
+// store id is the last part of the path, and its market decides what the sheet does: the original
+// one creates the products, any other adds its language to them. Unlike the landing and the
+// color, there is no draft: all of it is saved or none (products.importMarket).
+http.route({
+  pathPrefix: PRODUCT_IMPORT_PATH,
+  method: 'POST',
+  handler: httpAction(async (ctx, request) => {
+    if (!uploadAllowed(request)) return json({ error: 'unauthorized' }, 401);
+    const storeId = lastSegment(request, PRODUCT_IMPORT_PATH);
+    if (!storeId) return json({ error: 'store_not_found' }, 404);
+    let body: unknown = null;
+    try { body = await request.json(); } catch { /* not JSON: refused below */ }
+    const sheet = readImport(body);
+    if (sheet.errors) return json({ error: 'invalid_import', errors: sheet.errors }, 422);
+    let result;
+    try { result = await ctx.runMutation(internal.products.importMarket, { storeId, products: sheet.products }); }
+    catch (error) {
+      // A rule of the offer refused the products (a market that is selling, for instance).
+      if (error instanceof ConvexError) return json({ error: 'invalid_import', errors: [String(error.data)] }, 422);
+      throw error;
+    }
+    if (result.error) return json({ error: result.error }, 404);
+    if (result.errors) return json({ error: 'invalid_import', errors: result.errors }, 422);
+    return json({ ok: true, ...result });
   }),
 });
 
@@ -223,7 +265,8 @@ http.route({
 });
 
 // The deployment's upload token as a bearer; without one configured, nothing is accepted.
-// The id an upload's address ends with: a store's (custom landing) or an offer's (checkout color).
+// The id an upload's address ends with: a store's (custom landing, product import) or an offer's
+// (checkout color).
 function lastSegment(request: Request, prefix: string) {
   const id = new URL(request.url).pathname.slice(prefix.length);
   return id && !id.includes('/') ? id : null;
