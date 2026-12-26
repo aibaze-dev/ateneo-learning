@@ -13,6 +13,14 @@ export const MEDIA = {
   file: { types: ['application/pdf', 'application/epub+zip', 'application/zip', 'application/x-zip-compressed'], maxBytes: 100 * 1024 * 1024, formats: 'PDF, EPUB o ZIP', maxMB: 100 },
 };
 
+// How a photo is made lighter before it reaches storage, which serves the file exactly as
+// uploaded: the panel does it in the browser (src/panel/media/compress-image.js) and the agent
+// that imports products follows the same recipe (shared/product-import.js). Only these types are
+// re-encoded: a GIF may be animated, and WebP and AVIF files are already compact.
+export const IMAGE_MAX_SIDE = 1600;
+export const IMAGE_QUALITY = 0.82;
+export const COMPRESSIBLE_IMAGE_TYPES = ['image/jpeg', 'image/png'];
+
 export const isVideoKind = kind => kind === 'video';
 
 const megabytes = bytes => (bytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, '');

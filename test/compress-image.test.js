@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { IMAGE_MAX_SIDE, compressImage, fitWithin } from '../src/panel/media/compress-image.js';
+import { compressImage, fitWithin } from '../src/panel/media/compress-image.js';
+import { IMAGE_MAX_SIDE } from '../shared/media.js';
 
 afterEach(() => vi.unstubAllGlobals());
 

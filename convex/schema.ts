@@ -233,6 +233,9 @@ export default defineSchema({
     postPurchase: offerPostPurchase,
     downsell: v.optional(savedDownsell),
     tracking: v.object({ metaPixelIds: v.array(v.string()) }),
+    // The folder of this offer in the seller's own project, where the agent that imports its
+    // products reads them from (shared/product-import.js). Only the prompt uses it.
+    importFolder: v.optional(v.string()),
     // The checkout of the offer: what is being edited and what buyers see, in the offer's language.
     purchaseDraft: v.optional(checkoutContent),
     purchasePublished: v.optional(checkoutContent),
@@ -535,6 +538,11 @@ export default defineSchema({
     .index('by_store_session', ['storeId', 'sessionId'])
     .index('by_store_seen', ['storeId', 'seenAt'])
     .index('by_seen', ['seenAt']),
+
+  // Files uploaded from the panel or by the product import, by the address products save.
+  // Storage deletes by id only: this is how a file a product stops using is found again
+  // (lib/stored_files.ts). A file uploaded before this table existed has no row and stays.
+  storedFiles: defineTable({ url: v.string(), storageId: v.id('_storage') }).index('by_url', ['url']),
 
   customLandingHtml: defineTable({ offerId: v.id('offers'), landingId: v.id('landings'), html: v.string() }).index('by_offer', ['offerId']),
   quizPublications: defineTable({ offerId: v.id('offers'), landingId: v.id('landings'), content: v.any() }).index('by_offer', ['offerId']).index('by_landing', ['landingId']),

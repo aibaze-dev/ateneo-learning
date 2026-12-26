@@ -1,17 +1,15 @@
-// Photos are resized and re-encoded in the browser before they reach storage: a landing
-// shows them at a few hundred pixels, and storage serves the file exactly as uploaded.
-export const IMAGE_MAX_SIDE = 1600;
-const QUALITY = 0.82;
+import { COMPRESSIBLE_IMAGE_TYPES, IMAGE_MAX_SIDE, IMAGE_QUALITY } from '../../../shared/media.js';
 
-// GIFs may be animated, and WebP/AVIF files are already compact; those go up untouched.
-const COMPRESSIBLE = ['image/jpeg', 'image/png'];
+// Photos are resized and re-encoded in the browser before they reach storage: a landing
+// shows them at a few hundred pixels, and storage serves the file exactly as uploaded. The
+// recipe (side, quality, which types) lives in shared/media.js.
 
 export function fitWithin(width, height, maxSide = IMAGE_MAX_SIDE) {
   const scale = Math.min(1, maxSide / Math.max(width, height));
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }
 
-const encode = (canvas, type) => new Promise(resolve => canvas.toBlob(resolve, type, QUALITY));
+const encode = (canvas, type) => new Promise(resolve => canvas.toBlob(resolve, type, IMAGE_QUALITY));
 
 function isOpaque(context, width, height) {
   const { data } = context.getImageData(0, 0, width, height);
@@ -21,7 +19,7 @@ function isOpaque(context, width, height) {
 
 // Returns a smaller copy of the file, or the same file when it cannot be improved.
 export async function compressImage(file) {
-  if (!COMPRESSIBLE.includes(file.type)) return file;
+  if (!COMPRESSIBLE_IMAGE_TYPES.includes(file.type)) return file;
   try {
     const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
     const { width, height } = fitWithin(bitmap.width, bitmap.height);

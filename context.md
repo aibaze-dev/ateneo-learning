@@ -26,6 +26,9 @@ Los compradores no tienen cuenta: se representan con los datos de su compra.
 - **Una sola tabla con un lugar por producto** (principal, bono, extra previo al pago, post-compra). No crear tablas separadas por lugar.
 - **Dos tipos**: `e-book` (entrega documentos o enlaces) y `app` (una web-app alojada afuera, que entrega un link y decide quién entra consultando si ese email compró la oferta).
 - **Portada, nombre y descripción por idioma.** El producto se carga una sola vez, pero cada mercado muestra los de su idioma. Los textos se traducen solos; la portada la sube el vendedor y, si falta, se usa la del idioma original.
+- **Los productos se pueden cargar con un prompt.** El agente que tiene los archivos de la oferta sube cada PDF con su imagen (el mockup). En el idioma original crea todos los productos; en otro idioma les agrega su archivo, su imagen y sus textos a los que ya existen, sin crear ninguno. Tiene que dar lo mismo que cargarlos a mano: misma subida, mismos límites, mismo guardado y la misma receta para alivianar las imágenes. Sin precios y sin enlaces. Nunca duplica ni pisa lo que ya está. Motivo: cargar una oferta producto por producto, y otra vez por cada idioma, es lento.
+- **Un solo botón para importar.** El vendedor elige el idioma y la carpeta de la oferta en el proyecto del agente, que la oferta recuerda; el idioma decide si es la primera carga o un idioma nuevo. Motivo: con dos botones se podía elegir el equivocado.
+- **La importación no tiene borrador.** Los productos se crean directo y se corrigen en su ficha. A cambio, el archivo que un producto deja de usar se borra del storage al guardar, salvo que alguien más pueda necesitarlo (otro producto, una landing, una oferta con órdenes).
 - **Los precios son del mercado, no del producto.** La misma oferta puede costar distinto en cada mercado, y cambiar un precio no duplica el producto. Un bono no se cobra: solo tiene un valor informativo.
 
 ### Checkout

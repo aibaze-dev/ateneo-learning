@@ -14,6 +14,7 @@ import { videoSource } from '../shared/post-purchase.js';
 import { MAX_PIXELS } from '../shared/pixels.js';
 import { checkoutPending } from '../shared/checkout-content.js';
 import { customPending } from '../shared/custom-landing.js';
+import { importFolderError } from '../shared/product-import.js';
 
 // Optional VSL of the downsell page: only known players or a stored/direct video file.
 function cleanVideoUrl(value: string | undefined) {
@@ -158,6 +159,7 @@ export const update = mutation({
     tracking: v.optional(v.object({ metaPixelIds: v.array(v.string()) })),
     postPurchase: v.optional(offerPostPurchase),
     downsell: v.optional(savedDownsell),
+    importFolder: v.optional(v.string()),
   },
   handler: async (ctx, { id, ...args }) => {
     await requireAdmin(ctx);
@@ -181,6 +183,11 @@ export const update = mutation({
       };
     }
     if (args.downsell !== undefined) patch.downsell = cleanDownsell(args.downsell);
+    if (args.importFolder !== undefined) {
+      const invalid = importFolderError(args.importFolder);
+      if (invalid) fail(invalid);
+      patch.importFolder = args.importFolder.trim();
+    }
     // Showing the post-purchase offer makes every store with a price for it sell that product.
     const stillSelling = await keepSelling(ctx, id);
     await ctx.db.patch(id, patch);

@@ -3,9 +3,11 @@ import { mutation, query } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { fail } from './lib/validation';
 import { mediaError } from '../shared/media.js';
+import { rememberFile } from './lib/stored_files';
 
 // Stored files are referenced by URL, and the video library lets several stores point to the same
-// file. Never delete a stored file that is already in use: another store may still show it.
+// file. Never delete a stored file that is already in use: another store may still show it. The
+// only place that deletes one is lib/stored_files.ts, for an upload a product stopped using.
 export const uploadUrl = mutation({ args: {}, handler: async ctx => {
   await requireAdmin(ctx);
   return ctx.storage.generateUploadUrl();
@@ -25,6 +27,7 @@ export const finalize = mutation({
     }
     const url = await ctx.storage.getUrl(storageId);
     if (!url) fail('No se pudo obtener el archivo subido.');
+    await rememberFile(ctx, storageId, url);
     return { url };
   },
 });
