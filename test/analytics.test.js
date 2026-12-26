@@ -112,7 +112,7 @@ describe('rolling store activity', () => {
     expect(recent.hours.map(h => h.views)).toEqual([0, 0, 251, 0]);
     expect(recent.hours.map(h => h.purchases)).toEqual([0, 0, 0, 1]);
     // Without imported campaigns the spend is pending, never zero.
-    expect(recent.ads.profit).toMatchObject({ pending: 'none', spend: null, from: top - 3 * hour, until: top });
+    expect(recent.ads.profit).toMatchObject({ pending: 'none', spend: null, from: top - 3 * hour });
     expect(recent.total).toMatchObject({ views: 251, purchases: 1, revenue: { USD: 1900 } });
     const day = dateKey(end - 60_000, business.timeZone);
     const today = await admin.action(api.analytics.rollingActivity, { storeId, day });

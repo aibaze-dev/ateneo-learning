@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DIRECT_CHECKOUT_ID, OFFER_SECTIONS, STORE_SECTIONS, directCheckoutPath, globalAnalyticsPath, globalPath, globalRecoveryPath, languagesPath, marketEntryPath, marketSearch,
+  DIRECT_CHECKOUT_ID, OFFER_SECTIONS, STORE_SECTIONS, directCheckoutPath, globalAnalyticsPath, globalMetaAdsPath, globalPath, globalRecoveryPath, languagesPath, marketEntryPath, marketSearch,
   newOfferPath, newProductPath, offerCheckoutPath, offerLanguagesPath, offerPath, offerSectionPath, offersPath, panelPath, panelRoute,
   productPath, productsPath, storePath, storeSectionPath, storeSwitchPath, storesPath,
 } from '../src/lib/panel-routes.js';
@@ -23,8 +23,8 @@ describe('switching store context', () => {
 // The addresses are bookmarked and linked from emails: a helper may be renamed, its URL may not.
 describe('the addresses of the panel', () => {
   it('keeps the global screens', () => {
-    expect([panelPath, globalPath, globalAnalyticsPath, globalRecoveryPath, languagesPath, offersPath, newOfferPath, storesPath])
-      .toEqual(['/panel', '/panel/global', '/panel/global/analiticas', '/panel/global/recuperacion', '/panel/idiomas', '/panel/ofertas', '/panel/ofertas/nueva', '/panel/tiendas']);
+    expect([panelPath, globalPath, globalAnalyticsPath, globalMetaAdsPath, globalRecoveryPath, languagesPath, offersPath, newOfferPath, storesPath])
+      .toEqual(['/panel', '/panel/global', '/panel/global/analiticas', '/panel/global/meta-ads', '/panel/global/recuperacion', '/panel/idiomas', '/panel/ofertas', '/panel/ofertas/nueva', '/panel/tiendas']);
   });
 
   it('keeps the sections of an offer and of a market', () => {

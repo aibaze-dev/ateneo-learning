@@ -7,6 +7,7 @@ export const panelPath = '/panel';
 export const globalPath = `${panelPath}/global`;
 export const globalAnalyticsPath = `${globalPath}/analiticas`;
 export const globalRecoveryPath = `${globalPath}/recuperacion`;
+export const globalMetaAdsPath = `${globalPath}/meta-ads`;
 export const languagesPath = `${panelPath}/idiomas`;
 export const offersPath = `${panelPath}/ofertas`;
 export const newOfferPath = `${offersPath}/nueva`;

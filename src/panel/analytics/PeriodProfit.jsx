@@ -2,9 +2,9 @@ import { CircleAlert, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { ErrorAlert } from '@/components/Field.jsx';
-import { accountNotices, measuredSpan, pendingSpend, periodBalance } from '@/lib/ad-spend.js';
-import { formatDate } from '@/lib/format.js';
-import { globalAnalyticsPath } from '@/lib/panel-routes.js';
+import { accountNotices, pendingSpend, periodBalance } from '@/lib/ad-spend.js';
+import { formatClock, formatDate } from '@/lib/format.js';
+import { globalMetaAdsPath } from '@/lib/panel-routes.js';
 import BalanceSummary from './BalanceSummary.jsx';
 
 export function AdNotice({ children }) {
@@ -16,7 +16,9 @@ export function AdNotice({ children }) {
 // The balance of the selected period, with the spend imported from Meta: the same cards as the
 // historical balance of the market. `ads` comes with the report (analytics.ts adsResult),
 // `accounts` from ad_spend:status and `sync` is { run, busy, error } of the on-demand import.
-export default function PeriodProfit({ ads, hourly, accounts, sync }) {
+// `hourly`: the period is read by the hour. `rolling`: it is the last hours up to now, which
+// open at a clock hour, so the header says which one.
+export default function PeriodProfit({ ads, hourly, rolling, accounts, sync }) {
   const { profit } = ads;
   const pending = pendingSpend(profit);
   return <section aria-labelledby="period-profit" className="space-y-3">
@@ -24,7 +26,7 @@ export default function PeriodProfit({ ads, hourly, accounts, sync }) {
       <div className="min-w-0">
         <h2 id="period-profit" className="text-xl font-semibold tracking-tight">Rentabilidad del período</h2>
         <p className="mt-1 text-xs leading-5 text-muted-foreground">
-          {measuredSpan(profit, hourly)} · USD{ads.syncedAt ? ` · Gasto de Meta importado ${formatDate(ads.syncedAt)}` : ''}
+          {rolling && `Desde las ${formatClock(profit.from)} · `}USD{ads.syncedAt ? ` · Gasto de Meta importado ${formatDate(ads.syncedAt)}` : ''}
         </p>
       </div>
       {sync && <Button variant="outline" disabled={sync.busy} onClick={sync.run}><RefreshCw aria-hidden="true" />{sync.busy ? 'Sincronizando…' : 'Sincronizar ahora'}</Button>}
@@ -32,8 +34,8 @@ export default function PeriodProfit({ ads, hourly, accounts, sync }) {
     <ErrorAlert>{sync?.error}</ErrorAlert>
     <BalanceSummary row={periodBalance(profit)} market pending={pending} />
     {accountNotices(accounts, { market: true }).map(notice => <AdNotice key={notice.accountId}>
-      {notice.text}{notice.action && <> <Link className="font-medium underline underline-offset-4" to={globalAnalyticsPath}>Resolver en Analíticas generales</Link></>}
+      {notice.text}{notice.action && <> <Link className="font-medium underline underline-offset-4" to={globalMetaAdsPath}>Resolver en Meta Ads</Link></>}
     </AdNotice>)}
-    <p className="text-xs leading-5 text-muted-foreground">Los ingresos y el gasto se miden sobre el mismo tramo, que termina en la última hora con el gasto de Meta confirmado.{hourly && ' En ventanas cortas es orientativo: una venta puede venir de un anuncio pagado antes.'}</p>
+    <p className="text-xs leading-5 text-muted-foreground">Las ventas están al momento y el gasto es el de la última importación de Meta: si el período llega hasta ahora, lo gastado después todavía no figura.{hourly && ' En ventanas cortas es orientativo: una venta puede venir de un anuncio pagado antes.'}</p>
   </section>;
 }

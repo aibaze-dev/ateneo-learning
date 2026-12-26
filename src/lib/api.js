@@ -21,7 +21,7 @@ export const api = {
   landings: { list: ref('landings:list'), getForStore: ref('landings:getForStore'), unpublish: ref('landings:unpublish') },
   offerCheckout: { get: ref('offer_checkout:get'), saveDraft: ref('offer_checkout:saveDraft'), publish: ref('offer_checkout:publish'), preview: ref('offer_checkout:preview'), previewEmail: ref('offer_checkout:previewEmail') },
   adTotals: { list: ref('ad_totals:list'), save: ref('ad_totals:save'), saveOfferSpend: ref('ad_totals:saveOfferSpend') },
-  adSpend: { status: ref('ad_spend:status'), refresh: ref('ad_spend:refresh'), assign: ref('ad_spend:assign'), exclude: ref('ad_spend:exclude'), closeAccount: ref('ad_spend:closeAccount') },
+  adSpend: { status: ref('ad_spend:status'), health: ref('ad_spend:health'), refresh: ref('ad_spend:refresh'), assign: ref('ad_spend:assign'), exclude: ref('ad_spend:exclude'), closeAccount: ref('ad_spend:closeAccount') },
   disputes: { notices: ref('disputes:notices'), read: ref('disputes:read'), resume: ref('disputes:resume') },
   orders: { list: ref('orders:list'), recentSales: ref('orders:recentSales') },
   recovery: { page: ref('recovery_report:page'), detail: ref('recovery_report:detail'), errorsByStore: ref('recovery:errorsByStore') },

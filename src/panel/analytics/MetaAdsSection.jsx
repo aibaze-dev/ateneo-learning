@@ -103,8 +103,8 @@ export function useMetaAds(store, history, enabled) {
     const { values, invalid } = parseAdDraft(draft);
     const spend = draft.spend === null ? saved?.spend : values.spend;
     const typed = history.data && { ...adBalance(activity ?? {}, spend, history.data.fx), clicks: values.clicks, impressions: values.impressions };
-    // The market's imported balance measures income and spend up to the same covered hour. A
-    // campaign has its own spend, set against all its sales, old links and new.
+    // The market's imported balance comes measured with the report. A campaign has its own
+    // spend, set against all its sales, old links and new.
     const campaign = scope ? importedOf(scope) : null;
     const profit = imported?.profit;
     const trusted = profit && !profit.pending;
@@ -115,8 +115,8 @@ export function useMetaAds(store, history, enabled) {
     const balance = fromMeta || typed;
     return {
       saved, draft, invalid, activity, balance, changed: Boolean(entry),
-      // What Meta says, with what had been typed for it. `until`: where its income and spend end.
-      imported: fromMeta && { until: profit.until, spend: fromMeta.spend, clicks: fromMeta.clicks, impressions: fromMeta.impressions, typed: typed?.spend ?? null, pending: pendingSpend(profit) },
+      // What Meta says, with what had been typed for it.
+      imported: fromMeta && { spend: fromMeta.spend, clicks: fromMeta.clicks, impressions: fromMeta.impressions, typed: typed?.spend ?? null, pending: pendingSpend(profit) },
       metrics: funnelMetrics(activity, { balance, clicks: balance?.clicks, impressions: balance?.impressions }),
       edit: draft => edit(scope, draft),
     };
@@ -217,7 +217,7 @@ export function MarketAdSummary({ ads, history, store }) {
         </div>
       </details>}
       {/* The detail reads the same stretch the balance measures, or it would not add up. */}
-      {ready && store && <BalanceDetails key={history.data.asOf} offerId={store.offerId} asOf={imported?.until ?? history.data.asOf}
+      {ready && store && <BalanceDetails key={history.data.asOf} offerId={store.offerId} asOf={history.data.asOf}
         row={{ ...balance, storeId: store._id }} rateDate={history.data.fx?.date} />}
     </div>
   </section>;

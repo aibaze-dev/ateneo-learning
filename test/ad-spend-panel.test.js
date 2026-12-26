@@ -4,11 +4,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { getFunctionName } from 'convex/server';
 import PeriodProfit from '../src/panel/analytics/PeriodProfit.jsx';
-import AdImport from '../src/panel/analytics/AdImport.jsx';
+import MetaAdsPage from '../src/panel/global/MetaAdsPage.jsx';
 import MetaAdsSection, { MarketAdSummary, useMetaAds } from '../src/panel/analytics/MetaAdsSection.jsx';
-import MarketCampaigns from '../src/panel/analytics/MarketCampaigns.jsx';
-import { accountNotices, campaignChoices, marketCampaigns, pendingSpend, periodBalance, restNotice } from '../src/lib/ad-spend.js';
-import { formatMoney } from '../src/lib/format.js';
+import MarketCampaigns from '../src/panel/market/MarketCampaigns.jsx';
+import { accountNotices, accountState, campaignChoices, campaignsByOffer, campaignsSummary, marketCampaigns, pendingSpend, periodBalance, restNotice, runSummary } from '../src/lib/ad-spend.js';
+import { formatDate, formatMoney } from '../src/lib/format.js';
 import { campaignIdKey } from '../shared/attribution.js';
 
 const queries = {};
@@ -20,9 +20,9 @@ vi.mock('convex/react', () => ({
 
 const money = value => formatMoney(value, 'USD').replace(/\s/, ' ');
 // A period of 20 main sales for USD 438.73 against USD 263 of ads and 456 clicks.
-const profit = { from: Date.UTC(2026, 11, 25, 3), until: Date.UTC(2026, 11, 25, 6), pending: null, staleAccount: null, staleSince: null, revenue: { USD: 43873 }, partialIncome: false, missingIncome: [], purchases: 20, spend: 26300, clicks: 456, impressions: 9000 };
+const profit = { from: Date.UTC(2026, 11, 25, 3), pending: null, staleAccount: null, staleSince: null, revenue: { USD: 43873 }, partialIncome: false, missingIncome: [], purchases: 20, spend: 26300, clicks: 456, impressions: 9000 };
 const ads = (extra = {}) => ({ syncedAt: Date.UTC(2026, 11, 25, 6, 40), profit, campaigns: [], ...extra });
-const section = (data, props = {}) => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(PeriodProfit, { ads: data, hourly: true, ...props })));
+const section = (data, props = {}) => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(PeriodProfit, { ads: data, hourly: true, rolling: true, ...props })));
 
 describe('profitability of a period in the panel', () => {
   it('shows the ten figures of the market balance for the period', () => {
@@ -39,7 +39,10 @@ describe('profitability of a period in the panel', () => {
       expect(card.split('</dd>')[1]).toContain(second);
     }
     expect(html).toContain('Rentabilidad del período');
-    expect(html).toContain('Medido de ');
+    // The last hours open at a clock hour, and the header says which. A day does not need it.
+    expect(html).toContain('Desde las 10:00 · USD');
+    expect(section(ads(), { rolling: false })).not.toContain('Desde las');
+    expect(html).toContain('lo gastado después todavía no figura');
     expect(html).toContain('Gasto de Meta importado');
   });
 
@@ -47,14 +50,12 @@ describe('profitability of a period in the panel', () => {
     const stale = { ...profit, pending: 'stale', staleAccount: 'Digital Books', staleSince: Date.UTC(2026, 11, 25, 4, 10) };
     expect(periodBalance(stale)).toMatchObject({ spend: 26300, partialSpend: true, profit: null, roas: null, cpa: null, margin: null, income: 43873, ticket: 2193.65 });
     const html = section(ads({ profit: stale }));
-    expect(html).toContain('Meta sin actualizar desde las');
-    expect(html).toContain('cuenta Digital Books');
+    expect(html).toContain(`Meta sin actualizar desde el ${formatDate(stale.staleSince)} (cuenta Digital Books)`);
     expect(html).toContain('Parcial');
     expect(html).not.toContain('1,67×');
     expect(pendingSpend({ ...profit, pending: 'none' })).toContain('todavía no tiene campañas de Meta asignadas');
     expect(periodBalance({ ...profit, pending: 'none', spend: null })).toMatchObject({ spend: null, clicks: null, profit: null });
     expect(pendingSpend({ ...profit, pending: 'backfill' })).toContain('carga inicial');
-    expect(pendingSpend({ ...profit, pending: 'hours' })).toContain('ninguna hora completa');
     expect(pendingSpend(profit)).toBeNull();
   });
 
@@ -80,8 +81,8 @@ describe('profitability of a period in the panel', () => {
       { ...base, accountId: 'failing', name: 'Con error', error: 'User request limit reached', errorAt: 1 },
       { ...base, accountId: 'aed', name: 'GoldenSpark', ignored: true, visible: false },
     ];
-    // Analíticas generales sees them all, even with no campaign in any market.
-    expect(accountNotices(accounts).map(notice => [notice.accountId, notice.action])).toEqual([['new', null], ['lost', 'close'], ['back', 'reopen'], ['failing', null]]);
+    // The Meta Ads page lists every account with its state: its notices are the ones that offer something.
+    expect(accountNotices(accounts).map(notice => [notice.accountId, notice.action])).toEqual([['lost', 'close'], ['back', 'reopen']]);
     expect(accountNotices(accounts, { market: true }).map(notice => notice.accountId)).toEqual(['new']);
     expect(accountNotices(accounts.map(account => ({ ...account, inMarket: true })), { market: true }).map(notice => notice.accountId)).toEqual(['new', 'lost', 'back', 'failing']);
   });
@@ -117,8 +118,6 @@ describe('typed and imported spend of a market', () => {
     expect(summary).not.toContain('Editar gasto');
     expect(html).toContain('Importado de Meta.');
     expect(ads.market.balance).toMatchObject({ spend: 12000, clicks: 60, profit: 43000 });
-    // The detail is asked for the same stretch the balance measured.
-    expect(ads.market.imported.until).toBe(profit.until);
     // One campaign: its old links by name, its new ones by ID and its namesake, with the total
     // typed for its name and its own imported spend against all those sales.
     expect([...ads.labels]).toEqual([[campaignIdKey('77'), 'Promo · 2 campañas']]);
@@ -140,41 +139,109 @@ describe('typed and imported spend of a market', () => {
   });
 });
 
-describe('the import seen from Analíticas generales', () => {
-  it('lists the campaigns without a market, each with the markets to choose from, and what each account needs', () => {
+describe('the Meta Ads page', () => {
+  const page = () => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(MetaAdsPage)));
+  const good = { at: Date.UTC(2026, 11, 25, 6, 30), manual: false, synced: 3, accounts: 3, requests: 7, usage: 0.3, errors: [] };
+  const failed = { at: Date.UTC(2026, 11, 25, 1, 15), manual: true, synced: 1, accounts: 3, requests: 1, usage: 0, errors: ['API access blocked.'] };
+
+  it('says how the last pass of each kind went, and where each ad account stands', () => {
+    expect(runSummary(good)).toMatchObject({ ok: true, result: 'Salió bien', errors: [] });
+    expect(runSummary(good).detail).toContain('Automática · 3 de 3 cuentas · 7 consultas a Meta · Cupo informado por Meta 0,3');
+    expect(runSummary(failed)).toMatchObject({ ok: false, result: 'Falló', errors: ['API access blocked.'] });
+    expect(runSummary(failed).detail).toContain('Manual · 1 de 3 cuentas · 1 consulta a Meta');
+    expect(runSummary(null)).toBeNull();
+    const base = { visible: true, closedAt: null, syncedAt: 1, error: null, backfilling: false };
+    expect([base, { ...base, backfilling: true }, { ...base, error: 'User request limit reached' }, { ...base, visible: false }, { ...base, visible: false, closedAt: 1 }, { ...base, syncedAt: null }]
+      .map(account => [accountState(account).text, accountState(account).problem])).toEqual([
+      ['Sin errores', false], ['Carga inicial en curso', false], ['Con error: User request limit reached', true],
+      ['Dejó de verse para el token', true], ['Dada de baja: no se importa', false], ['Todavía sin importar', false],
+    ]);
+  });
+
+  it('shows the state of the imports, the accounts and the campaigns to place, each with what can be done', () => {
     queries['stores:list'] = [{ _id: 's1', name: 'Oferta Uno', language: 'es' }, { _id: 's2', name: 'Oferta Dos', language: 'fr' }];
     queries['ad_spend:status'] = {
-      configured: true, autoSync: false,
+      configured: true, autoSync: true, restingUntil: null, runs: { recent: good, daily: null },
       accounts: [
         { accountId: '1', name: 'Digital Books', visible: true, closedAt: null, syncedAt: Date.UTC(2026, 11, 25, 6), ignored: false, backfilling: false },
         { accountId: '2', name: 'Sin campañas', visible: false, closedAt: null, syncedAt: null, ignored: false, backfilling: false, inMarket: false },
         { accountId: '3', name: 'GoldenSpark', visible: true, closedAt: null, ignored: true },
       ],
+      campaigns: [],
       unassigned: [
         { campaignId: '120262021973060059', name: 'FR-White-Split', storeId: null, spend: 21137, unidentified: false },
         { campaignId: 'unidentified-1', name: 'Gasto sin identificar · Digital Books', storeId: null, spend: 500, unidentified: true },
       ],
     };
-    const html = renderToStaticMarkup(createElement(AdImport));
-    for (const text of ['Gasto importado de Meta', '2 cuentas publicitarias', 'se sincroniza a pedido', 'Sincronizar ahora', 'FR-White-Split', 'ID 120262021973060059',
-      formatMoney(21137, 'USD'), 'Meta no lo atribuye a ninguna campaña de la lista', 'Oferta Uno · Español', 'Oferta Dos · Francés',
-      '«Sin campañas» dejó de verse', 'Esta cuenta ya no se usa']) expect(html).toContain(text);
+    const html = page();
+    for (const text of ['<h1', 'Meta Ads', 'Sincronizar ahora', 'Importaciones', 'Última sincronización', 'Salió bien', '7 consultas a Meta',
+      'Última sincronización diaria (28 días)', 'Todavía no corrió. Es una vez al día.', 'Cuentas publicitarias', 'Digital Books', 'Última importación buena', 'Sin errores',
+      'Dejó de verse para el token', '«Sin campañas» dejó de verse', 'Esta cuenta ya no se usa', 'Campañas sin mercado', 'FR-White-Split', 'ID 120262021973060059',
+      formatMoney(21137, 'USD'), 'Meta no lo atribuye a ninguna campaña de la lista', 'Oferta Uno · Español', 'Oferta Dos · Francés', 'aria-label="FR-White-Split no aplica"']) expect(html).toContain(text);
     expect(html).not.toContain('GoldenSpark');
     expect(html).not.toContain('ID unidentified-1');
     expect(html).not.toContain('Meta rechazó las últimas consultas');
-    // Each one can be said not to apply; the ones that do not are listed apart, to count them again.
-    expect(html).toContain('aria-label="FR-White-Split no aplica"');
     expect(html).not.toContain('Campañas que no aplican');
+    expect(html).not.toContain('Falló');
+    expect(html).not.toContain('Se vuelve a intentar');
+    // A pass that failed says what Meta answered, and a resting sync until when.
     const old = { campaignId: '99', name: 'Vieja', storeId: null, excluded: true, spend: 41595, unidentified: false };
-    queries['ad_spend:status'] = { ...queries['ad_spend:status'], campaigns: [old] };
-    const withOld = renderToStaticMarkup(createElement(AdImport));
-    for (const text of ['Campañas que no aplican (1)', 'Vieja', 'ID 99', formatMoney(41595, 'USD'), 'Volver a contar Vieja', 'tampoco en el total de Ateneo']) expect(withOld).toContain(text);
-    // While the scheduled sync leaves Meta alone, it says until when.
-    queries['ad_spend:status'] = { ...queries['ad_spend:status'], restingUntil: Date.UTC(2026, 11, 25, 9, 30) };
-    expect(renderToStaticMarkup(createElement(AdImport))).toContain('Meta rechazó las últimas consultas. Para no insistir, la sincronización automática espera hasta las');
+    queries['ad_spend:status'] = { ...queries['ad_spend:status'], autoSync: false, campaigns: [old], unassigned: [], runs: { recent: failed, daily: good }, restingUntil: Date.UTC(2026, 11, 25, 9, 30) };
+    const later = page();
+    for (const text of ['Falló', 'Meta respondió: API access blocked.', `Meta rechazó las últimas consultas. Para no insistir, la sincronización automática espera hasta el ${formatDate(Date.UTC(2026, 11, 25, 9, 30))}.`,
+      'No hay campañas con gasto sin mercado.', 'Campañas que no aplican (1)', 'Vieja', 'ID 99', formatMoney(41595, 'USD'), 'Volver a contar Vieja', 'tampoco en el total de Ateneo']) expect(later).toContain(text);
+    expect(later).toContain('Volvé a intentar con «Sincronizar ahora».');
     expect(restNotice(null)).toBeNull();
-    queries['ad_spend:status'] = { configured: false, accounts: [], unassigned: [] };
-    expect(renderToStaticMarkup(createElement(AdImport))).toBe('');
+    // A daily pass that failed stays marked until the next one, and says so next to a good sync.
+    queries['ad_spend:status'] = { ...queries['ad_spend:status'], autoSync: true, runs: { recent: good, daily: failed }, restingUntil: null };
+    const mixed = page();
+    for (const text of ['Salió bien', 'Falló', 'Se vuelve a intentar sola en la próxima diaria. Hasta entonces queda marcada, aunque la sincronización común salga bien.']) expect(mixed).toContain(text);
+    expect(mixed).not.toContain('en la próxima sincronización.');
+  });
+
+  it('says what is missing while the import is not configured, and waits for the data', () => {
+    queries['ad_spend:status'] = { configured: false, accounts: [], campaigns: [], unassigned: [], runs: { recent: null, daily: null } };
+    const html = page();
+    expect(html).toContain('La importación de Meta no está configurada');
+    expect(html).toContain('META_ADS_TOKENS');
+    expect(html).not.toContain('Sincronizar ahora');
+    queries['ad_spend:status'] = undefined;
+    expect(page()).toContain('Cargando Meta Ads');
+  });
+});
+
+describe('where every campaign is', () => {
+  const stores = [
+    { _id: 's1', offerId: 'o1', name: 'Oferta Uno', language: 'es' }, { _id: 's2', offerId: 'o1', name: 'Oferta Uno', language: 'fr' },
+    { _id: 's3', offerId: 'o2', name: 'Oferta Dos', language: 'pt' }, { _id: 's4', offerId: 'o2', name: 'Oferta Dos', language: 'en' },
+  ];
+  const campaigns = [
+    { campaignId: '1', name: 'ES chica', storeId: 's1', spend: 100 }, { campaignId: '2', name: 'FR grande', storeId: 's2', spend: 900 },
+    { campaignId: '3', name: 'FR media', storeId: 's2', spend: 500 }, { campaignId: '4', name: 'PT enorme', storeId: 's3', spend: 5000 },
+    { campaignId: '5', name: 'Suelta', storeId: null, spend: 70 }, { campaignId: '6', name: 'Vieja', storeId: null, excluded: true, spend: 9000 },
+  ];
+
+  it('groups the campaigns that have a market by offer and by market, the ones that spent the most first', () => {
+    const offers = campaignsByOffer(campaigns, stores);
+    expect(offers.map(offer => [offer.name, offer.count, offer.spend])).toEqual([['Oferta Dos', 1, 5000], ['Oferta Uno', 3, 1500]]);
+    // A market without campaigns is not listed, and neither is a campaign without a market.
+    expect(offers[0].markets.map(market => market.store._id)).toEqual(['s3']);
+    expect(offers[1].markets.map(market => [market.store._id, market.spend, market.campaigns.map(campaign => campaign.campaignId)])).toEqual([['s2', 1400, ['2', '3']], ['s1', 100, ['1']]]);
+    expect(campaignsByOffer(campaigns, undefined)).toEqual([]);
+    expect(campaignsSummary(campaigns.slice(0, 2))).toBe(`2 campañas de Meta · ${formatMoney(1000, 'USD')} gastados`);
+  });
+
+  it('shows them in the Meta Ads page, with the way to change the campaigns of each market', () => {
+    queries['stores:list'] = stores;
+    queries['ad_spend:status'] = { configured: true, autoSync: true, restingUntil: null, runs: { recent: null, daily: null }, accounts: [], campaigns, unassigned: [campaigns[4]] };
+    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(MetaAdsPage)));
+    for (const text of ['Campañas por oferta y mercado', 'Oferta Dos', 'Oferta Uno', 'Francés', 'Portugués', 'FR grande', 'PT enorme', formatMoney(1400, 'USD'), formatMoney(1500, 'USD'), 'Cambiar sus campañas',
+      'href="/panel/tiendas/s2/configuracion"', `1 campaña de Meta · ${formatMoney(70, 'USD')} gastados`, 'Campañas que no aplican (1)']) expect(html).toContain(text);
+    // The offer that spent the most comes first. Both are also named above, in the choice of a market.
+    const placed = html.split('Campañas por oferta y mercado')[1];
+    expect(placed.indexOf('Oferta Dos')).toBeLessThan(placed.indexOf('Oferta Uno'));
+    queries['ad_spend:status'] = { ...queries['ad_spend:status'], campaigns: [campaigns[4]] };
+    expect(renderToStaticMarkup(createElement(MemoryRouter, null, createElement(MetaAdsPage)))).toContain('Todavía no hay campañas con mercado.');
   });
 });
 
@@ -189,27 +256,26 @@ describe('the campaigns of a market', () => {
   ];
   const ids = list => list.map(campaign => campaign.campaignId);
 
-  it('offers the ones the market does not have, the ones without a market first, and finds them by name or ID', () => {
-    expect(ids(campaignChoices(campaigns, 's1'))).toEqual(['103', '102', 'unidentified-1', '101']);
+  it('offers a market only the campaigns that have no market, and finds them by name or ID', () => {
+    // Neither the ones of a market, its own or another, nor the ones that do not apply.
+    expect(ids(campaignChoices(campaigns))).toEqual(['103', '102', 'unidentified-1']);
     // Accents and capitals do not matter, every word typed has to be there, and an ID works too.
-    expect(ids(campaignChoices(campaigns, 's1', '  espanol BROAD '))).toEqual(['103']);
-    expect(ids(campaignChoices(campaigns, 's1', 'white'))).toEqual(['102', '101']);
-    expect(ids(campaignChoices(campaigns, 's1', '102'))).toEqual(['102']);
-    expect(ids(campaignChoices(campaigns, 's1', 'retargeting'))).toEqual([]);
-    expect(ids(campaignChoices(campaigns, 's1', 'unidentified'))).toEqual([]);
-    // One the seller said does not apply is not offered to any market.
-    expect(ids(campaignChoices(campaigns, 's1', 'vieja'))).toEqual([]);
-    expect(marketCampaigns(campaigns, 's2')).toMatchObject({ spend: 21137, summary: `una campaña de Meta · ${formatMoney(21137, 'USD')} gastados` });
+    expect(ids(campaignChoices(campaigns, '  espanol BROAD '))).toEqual(['103']);
+    expect(ids(campaignChoices(campaigns, 'white'))).toEqual(['102']);
+    expect(ids(campaignChoices(campaigns, '102'))).toEqual(['102']);
+    expect(ids(campaignChoices(campaigns, 'retargeting'))).toEqual([]);
+    expect(ids(campaignChoices(campaigns, 'unidentified'))).toEqual([]);
+    expect(ids(campaignChoices(campaigns, 'vieja'))).toEqual([]);
+    expect(marketCampaigns(campaigns, 's2')).toMatchObject({ spend: 21137, summary: `1 campaña de Meta · ${formatMoney(21137, 'USD')} gastados` });
     expect(marketCampaigns(campaigns, 's3')).toMatchObject({ own: [], summary: 'Sin campañas de Meta' });
   });
 
   it('shows the campaigns of the market and what they add up to, with no word on the ones without a market', () => {
     const status = { configured: true, campaigns, unassigned: campaigns.filter(campaign => !campaign.storeId) };
     const html = renderToStaticMarkup(createElement(MarketCampaigns, { store: { _id: 's1', name: 'Oferta Uno' }, status }));
-    for (const text of ['Campañas de Meta de este mercado', `una campaña de Meta · ${formatMoney(400, 'USD')} gastados`, 'Agregar campañas', 'ES Retargeting', 'ID 104', 'Quitar ES Retargeting']) expect(html).toContain(text);
-    // The list starts closed in the analytics and open in the settings of the market.
-    expect(html).not.toContain('<details class="group" open');
-    expect(renderToStaticMarkup(createElement(MarketCampaigns, { store: { _id: 's1', name: 'Oferta Uno' }, status, expanded: true }))).toContain('<details class="group" open');
+    for (const text of ['Campañas de Meta de este mercado', `1 campaña de Meta · ${formatMoney(400, 'USD')} gastados`, 'Agregar campañas', 'ES Retargeting', 'ID 104', 'Quitar ES Retargeting']) expect(html).toContain(text);
+    // The list is in sight, not folded.
+    expect(html).not.toContain('<details');
     // A campaign without a market is no one's: the market says nothing about it.
     expect(html).not.toContain('Español · Broad');
     expect(html).not.toContain('sin mercado');

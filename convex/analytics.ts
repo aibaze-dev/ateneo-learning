@@ -129,7 +129,7 @@ async function readBalanceInputs(ctx: QueryCtx, { offerId, storeId }: BalanceArg
   // Every ad account spends on Ateneo alone, so what has no market yet still counts in its
   // total, except the campaigns the seller said do not apply.
   const loose = offerId === null ? (await campaignsOf(undefined)).filter(campaign => campaign.spend > 0 && !campaign.excluded) : [];
-  return { fx, stores: markets, unassigned: loose.length ? { campaigns: loose.length, ...sumFigures(loose) } : null };
+  return { fx, stores: markets, unassigned: loose.length ? sumFigures(loose) : null };
 }
 
 export const balanceInputs = internalQuery({
@@ -174,17 +174,17 @@ async function adRows<Row>(ctx: ActionCtx, name: 'ad_spend:hours' | 'ad_spend:da
 type SpendHour = Figures & { start: number };
 type SpendDay = Figures & { day: string };
 
-// The profitability of a period: income and spend over the same stretch, which ends at the last
-// clock hour the import covers, never at "now". `pending` says why the spend cannot be trusted:
-// the market has no imported campaign, an account went too long without a good sync, the first
-// import has not reached the start of the period, or no hour of it is complete yet.
-// `periodEnd` is where the period itself ends: a period that closed before the last covered
-// hour is complete whatever the accounts did afterwards. `whole` is the whole history, which
-// counts the spend of a campaign from its first day, so it waits for every first import.
-function adsResult(ads: AdInputs, cover: ReturnType<typeof spendCoverage>, window: { start: number; end: number; whole?: boolean }, periodEnd: number,
+// The profitability of a period: its sales up to the moment against the spend the last import
+// brought for it, so what was spent since that import is missing until the next one. `pending`
+// says why the spend cannot be trusted: the market has no imported campaign, an account went
+// too long without a good sync, or the first import has not reached the start of the period.
+// A period that closed before the last import is complete whatever the accounts did afterwards.
+// `whole` is the whole history, which counts the spend of a campaign from its first day, so it
+// waits for every first import.
+function adsResult(ads: AdInputs, cover: ReturnType<typeof spendCoverage>, window: { start: number; end: number; whole?: boolean },
   profit: ReturnType<typeof income> & { missingIncome?: string[] }, spent: Map<string, Figures>) {
-  const pending = !ads.campaigns.length ? 'none' as const : cover.stale && periodEnd > cover.until ? 'stale' as const
-    : cover.from > (window.whole ? -Infinity : window.start) ? 'backfill' as const : window.end <= window.start ? 'hours' as const : null;
+  const pending = !ads.campaigns.length ? 'none' as const : cover.stale && window.end > cover.until ? 'stale' as const
+    : cover.from > (window.whole ? -Infinity : window.start) ? 'backfill' as const : null;
   const view = ({ campaignId, name, cleanName }: AdCampaign) => ({ campaignId, ids: [campaignId], name, cleanName, ...(spent.get(campaignId) ?? noFigures()) });
   // Campaigns of the market with the same name are shown as one, under the lowest of their IDs.
   const joined = new Map<string, ReturnType<typeof view>>();
@@ -200,7 +200,7 @@ function adsResult(ads: AdInputs, cover: ReturnType<typeof spendCoverage>, windo
   return {
     syncedAt: synced.length ? Math.min(...synced) || null : null,
     profit: {
-      from: window.start, until: Math.max(window.start, window.end), pending,
+      from: window.start, pending,
       staleAccount: cover.stale?.name ?? null, staleSince: cover.stale?.syncedAt ?? null,
       revenue: profit.revenue, partialIncome: profit.partialIncome, missingIncome: profit.missingIncome ?? [], purchases: profit.purchases,
       spend: pending === 'none' ? null : total.spend, clicks: total.clicks, impressions: total.impressions,
@@ -249,7 +249,7 @@ export const offerBalance = action({
     const daily = Array.from(days, ([day, counts]) => ({ day, ...counts }));
     const { unassigned } = inputs;
     const loose = unassigned && { ...adBalance(income(), { amount: unassigned.spend, currency: business.currency }, inputs.fx), clicks: unassigned.clicks, impressions: unassigned.impressions };
-    const balance = { asOf: before, rateDate: inputs.fx?.date ?? null, daily, total: sumMarkets(loose ? [...markets, loose] : markets), unassigned };
+    const balance = { asOf: before, rateDate: inputs.fx?.date ?? null, daily, total: sumMarkets(loose ? [...markets, loose] : markets) };
     if (offerId) return { ...balance, markets, recent };
 
     // Use the original market rows at both levels, including their missing-data flags.
@@ -350,37 +350,26 @@ export const report = action({
     const report = createReport(from, to);
     const zone = business.timeZone;
     const ads = await ctx.runQuery(adInputsRef, { storeId });
-    const cover = spendCoverage(ads.accounts, before, startOfDate(dateKey(before, zone), zone));
-    const periodEnd = Math.min(before, startOfDate(shiftDate(to, 1), zone));
-    const window = { start: startOfDate(from, zone), end: Math.min(periodEnd, cover.until), whole: lifetime };
+    const cover = spendCoverage(ads.accounts, before);
+    const window = { start: startOfDate(from, zone), end: Math.min(before, startOfDate(shiftDate(to, 1), zone)), whole: lifetime };
     const profit = income();
     for await (const page of purchasePages(ctx, { ...args, before })) {
       report.addPurchases(page);
       for (const row of page) {
-        if (row.paidAt >= window.end) continue;
         addRevenue(profit, row);
         if (!row.postPurchase) profit.purchases++;
       }
     }
     // Reserve attribution slots for paid orders before the public links can fill them.
     for await (const page of viewPages(ctx, { ...args, before })) report.add(page);
-    // Whole business days come added up; the day the window ends in is read by the hour.
-    const open = window.end > window.start;
-    const cut = open ? dateKey(window.end, zone) : from;
-    const cutStart = Math.max(window.start, startOfDate(cut, zone));
     const spent = new Map<string, Figures>();
     for (const campaign of ads.campaigns) {
-      const total = noFigures();
       // A campaign may have spent before its market was opened: the whole history counts it.
       const days = await adRows<SpendDay>(ctx, 'ad_spend:days', { campaignId: campaign.campaignId, from: lifetime ? '' : from, to });
       report.addSpend(days, (row: SpendDay) => row.day);
-      for (const row of days) if (open && row.day < cut) addFigures(total, row);
-      if (open && window.end > cutStart) {
-        for (const row of await adRows<SpendHour>(ctx, 'ad_spend:hours', { campaignId: campaign.campaignId, from: cutStart, to: window.end })) addFigures(total, row);
-      }
-      spent.set(campaign.campaignId, total);
+      spent.set(campaign.campaignId, sumFigures(days));
     }
-    const result = { ...report.finish(), timeZone: business.timeZone, asOf: before, ads: adsResult(ads, cover, window, periodEnd, profit, spent) };
+    const result = { ...report.finish(), timeZone: business.timeZone, asOf: before, ads: adsResult(ads, cover, window, profit, spent) };
     if (!lifetime) return result;
     const inputs = await ctx.runQuery(inputsRef, {});
     return { ...result, fx: inputs.fx };
@@ -421,19 +410,14 @@ export const rollingActivity = action({
     const asOf = Date.now();
     const hour = HOUR_MS;
     const zone = business.timeZone;
-    // Clock hours, like the imported spend: the window opens at the hour that holds
-    // "`windowHours` ago" and its last interval is the hour in course.
+    // Clock hours, like the imported spend, which Meta gives by the hour: the window opens at
+    // the hour that holds "`windowHours` ago" and its last interval is the hour in course. The
+    // charts and the profitability are measured over that same window.
     const anchor = startOfDate(dateKey(asOf, zone), zone);
     const start = day ? startOfDate(day, zone) : floorHour(asOf - windowHours * hour, anchor);
     const end = day ? Math.min(asOf, startOfDate(shiftDate(day, 1), zone)) : asOf;
-    // Profitability is measured apart, over complete covered hours only: the whole day so far,
-    // or the last `windowHours` of them, which may start before the window of the charts.
     const ads = await ctx.runQuery(adInputsRef, { storeId });
-    const cover = spendCoverage(ads.accounts, asOf, anchor);
-    const covered = day ? Math.min(cover.until, startOfDate(shiftDate(day, 1), zone)) : cover.until;
-    const window = { start: day ? start : covered - windowHours * hour, end: covered };
-    const open = window.end > window.start;
-    const readFrom = open ? Math.min(start, window.start) : start;
+    const cover = spendCoverage(ads.accounts, asOf);
     const profit = income();
     const starts = Array.from({ length: Math.max(0, Math.ceil((end - start) / hour)) }, (_, i) => start + i * hour);
     const hourStart = (at: number) => start + Math.floor((at - start) / hour) * hour;
@@ -446,13 +430,11 @@ export const rollingActivity = action({
       if (!starts.length) break;
       let cursor: string | null = null;
       for (;;) {
-        const from = series === 'visits' ? start : readFrom;
-        const result: FunctionReturnType<typeof internal.analytics.readActivityTimes> = await ctx.runQuery(read, { storeId, start: from, end, series, paginationOpts: { cursor, numItems: 250 } });
+        const result: FunctionReturnType<typeof internal.analytics.readActivityTimes> = await ctx.runQuery(read, { storeId, start, end, series, paginationOpts: { cursor, numItems: 250 } });
         if (series === 'visits') report.add(result.page);
         else {
           report.addPurchases(result.page);
           for (const row of result.page as { at: number; usd: number | null; currency?: string; postPurchase: boolean }[]) {
-            if (!open || row.at < window.start || row.at >= window.end) continue;
             addRevenue(profit, row);
             if (!row.postPurchase) profit.purchases++;
           }
@@ -463,14 +445,12 @@ export const rollingActivity = action({
     }
     const spent = new Map<string, Figures>();
     for (const campaign of ads.campaigns) {
-      const total = noFigures();
-      const rows = starts.length ? await adRows<SpendHour>(ctx, 'ad_spend:hours', { campaignId: campaign.campaignId, from: readFrom, to: end }) : [];
+      const rows = starts.length ? await adRows<SpendHour>(ctx, 'ad_spend:hours', { campaignId: campaign.campaignId, from: start, to: end }) : [];
       report.addSpend(rows, (row: SpendHour) => hourStart(row.start));
-      for (const row of rows) if (open && row.start >= window.start && row.start < window.end) addFigures(total, row);
-      spent.set(campaign.campaignId, total);
+      spent.set(campaign.campaignId, sumFigures(rows));
     }
     const { total, buckets, sources, devices, systems, browsers } = report.finish();
     const hours = buckets.map(({ key, ...counts }) => ({ ...counts, start: key, end: Math.min(end, key + hour), visits: counts.views }));
-    return { asOf, hours, total, sources, devices, systems, browsers, day: day ?? null, ads: adsResult(ads, cover, window, end, profit, spent) };
+    return { asOf, hours, total, sources, devices, systems, browsers, day: day ?? null, ads: adsResult(ads, cover, { start, end }, profit, spent) };
   },
 });

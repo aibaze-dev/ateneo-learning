@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, BarChart3, Languages, LayoutGrid, Mail } from 'lucide-react';
-import { globalAnalyticsPath, globalRecoveryPath, languagesPath, offersPath } from '@/lib/panel-routes.js';
+import { ArrowRight, BarChart3, Languages, LayoutGrid, Mail, Megaphone } from 'lucide-react';
+import { globalAnalyticsPath, globalMetaAdsPath, globalRecoveryPath, languagesPath, offersPath } from '@/lib/panel-routes.js';
 
 export const globalResources = [
   { path: globalAnalyticsPath, label: 'Analíticas generales', icon: BarChart3, description: 'Consultá el balance en USD de todo Ateneo y compará la rentabilidad de tus ofertas y mercados.' },
+  { path: globalMetaAdsPath, label: 'Meta Ads', icon: Megaphone, description: 'Revisá si el gasto de Meta se está importando bien y a qué mercado va cada campaña.' },
   { path: globalRecoveryPath, label: 'Recuperación de ventas', icon: Mail, description: 'Revisá carritos y post-compras, envíos pendientes e ingresos recuperados en todo Ateneo o por oferta.' },
   { path: languagesPath, label: 'Idiomas', icon: Languages, description: 'Mirá en qué idiomas pueden vender tus mercados y qué hace falta para agregar otro.' },
   { path: offersPath, label: 'Ofertas', icon: LayoutGrid, description: 'Entrá a una oferta para gestionar sus productos y sus mercados, o creá una nueva.' },

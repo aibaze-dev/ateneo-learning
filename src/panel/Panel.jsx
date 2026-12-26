@@ -11,7 +11,7 @@ import { ArrowUpRight, BadgePercent, Bell, CircleAlert, LifeBuoy, BarChart3, Boo
 import brand from '@/config/brandData.json';
 import { api } from '@/lib/api.js';
 import { authClient } from '@/lib/auth-client.js';
-import { OFFER_SECTIONS, QUERY, STORE_SECTIONS, globalAnalyticsPath, globalPath, globalRecoveryPath, languagesPath, newOfferPath, newProductPath, offerPath, offerSectionPath, offersPath, panelRoute, productPath, recoveryErrorsPath, storePath, storeSectionPath, storesPath } from '@/lib/panel-routes.js';
+import { OFFER_SECTIONS, QUERY, STORE_SECTIONS, globalAnalyticsPath, globalMetaAdsPath, globalPath, globalRecoveryPath, languagesPath, newOfferPath, newProductPath, offerPath, offerSectionPath, offersPath, panelRoute, productPath, recoveryErrorsPath, storePath, storeSectionPath, storesPath } from '@/lib/panel-routes.js';
 import { findLanguage } from '../../shared/languages.js';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -41,6 +41,7 @@ import './panel.css';
 const StoreAnalyticsPage = lazyScreen(() => import('./analytics/StoreAnalyticsPage.jsx'));
 const SupportInboxPage = lazyScreen(() => import('./sales/SupportInboxPage.jsx'));
 const RecoveryPage = lazyScreen(() => import('./sales/RecoveryPage.jsx'));
+const MetaAdsPage = lazyScreen(() => import('./global/MetaAdsPage.jsx'));
 
 const OFFER_NAV = { id: 'offer', label: 'Oferta', items: [
   { path: '', label: 'Inicio y mercados', icon: LayoutDashboard },
@@ -214,6 +215,10 @@ export function WorkspaceLayout({ user, offers = [], offer = null, stores, selec
   // Open support messages, shown next to "Soporte" so a new one is not missed.
   const support = useQuery(api.contactRequests.counts, selected ? { storeId: selected._id } : 'skip');
   const markets = useQuery(api.offers.checklist, offer ? { id: offer._id } : 'skip');
+  // The import of Meta's spend failed or is resting: marked on its screen in the menu and,
+  // inside an offer, where that screen is out of sight, on the way back to the global space.
+  const adsFailing = useQuery(api.adSpend.health, {})?.failing;
+  const adsMark = adsFailing && <span role="img" aria-label="La importación de Meta necesita atención" className="ml-auto size-2.5 shrink-0 rounded-full bg-destructive" />;
   const byStore = new Map(markets?.map(row => [row.storeId, row]));
   const untranslated = markets?.reduce((sum, row) => sum + row.pendingTexts, 0) ?? 0;
   const badges = {
@@ -235,10 +240,10 @@ export function WorkspaceLayout({ user, offers = [], offer = null, stores, selec
         <div className="workspace-navigation">
           <nav aria-label="Espacio global" className="mb-4 border-b pb-4">
             <NavLink end to={globalPath} onClick={closeMenu} className="workspace-global-link">
-              <Globe className="size-5 shrink-0" aria-hidden="true" /><span>Recursos globales</span>
+              <Globe className="size-5 shrink-0" aria-hidden="true" /><span>Recursos globales</span>{offer && adsMark}
             </NavLink>
             {!offer && globalResources.map(({ path, label, icon: Icon }) => <NavLink key={path} to={path} end={path === offersPath && offers.length === 0} onClick={closeMenu} className={({ isActive }) => cn('workspace-nav-link', isActive && 'is-active')}>
-              <Icon className="size-[18px] shrink-0" aria-hidden="true" />{label}
+              <Icon className="size-[18px] shrink-0" aria-hidden="true" />{label}{path === globalMetaAdsPath && adsMark}
             </NavLink>)}
           </nav>
           <OfferSwitcher offers={offers} offer={offer} onNavigate={closeMenu} onCloseAutoFocus={event => {
@@ -305,6 +310,7 @@ function Workspace({ user }) {
         <Route index element={<Navigate to={defaultPath} replace />} />
         <Route path={panelRoute(globalAnalyticsPath)} element={<Suspense fallback={<PageSkeleton label="Cargando analíticas generales" />}><StoreAnalyticsPage globalView offers={offers} /></Suspense>} />
         <Route path={panelRoute(globalRecoveryPath)} element={<Suspense fallback={<PageSkeleton label="Cargando recuperación de ventas" />}><RecoveryPage offers={offers} stores={stores} /></Suspense>} />
+        <Route path={panelRoute(globalMetaAdsPath)} element={<Suspense fallback={<PageSkeleton label="Cargando Meta Ads" />}><MetaAdsPage /></Suspense>} />
         <Route path={panelRoute(globalPath)} element={<GlobalResourcesPage />} />
         <Route path={panelRoute(offersPath)} element={<OffersPage />} />
         <Route path={panelRoute(newOfferPath)} element={<OfferFormPage />} />

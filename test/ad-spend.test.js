@@ -173,6 +173,46 @@ describe('importing Meta ad spend', () => {
     expect((await admin.query(api.ad_spend.status, {})).restingUntil).toBeNull();
   });
 
+  it('keeps how the last pass of each kind went, and marks the import while one failed or it rests', async () => {
+    const { t, admin, ads, sync } = await setup({ accounts: [LA, BANGKOK, DIRHAMS], rows: [spent('c1', YESTERDAY, 19, 541)] });
+    vi.stubEnv('META_ADS_AUTO_SYNC', 'true');
+    const state = async () => ({ ...(await admin.query(api.ad_spend.status, {})).runs, ...(await admin.query(api.ad_spend.health, {})) });
+    expect(await state()).toEqual({ recent: null, daily: null, failing: false });
+    ads.usage = 12.34;
+    await sync();
+    // The list of accounts and two requests for each account in the base currency.
+    expect(await state()).toMatchObject({ recent: { at: NOW, manual: true, synced: 2, accounts: 2, requests: 5, usage: 12.3, errors: [] }, daily: null, failing: false });
+    // The daily pass is kept apart: twenty-eight days are four weeks of two requests per account.
+    vi.setSystemTime(NOW + HOUR);
+    await t.action(api.ad_spend.sync, { days: 28 });
+    expect(await state()).toMatchObject({ recent: { at: NOW }, daily: { at: NOW + HOUR, manual: false, synced: 2, accounts: 2, requests: 17, errors: [] } });
+    // A pass that fails replaces the one of its kind, with what Meta said and never the token.
+    ads.failList = true;
+    vi.setSystemTime(NOW + 2 * HOUR);
+    await t.action(api.ad_spend.sync, {});
+    expect(await state()).toMatchObject({ recent: { at: NOW + 2 * HOUR, manual: false, synced: 0, accounts: 2, requests: 1, errors: ['Invalid OAuth access token [token] (Meta 190)'] }, failing: true });
+    expect(JSON.stringify(await rows(t, 'adRuns'))).not.toContain(TOKEN);
+    expect(await rows(t, 'adRuns')).toHaveLength(2);
+    // Skipped while the portfolio rests, a scheduled pass asks nothing and changes nothing.
+    await t.action(api.ad_spend.sync, {});
+    vi.setSystemTime(NOW + 2 * HOUR + 10 * 60_000);
+    ads.requests.length = 0;
+    await t.action(api.ad_spend.sync, {});
+    expect(ads.requests).toHaveLength(0);
+    expect(await state()).toMatchObject({ recent: { at: NOW + 2 * HOUR, requests: 1 }, failing: true });
+    // A good pass by hand clears the mark.
+    ads.failList = false;
+    await sync();
+    expect(await state()).toMatchObject({ recent: { manual: true, synced: 2, errors: [] }, failing: false });
+    await expect(t.query(api.ad_spend.health, {})).rejects.toThrow();
+    // Without a token there is nothing to mark, whatever the last pass said.
+    ads.failList = true;
+    await sync();
+    expect((await admin.query(api.ad_spend.health, {})).failing).toBe(true);
+    vi.stubEnv('META_ADS_TOKENS', '');
+    expect(await admin.query(api.ad_spend.health, {})).toEqual({ failing: false });
+  });
+
   it('stops asking at half of the quota Meta reports, and rests', async () => {
     const { t, ads, sync } = await setup({ accounts: [LA, BANGKOK], rows: [spent('c1', YESTERDAY, 19, 541)] });
     ads.usage = 20;
@@ -319,15 +359,15 @@ describe('the market of a Meta campaign', () => {
   it('counts nowhere a campaign the seller said does not apply, until it is counted again', async () => {
     const { t, admin, storeId, sync, campaign, assign } = await setup({ rows: [promo, spent('old', YESTERDAY, 19, 900, { name: 'Vieja' })] });
     const exclude = (campaignId, excluded) => admin.mutation(api.ad_spend.exclude, { campaignId, excluded });
-    const loose = async () => (await admin.action(api.analytics.offerBalance, { offerId: null })).unassigned;
+    const spentByAteneo = async () => (await admin.action(api.analytics.offerBalance, { offerId: null })).total.spend;
     await sync();
     await assign('old', storeId);
-    expect(await loose()).toMatchObject({ campaigns: 1, spend: 541 });
+    expect(await spentByAteneo()).toBe(1441);
     // It leaves its market, the list of campaigns to place and the total of Ateneo.
     await exclude('old', true);
     await exclude('c1', true);
     expect(await campaign('old')).toMatchObject({ storeId: undefined, excluded: true });
-    expect(await loose()).toBeNull();
+    expect(await spentByAteneo()).toBeNull();
     let status = await admin.query(api.ad_spend.status, { storeId });
     expect(status.unassigned).toEqual([]);
     expect(status.campaigns.map(row => [row.campaignId, row.excluded, row.storeId])).toEqual([['c1', true, null], ['old', true, null]]);
@@ -341,7 +381,7 @@ describe('the market of a Meta campaign', () => {
     expect(await campaign('old')).toMatchObject({ storeId, excluded: undefined });
     status = await admin.query(api.ad_spend.status, { storeId });
     expect(status.unassigned.map(row => row.campaignId)).toEqual(['c1']);
-    expect(await loose()).toMatchObject({ campaigns: 1, spend: 541 });
+    expect(await spentByAteneo()).toBe(1441);
     await expect(exclude('nope', true)).rejects.toThrow(/ya no está en la importación/);
     await expect(t.mutation(api.ad_spend.exclude, { campaignId: 'c1', excluded: true })).rejects.toThrow();
   });
@@ -380,33 +420,36 @@ describe('profitability of a period', () => {
     return { ...context, sync, paid, window };
   }
 
-  it('measures income and spend over the same complete hours, and keeps showing the hour in course', async () => {
+  it('sets the sales up to the moment against the spend of the last import, from a clock hour', async () => {
     const { ads, sync, paid, window } = await market([7, 8, 9, 10, 11].map((hour, i) => hourly('c1', hour, (i + 1) * 100)));
-    for (const [at, usd] of [[utc(7, 59), 500], [utc(8), 1000], [utc(10, 59), 2000], [utc(11), 4000]]) await paid(at, usd);
+    for (const [at, usd] of [[utc(8, 59), 500], [utc(9), 1000], [utc(11, 59), 2000]]) await paid(at, usd);
     await sync();
-    // Synced at 12:00, the last hour to trust closed at 11:00: the last three run from 08:00.
+    // At 12:20 the last three hours open at 09:00, the clock hour that holds 09:20. A sale after
+    // the import of 12:00 counts at once; what Meta says of that hour waits for the next import.
+    ads.rows.push(hourly('c1', 12, 600));
+    await paid(utc(12, 10), 4000);
     vi.setSystemTime(utc(12, 20));
     let report = await window();
-    expect(report.ads.profit).toMatchObject({ from: utc(8), until: utc(11), pending: null, spend: 900, clicks: 15, revenue: { USD: 3000 }, purchases: 2 });
+    expect(report.ads.profit).toMatchObject({ from: utc(9), pending: null, spend: 1200, clicks: 15, revenue: { USD: 7000 }, purchases: 3 });
     expect(report.hours.map(hour => [hour.start, hour.adSpend])).toEqual([[utc(9), 300], [utc(10), 400], [utc(11), 500], [utc(12), 0]]);
-    expect(report.total).toMatchObject({ adSpend: 1200, revenue: { USD: 6000 }, purchases: 2 });
-    expect(report.ads.campaigns).toEqual([expect.objectContaining({ campaignId: 'c1', cleanName: 'Campaña c1', spend: 900 })]);
-    // A good sync half an hour after 12:00 closes that hour too.
+    // The profitability is the one of the window the charts show.
+    expect(report.total).toMatchObject({ adSpend: 1200, revenue: { USD: 7000 }, purchases: 3 });
+    expect(report.ads.campaigns).toEqual([expect.objectContaining({ campaignId: 'c1', cleanName: 'Campaña c1', spend: 1200 })]);
     vi.setSystemTime(utc(12, 35));
     await sync();
-    expect((await window()).ads.profit).toMatchObject({ from: utc(9), until: utc(12), spend: 1200, revenue: { USD: 6000 }, purchases: 2 });
-    // One failed sync only holds the cut back. Past two hours without a good one, it is pending.
+    expect((await window()).ads.profit).toMatchObject({ from: utc(9), spend: 1800, revenue: { USD: 7000 }, purchases: 3 });
+    // A failed sync leaves the spend as it was. Past two hours without a good one, it is pending.
     ads.failAccounts.add('222');
     vi.setSystemTime(utc(12, 50));
     await sync();
-    expect((await window()).ads.profit).toMatchObject({ until: utc(12), pending: null, spend: 1200 });
+    expect((await window()).ads.profit).toMatchObject({ pending: null, spend: 1800 });
     vi.setSystemTime(utc(14, 40));
     report = await window();
     expect(report.ads.profit).toMatchObject({ pending: 'stale', staleAccount: 'Ebooks', staleSince: utc(12, 35) });
     expect(report.ads.syncedAt).toBe(utc(12, 35));
   });
 
-  it('cuts today, and a range that includes today, at the last covered hour', async () => {
+  it('measures today, and a range that includes today, up to this moment', async () => {
     const day = TODAY;
     const yesterday = { ...spent('c1', YESTERDAY, 10, 5000), account: '222' };
     const { t, admin, storeId, ads, sync, paid } = await market([yesterday, hourly('c1', -6, 100), hourly('c1', 10, 300), hourly('c1', 11, 700)]);
@@ -416,10 +459,10 @@ describe('profitability of a period', () => {
     await sync();
     vi.setSystemTime(utc(12, 20));
     const today = await admin.action(api.analytics.rollingActivity, { storeId, day });
-    expect(today.ads.profit).toMatchObject({ from: utc(-7), until: utc(11), pending: null, spend: 400, revenue: { USD: 2000 }, purchases: 1 });
+    expect(today.ads.profit).toMatchObject({ from: utc(-7), pending: null, spend: 1100, revenue: { USD: 6000 }, purchases: 2 });
     expect(today.total).toMatchObject({ adSpend: 1100, revenue: { USD: 6000 } });
     const range = await admin.action(api.analytics.report, { storeId, from: YESTERDAY, to: day });
-    expect(range.ads.profit).toMatchObject({ until: utc(11), pending: null, spend: 5400, revenue: { USD: 11000 }, purchases: 2 });
+    expect(range.ads.profit).toMatchObject({ pending: null, spend: 6100, revenue: { USD: 15000 }, purchases: 3 });
     expect(range.days.map(row => [row.day, row.adSpend])).toEqual([[YESTERDAY, 5000], [day, 1100]]);
     // The whole history counts what the campaign spent before its market was opened, which no
     // day of the report can show.
@@ -430,16 +473,11 @@ describe('profitability of a period', () => {
     expect(walking.ads.profit).toMatchObject({ pending: 'backfill' });
     await sync();
     const whole = await admin.action(api.analytics.report, { storeId });
-    expect(whole.ads.profit).toMatchObject({ pending: null, spend: 7900, revenue: { USD: 11000 } });
+    expect(whole.ads.profit).toMatchObject({ pending: null, spend: 8600, revenue: { USD: 15000 } });
     expect(whole.total.adSpend).toBe(6100);
     // A closed day is measured whole.
     expect((await admin.action(api.analytics.report, { storeId, from: YESTERDAY, to: YESTERDAY })).ads.profit)
-      .toMatchObject({ until: utc(-7), pending: null, spend: 5000, revenue: { USD: 9000 } });
-    // Before the first hour of the day is covered there is nothing to measure yet.
-    vi.setSystemTime(utc(-7, 10));
-    await sync();
-    vi.setSystemTime(utc(-7, 20));
-    expect((await admin.action(api.analytics.rollingActivity, { storeId, day })).ads.profit).toMatchObject({ pending: 'hours', spend: 0 });
+      .toMatchObject({ pending: null, spend: 5000, revenue: { USD: 9000 } });
   });
 
   it('is pending without imported campaigns, while the first import has not reached the period, and never for an account of other markets', async () => {
@@ -511,12 +549,10 @@ describe('profitability of a period', () => {
     const balance = await admin.action(api.analytics.offerBalance, { offerId });
     expect(balance.markets[0]).toMatchObject({ spend: 300, clicks: 5, importedSpend: 300, profit: 4700 });
     expect(balance.markets[0].savedSpend).toEqual({ amount: 1000, currency: 'USD' });
-    expect(balance.unassigned).toBeNull();
     // A market without imported campaigns keeps what was typed for it: here, that it spent nothing.
     await admin.mutation(api.ad_totals.save, { storeId: other, campaign: '', spend: { amount: 0, currency: 'USD' }, impressions: null, clicks: null, expectedUpdatedAt: null });
     const all = await admin.action(api.analytics.offerBalance, { offerId: null });
     // A campaign without a market that spent nothing moves no balance: it is not counted or listed.
-    expect(all.unassigned).toEqual({ campaigns: 1, spend: 700, clicks: 5, impressions: 100 });
     expect((await admin.query(api.ad_spend.status, {})).unassigned.map(campaign => campaign.campaignId)).toEqual(['loose']);
     expect(all.total).toMatchObject({ income: 5000, spend: 1000, profit: 4000 });
   });
@@ -535,23 +571,20 @@ describe('clock hours and coverage of the spend', () => {
     expect(startOfHour('2026-11-01', 2, 'America/Los_Angeles')).toBe(Date.UTC(2026, 10, 1, 10));
   });
 
-  it('trusts an hour half an hour after it closed and tolerates two hours without a good sync', async () => {
-    const { coveredUntil, spendCoverage } = await import('../shared/analytics.js');
-    const anchor = Date.UTC(2026, 11, 24, 17);
+  it('takes the spend as of the last import and tolerates two hours without a good sync', async () => {
+    const { spendCoverage } = await import('../shared/analytics.js');
     const at = (hour, minute = 0) => Date.UTC(2026, 11, 25, hour, minute);
-    expect(coveredUntil(at(14, 20), anchor)).toBe(at(13));
-    expect(coveredUntil(at(14, 30), anchor)).toBe(at(14));
     const account = { syncedAt: at(14, 20), closedAt: null, coveredFrom: null };
-    // Never past the last complete hour, whatever the accounts say.
-    expect(spendCoverage([], at(14, 20), anchor)).toEqual({ until: at(14), from: -Infinity, stale: null });
-    expect(spendCoverage([account], at(14, 25), anchor)).toEqual({ until: at(13), from: -Infinity, stale: null });
+    expect(spendCoverage([], at(14, 20))).toEqual({ until: at(14, 20), from: -Infinity, stale: null });
+    expect(spendCoverage([account], at(14, 25))).toEqual({ until: at(14, 20), from: -Infinity, stale: null });
     // The slowest account decides, and the one walking back says from when.
     const slow = { syncedAt: at(13, 10), closedAt: null, coveredFrom: at(2) };
-    expect(spendCoverage([account, slow], at(14, 5), anchor)).toEqual({ until: at(12), from: at(2), stale: null });
-    expect(spendCoverage([account, slow], at(15, 9), anchor).stale).toBeNull();
-    expect(spendCoverage([account, slow], at(15, 11), anchor).stale).toBe(slow);
-    expect(spendCoverage([{ syncedAt: null, closedAt: null, coveredFrom: null }], at(14), anchor)).toMatchObject({ until: -Infinity });
+    expect(spendCoverage([account, slow], at(14, 25))).toEqual({ until: at(13, 10), from: at(2), stale: null });
+    expect(spendCoverage([account, slow], at(15, 9)).stale).toBeNull();
+    expect(spendCoverage([account, slow], at(15, 11)).stale).toBe(slow);
+    const never = { syncedAt: null, closedAt: null, coveredFrom: null };
+    expect(spendCoverage([never], at(14))).toEqual({ until: -Infinity, from: -Infinity, stale: never });
     // Given up by hand, an account holds nothing back.
-    expect(spendCoverage([account, { ...slow, syncedAt: at(1), closedAt: at(1) }], at(14, 25), anchor)).toEqual({ until: at(13), from: -Infinity, stale: null });
+    expect(spendCoverage([account, { ...slow, syncedAt: at(1), closedAt: at(1) }], at(14, 25))).toEqual({ until: at(14, 20), from: -Infinity, stale: null });
   });
 });
