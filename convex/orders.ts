@@ -109,6 +109,9 @@ export const list = query({
         // The emails of the post-purchase offer, on the first purchase that started them.
         postEmails: await postEmails(ctx, order),
         email: transaction?.email ? { status: transaction.email.status, error: transaction.email.error ?? '' } : null,
+        // The last time the delivery email was sent again by hand (redelivery.ts).
+        redelivery: transaction?.redelivery
+          ? { status: transaction.redelivery.status, error: transaction.redelivery.error ?? '', at: transaction.redelivery.updatedAt } : null,
       };
     }));
   },

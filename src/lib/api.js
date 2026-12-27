@@ -24,6 +24,7 @@ export const api = {
   adSpend: { status: ref('ad_spend:status'), health: ref('ad_spend:health'), refresh: ref('ad_spend:refresh'), assign: ref('ad_spend:assign'), setNoCampaigns: ref('ad_spend:setNoCampaigns'), exclude: ref('ad_spend:exclude'), closeAccount: ref('ad_spend:closeAccount') },
   disputes: { notices: ref('disputes:notices'), read: ref('disputes:read'), resume: ref('disputes:resume') },
   orders: { list: ref('orders:list'), recentSales: ref('orders:recentSales') },
+  redelivery: { request: ref('redelivery:request') },
   recovery: { page: ref('recovery_report:page'), detail: ref('recovery_report:detail'), errorsByStore: ref('recovery:errorsByStore') },
   storefront: {getLanguage: ref('storefront:getLanguage'), previewDelivery: ref('storefront:previewDelivery'), getCheckout:ref('storefront:getCheckout'), getHome: ref('storefront:getHome'), getDelivery: ref('storefront:getDelivery'), heartbeat: ref('storefront:heartbeat') },
   checkout: { start: ref('checkout:start'), resumeRedirect: ref('checkout:resumeRedirect'), updateExtras: ref('checkout:updateExtras'), startPostPurchase: ref('checkout:startPostPurchase'), sessionStatus: ref('checkout:sessionStatus'), saveBuyerDraft: ref('checkout:saveBuyerDraft'), setDeliveryEmail: ref('checkout:setDeliveryEmail'), recordPaymentActivity: ref('checkout:recordPaymentActivity') },

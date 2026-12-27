@@ -22,8 +22,20 @@ import BalanceSummary from './BalanceSummary.jsx';
 
 const metrics = [['profit', 'Ganancia'], ['roas', 'ROAS'], ['purchases', 'Ventas principales'], ['cpa', 'CPA']];
 const revenueGoalCents = 5_000 * 100;
+const tallyLean = [.7, -.5, .4, -.7];
 
-function RevenueGoal({ total }) {
+function TallyMarks({ count }) {
+  const groups = Array.from({ length: Math.ceil(count / 5) }, (_, index) => Math.min(5, count - index * 5));
+  return <span aria-hidden="true" className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-pink-700 dark:text-pink-300">
+    {groups.map((size, index) => <svg key={index} viewBox={`0 0 ${Math.min(size, 4) * 6 + 2} 20`} className="h-6 w-auto"
+      fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      {tallyLean.slice(0, size).map((lean, stick) => <line key={stick} x1={stick * 6 + 4 + lean} y1="2.5" x2={stick * 6 + 4 - lean} y2="17.5" />)}
+      {size === 5 && <line x1="1.5" y1="15.5" x2="24.5" y2="4.5" />}
+    </svg>)}
+  </span>;
+}
+
+function RevenueGoal({ total, offerCount }) {
   const { income, partialIncome } = total;
   const fraction = ratio(income, revenueGoalCents);
   const percent = formatRate(fraction);
@@ -48,6 +60,11 @@ function RevenueGoal({ total }) {
       className="h-2.5 overflow-hidden rounded-full bg-pink-100 dark:bg-pink-400/20">
       <div className="h-full rounded-full bg-pink-600 dark:bg-pink-400" style={{ width: `${progress}%` }} />
     </div>}
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-sm">
+      <span className="font-medium">Ofertas</span>
+      <TallyMarks count={offerCount} />
+      <strong className="text-lg leading-none font-semibold text-pink-700 dark:text-pink-300 @[36rem]:text-xl">{offerCount}</strong>
+    </p>
   </div>;
 }
 
@@ -159,7 +176,7 @@ function Results({ data, offerId, offers, onSelect }) {
         <span className="py-2">Balance incompleto.</span>
         <a className="inline-flex min-h-11 items-center font-medium underline underline-offset-4" href="#balance-breakdown">Revisar {global ? 'ofertas' : 'mercados'}</a>
       </p>}
-      {global && <RevenueGoal total={total} />}
+      {global && <RevenueGoal total={total} offerCount={offers.length} />}
       <BalanceSummary row={total} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <BalanceDetails offerId={offerId} asOf={asOf} row={total} rateDate={rateDate} />

@@ -533,6 +533,9 @@ export default defineSchema({
     deliveryEmail: v.optional(v.string()),
     // Delivery email to the buyer, or the review alert to the admins, sent through Resend.
     email: v.optional(emailDelivery),
+    // The delivery email sent again by hand from the panel (redelivery.ts). Separate from
+    // `email`, which belongs to the payment flow. `round` gives each one its own idempotency key.
+    redelivery: v.optional(v.object({ ...emailDelivery.fields, round: v.number() })),
     deliveries: orderDeliveries,
     // A confirmed revision identifies the products even when different extras cost the same.
     cartRevision: v.optional(v.string()),

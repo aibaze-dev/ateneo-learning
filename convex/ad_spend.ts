@@ -532,9 +532,8 @@ export const days = internalQuery({
 });
 
 // What the import knows, for the panel: the accounts, each marked when the given market has
-// campaigns in it, every campaign with its market, for the seller to choose, and the ones still
-// without a market. One of those that spent nothing changes no balance, so it is not listed,
-// and neither is one the seller said does not apply.
+// campaigns in it, and every campaign with its market, for the seller to choose. Which ones are
+// still to be placed is said in one place, by the panel (src/lib/ad-spend.js campaignChoices).
 // `restingUntil`: until when the scheduled sync leaves Meta alone after being turned down.
 // `runs`: how the last pass of each kind went.
 export const status = query({
@@ -553,7 +552,6 @@ export const status = query({
       configured: adsTokens().length > 0, autoSync: process.env.META_ADS_AUTO_SYNC === 'true', accounts,
       restingUntil: await restingUntil(ctx), runs: await lastRuns(ctx),
       campaigns: campaigns.map(campaignView),
-      unassigned: campaigns.filter(row => !row.storeId && !row.excluded && row.spend > 0).map(campaignView),
     };
   },
 });
