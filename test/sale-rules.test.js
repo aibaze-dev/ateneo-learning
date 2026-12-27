@@ -529,3 +529,42 @@ describe('the price table and the most Stripe charges', () => {
     expect(await rows(t, 'stores')).toHaveLength(2);
   });
 });
+
+describe('the history of what a store charges', () => {
+  const upsells = [{ key: 'extra', name: 'Plan de 30 días', price: 900 }];
+  const post = { key: 'post', name: 'Curso avanzado', price: 4700 };
+  const changes = async t => (await rows(t, 'priceChanges')).map(({ _id, _creationTime, ...change }) => change);
+
+  it('keeps each price that changes, with the one before and the one after', async () => {
+    const { t, admin, storeId, ids } = await setup({ upsells, post });
+    const set = table => admin.mutation(api.stores.setPrices, { id: storeId, prices: table });
+    // Opening the store is not a change.
+    expect(await changes(t)).toEqual([]);
+    // The extra keeps its price; the post-purchase product is no longer sold here.
+    await set([{ productId: ids.main, price: 1900 }, { productId: ids.extra, price: 900 }]);
+    const first = [{ storeId, productId: ids.main, oldPrice: 2700, newPrice: 1900 }, { storeId, productId: ids.post, oldPrice: 4700 }];
+    expect(await changes(t)).toEqual(first);
+    // Sold again: there was no price before.
+    await set([{ productId: ids.main, price: 1900 }, { productId: ids.extra, price: 900 }, { productId: ids.post, price: 3700 }]);
+    expect(await changes(t)).toEqual([...first, { storeId, productId: ids.post, newPrice: 3700 }]);
+    expect((await rows(t, 'priceChanges')).every(row => row._creationTime > 0)).toBe(true);
+  });
+
+  it('does not count the struck-through price, a save without changes or a rejected one', async () => {
+    const { t, admin, storeId, ids } = await setup();
+    const set = table => admin.mutation(api.stores.setPrices, { id: storeId, prices: table });
+    await set([{ productId: ids.main, price: 2700, reference: 4900 }]);
+    await set([{ productId: ids.main, price: 2700, reference: 5900 }]);
+    await set([{ productId: ids.main, price: 2700 }]);
+    await expect(set([{ productId: ids.main, price: 1900, reference: 1900 }])).rejects.toThrow('El precio de referencia debe ser mayor al precio de venta.');
+    expect(await changes(t)).toEqual([]);
+  });
+
+  it('goes with the store when it is deleted', async () => {
+    const { t, admin, storeId, ids } = await setup();
+    await admin.mutation(api.stores.setPrices, { id: storeId, prices: [{ productId: ids.main, price: 1900 }] });
+    expect(await changes(t)).toHaveLength(1);
+    await admin.mutation(api.stores.remove, { id: storeId });
+    expect(await changes(t)).toEqual([]);
+  });
+});

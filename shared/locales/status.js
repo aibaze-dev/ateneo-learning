@@ -38,6 +38,7 @@ function metaProblems(code, meta = {}) {
     try { language = new Intl.Locale(meta.locale).language; } catch { /* reported below */ }
     if (language !== code) problems.push(`meta.locale: «${meta.locale}» no es un locale del idioma ${code}`);
   }
+  if (!Array.isArray(meta.claimTerms) || meta.claimTerms.length === 0 || meta.claimTerms.some(term => !String(term).replace(/\*/g, '').trim())) problems.push('meta.claimTerms: faltan las palabras que un email de venta no puede usar');
   const region = meta.noticeRegion ?? {};
   if (!region.code || !region.label) problems.push('meta.noticeRegion: faltan code o label');
   for (const list of ['names', 'places']) if (!(region[list]?.length > 1) || region[list].some(item => !String(item).trim())) problems.push(`meta.noticeRegion.${list}: se necesitan al menos 2`);

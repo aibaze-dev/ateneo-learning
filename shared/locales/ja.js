@@ -7,6 +7,7 @@ export default {
     "locale": "ja-JP",
     "variant": "japonés de Japón, en estilo cortés («です/ます»), sin «あなた»",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["無料", "保証", "割引", "値引", "パーセント", "ルーレット", "お客様の声", "体験談", "口コミ", "治る", "治り", "治す", "治し", "完治", "治療", "返金", "払い戻し", "拒否", "却下"],
     "noticeRegion": {
       "code": "ja",
       "label": "Japón",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "お支払いが確認されました。{tienda}をお選びいただき、ありがとうございます。",
     "emailKeep": "このメールは保存しておいてください。アクセスリンクに戻るいちばん簡単な方法です。",
     "supportTitle": "お困りですか？",
-    "supportText": "サポートチームがお手伝いします。メッセージをお送りいただければ、メールでお返事します。",
+    "supportText": "サポートチームがお手伝いします。メッセージをお送りいただければ、チャットとメールでお返事します。",
     "supportLink": "サポートに問い合わせる",
     "supportPageTitle": "どのようなご用件ですか？",
     "supportPageText": "ご用件をお聞かせください。ご購入時のメールアドレスを入力していただくと、ご注文をすぐに確認できます。",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "このストアは見つかりませんでした。すでに閉店している可能性があります。",
     "emailInvalid": "有効なメールアドレスを入力してください（例：you@example.com）。",
     "messageMin": "{minimo}文字以上",
-    "messageShort": "メッセージは{minimo}文字以上で入力してください。あと{faltan}文字必要です。"
+    "messageShort": "メッセージは{minimo}文字以上で入力してください。あと{faltan}文字必要です。",
+    "keepTitle": "会話は保存されています",
+    "keepText": "このページを閉じても大丈夫です。お返事はここに表示され、メールでもお送りします。リンクを保存しておくと、どの端末からでも戻れます。",
+    "saveLink": "リンクを保存する",
+    "linkCopied": "リンクをコピーしました",
+    "linkPrivate": "このリンクは非公開です。リンクを知っている人は誰でもこの会話を読めます。",
+    "newReply": "新しい返信"
   },
   "supportReply": {
     "subject": "Re: {tienda}へのお問い合わせ",

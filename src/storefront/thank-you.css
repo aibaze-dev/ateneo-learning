@@ -231,10 +231,28 @@
 .support-chat-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; background: color-mix(in srgb, #1f9d55 12%, white); color: #17703d; font-size: 12px; font-weight: 800; white-space: nowrap; }
 .support-chat-pill::before { width: 7px; height: 7px; border-radius: 50%; background: currentColor; content: ''; }
 .support-chat-pill.is-closed { background: var(--page-soft); color: var(--page-muted); }
+/* How to come back to the chat: it stays saved, and its link opens it on any device. */
+.support-keep { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; padding: 14px clamp(14px, 3vw, 26px); border-bottom: 1px solid var(--page-border); background: color-mix(in srgb, var(--purchase-accent) 7%, var(--purchase-paper)); }
+.support-keep-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; background: var(--purchase-paper); color: var(--purchase-action); box-shadow: 0 2px 6px color-mix(in srgb, var(--purchase-ink) 8%, transparent); }
+.support-keep-icon svg { width: 18px; height: 18px; }
+.support-keep-text { display: grid; gap: 2px; min-width: 0; }
+.support-keep-text strong { color: var(--page-ink); font-size: 14px; font-weight: 850; line-height: 1.35; }
+.purchase-pages.purchase-landing .support-keep-text p { margin: 0; color: var(--page-muted); font-size: 13px; line-height: 1.45; }
+.support-keep-save { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 16px; border: 1.5px solid var(--purchase-action); border-radius: 12px; background: var(--purchase-paper); color: var(--purchase-action); font: inherit; font-size: 14px; font-weight: 800; white-space: nowrap; cursor: pointer; transition: transform 160ms ease, background-color 160ms ease; }
+.support-keep-save:hover { transform: translateY(-1px); }
+.support-keep-save:focus-visible { outline: 3px solid color-mix(in srgb, var(--purchase-action) 45%, transparent); outline-offset: 3px; }
+.support-keep-save.is-copied { border-color: #1f7a4d; color: #1f7a4d; }
+.support-keep-save svg { width: 16px; height: 16px; }
+.support-keep-link { grid-column: 1 / -1; width: 100%; min-height: 44px; padding: 0 12px; border: 1.5px solid var(--page-border); border-radius: 12px; background: var(--purchase-paper); color: var(--page-ink); font: inherit; font-size: 16px; }
+.support-keep-link:focus { border-color: var(--purchase-action); outline: none; box-shadow: 0 0 0 4px color-mix(in srgb, var(--purchase-accent) 16%, transparent); }
+.support-keep-private { grid-column: 2 / -1; color: var(--page-muted); font-size: 12px; line-height: 1.4; }
 .support-chat-scroll { display: grid; align-content: start; gap: 14px; height: clamp(320px, 52vh, 520px); padding: 20px clamp(14px, 3vw, 26px); overflow-y: auto; overscroll-behavior: contain; background: radial-gradient(ellipse at top, color-mix(in srgb, var(--purchase-accent) 6%, transparent), transparent 70%), color-mix(in srgb, var(--page-soft) 55%, var(--purchase-paper)); }
 .support-chat-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .support-chat-day { display: flex; justify-content: center; margin: 10px 0 8px; }
 .support-chat-day span { padding: 3px 12px; border-radius: 99px; background: var(--purchase-paper); color: var(--page-muted); font-size: 12px; font-weight: 700; box-shadow: 0 1px 2px color-mix(in srgb, var(--purchase-ink) 10%, transparent); }
+.support-chat-day.is-new { align-items: center; gap: 10px; }
+.support-chat-day.is-new::before, .support-chat-day.is-new::after { flex: 1; height: 1px; background: color-mix(in srgb, var(--purchase-action) 35%, transparent); content: ''; }
+.support-chat-day.is-new span { background: var(--purchase-action); color: var(--purchase-on-action); box-shadow: none; }
 .support-bubble { display: grid; gap: 3px; max-width: min(82%, 460px); margin-top: 10px; }
 .support-bubble.is-continued { margin-top: 0; }
 .support-bubble.is-buyer { justify-self: end; justify-items: end; }
@@ -270,6 +288,8 @@
   .support-chat-head { grid-template-columns: 40px minmax(0, 1fr); }
   .support-chat-avatar { width: 40px; height: 40px; font-size: 16px; }
   .support-chat-pill { grid-column: 2; justify-self: start; }
+  .support-keep { grid-template-columns: 36px minmax(0, 1fr); align-items: start; }
+  .support-keep-save, .support-keep-private { grid-column: 1 / -1; }
   .support-bubble { max-width: 90%; }
   .support-chat-scroll { height: clamp(300px, 55vh, 480px); }
   .support-chat-new { margin-left: 0; }

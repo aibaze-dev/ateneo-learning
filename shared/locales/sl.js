@@ -7,6 +7,7 @@ export default {
     "locale": "sl-SI",
     "variant": "esloveno de Eslovenia, con trato formal («vi»), también en los botones",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["brezplačn*", "zastonj", "gratis", "garancij*", "jamstv*", "zajamčen*", "popust", "popusta", "popustom", "popuste", "znižana cena", "znižane cene", "odstot*", "rulet*", "kolo sreče", "pričevanj*", "mnenja strank", "ozdrav*", "zavrnjen*", "vračilo denarja", "vračila denarja", "povračil*"],
     "noticeRegion": {
       "code": "sl",
       "label": "Eslovenia",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "Vaše plačilo je potrjeno. Hvala, ker ste izbrali trgovino {tienda}.",
     "emailKeep": "Shranite to sporočilo: tako se boste najlažje vrnili do svojih povezav za dostop.",
     "supportTitle": "Potrebujete pomoč?",
-    "supportText": "Naša ekipa vam je na voljo. Pišite nam in odgovorili vam bomo po e-pošti.",
+    "supportText": "Naša ekipa vam je na voljo. Pišite nam in odgovorili vam bomo v klepetu in po e-pošti.",
     "supportLink": "Obrnite se na podporo",
     "supportPageTitle": "Kako lahko pomagamo?",
     "supportPageText": "Povejte nam, kaj potrebujete. Vnesite e-poštni naslov, ki ste ga uporabili ob nakupu, da bomo hitro našli vaše naročilo.",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "Te trgovine nismo našli. Morda ni več na voljo.",
     "emailInvalid": "Vnesite veljaven e-poštni naslov, npr. ime@example.com.",
     "messageMin": "Najmanj {minimo} znakov",
-    "messageShort": "Sporočilo mora imeti najmanj {minimo} znakov. Manjka še: {faltan}."
+    "messageShort": "Sporočilo mora imeti najmanj {minimo} znakov. Manjka še: {faltan}.",
+    "keepTitle": "Vaš pogovor je shranjen",
+    "keepText": "To stran lahko zaprete: odgovor se bo prikazal tukaj, prejeli pa ga boste tudi po e-pošti. Shranite povezavo, da se lahko vrnete s katere koli naprave.",
+    "saveLink": "Shranite povezavo",
+    "linkCopied": "Povezava je kopirana",
+    "linkPrivate": "Ta povezava je zasebna: kdor jo ima, lahko prebere ta pogovor.",
+    "newReply": "Nov odgovor"
   },
   "supportReply": {
     "subject": "Re: Vaše sporočilo · {tienda}",

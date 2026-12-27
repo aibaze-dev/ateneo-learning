@@ -3,7 +3,7 @@ import { marketName, publicStoreName } from './lib/sale';
 import { internal } from './_generated/api';
 import { internalAction, internalMutation, internalQuery, mutation, query } from './lib/functions';
 import { emailKey } from './lib/buyer_email';
-import { CONFIRMED_STATUSES, RETURNED_STATUSES } from './lib/buyer_orders';
+import { BOUGHT_STATUSES, CONFIRMED_STATUSES, RETURNED_STATUSES } from './lib/buyer_orders';
 import { paidDeliveries, type Delivery } from './lib/deliveries';
 import { requireAdmin } from './lib/permissions';
 import { checkoutRecord } from './lib/landing_records';
@@ -95,6 +95,22 @@ export const page = query({
       storeName: content.footer?.brandName || record.store.mainProductName,
       presentation: purchasePresentation(content, record.store.language),
     };
+  },
+});
+
+// The email of a purchase, for the form to start with it. The Stripe session is the key the
+// buyer's browser keeps of its last purchase (the one that opens /post-purchase): it only
+// answers for a charged purchase of this same store. Apart from `page`, so a browser and a
+// server of different versions still show the form.
+export const purchaseEmail = query({
+  args: { subdomain: v.string(), sessionId: v.string() },
+  handler: async (ctx, { subdomain, sessionId }) => {
+    if (!sessionId.startsWith('cs_')) return null;
+    const record = await checkoutRecord(ctx, subdomain);
+    const transaction = record && await ctx.db.query('transactions').withIndex('by_session', q => q.eq('stripeCheckoutSessionId', sessionId)).first();
+    const order = transaction && await ctx.db.get(transaction.orderId);
+    if (!record || order?.storeId !== record.store._id || !(BOUGHT_STATUSES as readonly string[]).includes(order.status)) return null;
+    return order.buyer?.email || null;
   },
 });
 

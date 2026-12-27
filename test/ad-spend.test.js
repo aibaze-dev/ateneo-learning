@@ -386,6 +386,46 @@ describe('the market of a Meta campaign', () => {
     await expect(t.mutation(api.ad_spend.exclude, { campaignId: 'c1', excluded: true })).rejects.toThrow();
   });
 
+  it('takes a market the seller said runs no campaign as one that spent nothing, until it gets one', async () => {
+    const { t, admin, storeId, other, sync, assign } = await setup({ rows: [promo] });
+    const mark = (store, noCampaigns) => admin.mutation(api.ad_spend.setNoCampaigns, { storeId: store, noCampaigns });
+    const profit = async () => (await admin.action(api.analytics.rollingActivity, { storeId, hours: 3 })).ads;
+    const offerId = (await admin.query(api.stores.get, { id: storeId })).offerId;
+    const balance = async () => (await admin.action(api.analytics.offerBalance, { offerId })).markets[0];
+    await sync();
+    // Without campaigns and without the seller's word, its spend is pending and so is its balance.
+    expect(await profit()).toMatchObject({ noCampaigns: false, profit: { pending: 'none', spend: null } });
+    expect(await balance()).toMatchObject({ spend: null, partialSpend: true, profit: null, noCampaigns: false });
+    await mark(storeId, true);
+    expect(await profit()).toMatchObject({ noCampaigns: true, profit: { pending: null, spend: 0, clicks: 0 } });
+    expect(await balance()).toMatchObject({ spend: 0, importedSpend: 0, partialSpend: false, profit: 0, clicks: 0, noCampaigns: true });
+    expect((await admin.action(api.analytics.report, { storeId })).ads.profit).toMatchObject({ pending: null, spend: 0 });
+    // It is zero whatever had been typed by hand, like an imported spend.
+    await admin.mutation(api.ad_totals.save, { storeId, campaign: '', spend: { amount: 1000, currency: 'USD' }, impressions: null, clicks: 40, expectedUpdatedAt: null });
+    expect(await balance()).toMatchObject({ spend: 0, clicks: 0, savedSpend: { amount: 1000, currency: 'USD' } });
+    // Once every market of Ateneo has a spend, its total is complete.
+    const ateneo = async () => (await admin.action(api.analytics.offerBalance, { offerId: null })).total;
+    expect(await ateneo()).toMatchObject({ partialSpend: true, profit: null });
+    await mark(other, true);
+    expect(await ateneo()).toMatchObject({ partialSpend: false, spend: 541, profit: -541 });
+    // Giving it a campaign takes the mark away, so taking the campaign back leaves it pending.
+    await assign('c1', storeId);
+    expect((await admin.query(api.stores.get, { id: storeId })).noCampaigns).toBeUndefined();
+    expect(await profit()).toMatchObject({ noCampaigns: false, profit: { pending: null } });
+    expect(await balance()).toMatchObject({ spend: 541, noCampaigns: false });
+    await expect(mark(storeId, true)).rejects.toThrow(/Quitalas antes/);
+    await assign('c1', null);
+    expect(await profit()).toMatchObject({ profit: { pending: 'none', spend: null } });
+    // Unmarked, it falls back to what was typed for it.
+    await mark(storeId, true);
+    await mark(storeId, false);
+    expect((await admin.query(api.stores.get, { id: storeId })).noCampaigns).toBeUndefined();
+    expect(await balance()).toMatchObject({ spend: 1000, importedSpend: null, noCampaigns: false });
+    await expect(t.mutation(api.ad_spend.setNoCampaigns, { storeId, noCampaigns: true })).rejects.toThrow();
+    await admin.mutation(api.stores.remove, { id: other });
+    await expect(mark(other, true)).rejects.toThrow(/El mercado ya no existe/);
+  });
+
   it('leaves its campaigns without a market when the market is deleted', async () => {
     const { admin, sync, campaign, assign } = await setup({ rows: [promo] });
     const empty = (await openStore(admin, { name: 'Sin visitas' })).storeId;

@@ -9,7 +9,7 @@ import { PRESENCE_REFRESH_MS, PRESENCE_WINDOW_MS } from '../../../shared/analyti
 const locations = [
   { key: 'landing', label: 'Landing y quiz', icon: PanelsTopLeft },
   { key: 'checkout', label: 'Checkout', icon: ShoppingBag },
-  { key: 'offer', label: 'Oferta post-compra', icon: Tag },
+  { key: 'offer', label: 'Downsell', icon: Tag },
   { key: 'thanks', label: 'Página de gracias', icon: BadgeCheck },
 ];
 

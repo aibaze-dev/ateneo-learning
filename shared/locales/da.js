@@ -7,6 +7,7 @@ export default {
     "locale": "da-DK",
     "variant": "danés de Dinamarca, con trato informal («du»)",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["gratis", "omkostningsfri*", "*garanti*", "garanter*", "*rabat*", "procent*", "lykkehjul*", "roulette", "anmeldelse*", "kundeudtalelse*", "kurere*", "helbrede", "helbreder", "helbredelse*", "afvist*", "refusion*", "refunder*", "tilbagebetal*", "pengene tilbage"],
     "noticeRegion": {
       "code": "da",
       "label": "Dinamarca",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "Din betaling er bekræftet. Tak, fordi du valgte {tienda}.",
     "emailKeep": "Gem denne e-mail: Det er den nemmeste måde at finde tilbage til dine adgangslinks på.",
     "supportTitle": "Har du brug for hjælp?",
-    "supportText": "Vores team er klar til at hjælpe dig. Skriv til os, så svarer vi på e-mail.",
+    "supportText": "Vores team er klar til at hjælpe dig. Skriv til os, så svarer vi i chatten og på e-mail.",
     "supportLink": "Kontakt kundeservice",
     "supportPageTitle": "Hvordan kan vi hjælpe dig?",
     "supportPageText": "Fortæl os, hvad du har brug for. Brug den e-mailadresse, du købte med, så vi hurtigt kan finde din ordre.",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "Vi kunne ikke finde butikken. Den er muligvis ikke længere tilgængelig.",
     "emailInvalid": "Indtast en gyldig e-mailadresse, for eksempel navn@example.com.",
     "messageMin": "Mindst {minimo} tegn",
-    "messageShort": "Din besked skal være på mindst {minimo} tegn. Du mangler {faltan}."
+    "messageShort": "Din besked skal være på mindst {minimo} tegn. Du mangler {faltan}.",
+    "keepTitle": "Din samtale er gemt",
+    "keepText": "Du kan lukke denne side: svaret vises her og kommer også på e-mail. Gem linket, så du kan vende tilbage fra enhver enhed.",
+    "saveLink": "Gem linket",
+    "linkCopied": "Linket er kopieret",
+    "linkPrivate": "Linket er privat: alle, der har det, kan læse denne samtale.",
+    "newReply": "Nyt svar"
   },
   "supportReply": {
     "subject": "Re: din besked til {tienda}",

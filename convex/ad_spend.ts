@@ -25,6 +25,8 @@ import business from '../src/config/businessData.json';
 //   imported, so it can be counted again with its whole history.
 // - A market with imported campaigns uses their spend in every balance; the totals typed by
 //   hand (ad_totals.ts) are only what a market without any falls back to.
+// - A market without campaigns leaves its spend pending, unless the seller said it runs none
+//   (`setNoCampaigns`): then it spent nothing, like a market whose campaigns add up to zero.
 // - Meta blocks an app for little, so the import asks for as little as it can: one request at a
 //   time, a run ends at the first answer that is not a yes, the first import walks back slowly
 //   and one account at a time, and a portfolio Meta turned down rests longer each time.
@@ -443,9 +445,27 @@ export const assign = mutation({
     await requireAdmin(ctx);
     const campaign = await ctx.db.query('adCampaigns').withIndex('by_campaign', q => q.eq('campaignId', campaignId)).unique();
     if (!campaign) fail('La campaña ya no está en la importación.');
-    if (storeId && !await ctx.db.get(storeId)) fail('El mercado ya no existe.');
-    // Choosing a market for it says it applies.
+    const store = storeId && await ctx.db.get(storeId);
+    if (storeId && !store) fail('El mercado ya no existe.');
+    // Choosing a market for it says it applies, and that the market has a campaign.
     await ctx.db.patch(campaign._id, { storeId: storeId ?? undefined, ...(storeId ? { excluded: undefined } : {}) });
+    if (store?.noCampaigns) await ctx.db.patch(store._id, { noCampaigns: undefined });
+    return null;
+  },
+});
+
+// The seller's word that a market runs no ad campaign: it spent nothing, so its balances stop
+// waiting for a spend, whatever was typed for it by hand. Only a market without campaigns can
+// be marked, and it stays marked until the seller unmarks it or gives it a campaign.
+export const setNoCampaigns = mutation({
+  args: { storeId: v.id('stores'), noCampaigns: v.boolean() },
+  handler: async (ctx, { storeId, noCampaigns }) => {
+    await requireAdmin(ctx);
+    if (!await ctx.db.get(storeId)) fail('El mercado ya no existe.');
+    if (noCampaigns && await ctx.db.query('adCampaigns').withIndex('by_store', q => q.eq('storeId', storeId)).first()) {
+      fail('Este mercado tiene campañas de Meta. Quitalas antes de marcarlo sin campaña.');
+    }
+    await ctx.db.patch(storeId, { noCampaigns: noCampaigns || undefined });
     return null;
   },
 });
@@ -483,8 +503,8 @@ const campaignView = (row: Doc<'adCampaigns'>) => ({
   excluded: Boolean(row.excluded), unidentified: Boolean(row.unidentified), spend: row.spend, impressions: row.impressions, clicks: row.clicks,
 });
 
-// What a report of one market needs before it reads any spend: its campaigns and how far each
-// of its ad accounts is imported.
+// What a report of one market needs before it reads any spend: its campaigns, or the seller's
+// word that it runs none, and how far each of its ad accounts is imported.
 export const inputs = internalQuery({
   args: { storeId: v.id('stores') },
   handler: async (ctx, { storeId }) => {
@@ -494,7 +514,7 @@ export const inputs = internalQuery({
       accountId: row.accountId, name: row.name, syncedAt: row.syncedAt ?? null, closedAt: row.closedAt ?? null,
       coveredFrom: row.backfill ? startOfDate(row.backfill, row.timeZone) : null,
     }));
-    return { campaigns: campaigns.map(campaignView), accounts };
+    return { campaigns: campaigns.map(campaignView), noCampaigns: Boolean((await ctx.db.get(storeId))?.noCampaigns), accounts };
   },
 });
 

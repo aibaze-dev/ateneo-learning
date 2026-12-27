@@ -7,6 +7,7 @@ export default {
     "locale": "lv-LV",
     "variant": "letón de Letonia, con trato formal («jūs», en minúscula) y botones en infinitivo",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["bezmaksas", "bez maksas", "par velti", "garantij*", "garantē*", "atlaid*", "procent*", "rulet*", "laimes rats", "atsauksm*", "izārstē*", "noraidīt*", "naudas atmaks*", "naudas atgriešan*", "atmaksājam naudu"],
     "noticeRegion": {
       "code": "lv",
       "label": "Letonia",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "Jūsu maksājums ir apstiprināts. {tienda} pateicas par uzticēšanos.",
     "emailKeep": "Saglabājiet šo e-pastu: tas ir vienkāršākais veids, kā atgriezties pie savām piekļuves saitēm.",
     "supportTitle": "Vajadzīga palīdzība?",
-    "supportText": "Mūsu komanda labprāt palīdzēs. Rakstiet mums, un mēs atbildēsim pa e-pastu.",
+    "supportText": "Mūsu komanda labprāt palīdzēs. Rakstiet mums, un mēs atbildēsim tērzēšanā un pa e-pastu.",
     "supportLink": "Sazināties ar klientu atbalstu",
     "supportPageTitle": "Kā varam palīdzēt?",
     "supportPageText": "Pastāstiet, kas jums nepieciešams. Norādiet e-pastu, ko izmantojāt pirkumam, lai mēs varētu ātri atrast jūsu pasūtījumu.",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "Šo veikalu neizdevās atrast. Iespējams, tas vairs nav pieejams.",
     "emailInvalid": "Ievadiet derīgu e-pasta adresi, piemēram, vards@example.com.",
     "messageMin": "Minimālais rakstzīmju skaits: {minimo}",
-    "messageShort": "Ziņa ir par īsu. Minimālais rakstzīmju skaits: {minimo}. Vēl trūkst: {faltan}."
+    "messageShort": "Ziņa ir par īsu. Minimālais rakstzīmju skaits: {minimo}. Vēl trūkst: {faltan}.",
+    "keepTitle": "Jūsu saruna ir saglabāta",
+    "keepText": "Šo lapu varat aizvērt: atbilde parādīsies šeit, un to saņemsiet arī pa e-pastu. Saglabājiet saiti, lai atgrieztos no jebkuras ierīces.",
+    "saveLink": "Saglabāt saiti",
+    "linkCopied": "Saite nokopēta",
+    "linkPrivate": "Šī saite ir privāta: ikviens, kam tā ir, var izlasīt šo sarunu.",
+    "newReply": "Jauna atbilde"
   },
   "supportReply": {
     "subject": "Re: jūsu ziņa ({tienda})",

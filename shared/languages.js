@@ -20,6 +20,10 @@ export function writingLanguage(code) {
   return language.variant + ('translationNote' in language ? '. ' + language.translationNote : '');
 }
 
+// What a generated sales text may not name in a language (free, guarantees, discounts, refunds…):
+// `meta.claimTerms` of its file. convex/lib/commercial_text.ts is the one that reads them.
+export const claimTerms = code => LOCALES[isStoreLanguage(code) ? code : 'en'].meta.claimTerms;
+
 // Languages whose letters hang from one continuous line (Devanagari, Bengali): space between letters
 // cuts it, and their marks need taller lines. src/theme.css has the same list for the pages.
 const JOINED_LETTERS = new Set(['hi', 'bn']);

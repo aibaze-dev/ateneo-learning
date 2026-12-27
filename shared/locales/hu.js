@@ -7,6 +7,7 @@ export default {
     "locale": "hu-HU",
     "variant": "húngaro de Hungría, con trato formal («Ön»), nunca «te»",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["ingyen*", "díjmentes*", "*garanci*", "garantál*", "kedvezmény*", "árengedmény*", "százalék*", "szerencsekerék*", "rulett*", "vásárlói vélemény*", "gyógyít*", "meggyógy*", "elutasít*", "visszatérít*", "pénzvisszafizet*", "visszafizet*"],
     "noticeRegion": {
       "code": "hu",
       "label": "Hungría",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "A fizetését megerősítettük. Köszönjük, hogy minket választott: {tienda}.",
     "emailKeep": "Őrizze meg ezt az e-mailt: így találja meg a legkönnyebben a hozzáférési linkjeit.",
     "supportTitle": "Segítségre van szüksége?",
-    "supportText": "Csapatunk örömmel segít. Írjon nekünk, és e-mailben válaszolunk.",
+    "supportText": "Csapatunk örömmel segít. Írjon nekünk, és a csevegésben, valamint e-mailben is válaszolunk.",
     "supportLink": "Írjon az ügyfélszolgálatnak",
     "supportPageTitle": "Miben segíthetünk?",
     "supportPageText": "Írja meg, mire van szüksége. Azt az e-mail-címet adja meg, amellyel vásárolt, hogy gyorsan megtaláljuk a rendelését.",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "Nem találjuk ezt az áruházat. Lehet, hogy már nem érhető el.",
     "emailInvalid": "Adjon meg érvényes e-mail-címet, például: nev@example.com.",
     "messageMin": "Legalább {minimo} karakter",
-    "messageShort": "Az üzenet legyen legalább {minimo} karakter. Még hiányzik: {faltan}."
+    "messageShort": "Az üzenet legyen legalább {minimo} karakter. Még hiányzik: {faltan}.",
+    "keepTitle": "Beszélgetését elmentettük",
+    "keepText": "Bezárhatja ezt az oldalt: a válasz itt jelenik meg, és e-mailben is elküldjük. Mentse el a linket, hogy bármely eszközről visszatérhessen.",
+    "saveLink": "Link mentése",
+    "linkCopied": "Link másolva",
+    "linkPrivate": "Ez a link privát: bárki, aki ismeri, elolvashatja ezt a beszélgetést.",
+    "newReply": "Új válasz"
   },
   "supportReply": {
     "subject": "Re: az Ön üzenete · {tienda}",

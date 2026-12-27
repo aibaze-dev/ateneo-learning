@@ -7,6 +7,7 @@ export default {
     "locale": "sv-SE",
     "variant": "sueco de Suecia, con trato informal («du»)",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["gratis", "kostnadsfri*", "*garanti*", "garantera*", "*rabatt*", "procent*", "lyckohjul*", "roulette", "kundomdöme*", "recension*", "bota", "botar", "botemedel", "nekad*", "avvisad*", "återbetal*", "pengarna tillbaka", "pengar tillbaka"],
     "noticeRegion": {
       "code": "sv",
       "label": "Suecia",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "Din betalning är bekräftad. Tack för att du valde {tienda}.",
     "emailKeep": "Spara det här mejlet: det är det enklaste sättet att hitta tillbaka till dina åtkomstlänkar.",
     "supportTitle": "Behöver du hjälp?",
-    "supportText": "Vårt team finns här för dig. Skriv till oss så svarar vi via mejl.",
+    "supportText": "Vårt team finns här för dig. Skriv till oss så svarar vi i chatten och via mejl.",
     "supportLink": "Kontakta kundtjänst",
     "supportPageTitle": "Hur kan vi hjälpa dig?",
     "supportPageText": "Berätta vad du behöver. Använd e-postadressen som du köpte med så hittar vi din beställning snabbt.",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "Det gick inte att hitta butiken. Den kanske inte längre är tillgänglig.",
     "emailInvalid": "Ange en giltig e-postadress, till exempel namn@example.com.",
     "messageMin": "Minst {minimo} tecken",
-    "messageShort": "Ditt meddelande måste ha minst {minimo} tecken. {faltan} tecken kvar."
+    "messageShort": "Ditt meddelande måste ha minst {minimo} tecken. {faltan} tecken kvar.",
+    "keepTitle": "Din konversation är sparad",
+    "keepText": "Du kan stänga den här sidan: svaret visas här och kommer även via mejl. Spara länken så kan du komma tillbaka från vilken enhet som helst.",
+    "saveLink": "Spara länken",
+    "linkCopied": "Länken har kopierats",
+    "linkPrivate": "Länken är privat: alla som har den kan läsa den här konversationen.",
+    "newReply": "Nytt svar"
   },
   "supportReply": {
     "subject": "Re: ditt meddelande till {tienda}",

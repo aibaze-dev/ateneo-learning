@@ -7,6 +7,7 @@ export default {
     "locale": "cs-CZ",
     "variant": "checo de Chequia, con trato formal («vy», en minúscula) y botones en infinitivo",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["zdarma", "bezplatn*", "grátis", "záruk*", "garanc*", "zaručen*", "slev*", "procent*", "rulet*", "kolo štěstí", "recenz*", "vyléč*", "zamítnut*", "odmítnut*", "vrácení peněz", "vrátíme peníze", "refundac*"],
     "noticeRegion": {
       "code": "cs",
       "label": "Chequia",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "Vaše platba je potvrzená. {tienda} vám děkuje za důvěru.",
     "emailKeep": "Tento e-mail si uložte: je to nejjednodušší cesta zpět k vašim přístupovým odkazům.",
     "supportTitle": "Potřebujete pomoc?",
-    "supportText": "Náš tým je tu pro vás. Napište nám a odpovíme vám e-mailem.",
+    "supportText": "Náš tým je tu pro vás. Napište nám a odpovíme vám v chatu i e-mailem.",
     "supportLink": "Kontaktovat podporu",
     "supportPageTitle": "Jak vám můžeme pomoci?",
     "supportPageText": "Napište nám, co potřebujete. Uveďte e-mail, který jste použili při nákupu, ať vaši objednávku rychle najdeme.",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "Tento obchod jsme nenašli. Možná už není k dispozici.",
     "emailInvalid": "Zadejte platný e-mail, například jmeno@example.com.",
     "messageMin": "Alespoň {minimo} znaků",
-    "messageShort": "Zpráva musí mít alespoň {minimo} znaků. Ještě chybí: {faltan}."
+    "messageShort": "Zpráva musí mít alespoň {minimo} znaků. Ještě chybí: {faltan}.",
+    "keepTitle": "Vaše konverzace je uložená",
+    "keepText": "Tuto stránku můžete zavřít: odpověď se zobrazí tady a přijde vám i e-mailem. Uložte si odkaz, abyste se mohli vrátit z jakéhokoli zařízení.",
+    "saveLink": "Uložit odkaz",
+    "linkCopied": "Odkaz zkopírován",
+    "linkPrivate": "Tento odkaz je soukromý: každý, kdo ho má, si může tuto konverzaci přečíst.",
+    "newReply": "Nová odpověď"
   },
   "supportReply": {
     "subject": "Re: vaše zpráva ({tienda})",

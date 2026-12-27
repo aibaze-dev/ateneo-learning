@@ -7,6 +7,7 @@ export default {
     "locale": "it-IT",
     "variant": "italiano de Italia, tuteando al lector («tu»), también en los botones",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["gratis", "gratuit*", "omaggio", "garanzi*", "garanti*", "sconto", "sconti", "per cento", "percentuale", "ruota della fortuna", "roulette", "testimonianz*", "recension*", "guari*", "rifiutat*", "rimbors*"],
     "noticeRegion": {
       "code": "it",
       "label": "Italia",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "Il tuo pagamento è confermato. Grazie per aver scelto {tienda}.",
     "emailKeep": "Conserva questa email: è il modo più semplice per ritrovare i tuoi link di accesso.",
     "supportTitle": "Hai bisogno di aiuto?",
-    "supportText": "Il nostro team è qui per te. Scrivici e ti risponderemo via email.",
+    "supportText": "Il nostro team è qui per te. Scrivici e ti risponderemo in chat e via email.",
     "supportLink": "Contatta l’assistenza",
     "supportPageTitle": "Come possiamo aiutarti?",
     "supportPageText": "Dicci di cosa hai bisogno. Usa l’email dell’acquisto, così troveremo subito il tuo ordine.",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "Negozio non trovato. Potrebbe non essere più disponibile.",
     "emailInvalid": "Inserisci un’email valida, ad esempio nome@example.com.",
     "messageMin": "Almeno {minimo} caratteri",
-    "messageShort": "Il messaggio deve contenere almeno {minimo} caratteri. Caratteri mancanti: {faltan}."
+    "messageShort": "Il messaggio deve contenere almeno {minimo} caratteri. Caratteri mancanti: {faltan}.",
+    "keepTitle": "La tua conversazione resta salvata",
+    "keepText": "Puoi chiudere questa pagina: la risposta apparirà qui e ti arriverà anche via email. Salva il link per tornare da qualsiasi dispositivo.",
+    "saveLink": "Salva il link",
+    "linkCopied": "Link copiato",
+    "linkPrivate": "È un link privato: chiunque lo abbia può leggere questa conversazione.",
+    "newReply": "Nuova risposta"
   },
   "supportReply": {
     "subject": "Re: il tuo messaggio a {tienda}",

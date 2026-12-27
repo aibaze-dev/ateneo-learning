@@ -69,7 +69,7 @@ Excluí botones, eslóganes vacíos, prestaciones de extras y bonos, datos perso
     // Count only the first reason for each rejected candidate. Never log a quote.
     if (value.length > 180) rejected.tooLong++;
     else if (!text.includes(value)) rejected.notLiteral++;
-    else if (unsafeClaim(value)) rejected.unsafe++;
+    else if (unsafeClaim(value, language)) rejected.unsafe++;
     else if (/\p{N}/u.test(value)) rejected.numbers++;
     else return value.trim();
     return '';

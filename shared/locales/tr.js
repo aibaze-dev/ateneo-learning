@@ -7,6 +7,7 @@ export default {
     "locale": "tr-TR",
     "variant": "turco de Turquía, con trato formal («siz»), también en los botones",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["ücretsiz*", "bedava*", "garanti*", "indirim*", "iskonto*", "yüzde", "çark*", "rulet*", "müşteri yorum*", "tedavi*", "şifa*", "reddedil*", "iade*", "geri ödeme*"],
     "noticeRegion": {
       "code": "tr",
       "label": "Turquía",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "Ödemeniz onaylandı. {tienda} mağazasını tercih ettiğiniz için teşekkür ederiz.",
     "emailKeep": "Bu e-postayı saklayın: erişim bağlantılarınıza dönmenin en kolay yolu budur.",
     "supportTitle": "Yardıma ihtiyacınız var mı?",
-    "supportText": "Ekibimiz sizin için burada. Bize yazın, size e-postayla yanıt verelim.",
+    "supportText": "Ekibimiz sizin için burada. Bize yazın; size sohbetten ve e-postayla yanıt verelim.",
     "supportLink": "Destek ekibiyle iletişime geçin",
     "supportPageTitle": "Size nasıl yardımcı olabiliriz?",
     "supportPageText": "Neye ihtiyacınız olduğunu yazın. Siparişinizi hızlıca bulabilmemiz için satın alırken kullandığınız e-posta adresini girin.",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "Bu mağazayı bulamadık. Artık mevcut olmayabilir.",
     "emailInvalid": "Geçerli bir e-posta adresi girin, örneğin you@example.com.",
     "messageMin": "En az {minimo} karakter",
-    "messageShort": "Mesajınız en az {minimo} karakter olmalı. {faltan} karakter daha yazın."
+    "messageShort": "Mesajınız en az {minimo} karakter olmalı. {faltan} karakter daha yazın.",
+    "keepTitle": "Görüşmeniz kaydedildi",
+    "keepText": "Bu sayfayı kapatabilirsiniz: yanıtımız burada görünecek ve e-postayla da size ulaşacak. İstediğiniz cihazdan geri dönmek için bağlantıyı kaydedin.",
+    "saveLink": "Bağlantıyı kaydedin",
+    "linkCopied": "Bağlantı kopyalandı",
+    "linkPrivate": "Bu bağlantı özeldir: bağlantıya sahip olan herkes bu görüşmeyi okuyabilir.",
+    "newReply": "Yeni yanıt"
   },
   "supportReply": {
     "subject": "Re: mesajınız ({tienda})",

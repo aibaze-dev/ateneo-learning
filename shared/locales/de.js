@@ -7,6 +7,7 @@ export default {
     "locale": "de-DE",
     "variant": "alemán de Alemania, con trato formal («Sie», «Ihr») y botones en infinitivo",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["gratis", "kostenlos*", "*garantie*", "garantier*", "*rabatt*", "preisnachlass*", "prozent*", "glücksrad", "roulette", "erfahrungsbericht*", "kundenstimme*", "heilung*", "heilt", "heilen", "abgelehnt*", "erstattung*", "rückerstatt*", "zurückerstatt*", "geld zurück", "geld-zurück*"],
     "noticeRegion": {
       "code": "de",
       "label": "Alemania",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "Ihre Zahlung ist bestätigt. Vielen Dank, dass Sie sich für {tienda} entschieden haben.",
     "emailKeep": "Bewahren Sie diese E-Mail auf: So finden Sie Ihre Zugangslinks am einfachsten wieder.",
     "supportTitle": "Brauchen Sie Hilfe?",
-    "supportText": "Unser Team ist für Sie da. Schreiben Sie uns, wir antworten Ihnen per E-Mail.",
+    "supportText": "Unser Team ist für Sie da. Schreiben Sie uns, wir antworten Ihnen im Chat und per E-Mail.",
     "supportLink": "Support kontaktieren",
     "supportPageTitle": "Wie können wir Ihnen helfen?",
     "supportPageText": "Sagen Sie uns, was Sie brauchen. Verwenden Sie die E-Mail-Adresse, mit der Sie gekauft haben, damit wir Ihre Bestellung schnell finden.",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "Dieser Shop wurde nicht gefunden. Möglicherweise ist er nicht mehr verfügbar.",
     "emailInvalid": "Geben Sie eine gültige E-Mail-Adresse ein, zum Beispiel name@example.com.",
     "messageMin": "Mindestens {minimo} Zeichen",
-    "messageShort": "Ihre Nachricht braucht mindestens {minimo} Zeichen. Es fehlen noch {faltan}."
+    "messageShort": "Ihre Nachricht braucht mindestens {minimo} Zeichen. Es fehlen noch {faltan}.",
+    "keepTitle": "Ihre Unterhaltung bleibt gespeichert",
+    "keepText": "Sie können diese Seite schließen: Die Antwort erscheint hier und kommt zusätzlich per E-Mail. Speichern Sie den Link, um von jedem Gerät aus zurückzukehren.",
+    "saveLink": "Link speichern",
+    "linkCopied": "Link kopiert",
+    "linkPrivate": "Dieser Link ist privat: Wer ihn hat, kann diese Unterhaltung lesen.",
+    "newReply": "Neue Antwort"
   },
   "supportReply": {
     "subject": "Re: Ihre Nachricht an {tienda}",

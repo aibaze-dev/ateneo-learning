@@ -5,7 +5,10 @@
 //   meta            name (in Spanish, for the panel), flag, nativeName, locale (BCP 47: dates and
 //                   numbers a buyer reads), variant and
 //                   translationNote (how the translation prompt names the language and a rule
-//                   of its own), noticeRegion (names and cities of the example purchase notices).
+//                   of its own), claimTerms (what a generated sales email may not name: free,
+//                   guarantee, discount, percent, wheel, testimonial, cure, declined, refund;
+//                   `*` at an end marks a stem or a compound), noticeRegion (names and cities of
+//                   the example purchase notices).
 //   storefront      loading and unavailable pages, and texts no seller edits.
 //   post            /post-purchase, the purchase email and the support form.
 //   spamNotice, supportChat, supportReply, recovery, finalDiscount

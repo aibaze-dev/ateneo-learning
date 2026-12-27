@@ -7,6 +7,7 @@ export default {
     "locale": "hi-IN",
     "variant": "hindi de India, con trato formal («आप»), sin formas que dependan del género del lector",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["मुफ़्त", "मुफ्त", "निःशुल्क", "नि:शुल्क", "फ्री", "फ़्री", "गारंटी*", "छूट", "डिस्काउंट*", "प्रतिशत", "फीसदी", "फ़ीसदी", "रूलेट", "व्हील", "प्रशंसापत्र*", "ग्राहक समीक्षा*", "इलाज", "अस्वीकृत", "अस्वीकार*", "रिफंड*", "रिफ़ंड*", "धनवापसी", "पैसे वापस", "पैसा वापस"],
     "noticeRegion": {
       "code": "hi",
       "label": "India",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "आपके भुगतान की पुष्टि हो गई है। {tienda} को चुनने के लिए धन्यवाद।",
     "emailKeep": "इस ईमेल को संभालकर रखें: अपने एक्सेस लिंक दोबारा पाने का यह सबसे आसान तरीका है।",
     "supportTitle": "मदद चाहिए?",
-    "supportText": "हमारी टीम आपकी मदद के लिए मौजूद है। हमें लिखें, हम ईमेल से जवाब देंगे।",
+    "supportText": "हमारी टीम आपकी मदद के लिए मौजूद है। हमें लिखें, हम चैट में और ईमेल से जवाब देंगे।",
     "supportLink": "सपोर्ट से संपर्क करें",
     "supportPageTitle": "हम आपकी क्या मदद कर सकते हैं?",
     "supportPageText": "हमें बताएँ कि आपको क्या चाहिए। वही ईमेल पता दें जिससे आपने खरीदारी की थी, ताकि हम आपका ऑर्डर जल्दी ढूँढ सकें।",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "हमें यह स्टोर नहीं मिला। हो सकता है कि यह अब उपलब्ध न हो।",
     "emailInvalid": "सही ईमेल पता दर्ज करें (जैसे you@example.com)।",
     "messageMin": "कम से कम {minimo} अक्षर",
-    "messageShort": "आपका संदेश कम से कम {minimo} अक्षरों का होना चाहिए। अभी इतने अक्षर और चाहिए: {faltan}।"
+    "messageShort": "आपका संदेश कम से कम {minimo} अक्षरों का होना चाहिए। अभी इतने अक्षर और चाहिए: {faltan}।",
+    "keepTitle": "आपकी बातचीत सेव है",
+    "keepText": "यह पेज बंद किया जा सकता है: जवाब यहीं दिखेगा और ईमेल से भी मिलेगा। किसी भी डिवाइस से लौटने के लिए लिंक सेव कर लें।",
+    "saveLink": "लिंक सेव करें",
+    "linkCopied": "लिंक कॉपी हो गया",
+    "linkPrivate": "यह लिंक निजी है: जिसके पास भी यह है, वह इस बातचीत को पढ़ सकता है।",
+    "newReply": "नया जवाब"
   },
   "supportReply": {
     "subject": "Re: {tienda} को आपका संदेश",

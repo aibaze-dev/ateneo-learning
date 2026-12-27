@@ -7,6 +7,7 @@ export default {
     "locale": "id-ID",
     "variant": "indonesio de Indonesia, con trato formal («Anda»)",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["gratis", "cuma-cuma", "garansi*", "jaminan", "dijamin", "menjamin", "diskon*", "potongan harga", "persen", "roda keberuntungan", "rolet", "testimoni*", "ulasan pelanggan", "menyembuhkan", "penyembuhan", "sembuh", "ditolak", "pengembalian dana", "uang kembali"],
     "noticeRegion": {
       "code": "id",
       "label": "Indonesia",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "Pembayaran Anda telah dikonfirmasi. Terima kasih telah memilih {tienda}.",
     "emailKeep": "Simpan email ini: inilah cara termudah untuk membuka kembali link akses Anda.",
     "supportTitle": "Butuh bantuan?",
-    "supportText": "Tim kami siap membantu Anda. Kirim pesan kepada kami dan kami akan membalas melalui email.",
+    "supportText": "Tim kami siap membantu Anda. Kirim pesan kepada kami dan kami akan membalas di chat dan melalui email.",
     "supportLink": "Hubungi layanan bantuan",
     "supportPageTitle": "Ada yang bisa kami bantu?",
     "supportPageText": "Beri tahu kami apa yang Anda butuhkan. Gunakan email yang Anda pakai saat membeli agar kami dapat menemukan pesanan Anda dengan cepat.",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "Toko ini tidak ditemukan. Mungkin sudah tidak tersedia.",
     "emailInvalid": "Masukkan email yang valid, seperti you@example.com.",
     "messageMin": "Minimal {minimo} karakter",
-    "messageShort": "Pesan Anda harus berisi minimal {minimo} karakter. Kurang {faltan} karakter lagi."
+    "messageShort": "Pesan Anda harus berisi minimal {minimo} karakter. Kurang {faltan} karakter lagi.",
+    "keepTitle": "Percakapan Anda tersimpan",
+    "keepText": "Anda boleh menutup halaman ini: balasan akan muncul di sini dan juga dikirim melalui email. Simpan tautan ini untuk kembali dari perangkat mana pun.",
+    "saveLink": "Simpan tautan",
+    "linkCopied": "Tautan disalin",
+    "linkPrivate": "Tautan ini bersifat pribadi: siapa pun yang memilikinya dapat membaca percakapan ini.",
+    "newReply": "Balasan baru"
   },
   "supportReply": {
     "subject": "Re: pesan Anda ke {tienda}",

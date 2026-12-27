@@ -7,6 +7,7 @@ export default {
     "locale": "vi-VN",
     "variant": "vietnamita de Vietnam, tratando al lector de «bạn»",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["miễn phí", "bảo hành", "bảo đảm", "đảm bảo", "cam kết hoàn tiền", "giảm giá", "chiết khấu", "khuyến mãi", "khuyến mại", "phần trăm", "vòng quay", "đánh giá của khách hàng", "nhận xét của khách hàng", "chữa khỏi", "chữa trị", "chữa bệnh", "bị từ chối", "hoàn tiền", "hoàn lại tiền", "trả lại tiền"],
     "noticeRegion": {
       "code": "vi",
       "label": "Vietnam",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "Thanh toán của bạn đã được xác nhận. Cảm ơn bạn đã chọn {tienda}.",
     "emailKeep": "Hãy lưu email này: đây là cách dễ nhất để mở lại các liên kết truy cập của bạn.",
     "supportTitle": "Bạn cần hỗ trợ?",
-    "supportText": "Đội ngũ của chúng tôi luôn sẵn sàng giúp bạn. Hãy nhắn cho chúng tôi, chúng tôi sẽ trả lời qua email.",
+    "supportText": "Đội ngũ của chúng tôi luôn sẵn sàng giúp bạn. Hãy nhắn cho chúng tôi, chúng tôi sẽ trả lời trong cuộc trò chuyện và qua email.",
     "supportLink": "Liên hệ hỗ trợ",
     "supportPageTitle": "Chúng tôi có thể giúp gì cho bạn?",
     "supportPageText": "Hãy cho chúng tôi biết bạn cần gì. Dùng email bạn đã mua hàng để chúng tôi nhanh chóng tìm thấy đơn hàng.",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "Không tìm thấy cửa hàng này. Có thể cửa hàng không còn hoạt động.",
     "emailInvalid": "Vui lòng nhập email hợp lệ, ví dụ: you@example.com.",
     "messageMin": "Ít nhất {minimo} ký tự",
-    "messageShort": "Tin nhắn cần ít nhất {minimo} ký tự. Còn thiếu {faltan} ký tự."
+    "messageShort": "Tin nhắn cần ít nhất {minimo} ký tự. Còn thiếu {faltan} ký tự.",
+    "keepTitle": "Cuộc trò chuyện của bạn đã được lưu",
+    "keepText": "Bạn có thể đóng trang này: câu trả lời sẽ hiện tại đây và cũng được gửi qua email. Hãy lưu liên kết để quay lại từ bất kỳ thiết bị nào.",
+    "saveLink": "Lưu liên kết",
+    "linkCopied": "Đã sao chép liên kết",
+    "linkPrivate": "Đây là liên kết riêng tư: bất kỳ ai có liên kết đều đọc được cuộc trò chuyện này.",
+    "newReply": "Câu trả lời mới"
   },
   "supportReply": {
     "subject": "Re: tin nhắn của bạn gửi {tienda}",

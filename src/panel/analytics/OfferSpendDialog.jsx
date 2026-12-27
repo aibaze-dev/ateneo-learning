@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { ErrorAlert } from '@/components/Field.jsx';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api.js';
+import { spendSource } from '@/lib/ad-spend.js';
 import { adDraftFrom, parseAdDraft, sameAsSaved } from '@/lib/ad-totals.js';
 import { amountHint, errorText, formatMoney, formatUsd } from '@/lib/format.js';
 import { MarketLabel } from '../PanelContext.jsx';
@@ -32,7 +33,7 @@ function SpendForm({ offer, markets, onSaved, onClose, busy, setBusy }) {
   const changes = [];
   const rows = markets.map(market => {
     const { storeId, savedSpend, updatedAt } = market;
-    // A market with spend imported from Meta has nothing to type.
+    // A market with spend imported from Meta, or marked as running no campaign, has nothing to type.
     if (market.importedSpend != null) return { market, imported: true };
     // A converted amount is for display only. Never write it back as USD.
     const saved = { spend: savedSpend };
@@ -76,7 +77,7 @@ function SpendForm({ offer, markets, onSaved, onClose, busy, setBusy }) {
           const { storeId, savedSpend } = market;
           if (imported) return <div key={storeId} className="grid grid-cols-[minmax(0,1fr)_44%] items-center gap-x-2 gap-y-1 px-1 py-3">
             <p className="text-sm font-medium [overflow-wrap:anywhere]"><MarketLabel store={market} /></p>
-            <p className="text-right text-sm tabular-nums">{formatUsd(market.importedSpend)}<span className="block text-xs text-muted-foreground">Importado de Meta</span></p>
+            <p className="text-right text-sm tabular-nums">{formatUsd(market.importedSpend)}<span className="block text-xs text-muted-foreground">{spendSource(market.noCampaigns)}</span></p>
           </div>;
           const hint = invalid ? 'Ingresá un importe válido.' : clearing ? 'Se borrará el gasto guardado.'
             : legacy ? 'Dejá vacío para conservar ' + formatMoney(savedSpend.amount, savedSpend.currency) + '.' : '';

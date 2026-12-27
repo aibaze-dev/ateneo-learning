@@ -31,9 +31,9 @@ const COPY_SCHEMA = {
 const clean = (value: unknown) => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
 // The intro keeps its line breaks: greeting, then one or two paragraphs (lib/email_templates.ts shows each apart).
 const paragraphs = (value: unknown) => typeof value === 'string' ? value.split(/\n+/).map(clean).filter(Boolean).slice(0, 4).join('\n') : '';
-const valid = (text: string, max: number) => text.length <= max && !unsafeClaim(text) && !/\d[\d.,\s]*(?:zł|pln|usd|eur|brl|ars|mxn|gbp)/i.test(text);
+const valid = (text: string, max: number, language: string) => text.length <= max && !unsafeClaim(text, language) && !/\d[\d.,\s]*(?:zł|pln|usd|eur|brl|ars|mxn|gbp)/i.test(text);
 
-export function checkRecoveryCopy(raw: unknown): RecoveryCopy | null {
+export function checkRecoveryCopy(raw: unknown, language: string): RecoveryCopy | null {
   if (!raw || typeof raw !== 'object') return null;
   const value = raw as Record<string, unknown>;
   const copy: RecoveryCopy = {
@@ -42,8 +42,9 @@ export function checkRecoveryCopy(raw: unknown): RecoveryCopy | null {
     ps: clean(value.ps),
   };
   if (!copy.subject || !copy.title || !copy.intro) return null;
-  const ok = valid(copy.subject, LIMITS.subject) && valid(copy.title, LIMITS.title) && valid(copy.intro, LIMITS.intro)
-    && valid(copy.focusTitle, LIMITS.focusTitle) && copy.focus.every(item => valid(item, LIMITS.focusItem)) && valid(copy.ps, LIMITS.ps);
+  const fits = (text: string, max: number) => valid(text, max, language);
+  const ok = fits(copy.subject, LIMITS.subject) && fits(copy.title, LIMITS.title) && fits(copy.intro, LIMITS.intro)
+    && fits(copy.focusTitle, LIMITS.focusTitle) && copy.focus.every(item => fits(item, LIMITS.focusItem)) && fits(copy.ps, LIMITS.ps);
   if (!ok) return null;
   // A list without its heading (or a heading without items) is not shown.
   if (!copy.focusTitle || copy.focus.length === 0) { copy.focusTitle = ''; copy.focus = []; }
@@ -172,7 +173,7 @@ async function generate(apiKey: string, input: RecoveryInput): Promise<Generated
   const sources = [target.description, ...(data.post ? data.post.benefits ?? [] : data.landing?.benefits ?? []),
     ...(data.profile.answers?.map(a => a.answer) ?? [])].map(text => text.toLowerCase());
   const checked = (value: unknown) => {
-    const copy = checkRecoveryCopy(value);
+    const copy = checkRecoveryCopy(value, input.language);
     if (!copy || (data.post && !copy.intro.includes(data.post.name))) return null;
     // Numerals in a verified product name (e.g. "Yoga 360") are not a claim about its price.
     if (/\p{N}/u.test(JSON.stringify(copy).replaceAll(target.name, ''))) return null;

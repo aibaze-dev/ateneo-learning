@@ -21,7 +21,7 @@ export const api = {
   landings: { list: ref('landings:list'), getForStore: ref('landings:getForStore'), unpublish: ref('landings:unpublish') },
   offerCheckout: { get: ref('offer_checkout:get'), saveDraft: ref('offer_checkout:saveDraft'), publish: ref('offer_checkout:publish'), preview: ref('offer_checkout:preview'), previewEmail: ref('offer_checkout:previewEmail') },
   adTotals: { list: ref('ad_totals:list'), save: ref('ad_totals:save'), saveOfferSpend: ref('ad_totals:saveOfferSpend') },
-  adSpend: { status: ref('ad_spend:status'), health: ref('ad_spend:health'), refresh: ref('ad_spend:refresh'), assign: ref('ad_spend:assign'), exclude: ref('ad_spend:exclude'), closeAccount: ref('ad_spend:closeAccount') },
+  adSpend: { status: ref('ad_spend:status'), health: ref('ad_spend:health'), refresh: ref('ad_spend:refresh'), assign: ref('ad_spend:assign'), setNoCampaigns: ref('ad_spend:setNoCampaigns'), exclude: ref('ad_spend:exclude'), closeAccount: ref('ad_spend:closeAccount') },
   disputes: { notices: ref('disputes:notices'), read: ref('disputes:read'), resume: ref('disputes:resume') },
   orders: { list: ref('orders:list'), recentSales: ref('orders:recentSales') },
   recovery: { page: ref('recovery_report:page'), detail: ref('recovery_report:detail'), errorsByStore: ref('recovery:errorsByStore') },
@@ -31,5 +31,5 @@ export const api = {
   postPurchase: { viewed: ref('post_purchase:viewed'), finishPurchaseEvent: ref('post_purchase:finishPurchaseEvent'), spin: ref('post_purchase:spin'), claimPurchaseEvent: ref('post_purchase:claimPurchaseEvent') },
   emailReturns: { resolve: ref('email_returns:resolve'), click: ref('email_returns:click') },
   postPurchaseEmails: { unsubscribePage: ref('post_purchase_emails:unsubscribePage'), unsubscribe: ref('post_purchase_emails:unsubscribe') },
-  contactRequests: { page: ref('contact_requests:page'), create: ref('contact_requests:create'), list: ref('contact_requests:list'), deliveries: ref('contact_requests:deliveries'), counts: ref('contact_requests:counts'), openByStore: ref('contact_requests:openByStore'), setStatus: ref('contact_requests:setStatus'), canReply: ref('contact_requests:canReply'), reply: ref('contact_requests:reply'), thread: ref('contact_requests:thread'), send: ref('contact_requests:send'), retryEmail: ref('contact_requests:retryEmail') },
+  contactRequests: { page: ref('contact_requests:page'), purchaseEmail: ref('contact_requests:purchaseEmail'), create: ref('contact_requests:create'), list: ref('contact_requests:list'), deliveries: ref('contact_requests:deliveries'), counts: ref('contact_requests:counts'), openByStore: ref('contact_requests:openByStore'), setStatus: ref('contact_requests:setStatus'), canReply: ref('contact_requests:canReply'), reply: ref('contact_requests:reply'), thread: ref('contact_requests:thread'), send: ref('contact_requests:send'), retryEmail: ref('contact_requests:retryEmail') },
 };

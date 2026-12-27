@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { ErrorAlert, Field } from '@/components/Field.jsx';
 import { api } from '@/lib/api.js';
-import { campaignChoices, campaignCount, campaignDetail, marketCampaigns } from '@/lib/ad-spend.js';
+import { campaignChoices, campaignCount, campaignDetail, marketCampaigns, noCampaignsNote, NO_CAMPAIGNS } from '@/lib/ad-spend.js';
 import { errorText, formatUsd } from '@/lib/format.js';
 
 // One imported campaign in a list, with what the seller can do with it at its side. `wide`:
@@ -53,32 +53,37 @@ function Picker({ store, campaigns, busy, onAssign, onClose }) {
 
 // Which Meta campaigns are this market's: the seller's choice, and the only thing that decides
 // whose spend it counts. A campaign without a market is no one's, and that is no warning.
+// A market without any can be marked as running none, so its spend is zero instead of pending.
 // `status` is ad_spend:status. Every button says its type, so the block can sit next to the
 // form of the market's settings.
 export default function MarketCampaigns({ store, status }) {
   const assign = useMutation(api.adSpend.assign);
+  const setNoCampaigns = useMutation(api.adSpend.setNoCampaigns);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   if (!status?.configured) return null;
   const { own, summary } = marketCampaigns(status.campaigns, store._id);
-  async function move(campaignId, storeId) {
+  const none = Boolean(store.noCampaigns) && own.length === 0;
+  async function run(work, fallback) {
     if (busy) return;
     setBusy(true);
     setError('');
     try {
-      await assign({ campaignId, storeId });
+      await work();
     } catch (cause) {
-      setError(errorText(cause, 'No se pudo cambiar la campaña. Volvé a intentar.'));
+      setError(errorText(cause, fallback));
     } finally {
       setBusy(false);
     }
   }
+  const move = (campaignId, storeId) => run(() => assign({ campaignId, storeId }), 'No se pudo cambiar la campaña. Volvé a intentar.');
+  const mark = noCampaigns => run(() => setNoCampaigns({ storeId: store._id, noCampaigns }), 'No se pudo cambiar el mercado. Volvé a intentar.');
   return <section aria-labelledby="meta-campaigns-title" className="dashboard-card @container space-y-3 p-4 sm:p-5">
     <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <div className="min-w-0">
         <h2 id="meta-campaigns-title" className="flex items-center gap-2 text-lg font-semibold tracking-tight"><Megaphone size={19} aria-hidden="true" />Campañas de Meta de este mercado</h2>
-        <p className="mt-1 text-xs leading-5 text-muted-foreground">{summary} · El gasto del mercado es la suma de sus campañas.</p>
+        <p className="mt-1 text-xs leading-5 text-muted-foreground">{none ? `${NO_CAMPAIGNS} · ${formatUsd(0)} de gasto publicitario` : `${summary} · El gasto del mercado es la suma de sus campañas.`}</p>
       </div>
       <Button type="button" variant="outline" onClick={() => setPicking(true)}><Plus aria-hidden="true" />Agregar campañas</Button>
     </header>
@@ -87,7 +92,12 @@ export default function MarketCampaigns({ store, status }) {
       {own.map(campaign => <CampaignRow key={campaign.campaignId} campaign={campaign}>
         <Button type="button" variant="outline" disabled={busy} aria-label={`Quitar ${campaign.name}`} onClick={() => move(campaign.campaignId, null)}>Quitar</Button>
       </CampaignRow>)}
-    </ul> : <p className="text-sm text-muted-foreground">Este mercado todavía no tiene campañas de Meta: su balance usa el gasto cargado a mano.</p>}
+    </ul> : <div className="grid gap-x-4 gap-y-2 @[28rem]:grid-cols-[minmax(0,1fr)_auto] @[28rem]:items-center">
+      <p className="text-sm leading-5 text-muted-foreground">{none
+        ? `${noCampaignsNote()} en todos los balances, también si tenía un gasto cargado a mano. Agregarle una campaña le quita la marca.`
+        : `Este mercado todavía no tiene campañas de Meta: su balance usa el gasto cargado a mano y, si no hay, queda pendiente. Si no tiene ninguna, marcalo «${NO_CAMPAIGNS}» y su gasto cuenta como ${formatUsd(0)}.`}</p>
+      <Button type="button" variant="outline" disabled={busy} onClick={() => mark(!none)}>{none ? 'Quitar marca' : NO_CAMPAIGNS}</Button>
+    </div>}
     {picking && <Picker store={store} campaigns={status.campaigns} busy={busy} onAssign={move} onClose={() => setPicking(false)} />}
   </section>;
 }

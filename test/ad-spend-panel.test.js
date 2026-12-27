@@ -54,9 +54,19 @@ describe('profitability of a period in the panel', () => {
     expect(html).toContain('Parcial');
     expect(html).not.toContain('1,67×');
     expect(pendingSpend({ ...profit, pending: 'none' })).toContain('todavía no tiene campañas de Meta asignadas');
+    expect(pendingSpend({ ...profit, pending: 'none' })).toContain('marcalo «Sin campaña» en su Configuración');
     expect(periodBalance({ ...profit, pending: 'none', spend: null })).toMatchObject({ spend: null, clicks: null, profit: null });
     expect(pendingSpend({ ...profit, pending: 'backfill' })).toContain('carga inicial');
     expect(pendingSpend(profit)).toBeNull();
+  });
+
+  it('takes a market marked as running no campaign as one that spent nothing, and says so', () => {
+    const none = { ...profit, spend: 0, clicks: 0, impressions: 0 };
+    expect(periodBalance(none)).toMatchObject({ spend: 0, partialSpend: false, profit: 43873, roas: null, cpa: 0 });
+    const html = section(ads({ syncedAt: null, noCampaigns: true, profit: none }));
+    expect(html).toContain(`El mercado está marcado «Sin campaña»: su gasto cuenta como ${formatMoney(0, 'USD')}.`);
+    expect(html).not.toContain('última importación de Meta');
+    expect(html).not.toContain('Parcial');
   });
 
   it('says what the ad accounts of the market need', () => {
@@ -96,16 +106,16 @@ describe('typed and imported spend of a market', () => {
   ];
   // Two campaigns of Meta named alike come from the report as one, under the lowest ID.
   const campaign = { campaignId: '77', ids: ['77', '88'], name: 'Promo', cleanName: 'Promo', spend: 10000, clicks: 50, impressions: 1000 };
-  const history = campaigns => ({ data: {
+  const history = (campaigns, extra) => ({ data: {
     sources, total: { revenue: { USD: 55000 }, checkoutPurchases: 4, purchases: 4 },
-    ads: { syncedAt: 1, profit: { ...profit, revenue: { USD: 55000 }, purchases: 4, spend: campaigns.length ? 12000 : null, pending: campaigns.length ? null : 'none', clicks: 60, impressions: 1500 }, campaigns },
+    ads: { syncedAt: 1, profit: { ...profit, revenue: { USD: 55000 }, purchases: 4, spend: campaigns.length ? 12000 : null, pending: campaigns.length ? null : 'none', clicks: 60, impressions: 1500 }, campaigns, ...extra },
   } });
   function Market({ data, onAds }) {
     const ads = useMetaAds({ _id: 'store' }, data, true);
     onAds?.(ads);
     return createElement(Fragment, null, createElement(MarketAdSummary, { ads, history: data }), createElement(MetaAdsSection, { ads, history: data }));
   }
-  const render = (campaigns, onAds) => renderToStaticMarkup(createElement(Market, { data: history(campaigns), onAds }));
+  const render = (campaigns, onAds, extra) => renderToStaticMarkup(createElement(Market, { data: history(campaigns, extra), onAds }));
   // Typed under the name of the campaign, before its links carried an ID.
   const typed = [{ campaign: '', spend: { amount: 26300, currency: 'USD' }, clicks: 456, updatedAt: 1 }, { campaign: campaignIdKey('Promo'), spend: { amount: 9000, currency: 'USD' }, updatedAt: 2 }];
 
@@ -136,6 +146,20 @@ describe('typed and imported spend of a market', () => {
     expect(summary).not.toContain('Importado de Meta');
     expect(ads.market.balance).toMatchObject({ spend: 26300, profit: 28700 });
     expect(ads.market.imported).toBeNull();
+  });
+
+  it('counts zero for a market marked as running no campaign, with what had been typed next to it', () => {
+    queries['ad_totals:list'] = typed;
+    let ads;
+    const none = { noCampaigns: true, profit: { ...profit, revenue: { USD: 55000 }, purchases: 4, spend: 0, clicks: 0, impressions: 0 } };
+    const html = render([], value => { ads = value; }, none);
+    const summary = html.split('<section aria-label="Meta Ads"')[0];
+    for (const text of ['Sin campaña', 'marcado «Sin campaña»', 'Cargado a mano antes', formatMoney(26300, 'USD'), formatMoney(-26300, 'USD'), 'reemplaza al cargado a mano']) expect(summary).toContain(text);
+    expect(html).not.toContain('Importado de Meta');
+    expect(summary).not.toContain('Editar gasto');
+    expect(html).toContain('Sin campaña.');
+    expect(ads.market.balance).toMatchObject({ spend: 0, partialSpend: false, profit: 55000 });
+    expect(ads.market.imported).toMatchObject({ spend: 0, typed: 26300, noCampaigns: true, pending: null });
   });
 });
 
@@ -282,6 +306,12 @@ describe('the campaigns of a market', () => {
     expect(html).not.toContain('role="status"');
     const empty = renderToStaticMarkup(createElement(MarketCampaigns, { store: { _id: 's3', name: 'Tres' }, status }));
     expect(empty).toContain('todavía no tiene campañas de Meta');
+    // Only a market without campaigns can be marked as running none, and unmarked again.
+    expect(empty).toContain('>Sin campaña</button>');
+    expect(html).not.toContain('Sin campaña');
+    const marked = renderToStaticMarkup(createElement(MarketCampaigns, { store: { _id: 's3', name: 'Tres', noCampaigns: true }, status }));
+    for (const text of [`Sin campaña · ${formatMoney(0, 'USD')} de gasto publicitario`, 'marcado «Sin campaña»', 'Agregarle una campaña le quita la marca', '>Quitar marca</button>', 'Agregar campañas']) expect(marked).toContain(text);
+    expect(marked).not.toContain('todavía no tiene campañas');
     expect(renderToStaticMarkup(createElement(MarketCampaigns, { store: { _id: 's1', name: 'Uno' }, status: { configured: false } }))).toBe('');
   });
 });

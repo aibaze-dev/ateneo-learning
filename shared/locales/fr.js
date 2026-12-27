@@ -7,6 +7,7 @@ export default {
     "locale": "fr-FR",
     "variant": "francés de Francia, con trato formal («vous») y botones en infinitivo",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["gratuit*", "garanti*", "rabais", "promotion*", "code promo", "prix réduit*", "réduction de prix", "soldes", "pour cent", "pourcent*", "roulette", "roue de la fortune", "témoignage*", "guéri*", "refusé*", "rembours*"],
     "noticeRegion": {
       "code": "fr",
       "label": "Francia",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "Votre paiement est confirmé. Merci d’avoir choisi {tienda}.",
     "emailKeep": "Conservez cet e-mail : c’est le moyen le plus simple de retrouver vos liens d’accès.",
     "supportTitle": "Besoin d’aide ?",
-    "supportText": "Notre équipe est là pour vous. Écrivez-nous et nous vous répondrons par e-mail.",
+    "supportText": "Notre équipe est là pour vous. Écrivez-nous et nous vous répondrons dans le chat et par e-mail.",
     "supportLink": "Contacter le service client",
     "supportPageTitle": "Comment pouvons-nous vous aider ?",
     "supportPageText": "Dites-nous ce dont vous avez besoin. Utilisez l’adresse e-mail de votre achat pour que nous retrouvions rapidement votre commande.",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "Cette boutique est introuvable. Elle n’est peut-être plus disponible.",
     "emailInvalid": "Saisissez une adresse e-mail valide, par exemple nom@example.com.",
     "messageMin": "Au moins {minimo} caractères",
-    "messageShort": "Votre message doit contenir au moins {minimo} caractères. Caractères manquants : {faltan}."
+    "messageShort": "Votre message doit contenir au moins {minimo} caractères. Caractères manquants : {faltan}.",
+    "keepTitle": "Votre conversation est enregistrée",
+    "keepText": "Vous pouvez fermer cette page : la réponse s’affichera ici et vous sera aussi envoyée par e-mail. Enregistrez le lien pour revenir depuis n’importe quel appareil.",
+    "saveLink": "Enregistrer le lien",
+    "linkCopied": "Lien copié",
+    "linkPrivate": "Ce lien est privé : toute personne qui le possède peut lire cette conversation.",
+    "newReply": "Nouvelle réponse"
   },
   "supportReply": {
     "subject": "Re: votre message à {tienda}",
