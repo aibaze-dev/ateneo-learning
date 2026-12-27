@@ -17,6 +17,13 @@ export const campaignDetail = campaign => campaign.unidentified ? 'Meta no lo at
 export const campaignsSummary = campaigns => campaigns.length ? `${campaignCount(campaigns.length)} de Meta · ${formatUsd(spendOf(campaigns))} gastados` : 'Sin campañas de Meta';
 const bySpend = (a, b) => b.spend - a.spend;
 
+// Where the spend a balance uses comes from, in a few words: the import, or the seller's word
+// that the market runs no campaign (ad_spend.ts setNoCampaigns), which counts as zero.
+export const NO_CAMPAIGNS = 'Sin campaña';
+export const spendSource = noCampaigns => noCampaigns ? NO_CAMPAIGNS : 'Importado de Meta';
+// What is said of a market marked that way, wherever its spend is shown.
+export const noCampaignsNote = () => `El mercado está marcado «${NO_CAMPAIGNS}»: su gasto cuenta como ${formatUsd(0)}`;
+
 // The campaigns a market can take, for its picker: the ones that have no market and that the
 // seller did not say do not apply, by what they spent. One of another market is taken from
 // that market first. `search` narrows them to the ones whose name or ID has every word typed,
@@ -100,7 +107,7 @@ export const restNotice = until => until
 
 // Why the spend of a period is pending, or null when it is not.
 export function pendingSpend(profit) {
-  if (profit.pending === 'none') return 'Este mercado todavía no tiene campañas de Meta asignadas: el gasto queda pendiente.';
+  if (profit.pending === 'none') return `Este mercado todavía no tiene campañas de Meta asignadas: el gasto queda pendiente. Si no tiene ninguna, marcalo «${NO_CAMPAIGNS}» en su Configuración.`;
   if (profit.pending === 'stale') {
     return (profit.staleSince ? `Meta sin actualizar desde el ${formatDate(profit.staleSince)}` : 'El gasto de Meta todavía no se importó')
       + ` (cuenta ${profit.staleAccount}). El balance, el margen, el ROAS y el CPA quedan pendientes.`;

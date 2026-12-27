@@ -7,6 +7,7 @@ export default {
     "locale": "fi-FI",
     "variant": "finés de Finlandia, con trato informal («sinä»), también en los botones",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["ilmainen", "ilmaiseksi", "ilmaiset", "maksuton", "maksutta", "veloituksetta", "*takuu*", "taattu*", "alennu*", "prosent*", "onnenpyörä*", "ruletti*", "asiakaskokemu*", "hylät*", "hyvity*", "rahanpalautu*", "rahat takaisin"],
     "noticeRegion": {
       "code": "fi",
       "label": "Finlandia",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "Maksusi on vahvistettu. Kiitos, että valitsit meidät: {tienda}.",
     "emailKeep": "Säilytä tämä viesti: sen avulla löydät pääsylinkkisi helpoiten uudelleen.",
     "supportTitle": "Tarvitsetko apua?",
-    "supportText": "Autamme mielellämme. Kirjoita meille, niin vastaamme sähköpostitse.",
+    "supportText": "Autamme mielellämme. Kirjoita meille, niin vastaamme chatissa ja sähköpostitse.",
     "supportLink": "Ota yhteyttä asiakaspalveluun",
     "supportPageTitle": "Miten voimme auttaa?",
     "supportPageText": "Kerro, mitä tarvitset. Käytä samaa sähköpostiosoitetta kuin ostaessasi, niin löydämme tilauksesi nopeasti.",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "Kauppaa ei löytynyt. Se ei ehkä ole enää saatavilla.",
     "emailInvalid": "Anna toimiva sähköpostiosoite, esimerkiksi nimi@example.com.",
     "messageMin": "Vähintään {minimo} merkkiä",
-    "messageShort": "Viestissä on oltava vähintään {minimo} merkkiä. Puuttuu vielä: {faltan}."
+    "messageShort": "Viestissä on oltava vähintään {minimo} merkkiä. Puuttuu vielä: {faltan}.",
+    "keepTitle": "Keskustelusi on tallessa",
+    "keepText": "Voit sulkea tämän sivun: vastaus näkyy täällä ja tulee myös sähköpostiisi. Tallenna linkki, niin voit palata miltä tahansa laitteelta.",
+    "saveLink": "Tallenna linkki",
+    "linkCopied": "Linkki kopioitu",
+    "linkPrivate": "Linkki on yksityinen: kuka tahansa, jolla se on, voi lukea tämän keskustelun.",
+    "newReply": "Uusi vastaus"
   },
   "supportReply": {
     "subject": "Re: viestisi · {tienda}",

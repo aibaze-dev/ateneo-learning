@@ -7,6 +7,7 @@ export default {
     "locale": "sk-SK",
     "variant": "eslovaco de Eslovaquia, con trato formal («vy») y botones en infinitivo",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["zadarmo", "bezplatn*", "grátis", "záruk*", "garanci*", "zaručen*", "zľav*", "percent*", "rulet*", "koleso šťastia", "referenci*", "recenzi*", "vylieč*", "zamietnut*", "odmietnut*", "vrátenie peňazí", "vrátenia peňazí", "vrátime peniaze"],
     "noticeRegion": {
       "code": "sk",
       "label": "Eslovaquia",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "Vaša platba je potvrdená. {tienda} vám ďakuje za dôveru.",
     "emailKeep": "Tento e-mail si uložte: je to najjednoduchšia cesta späť k vašim prístupovým odkazom.",
     "supportTitle": "Potrebujete pomoc?",
-    "supportText": "Náš tím je tu pre vás. Napíšte nám a odpovieme vám e-mailom.",
+    "supportText": "Náš tím je tu pre vás. Napíšte nám a odpovieme vám v chate aj e-mailom.",
     "supportLink": "Kontaktovať podporu",
     "supportPageTitle": "Ako vám môžeme pomôcť?",
     "supportPageText": "Napíšte nám, čo potrebujete. Uveďte e-mail, ktorý ste použili pri nákupe, aby sme vašu objednávku rýchlo našli.",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "Tento obchod sme nenašli. Možno už nie je k dispozícii.",
     "emailInvalid": "Zadajte platný e-mail, napríklad meno@example.com.",
     "messageMin": "Aspoň {minimo} znakov",
-    "messageShort": "Správa musí mať aspoň {minimo} znakov. Ešte chýba: {faltan}."
+    "messageShort": "Správa musí mať aspoň {minimo} znakov. Ešte chýba: {faltan}.",
+    "keepTitle": "Vaša konverzácia je uložená",
+    "keepText": "Túto stránku môžete zavrieť: odpoveď sa zobrazí tu a príde vám aj e-mailom. Uložte si odkaz, aby ste sa mohli vrátiť z ľubovoľného zariadenia.",
+    "saveLink": "Uložiť odkaz",
+    "linkCopied": "Odkaz skopírovaný",
+    "linkPrivate": "Tento odkaz je súkromný: každý, kto ho má, si môže prečítať túto konverzáciu.",
+    "newReply": "Nová odpoveď"
   },
   "supportReply": {
     "subject": "Re: vaša správa ({tienda})",

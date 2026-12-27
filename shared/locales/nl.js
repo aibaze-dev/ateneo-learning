@@ -7,6 +7,7 @@ export default {
     "locale": "nl-NL",
     "variant": "neerlandés de Países Bajos, con trato formal («u», «uw»), nunca «je»",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["gratis", "kosteloos", "kosteloze", "*garantie*", "garandeer*", "gegarandeerd*", "korting*", "procent", "rad van fortuin", "roulette", "getuigenis*", "klantervaring*", "genees*", "genezing", "geweigerd*", "afgewezen", "terugbetal*", "restitutie", "geld terug"],
     "noticeRegion": {
       "code": "nl",
       "label": "Países Bajos",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "Uw betaling is bevestigd. Bedankt dat u voor {tienda} hebt gekozen.",
     "emailKeep": "Bewaar deze e-mail: zo vindt u uw toegangslinks het makkelijkst terug.",
     "supportTitle": "Hulp nodig?",
-    "supportText": "Ons team staat voor u klaar. Stuur ons een bericht en we antwoorden per e-mail.",
+    "supportText": "Ons team staat voor u klaar. Stuur ons een bericht en we antwoorden in de chat en per e-mail.",
     "supportLink": "Neem contact op met de klantenservice",
     "supportPageTitle": "Hoe kunnen we u helpen?",
     "supportPageText": "Vertel ons wat u nodig hebt. Gebruik het e-mailadres waarmee u de aankoop hebt gedaan, zodat we uw bestelling snel kunnen vinden.",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "We konden deze winkel niet vinden. Mogelijk is deze niet meer beschikbaar.",
     "emailInvalid": "Vul een geldig e-mailadres in, zoals naam@example.com.",
     "messageMin": "Minimaal {minimo} tekens",
-    "messageShort": "Uw bericht moet minimaal {minimo} tekens bevatten. Nog {faltan} te gaan."
+    "messageShort": "Uw bericht moet minimaal {minimo} tekens bevatten. Nog {faltan} te gaan.",
+    "keepTitle": "Uw gesprek blijft bewaard",
+    "keepText": "U kunt deze pagina sluiten: het antwoord verschijnt hier en komt ook per e-mail. Bewaar de link om vanaf elk apparaat terug te keren.",
+    "saveLink": "Link bewaren",
+    "linkCopied": "Link gekopieerd",
+    "linkPrivate": "Deze link is privé: iedereen die hem heeft, kan dit gesprek lezen.",
+    "newReply": "Nieuw antwoord"
   },
   "supportReply": {
     "subject": "Re: uw bericht aan {tienda}",

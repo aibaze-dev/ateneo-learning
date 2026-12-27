@@ -14,6 +14,8 @@ export const storageKeys = {
   lastPurchase: subdomain => `last-purchase:${String(subdomain).toLowerCase()}`,
   supportChat: subdomain => `support-chat:${String(subdomain).toLowerCase()}`,
   supportEmail: subdomain => `support-email:${String(subdomain).toLowerCase()}`,
+  // When this browser last showed the store's answers of that chat.
+  supportSeen: subdomain => `support-seen:${String(subdomain).toLowerCase()}`,
   // sessionStorage: lasts while the tab is open.
   presence: subdomain => `ebook_presence_${subdomain}`,
   redirectProof: sessionId => `checkout-redirect:${sessionId}`,

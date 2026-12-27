@@ -46,6 +46,17 @@ export function cleanPrices(prices: Price[], products: Doc<'products'>[]) {
   return cleaned;
 }
 
+// The products whose charged price differs between two price tables of a store, with the price
+// before and after. A struck-through reference is not a price: changing it alone is no change.
+export function priceChanges(before: Price[], after: Price[]) {
+  const priceOf = (prices: Price[], productId: Price['productId']) => prices.find(entry => entry.productId === productId)?.price;
+  return [...new Set([...before, ...after].map(entry => entry.productId))].flatMap(productId => {
+    const oldPrice = priceOf(before, productId);
+    const newPrice = priceOf(after, productId);
+    return oldPrice === newPrice ? [] : [{ productId, ...(oldPrice !== undefined ? { oldPrice } : {}), ...(newPrice !== undefined ? { newPrice } : {}) }];
+  });
+}
+
 type Market = { language: Doc<'stores'>['language']; subdomain?: string; prices?: Price[]; status?: Doc<'stores'>['status'] };
 // Opens a store: the only place one is created. Without
 // `prices`, it starts with what the offer's original market has of its own: the price table,

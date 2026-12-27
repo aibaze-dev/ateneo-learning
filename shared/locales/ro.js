@@ -7,6 +7,7 @@ export default {
     "locale": "ro-RO",
     "variant": "rumano de Rumania, con trato formal («dumneavoastră», «dvs.»), también en los botones",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["gratuit*", "gratis", "garanți*", "garanti*", "garanta*", "reduceri", "preț redus", "prețuri reduse", "la sută", "procent*", "ruleta", "ruletă", "roata norocului", "testimonial*", "mărturi*", "vindec*", "respins*", "refuzat*", "rambursa*", "rambursă*", "banii înapoi"],
     "noticeRegion": {
       "code": "ro",
       "label": "Rumania",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "Plata dvs. este confirmată. Vă mulțumim că ați ales {tienda}.",
     "emailKeep": "Păstrați acest e-mail: este cel mai simplu mod de a reveni la linkurile de acces.",
     "supportTitle": "Aveți nevoie de ajutor?",
-    "supportText": "Echipa noastră vă stă la dispoziție. Scrieți-ne și vă vom răspunde prin e-mail.",
+    "supportText": "Echipa noastră vă stă la dispoziție. Scrieți-ne și vă vom răspunde în chat și prin e-mail.",
     "supportLink": "Contactați echipa de asistență",
     "supportPageTitle": "Cum vă putem ajuta?",
     "supportPageText": "Spuneți-ne de ce aveți nevoie. Folosiți adresa de e-mail cu care ați făcut achiziția, ca să vă găsim rapid comanda.",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "Nu am găsit acest magazin. Este posibil să nu mai fie disponibil.",
     "emailInvalid": "Introduceți o adresă de e-mail validă, de exemplu nume@example.com.",
     "messageMin": "Număr minim de caractere: {minimo}",
-    "messageShort": "Mesajul dvs. este prea scurt. Număr minim de caractere: {minimo}. Mai lipsesc: {faltan}."
+    "messageShort": "Mesajul dvs. este prea scurt. Număr minim de caractere: {minimo}. Mai lipsesc: {faltan}.",
+    "keepTitle": "Conversația dvs. este salvată",
+    "keepText": "Puteți închide această pagină: răspunsul va apărea aici și îl veți primi și prin e-mail. Salvați linkul pentru a reveni de pe orice dispozitiv.",
+    "saveLink": "Salvați linkul",
+    "linkCopied": "Link copiat",
+    "linkPrivate": "Acest link este privat: oricine îl are poate citi această conversație.",
+    "newReply": "Răspuns nou"
   },
   "supportReply": {
     "subject": "Re: mesajul dvs. către {tienda}",

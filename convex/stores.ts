@@ -1,7 +1,7 @@
 import { queueProducts } from './lib/product_texts';
 import { homeOf, offerRows, removeMarketRows } from './lib/landing_records';
 import { setAddress } from './lib/address';
-import { cleanPrices, isOriginalMarket, openStore } from './lib/markets';
+import { cleanPrices, isOriginalMarket, openStore, priceChanges } from './lib/markets';
 import { v } from 'convex/values';
 import { mutation, query, type Doc } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
@@ -88,7 +88,8 @@ export const setStatus = mutation({
   },
 });
 
-// The whole price table of the store. An active store keeps something to sell.
+// The whole price table of the store. An active store keeps something to sell. Each price that
+// changes is kept in priceChanges.
 export const setPrices = mutation({
   args: { id: v.id('stores'), prices: v.array(storePrice) },
   handler: async (ctx, { id, prices }) => {
@@ -102,6 +103,7 @@ export const setPrices = mutation({
       if (problem) fail(problem);
     }
     await ctx.db.patch(id, { prices: cleaned });
+    for (const change of priceChanges(store.prices, cleaned)) await ctx.db.insert('priceChanges', { storeId: id, ...change });
     const offer = await ctx.db.get(store.offerId);
     if (offer) await queueProducts(ctx, offer, store.language);
     return id;
@@ -134,6 +136,7 @@ export const remove = mutation({
     // Its Meta campaigns are left without a market, in sight again for the seller to place.
     for (const row of await ctx.db.query('adCampaigns').withIndex('by_store', q => q.eq('storeId', id)).collect()) await ctx.db.patch(row._id, { storeId: undefined });
     for (const row of await ctx.db.query('checkoutPresence').withIndex('by_store_seen', q => q.eq('storeId', id)).collect()) await ctx.db.delete(row._id);
+    for (const row of await ctx.db.query('priceChanges').withIndex('by_store', q => q.eq('storeId', id)).collect()) await ctx.db.delete(row._id);
     await ctx.db.delete(id);
     return null;
   },

@@ -2,7 +2,7 @@ import { CircleAlert, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { ErrorAlert } from '@/components/Field.jsx';
-import { accountNotices, pendingSpend, periodBalance } from '@/lib/ad-spend.js';
+import { accountNotices, noCampaignsNote, pendingSpend, periodBalance } from '@/lib/ad-spend.js';
 import { formatClock, formatDate } from '@/lib/format.js';
 import { globalMetaAdsPath } from '@/lib/panel-routes.js';
 import BalanceSummary from './BalanceSummary.jsx';
@@ -36,6 +36,8 @@ export default function PeriodProfit({ ads, hourly, rolling, accounts, sync }) {
     {accountNotices(accounts, { market: true }).map(notice => <AdNotice key={notice.accountId}>
       {notice.text}{notice.action && <> <Link className="font-medium underline underline-offset-4" to={globalMetaAdsPath}>Resolver en Meta Ads</Link></>}
     </AdNotice>)}
-    <p className="text-xs leading-5 text-muted-foreground">Las ventas están al momento y el gasto es el de la última importación de Meta: si el período llega hasta ahora, lo gastado después todavía no figura.{hourly && ' En ventanas cortas es orientativo: una venta puede venir de un anuncio pagado antes.'}</p>
+    <p className="text-xs leading-5 text-muted-foreground">{ads.noCampaigns
+      ? `Las ventas están al momento. ${noCampaignsNote()}.`
+      : <>Las ventas están al momento y el gasto es el de la última importación de Meta: si el período llega hasta ahora, lo gastado después todavía no figura.{hourly && ' En ventanas cortas es orientativo: una venta puede venir de un anuncio pagado antes.'}</>}</p>
   </section>;
 }

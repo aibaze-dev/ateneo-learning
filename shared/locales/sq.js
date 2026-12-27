@@ -7,6 +7,7 @@ export default {
     "locale": "sq-AL",
     "variant": "albanés de Albania, con trato formal («ju»), también en los botones",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["falas", "pa pagesë", "gratis", "garanci*", "garant*", "zbritj*", "ulje çmimi", "përqind*", "për qind", "rulet*", "rrota e fatit", "dëshmi*", "shëro*", "refuzua*", "rimburs*", "kthim parash", "kthimi i parave", "kthim të parave"],
     "noticeRegion": {
       "code": "sq",
       "label": "Albania",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "Pagesa juaj u konfirmua. Faleminderit që zgjodhët dyqanin {tienda}.",
     "emailKeep": "Ruajeni këtë email: është mënyra më e lehtë për t’u kthyer te lidhjet tuaja të qasjes.",
     "supportTitle": "Keni nevojë për ndihmë?",
-    "supportText": "Ekipi ynë është këtu për ju. Na shkruani dhe do t’ju përgjigjemi me email.",
+    "supportText": "Ekipi ynë është këtu për ju. Na shkruani dhe do t’ju përgjigjemi në bisedë dhe me email.",
     "supportLink": "Kontaktoni mbështetjen",
     "supportPageTitle": "Si mund t’ju ndihmojmë?",
     "supportPageText": "Na tregoni për çfarë keni nevojë. Përdorni email-in me të cilin bëtë blerjen, që ta gjejmë shpejt porosinë tuaj.",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "Nuk e gjetëm këtë dyqan. Mund të mos jetë më në dispozicion.",
     "emailInvalid": "Shkruani një email të vlefshëm, p.sh. you@example.com.",
     "messageMin": "Të paktën {minimo} karaktere",
-    "messageShort": "Mesazhi juaj duhet të ketë të paktën {minimo} karaktere. Mungojnë edhe: {faltan}."
+    "messageShort": "Mesazhi juaj duhet të ketë të paktën {minimo} karaktere. Mungojnë edhe: {faltan}.",
+    "keepTitle": "Biseda juaj është ruajtur",
+    "keepText": "Mund ta mbyllni këtë faqe: përgjigjja do të shfaqet këtu dhe do t’ju vijë edhe me email. Ruajeni lidhjen për t’u kthyer nga çdo pajisje.",
+    "saveLink": "Ruajeni lidhjen",
+    "linkCopied": "Lidhja u kopjua",
+    "linkPrivate": "Kjo lidhje është private: kushdo që e ka mund ta lexojë këtë bisedë.",
+    "newReply": "Përgjigje e re"
   },
   "supportReply": {
     "subject": "Re: mesazhi juaj ({tienda})",

@@ -1,7 +1,8 @@
 // Only explicit origins belonging to this project are trusted, never domain suffixes.
+// No local address is trusted on its own: a deployment used from `pnpm dev` names it, as its
+// SITE_URL or in BETTER_AUTH_TRUSTED_ORIGINS, and production never does.
 export function authOrigins(env) {
-  const values = [env.SITE_URL, env.CONVEX_SITE_URL, 'http://localhost:5173', 'http://127.0.0.1:5173',
-    ...(env.BETTER_AUTH_TRUSTED_ORIGINS || '').split(',')];
+  const values = [env.SITE_URL, env.CONVEX_SITE_URL, ...(env.BETTER_AUTH_TRUSTED_ORIGINS || '').split(',')];
   if (Number(env.ATENEO_AUTH_PREVIEW_EXPIRES_AT) > Date.now()) values.push(env.ATENEO_AUTH_PREVIEW_ORIGIN);
   return [...new Set(values.filter(Boolean).map(value => {
     const url = new URL(value.trim());

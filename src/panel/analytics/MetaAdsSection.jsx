@@ -10,7 +10,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { api } from '@/lib/api.js';
 import { amountHint, errorText, formatDate, formatDecimal, formatNumber, formatPeople, formatRate, formatUsd } from '@/lib/format.js';
 import { campaignLabel, adDraftFrom, parseAdDraft, sameAsSaved } from '@/lib/ad-totals.js';
-import { pendingSpend, periodBalance } from '@/lib/ad-spend.js';
+import { noCampaignsNote, pendingSpend, periodBalance, spendSource } from '@/lib/ad-spend.js';
 import { funnelMetrics } from '@/lib/funnel-metrics.js';
 import { campaignAliases, campaignIdKey, campaignKey, groupSources, OTHER_SOURCES } from '../../../shared/attribution.js';
 import Metric from './AnalyticsMetric.jsx';
@@ -21,9 +21,9 @@ const otherLinks = campaignKey(OTHER_SOURCES);
 const adFields = [['impressions', 'Impresiones'], ['clicks', 'Clics en el enlace']];
 
 // The historical balance of a market and of each of its campaigns. Their spend is the one
-// imported from Meta, which comes with the historical report (`history.data.ads`). The totals
-// typed by hand (adTotals) are what a market or a campaign without imported spend falls back
-// to; next to an imported spend they are only shown, to compare.
+// imported from Meta, which comes with the historical report (`history.data.ads`), or zero for a
+// market the seller said runs no campaign. The totals typed by hand (adTotals) are what a
+// market or a campaign without either falls back to; next to them they are only shown, to compare.
 export function useMetaAds(store, history, enabled) {
   const totals = useQuery(api.adTotals.list, enabled ? { storeId: store._id } : 'skip');
   const save = useMutation(api.adTotals.save);
@@ -115,8 +115,9 @@ export function useMetaAds(store, history, enabled) {
     const balance = fromMeta || typed;
     return {
       saved, draft, invalid, activity, balance, changed: Boolean(entry),
-      // What Meta says, with what had been typed for it.
-      imported: fromMeta && { spend: fromMeta.spend, clicks: fromMeta.clicks, impressions: fromMeta.impressions, typed: typed?.spend ?? null, pending: pendingSpend(profit) },
+      // What Meta says, with what had been typed for it. `noCampaigns`: it is zero because the
+      // seller said the market runs none.
+      imported: fromMeta && { spend: fromMeta.spend, clicks: fromMeta.clicks, impressions: fromMeta.impressions, typed: typed?.spend ?? null, pending: pendingSpend(profit), noCampaigns: Boolean(imported.noCampaigns) },
       metrics: funnelMetrics(activity, { balance, clicks: balance?.clicks, impressions: balance?.impressions }),
       edit: draft => edit(scope, draft),
     };
@@ -169,15 +170,16 @@ function SaveActions({ ads, saved }) {
   </>;
 }
 
-// The balance uses what Meta says. What had been typed by hand stays next to it, to compare.
+// The balance uses what Meta says, or zero for a market marked as running no campaign. What
+// had been typed by hand stays next to it, to compare.
 function SpendSources({ imported }) {
-  const figures = [['Importado de Meta', formatUsd(imported.spend)]];
+  const figures = [[spendSource(imported.noCampaigns), formatUsd(imported.spend)]];
   if (imported.typed != null) figures.push(['Cargado a mano antes', formatUsd(imported.typed)], ['Diferencia', formatUsd(imported.spend - imported.typed)]);
   return <div className="space-y-2 rounded-xl border bg-card px-4 py-3 text-sm">
     <dl className="flex min-w-0 flex-wrap gap-x-6 gap-y-2 tabular-nums">
       {figures.map(([label, value]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="font-semibold">{value}</dd></div>)}
     </dl>
-    <p className="text-xs leading-5 text-muted-foreground">El balance usa el gasto importado de Meta{imported.typed != null && ', que reemplaza al cargado a mano'}.</p>
+    <p className="text-xs leading-5 text-muted-foreground">{imported.noCampaigns ? noCampaignsNote() : 'El balance usa el gasto importado de Meta'}{imported.typed != null && ', que reemplaza al cargado a mano'}.</p>
   </div>;
 }
 
@@ -186,7 +188,7 @@ function ImportedFigures({ imported }) {
   return <>{figures.map(([label, value]) => <div key={label} className="space-y-2">
     <p className="text-sm font-medium">{label}</p>
     <p className="flex h-9 items-center text-base font-semibold tabular-nums">{value}</p>
-    <p className="text-xs text-muted-foreground">Importado de Meta.</p>
+    <p className="text-xs text-muted-foreground">{spendSource(imported.noCampaigns)}.</p>
   </div>)}</>;
 }
 

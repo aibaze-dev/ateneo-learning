@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PAYMENT_LOCALES, STORE_LANGUAGES, STORE_LANGUAGE_CODES, findLanguage, isStoreLanguage, storeLocale } from '../shared/languages.js';
+import { PAYMENT_LOCALES, STORE_LANGUAGES, STORE_LANGUAGE_CODES, claimTerms, findLanguage, isStoreLanguage, storeLocale } from '../shared/languages.js';
+import { unsafeClaim } from '../convex/lib/commercial_text';
 import { NOTICE_REGIONS, NOTICE_REGION_BY_LANGUAGE } from '../shared/purchase-notices.js';
 import { ENGLISH, LOCALES } from '../shared/locales/index.js';
 import { TEXT_COUNT, languageStatus, missing } from '../shared/locales/status.js';
@@ -64,5 +65,22 @@ describe('the fixed buyer texts', () => {
     expect(missing('Text', '', 'post.rights', ['rights'])).toEqual([]);
     expect(languageStatus('xx').missing).toContain('storefront: falta');
     expect(TEXT_COUNT).toBeGreaterThan(150);
+  });
+});
+
+// Free, guarantee, discount, percent, wheel, testimonial, cure, declined and refund: the nine
+// things a generated sales email leaves to the template (convex/lib/commercial_text.ts).
+describe('the claims a sales email cannot make', () => {
+  it.each(STORE_LANGUAGE_CODES)('are named in %s, and each is found in a sentence', code => {
+    const terms = claimTerms(code);
+    expect(terms.length, `${code}: al menos una palabra por cada cosa`).toBeGreaterThanOrEqual(9);
+    expect(new Set(terms).size, `${code}: hay palabras repetidas`).toBe(terms.length);
+    for (const term of terms) expect(unsafeClaim(`a ${term.replace(/^\*|\*$/g, '')} b`, code), `${code}: ${term}`).toBe(true);
+    expect(unsafeClaim('a b', code), code).toBe(false);
+  });
+
+  it('reads an unknown language as English, and reports a file without them', () => {
+    expect(claimTerms('xx')).toBe(claimTerms('en'));
+    expect(languageStatus('xx').missing).toContain('meta.claimTerms: faltan las palabras que un email de venta no puede usar');
   });
 });

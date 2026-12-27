@@ -7,6 +7,7 @@ export default {
     "locale": "et-EE",
     "variant": "estonio de Estonia, con trato formal («teie») y botones en imperativo corto («Vaata», «Lisa»)",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["tasuta", "*garantii*", "garanteeri*", "tagatud", "tagame", "allahindlus*", "soodustus*", "sooduspakkum*", "protsen*", "õnneratas*", "loosiratas*", "rulet*", "klientide tagasiside", "ravib", "tagasimakse*", "raha tagasi", "tagastame raha", "lükati tagasi", "tagasi lükatud"],
     "noticeRegion": {
       "code": "et",
       "label": "Estonia",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "Teie makse on kinnitatud. Täname, et valisite meid: {tienda}.",
     "emailKeep": "Hoidke see e-kiri alles: nii leiate oma juurdepääsulingid kõige lihtsamini üles.",
     "supportTitle": "Kas vajate abi?",
-    "supportText": "Aitame teid hea meelega. Kirjutage meile ja vastame e-posti teel.",
+    "supportText": "Aitame teid hea meelega. Kirjutage meile ja vastame vestluses ja e-posti teel.",
     "supportLink": "Võta ühendust klienditoega",
     "supportPageTitle": "Kuidas saame aidata?",
     "supportPageText": "Kirjutage, mida vajate. Sisestage e-posti aadress, millega ostu sooritasite, et leiaksime teie tellimuse kiiresti.",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "Me ei leidnud seda poodi. Võimalik, et see pole enam saadaval.",
     "emailInvalid": "Sisestage kehtiv e-posti aadress, näiteks nimi@example.com.",
     "messageMin": "Vähemalt {minimo} märki",
-    "messageShort": "Sõnumis peab olema vähemalt {minimo} märki. Puudu on veel: {faltan}."
+    "messageShort": "Sõnumis peab olema vähemalt {minimo} märki. Puudu on veel: {faltan}.",
+    "keepTitle": "Teie vestlus on salvestatud",
+    "keepText": "Võite selle lehe sulgeda: vastus ilmub siia ja saadetakse teile ka e-posti teel. Salvestage link, et naasta mis tahes seadmest.",
+    "saveLink": "Salvesta link",
+    "linkCopied": "Link kopeeritud",
+    "linkPrivate": "See link on privaatne: igaüks, kellel see on, saab seda vestlust lugeda.",
+    "newReply": "Uus vastus"
   },
   "supportReply": {
     "subject": "Re: teie sõnum · {tienda}",

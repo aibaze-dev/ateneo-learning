@@ -1,8 +1,8 @@
 import { checkoutDefaults } from '../../shared/checkout-copy.js';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useMutation, useQuery } from 'convex/react';
-import { ArrowLeft, Check, LifeBuoy, LoaderCircle, Mail, MessageSquarePlus, Send } from 'lucide-react';
+import { useConvex, useMutation, useQuery } from 'convex/react';
+import { ArrowLeft, Bookmark, Check, LifeBuoy, Link2, LoaderCircle, Mail, MessageSquarePlus, Send } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { PageSkeleton } from '@/components/Field.jsx';
 import { PurchaseLanding } from '@/storefront/PostPurchaseContent.jsx';
@@ -10,16 +10,30 @@ import { postLabels, purchaseText, supportChatCopy } from '../../shared/purchase
 import { browserLanguage, storeLocale } from '../../shared/languages.js';
 import { storefrontCopy } from '../../shared/storefront-copy.js';
 import { EMAIL_MAX, EMAIL_PATTERN, MESSAGE_MAX, MESSAGE_MIN } from '../../shared/limits.js';
-import { forgetChat, isChatKey, readChat, readEmail, saveChat, saveEmail } from './support-chat.js';
+import { chatLink, forgetChat, isChatKey, readChat, readEmail, saveChat, saveEmail } from './support-chat.js';
+import { useNewReplies } from './useNewReplies.js';
+import { local, storageKeys } from './storage.js';
 import { useStoreDocument } from './useStoreDocument.js';
 
 
 // Public support page of a store, linked from the purchase email and the thank-you page.
 // The first message opens a conversation (contactRequests); from then on it is a chat with the
 // store, live on both sides. Messages live in Convex; this browser keeps only the chat's private
-// key and the email (support-chat.js). The answer emails link here with `?chat=<key>`.
+// key and the email (support-chat.js). The answer emails link here with `?chat=<key>`, and the
+// chat offers that same link to save: the buyer comes back to the answer without the email.
 export default function SupportPage({ subdomain }) {
   const data = useQuery(api.contactRequests.page, { subdomain });
+  // The purchase this browser last showed tells whose email the form starts with. Asked once and
+  // never in the way: without an answer the form starts as it did.
+  const convex = useConvex();
+  const [purchaseEmail, setPurchaseEmail] = useState('');
+  useEffect(() => {
+    const sessionId = local.get(storageKeys.lastPurchase(subdomain));
+    if (!sessionId) return;
+    let current = true;
+    convex.query(api.contactRequests.purchaseEmail, { subdomain, sessionId }).then(email => { if (current && email) setPurchaseEmail(email); }, () => {});
+    return () => { current = false; };
+  }, [convex, subdomain]);
   const create = useMutation(api.contactRequests.create);
   const send = useMutation(api.contactRequests.send);
   const [params, setParams] = useSearchParams();
@@ -40,6 +54,7 @@ export default function SupportPage({ subdomain }) {
   // A key the server no longer accepts (another store, a changed secret) opens the form again.
   // While the store itself is unavailable (data null) the key is kept for when it comes back.
   useEffect(() => { if (chat && thread === null && data) { forgetChat(subdomain, chat); setChat(''); } }, [chat, thread, data, subdomain]);
+  const replies = useNewReplies(subdomain, chat ? thread : null);
 
   async function onCreate(fields) {
     const result = await create({ subdomain, ...fields });
@@ -47,17 +62,24 @@ export default function SupportPage({ subdomain }) {
     if (result?.chat) { saveChat(subdomain, result.chat); setChat(result.chat); }
     return result;
   }
-  return <SupportView data={data} thread={chat ? thread : null} initialEmail={readEmail(subdomain)} onSend={onCreate}
+  return <SupportView data={data} thread={chat ? thread : null} initialEmail={purchaseEmail || readEmail(subdomain)} onSend={onCreate}
+    link={chatLink(chat)} firstNew={replies.firstNew} unread={replies.unread}
     onReply={message => send({ subdomain, chat, message })}
     onNewChat={() => { forgetChat(subdomain, chat); setChat(''); }} />;
 }
 
 // The page itself: `data` undefined while loading, null when the store is not available.
-// `thread` is the open conversation (undefined while it loads, null without one).
-export function SupportView({ data, thread = null, initialEmail = '', onSend, onReply, onNewChat }) {
+// `initialEmail` is the email of the purchase when the server knows it, else the one last used here.
+// `thread` is the open conversation (undefined while it loads, null without one), `link` the
+// address that opens it anywhere, `firstNew` its first unread answer and `unread` how many came
+// with the tab in the background.
+export function SupportView({ data, thread = null, initialEmail = '', link = '', firstNew, unread = 0, onSend, onReply, onNewChat }) {
   const labels = postLabels(data?.presentation);
   const ids = useId();
   const [email, setEmail] = useState(initialEmail);
+  // The purchase email may come once the form is on screen: it never replaces what the buyer typed.
+  const typedEmail = useRef(false);
+  useEffect(() => { if (initialEmail && !typedEmail.current) setEmail(initialEmail); }, [initialEmail]);
   const [message, setMessage] = useState('');
   const [website, setWebsite] = useState('');
   const [busy, setBusy] = useState(false);
@@ -73,7 +95,9 @@ export function SupportView({ data, thread = null, initialEmail = '', onSend, on
   const language = data ? data.presentation.language || 'en' : browserLanguage();
   const fixed = supportChatCopy(language);
   const policy = checkoutDefaults(language);
-  useStoreDocument({ language, title: data ? `${labels.supportPageTitle} · ${data.presentation.brandName || data.storeName}` : undefined });
+  // A tab left in the background says in its title that the store answered.
+  const heading = unread ? `(${unread}) ${fixed.newReply}` : labels.supportPageTitle;
+  useStoreDocument({ language, title: data ? `${heading} · ${data.presentation.brandName || data.storeName}` : undefined });
 
   if (data === undefined) return <main className="mx-auto max-w-2xl px-5 py-10 sm:px-6"><PageSkeleton label={storefrontCopy(language).loading} /></main>;
   if (data === null) return <main className="mx-auto max-w-2xl space-y-6 px-5 py-10 sm:px-6">
@@ -120,7 +144,7 @@ export function SupportView({ data, thread = null, initialEmail = '', onSend, on
     <div className="thanks-body"><div className="purchase-container">
       <section className="thanks-card support-card">
         {thread === undefined ? <PageSkeleton label={labels.supportPageTitle} />
-        : thread ? <SupportChat thread={thread} language={data.presentation.language} storeName={data.presentation.brandName || data.storeName} onReply={onReply} onNewChat={() => { setSentTo(''); onNewChat(); }} />
+        : thread ? <SupportChat thread={thread} language={data.presentation.language} storeName={data.presentation.brandName || data.storeName} link={link} firstNew={firstNew} onReply={onReply} onNewChat={() => { setSentTo(''); onNewChat(); }} />
         : sentTo ? <div className="support-sent" role="status" aria-live="polite">
           <span className="support-sent-check" aria-hidden="true"><Check /></span>
           <h2>{labels.supportSentTitle}</h2>
@@ -130,7 +154,7 @@ export function SupportView({ data, thread = null, initialEmail = '', onSend, on
           <label className="support-field" htmlFor={`${ids}-email`}>
             <span>{labels.supportEmail}</span>
             <span className="support-input"><Mail aria-hidden="true" />
-              <input ref={emailField} id={`${ids}-email`} aria-invalid={Boolean(emailError)} aria-describedby={emailError ? `${ids}-email-error` : undefined} type="email" inputMode="email" autoComplete="email" required maxLength={EMAIL_MAX} value={email} onChange={event => setEmail(event.target.value)} placeholder={fixed.emailPlaceholder} />
+              <input ref={emailField} id={`${ids}-email`} aria-invalid={Boolean(emailError)} aria-describedby={emailError ? `${ids}-email-error` : undefined} type="email" inputMode="email" autoComplete="email" required maxLength={EMAIL_MAX} value={email} onChange={event => { typedEmail.current = true; setEmail(event.target.value); }} placeholder={fixed.emailPlaceholder} />
             </span>
             {emailError && <small id={`${ids}-email-error`} className="support-field-error">{emailError}</small>}
           </label>
@@ -172,8 +196,46 @@ function dayLabel(at, locale) {
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(at);
 }
 
+// How to come back to the conversation without the email: this browser keeps it, and its
+// private link opens it anywhere. A phone shares the link (to one's own chat, to the notes);
+// elsewhere it is copied, and where neither works it is shown to copy by hand.
+function KeepChat({ copy, link, title }) {
+  const [state, setState] = useState('');
+  useEffect(() => {
+    if (state !== 'copied') return;
+    const timer = setTimeout(() => setState(''), 4000);
+    return () => clearTimeout(timer);
+  }, [state]);
+
+  async function save() {
+    if (navigator.share && window.matchMedia?.('(pointer: coarse)').matches) {
+      try { await navigator.share({ title, url: link }); return; }
+      catch (error) { if (error?.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(link); setState('copied'); }
+    catch { setState('shown'); }
+  }
+  const copied = state === 'copied';
+  // Selected to copy, and showing where the link starts: the store's address, not the key.
+  const showStart = event => { event.target.select(); event.target.scrollLeft = 0; };
+
+  return <aside className="support-keep">
+    <span className="support-keep-icon" aria-hidden="true"><Bookmark /></span>
+    <div className="support-keep-text">
+      <strong>{copy.keepTitle}</strong>
+      <p>{copy.keepText}</p>
+    </div>
+    <button type="button" className={`support-keep-save${copied ? ' is-copied' : ''}`} onClick={save}>
+      {copied ? <Check aria-hidden="true" /> : <Link2 aria-hidden="true" />}{copied ? copy.linkCopied : copy.saveLink}
+    </button>
+    {state === 'shown' && <input className="support-keep-link" readOnly value={link} aria-label={copy.saveLink} autoFocus onFocus={showStart} />}
+    <small className="support-keep-private">{copy.linkPrivate}</small>
+    <span className="sr-only" role="status">{copied ? copy.linkCopied : ''}</span>
+  </aside>;
+}
+
 // The conversation: the buyer's messages on the right, the store's on the left, live.
-export function SupportChat({ thread, language, storeName, onReply, onNewChat }) {
+export function SupportChat({ thread, language, storeName, link = '', firstNew, onReply, onNewChat }) {
   const copy = supportChatCopy(language);
   const locale = storeLocale(language);
   const id = useId();
@@ -222,7 +284,9 @@ export function SupportChat({ thread, language, storeName, onReply, onNewChat })
   thread.messages.forEach((message, index) => {
     const previous = thread.messages[index - 1];
     if (!previous || dayKey(previous.at) !== dayKey(message.at)) items.push(<li key={`day-${message.id}`} className="support-chat-day"><span>{dayLabel(message.at, locale)}</span></li>);
-    const continued = !(index === 1 && thread.acknowledged) && previous && previous.from === message.from && dayKey(previous.at) === dayKey(message.at) && message.at - previous.at < GROUP_MS;
+    const isNew = message.id === firstNew;
+    if (isNew) items.push(<li key="new" className="support-chat-day is-new"><span>{copy.newReply}</span></li>);
+    const continued = !isNew && !(index === 1 && thread.acknowledged) && previous && previous.from === message.from && dayKey(previous.at) === dayKey(message.at) && message.at - previous.at < GROUP_MS;
     items.push(<li key={message.id} className={`support-bubble is-${message.from}${continued ? ' is-continued' : ''}`}>
       {!continued && <span className="support-bubble-author">{message.from === 'buyer' ? copy.you : storeName}</span>}
       <p>{message.text}</p>
@@ -243,6 +307,8 @@ export function SupportChat({ thread, language, storeName, onReply, onNewChat })
       </div>
       <span className={`support-chat-pill${closed ? ' is-closed' : ''}`}>{closed ? copy.statusClosed : copy.statusOpen}</span>
     </header>
+
+    {link && <KeepChat copy={copy} link={link} title={purchaseText(copy, 'label', { tienda: storeName })} />}
 
     <div ref={scroller} className="support-chat-scroll">
       <ol className="support-chat-list" aria-label={purchaseText(copy, 'label', { tienda: storeName })} aria-live="polite">

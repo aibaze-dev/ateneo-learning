@@ -7,6 +7,7 @@ export default {
     "locale": "ko-KR",
     "variant": "coreano de Corea del Sur, en estilo formal y cortés («합니다», «-세요»), sin «당신» ni «귀하»",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["무료", "공짜", "보장", "보증", "할인", "퍼센트", "룰렛", "후기", "리뷰", "치료", "완치", "거절", "거부", "환불", "환급"],
     "noticeRegion": {
       "code": "ko",
       "label": "Corea del Sur",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "결제가 확인되었습니다. 저희 스토어({tienda})를 이용해 주셔서 감사합니다.",
     "emailKeep": "이 이메일을 보관해 주세요. 이용 링크를 다시 찾는 가장 쉬운 방법입니다.",
     "supportTitle": "도움이 필요하신가요?",
-    "supportText": "저희 팀이 도와드리겠습니다. 메시지를 남겨 주시면 이메일로 답변드립니다.",
+    "supportText": "저희 팀이 도와드리겠습니다. 메시지를 남겨 주시면 채팅과 이메일로 답변드립니다.",
     "supportLink": "고객지원 문의하기",
     "supportPageTitle": "무엇을 도와드릴까요?",
     "supportPageText": "필요하신 내용을 알려 주세요. 구매할 때 사용한 이메일을 입력하시면 주문을 빠르게 찾을 수 있습니다.",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "스토어를 찾을 수 없습니다. 더 이상 운영되지 않을 수 있습니다.",
     "emailInvalid": "올바른 이메일 주소를 입력해 주세요(예: you@example.com).",
     "messageMin": "{minimo}자 이상",
-    "messageShort": "메시지는 {minimo}자 이상이어야 합니다. {faltan}자 더 입력해 주세요."
+    "messageShort": "메시지는 {minimo}자 이상이어야 합니다. {faltan}자 더 입력해 주세요.",
+    "keepTitle": "대화가 저장되었습니다",
+    "keepText": "이 페이지를 닫으셔도 됩니다. 답변은 여기에 표시되고 이메일로도 보내 드립니다. 링크를 저장해 두시면 어느 기기에서든 다시 들어오실 수 있습니다.",
+    "saveLink": "링크 저장하기",
+    "linkCopied": "링크가 복사되었습니다",
+    "linkPrivate": "비공개 링크입니다. 링크를 가진 사람은 누구나 이 대화를 읽을 수 있습니다.",
+    "newReply": "새 답변"
   },
   "supportReply": {
     "subject": "Re: 문의하신 내용 · {tienda}",

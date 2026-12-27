@@ -7,6 +7,7 @@ export default {
     "locale": "hy-AM",
     "variant": "armenio oriental de Armenia, con trato formal («դուք», en minúscula) y botones en infinitivo",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["անվճար", "երաշխիք*", "երաշխավոր*", "զեղչ*", "տոկոս*", "ռուլետկա*", "բախտի անիվ*", "հաճախորդների կարծիք*", "բուժ*", "մերժ*", "գումարի վերադարձ*", "փոխհատուց*"],
     "noticeRegion": {
       "code": "hy",
       "label": "Armenia",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "Ձեր վճարումը հաստատված է։ Շնորհակալություն ընտրության համար՝ {tienda}։",
     "emailKeep": "Պահպանեք այս նամակը. սա ձեր մուտքի հղումներին վերադառնալու ամենահեշտ ձևն է։",
     "supportTitle": "Օգնության կարիք ունե՞ք։",
-    "supportText": "Մեր թիմը պատրաստ է օգնել։ Գրեք մեզ, և մենք կպատասխանենք էլ. փոստով։",
+    "supportText": "Մեր թիմը պատրաստ է օգնել։ Գրեք մեզ, և մենք կպատասխանենք զրույցում և էլ. փոստով։",
     "supportLink": "Գրել աջակցության ծառայությանը",
     "supportPageTitle": "Ինչո՞վ կարող ենք օգնել",
     "supportPageText": "Գրեք, թե ինչ է ձեզ պետք։ Նշեք այն էլ. փոստը, որով կատարել եք գնումը, որպեսզի արագ գտնենք ձեր պատվերը։",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "Խանութը չի գտնվել։ Հնարավոր է՝ այն այլևս հասանելի չէ։",
     "emailInvalid": "Մուտքագրեք ճիշտ էլ. փոստ (օրինակ՝ you@example.com)։",
     "messageMin": "Առնվազն {minimo} նիշ",
-    "messageShort": "Հաղորդագրությունը պետք է ունենա առնվազն {minimo} նիշ։ Պակասում է ևս {faltan} նիշ։"
+    "messageShort": "Հաղորդագրությունը պետք է ունենա առնվազն {minimo} նիշ։ Պակասում է ևս {faltan} նիշ։",
+    "keepTitle": "Ձեր զրույցը պահպանված է",
+    "keepText": "Կարող եք փակել այս էջը։ Պատասխանը կհայտնվի այստեղ և կուղարկվի նաև էլ. փոստով։ Պահպանեք հղումը՝ ցանկացած սարքից վերադառնալու համար։",
+    "saveLink": "Պահպանել հղումը",
+    "linkCopied": "Հղումը պատճենվեց",
+    "linkPrivate": "Այս հղումը գաղտնի է։ Ով ունի այն, կարող է կարդալ այս զրույցը։",
+    "newReply": "Նոր պատասխան"
   },
   "supportReply": {
     "subject": "Re: ձեր հաղորդագրությունը · {tienda}",

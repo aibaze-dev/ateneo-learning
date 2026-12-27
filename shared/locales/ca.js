@@ -7,6 +7,7 @@ export default {
     "locale": "ca-ES",
     "variant": "catalán de Cataluña, con el trato formal «vós» («heu», «la vostra») y botones en infinitivo",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["gratis", "gratuï*", "gratuit*", "de franc", "garant*", "descompte*", "per cent", "ruleta", "testimoni*", "guari*", "guareix*", "rebutjat*", "rebutjad*", "reembors*", "devolució dels diners"],
     "noticeRegion": {
       "code": "ca",
       "label": "Cataluña",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "El vostre pagament s’ha confirmat. Gràcies per triar {tienda}.",
     "emailKeep": "Conserveu aquest correu: és la manera més fàcil de tornar als vostres enllaços d’accés.",
     "supportTitle": "Necessiteu ajuda?",
-    "supportText": "El nostre equip és aquí per ajudar-vos. Escriviu-nos i us respondrem per correu electrònic.",
+    "supportText": "El nostre equip és aquí per ajudar-vos. Escriviu-nos i us respondrem al xat i per correu electrònic.",
     "supportLink": "Contactar amb atenció al client",
     "supportPageTitle": "Com us podem ajudar?",
     "supportPageText": "Expliqueu-nos què necessiteu. Feu servir el correu electrònic de la compra perquè puguem trobar de seguida la vostra comanda.",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "No hem trobat aquesta botiga. Potser ja no està disponible.",
     "emailInvalid": "Introduïu un correu electrònic vàlid, com ara nom@example.com.",
     "messageMin": "Com a mínim, {minimo} caràcters",
-    "messageShort": "El missatge ha de tenir com a mínim {minimo} caràcters. Caràcters que falten: {faltan}."
+    "messageShort": "El missatge ha de tenir com a mínim {minimo} caràcters. Caràcters que falten: {faltan}.",
+    "keepTitle": "La vostra conversa queda desada",
+    "keepText": "Podeu tancar aquesta pàgina: la resposta apareixerà aquí i també us arribarà per correu electrònic. Deseu l’enllaç per tornar-hi des de qualsevol dispositiu.",
+    "saveLink": "Desar l’enllaç",
+    "linkCopied": "Enllaç copiat",
+    "linkPrivate": "És un enllaç privat: qui el tingui pot llegir aquesta conversa.",
+    "newReply": "Resposta nova"
   },
   "supportReply": {
     "subject": "Re: el vostre missatge a {tienda}",

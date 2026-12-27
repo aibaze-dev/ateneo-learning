@@ -111,6 +111,13 @@ describe('project authentication', () => {
     expect(() => authOrigins({ SITE_URL: 'https://example.com/path' })).toThrow();
   });
 
+  it('trusts a local address only when the deployment names it', () => {
+    const local = 'http://localhost:5173';
+    expect(authOrigins({ SITE_URL: origin, CONVEX_SITE_URL: origin })).toEqual([origin]);
+    expect(authOrigins({ SITE_URL: origin, BETTER_AUTH_TRUSTED_ORIGINS: `${local}, http://127.0.0.1:5173` })).toEqual([origin, local, 'http://127.0.0.1:5173']);
+    expect(authOrigins({ SITE_URL: local })).toEqual([local]);
+  });
+
   it('allows browser preflight/login from the active preview and rejects it after expiry', async () => {
     const preview = 'https://preview.vercel.run';
     vi.stubEnv('ATENEO_AUTH_PREVIEW_ORIGIN', preview);

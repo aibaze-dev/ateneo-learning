@@ -211,10 +211,10 @@ describe('failed checkouts', () => {
     });
 
     it('checks the generated texts and reads quiz answers as text', () => {
-      expect(checkRecoveryCopy(copy)).toEqual(copy);
-      for (const bad of [{ intro: 'Ahora a 49,90 zł' }, { title: '50% menos' }, { ps: 'Escribinos a hola@tienda.com' }, { subject: '' }, { intro: '<b>Hola</b>' }]) expect(checkRecoveryCopy({ ...copy, ...bad })).toBeNull();
-      expect(checkRecoveryCopy({ ...copy, intro: 'No te enojes: bajar de 73 a 63 kg lleva su tiempo.' })).not.toBeNull();
-      expect(checkRecoveryCopy({ ...copy, focusTitle: '' })).toMatchObject({ focusTitle: '', focus: [] });
+      expect(checkRecoveryCopy(copy, 'es')).toEqual(copy);
+      for (const bad of [{ intro: 'Ahora a 49,90 zł' }, { title: '50% menos' }, { ps: 'Escribinos a hola@tienda.com' }, { subject: '' }, { intro: '<b>Hola</b>' }]) expect(checkRecoveryCopy({ ...copy, ...bad }, 'es')).toBeNull();
+      expect(checkRecoveryCopy({ ...copy, intro: 'No te enojes: bajar de 73 a 63 kg lleva su tiempo.' }, 'es')).not.toBeNull();
+      expect(checkRecoveryCopy({ ...copy, focusTitle: '' }, 'es')).toMatchObject({ focusTitle: '', focus: [] });
       const content = { steps: [{ id: 'areas', type: 'multiple', title: 'Zonas', options: [{ id: 'a', label: 'Brazos' }, { id: 'b', label: 'Piernas' }] }, { id: 'c', type: 'contact', title: 'Datos' }], calculations: [], results: [{ id: 'r', default: true, title: 'Perfil' }] };
       expect(quizProfile(content, { history: ['areas', 'c'], answers: { areas: ['a', 'b'], c: { email: 'x@example.com' } }, resultId: 'r' })).toEqual({ kind: 'quiz', result: 'Perfil', answers: [{ question: 'Zonas', answer: 'Brazos, Piernas' }] });
     });

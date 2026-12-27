@@ -7,6 +7,7 @@ export default {
     "locale": "nb-NO",
     "variant": "noruego (bokmål) de Noruega, con trato informal («du»)",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["gratis", "kostnadsfri*", "*garanti*", "garanter*", "*rabatt*", "prosent*", "lykkehjul*", "rulett*", "kundeomtale*", "anmeldelse*", "kurere*", "helbrede*", "avvist*", "refusjon*", "refunder*", "tilbakebetal*", "pengene tilbake"],
     "noticeRegion": {
       "code": "nb",
       "label": "Noruega",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "Betalingen din er bekreftet. Takk for at du valgte {tienda}.",
     "emailKeep": "Ta vare på denne e-posten: Det er den enkleste måten å finne tilbake til tilgangslenkene dine på.",
     "supportTitle": "Trenger du hjelp?",
-    "supportText": "Teamet vårt er her for deg. Skriv til oss, så svarer vi på e-post.",
+    "supportText": "Teamet vårt er her for deg. Skriv til oss, så svarer vi i chatten og på e-post.",
     "supportLink": "Kontakt kundeservice",
     "supportPageTitle": "Hvordan kan vi hjelpe deg?",
     "supportPageText": "Fortell oss hva du trenger. Bruk e-postadressen du kjøpte med, så finner vi bestillingen din raskt.",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "Vi fant ikke denne butikken. Den er kanskje ikke lenger tilgjengelig.",
     "emailInvalid": "Skriv inn en gyldig e-postadresse, for eksempel navn@example.com.",
     "messageMin": "Minst {minimo} tegn",
-    "messageShort": "Meldingen din må ha minst {minimo} tegn. Du mangler {faltan}."
+    "messageShort": "Meldingen din må ha minst {minimo} tegn. Du mangler {faltan}.",
+    "keepTitle": "Samtalen din er lagret",
+    "keepText": "Du kan lukke denne siden: svaret vises her og kommer også på e-post. Lagre lenken, så kan du komme tilbake fra hvilken som helst enhet.",
+    "saveLink": "Lagre lenken",
+    "linkCopied": "Lenken er kopiert",
+    "linkPrivate": "Lenken er privat: alle som har den, kan lese denne samtalen.",
+    "newReply": "Nytt svar"
   },
   "supportReply": {
     "subject": "Re: meldingen din til {tienda}",

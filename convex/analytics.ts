@@ -123,8 +123,10 @@ async function readBalanceInputs(ctx: QueryCtx, { offerId, storeId }: BalanceArg
     const campaigns = await campaignsOf(store._id);
     return { offerId: store.offerId, storeId: store._id, language: store.language, from: dateKey(store._creationTime, business.timeZone),
       spend: ads?.spend ?? null, updatedAt: ads?.updatedAt ?? null, clicks: ads?.clicks ?? null, impressions: ads?.impressions ?? null,
-      // The spend imported from Meta for its campaigns, which replaces the typed totals.
-      imported: campaigns.length ? sumFigures(campaigns) : null };
+      // The spend imported from Meta for its campaigns, which replaces the typed totals. A
+      // market the seller said runs no campaign spent nothing.
+      noCampaigns: Boolean(store.noCampaigns),
+      imported: campaigns.length ? sumFigures(campaigns) : store.noCampaigns ? noFigures() : null };
   }));
   // Every ad account spends on Ateneo alone, so what has no market yet still counts in its
   // total, except the campaigns the seller said do not apply.
@@ -156,6 +158,7 @@ const income = () => ({ revenue: {} as { USD?: number }, purchases: 0, partialIn
 // Imported ad spend of one market (ad_spend.ts) in a report.
 type AdInputs = {
   campaigns: AdCampaign[];
+  noCampaigns: boolean;
   accounts: { accountId: string; name: string; syncedAt: number | null; closedAt: number | null; coveredFrom: number | null }[];
 };
 type AdCampaign = Figures & { campaignId: string; name: string; cleanName: string };
@@ -176,14 +179,15 @@ type SpendDay = Figures & { day: string };
 
 // The profitability of a period: its sales up to the moment against the spend the last import
 // brought for it, so what was spent since that import is missing until the next one. `pending`
-// says why the spend cannot be trusted: the market has no imported campaign, an account went
-// too long without a good sync, or the first import has not reached the start of the period.
+// says why the spend cannot be trusted: the market has no imported campaign and the seller did
+// not say it runs none, an account went too long without a good sync, or the first import has
+// not reached the start of the period.
 // A period that closed before the last import is complete whatever the accounts did afterwards.
 // `whole` is the whole history, which counts the spend of a campaign from its first day, so it
 // waits for every first import.
 function adsResult(ads: AdInputs, cover: ReturnType<typeof spendCoverage>, window: { start: number; end: number; whole?: boolean },
   profit: ReturnType<typeof income> & { missingIncome?: string[] }, spent: Map<string, Figures>) {
-  const pending = !ads.campaigns.length ? 'none' as const : cover.stale && window.end > cover.until ? 'stale' as const
+  const pending = !ads.campaigns.length && !ads.noCampaigns ? 'none' as const : cover.stale && window.end > cover.until ? 'stale' as const
     : cover.from > (window.whole ? -Infinity : window.start) ? 'backfill' as const : null;
   const view = ({ campaignId, name, cleanName }: AdCampaign) => ({ campaignId, ids: [campaignId], name, cleanName, ...(spent.get(campaignId) ?? noFigures()) });
   // Campaigns of the market with the same name are shown as one, under the lowest of their IDs.
@@ -199,6 +203,7 @@ function adsResult(ads: AdInputs, cover: ReturnType<typeof spendCoverage>, windo
   const synced = ads.accounts.filter(account => account.closedAt == null).map(account => account.syncedAt ?? 0);
   return {
     syncedAt: synced.length ? Math.min(...synced) || null : null,
+    noCampaigns: ads.noCampaigns,
     profit: {
       from: window.start, pending,
       staleAccount: cover.stale?.name ?? null, staleSince: cover.stale?.syncedAt ?? null,
@@ -220,7 +225,7 @@ export const offerBalance = action({
     // Reuse the payments already read for the balance. Spend has no daily dates.
     const days = new Map<string, ReturnType<typeof income>>();
     const recent: (Pick<Doc<'orders'>, 'deviceType' | 'operatingSystem' | 'browser'> & { storeId: Id<'stores'>; language: string; paidAt: number; usd: number | null; postPurchase: boolean })[] = [];
-    for (const { offerId: owner, storeId, language, from, spend, updatedAt, clicks, impressions, imported } of inputs.stores) {
+    for (const { offerId: owner, storeId, language, from, spend, updatedAt, clicks, impressions, imported, noCampaigns } of inputs.stores) {
       const net = income();
       for await (const page of purchasePages(ctx, { storeId, from, to, before })) {
         for (const row of page) {
@@ -241,7 +246,7 @@ export const offerBalance = action({
       }
       // A market with imported campaigns uses their spend; the typed totals are its fallback.
       markets.push({
-        offerId: owner, storeId, language, savedSpend: spend, updatedAt, importedSpend: imported?.spend ?? null,
+        offerId: owner, storeId, language, savedSpend: spend, updatedAt, importedSpend: imported?.spend ?? null, noCampaigns,
         clicks: imported ? imported.clicks : clicks, impressions: imported ? imported.impressions : impressions,
         ...adBalance(net, imported ? { amount: imported.spend, currency: business.currency } : spend, inputs.fx),
       });

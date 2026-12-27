@@ -35,7 +35,7 @@ describe('the prompt to add a store language', () => {
     }
     expect(prompt).toContain(`(${TEXT_COUNT} textos)`);
     // The process and its guard rails.
-    for (const text of ['README.md', '`LOCALES`', 'pnpm test', 'pnpm build', 'marcadores entre llaves', 'translationNote', 'noticeRegion', 'No despliegues ni hagas commit']) expect(prompt).toContain(text);
+    for (const text of ['README.md', '`LOCALES`', 'pnpm test', 'pnpm build', 'marcadores entre llaves', 'translationNote', 'claimTerms', 'noticeRegion', 'No despliegues ni hagas commit']) expect(prompt).toContain(text);
   });
 
   it('asks for a name and a two-letter code that is not a store language yet', () => {

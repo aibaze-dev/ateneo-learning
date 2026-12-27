@@ -364,8 +364,22 @@ export default defineSchema({
     subdomain: v.optional(v.string()),
     // Keeps /checkout open while neither the landing nor the quiz is published.
     directCheckout: v.optional(v.boolean()),
+    // The seller said this market runs no ad campaign: its ad spend is zero in every balance
+    // instead of pending (ad_spend.ts setNoCampaigns). Giving it a campaign removes it.
+    noCampaigns: v.optional(v.boolean()),
     productTranslationJob: v.optional(v.id('_scheduled_functions')),
   }).index('by_subdomain', ['subdomain']).index('by_offer', ['offerId']),
+
+  // Each time a store changed what it charges for a product (stores.setPrices), to read later
+  // against its sales. Nothing in the app reads it. `_creationTime` is when it changed; the
+  // amounts are the store's, in the base currency. An absent price: the product was not sold in
+  // that store before, or is not after. The struck-through reference is not a price and is not kept.
+  priceChanges: defineTable({
+    storeId: v.id('stores'),
+    productId: v.id('products'),
+    oldPrice: v.optional(v.number()),
+    newPrice: v.optional(v.number()),
+  }).index('by_store', ['storeId']),
 
   // What leads to the checkout of an offer in one of its markets (`language`): that market's quiz
   // and its custom landing (pasted HTML). One row of each kind per language.

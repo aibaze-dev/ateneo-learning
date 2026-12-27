@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { api } from './api';
 import { backend, signedIn, openStore, openCheckout, mockResend } from './helpers';
 import { clientIp } from '../convex/lib/request_ip';
 import { supportChatCopy } from '../shared/purchase-copy.js';
-import { forgetChat, isChatKey, readChat, readEmail, saveChat, saveEmail } from '../src/storefront/support-chat.js';
+import { chatLink, forgetChat, isChatKey, newReplies, readChat, readEmail, readSeen, saveChat, saveEmail, saveSeen } from '../src/storefront/support-chat.js';
 
 vi.mock('../convex/lib/request_ip', () => ({ clientIp: vi.fn(async () => '192.0.2.1') }));
 
@@ -143,5 +145,65 @@ describe('support chat texts and browser storage', () => {
     expect(readChat('mi-tienda')).toBe('');
     saveEmail('mi-tienda', 'ana@example.com');
     expect(readEmail('mi-tienda')).toBe('ana@example.com');
+  });
+
+  it('gives the buyer the same link the answer emails carry, on the page they are on', () => {
+    const key = `abc123.${'a'.repeat(64)}`;
+    const page = { origin: 'https://shop.example.com', pathname: '/l/chat-tienda/soporte' };
+    expect(chatLink(key, page)).toBe(`https://shop.example.com/l/chat-tienda/soporte?chat=${encodeURIComponent(key)}`);
+    expect(chatLink('', page)).toBe('');
+    expect(chatLink('javascript:alert(1)', page)).toBe('');
+  });
+
+  it('marks as new only the answers after the buyer’s last message that this browser has not shown', () => {
+    const messages = [
+      { id: 'a', from: 'buyer', at: 10 }, { id: 'b', from: 'store', at: 20 },
+      { id: 'c', from: 'buyer', at: 30 }, { id: 'd', from: 'store', at: 40 }, { id: 'e', from: 'store', at: 50 },
+    ];
+    const ids = seenAt => newReplies(messages, seenAt).map(message => message.id);
+    expect(ids(0)).toEqual(['d', 'e']);
+    expect(ids(40)).toEqual(['e']);
+    expect(ids(50)).toEqual([]);
+    expect(newReplies(messages.slice(0, 3), 0)).toEqual([]);
+    expect(newReplies([], 0)).toEqual([]);
+  });
+
+  it('remembers what was seen per store, never backwards, and forgets it with the conversation', () => {
+    const data = new Map();
+    vi.stubGlobal('window', { localStorage: { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value), removeItem: key => data.delete(key) } });
+    const key = `abc123.${'a'.repeat(64)}`;
+    const other = `xyz789.${'b'.repeat(64)}`;
+    saveChat('mi-tienda', key);
+    expect(readSeen('mi-tienda')).toBe(0);
+    saveSeen('Mi-Tienda', 500);
+    saveSeen('mi-tienda', 300);
+    expect(readSeen('mi-tienda')).toBe(500);
+    expect(readSeen('otra')).toBe(0);
+    saveChat('mi-tienda', key);
+    expect(readSeen('mi-tienda')).toBe(500);
+    saveChat('mi-tienda', other);
+    expect(readSeen('mi-tienda')).toBe(0);
+    saveSeen('mi-tienda', 700);
+    forgetChat('mi-tienda', other);
+    expect(readSeen('mi-tienda')).toBe(0);
+  });
+
+  it('tells the buyer how to come back and marks the first answer they have not read', async () => {
+    const { SupportChat } = await import('../src/storefront/SupportPage.jsx');
+    const copy = supportChatCopy('es');
+    const thread = { acknowledged: false, email: 'ana@example.com', status: 'open', messages: [
+      { id: 'a', from: 'buyer', text: 'Hola', at: 10 }, { id: 'b', from: 'store', text: 'Listo', at: 20 }, { id: 'c', from: 'store', text: 'Otra cosa', at: 30 },
+    ] };
+    const chat = props => renderToStaticMarkup(createElement(SupportChat, { thread, language: 'es', storeName: 'Tienda', onReply() {}, onNewChat() {}, ...props }));
+    const html = chat({ link: 'https://shop.example.com/soporte?chat=private-key', firstNew: 'b' });
+    for (const text of [copy.keepTitle, copy.keepText, copy.saveLink, copy.linkPrivate]) expect(html).toContain(text);
+    // The link itself stays out of the page until the buyer asks for it.
+    expect(html).not.toContain('private-key');
+    expect(html.split(copy.newReply)).toHaveLength(2);
+    expect(html.indexOf(copy.newReply)).toBeGreaterThan(html.indexOf('Hola'));
+    expect(html.indexOf(copy.newReply)).toBeLessThan(html.indexOf('Listo'));
+    const plain = chat({});
+    expect(plain).not.toContain(copy.keepTitle);
+    expect(plain).not.toContain(copy.newReply);
   });
 });

@@ -7,6 +7,7 @@ export default {
     "locale": "ms-MY",
     "variant": "malayo de Malasia, con trato cortés («anda», en minúscula)",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["percuma", "gratis", "jaminan", "dijamin", "menjamin", "waranti", "diskaun*", "potongan harga", "peratus", "roda bertuah", "rolet", "testimoni*", "ulasan pelanggan", "menyembuhkan", "penyembuhan", "sembuh", "ditolak", "bayaran balik", "pulangan wang", "wang dikembalikan"],
     "noticeRegion": {
       "code": "ms",
       "label": "Malasia",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "Pembayaran anda telah disahkan. Terima kasih kerana memilih {tienda}.",
     "emailKeep": "Simpan e-mel ini: inilah cara paling mudah untuk membuka semula pautan akses anda.",
     "supportTitle": "Perlukan bantuan?",
-    "supportText": "Pasukan kami sedia membantu anda. Tulis kepada kami dan kami akan membalas melalui e-mel.",
+    "supportText": "Pasukan kami sedia membantu anda. Tulis kepada kami dan kami akan membalas dalam sembang dan melalui e-mel.",
     "supportLink": "Hubungi khidmat sokongan",
     "supportPageTitle": "Bagaimanakah kami boleh membantu?",
     "supportPageText": "Beritahu kami apa yang anda perlukan. Gunakan e-mel yang anda gunakan semasa membeli supaya kami dapat mencari pesanan anda dengan cepat.",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "Kedai ini tidak ditemui. Kedai ini mungkin sudah tidak tersedia.",
     "emailInvalid": "Masukkan e-mel yang sah, seperti you@example.com.",
     "messageMin": "Sekurang-kurangnya {minimo} aksara",
-    "messageShort": "Mesej anda perlu mengandungi sekurang-kurangnya {minimo} aksara. Tambah {faltan} aksara lagi."
+    "messageShort": "Mesej anda perlu mengandungi sekurang-kurangnya {minimo} aksara. Tambah {faltan} aksara lagi.",
+    "keepTitle": "Perbualan anda telah disimpan",
+    "keepText": "Anda boleh menutup halaman ini: balasan akan dipaparkan di sini dan turut dihantar melalui e-mel. Simpan pautan ini untuk kembali dari mana-mana peranti.",
+    "saveLink": "Simpan pautan",
+    "linkCopied": "Pautan disalin",
+    "linkPrivate": "Pautan ini peribadi: sesiapa yang memilikinya boleh membaca perbualan ini.",
+    "newReply": "Balasan baharu"
   },
   "supportReply": {
     "subject": "Re: mesej anda kepada {tienda}",

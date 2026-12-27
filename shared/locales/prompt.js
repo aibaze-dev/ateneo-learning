@@ -55,7 +55,7 @@ Datos del idioma
 Qué hacer
 1. Leé «Agregar un idioma de tienda» en README.md y el encabezado de \`shared/locales/index.js\`.
 2. Creá \`shared/locales/${code}.js\` con la misma estructura que \`shared/locales/en.js\`: las mismas secciones, en el mismo orden, con las mismas claves. Empezá con un comentario que diga la variante, el trato y las reglas de gramática que seguiste.
-3. Completá \`meta\`: \`name\` (en español), \`flag\`, \`nativeName\`, \`locale\` (BCP 47), \`variant\` (variante y trato, en español, como lo lee el prompt del traductor), \`translationNote\` si el idioma tiene una regla que el traductor no puede adivinar, y \`noticeRegion\` con \`code\`, \`label\`, 12 nombres de persona y 12 ciudades reales de donde se habla.
+3. Completá \`meta\`: \`name\` (en español), \`flag\`, \`nativeName\`, \`locale\` (BCP 47), \`variant\` (variante y trato, en español, como lo lee el prompt del traductor), \`translationNote\` si el idioma tiene una regla que el traductor no puede adivinar, \`claimTerms\` (las palabras con las que el idioma nombra lo que un email de venta generado no puede decir: gratis, garantía, descuento, por ciento, ruleta, testimonio, cura, pago rechazado y reembolso; un \`*\` al final marca una raíz y a los dos lados una parte de un compuesto; dejá afuera las que también son palabras comunes), y \`noticeRegion\` con \`code\`, \`label\`, 12 nombres de persona y 12 ciudades reales de donde se habla.
 4. Registralo en \`LOCALES\` de \`shared/locales/index.js\` (import y entrada). El idioma de pago se verifica por separado.
 5. Traducí las ${TEXT_SECTIONS.length} secciones de textos (${TEXT_COUNT} textos):
 ${TEXT_SECTIONS.map(({ name: section, texts, note }) => `   - \`${section}\` (${texts})${note ? `: ${note}` : ''}`).join('\n')}

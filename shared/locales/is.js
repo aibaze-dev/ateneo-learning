@@ -7,6 +7,7 @@ export default {
     "locale": "is-IS",
     "variant": "islandés de Islandia, con trato informal («þú») y botones en infinitivo",
     "translationNote": "Mantené intactas las variables. Evitá añadirles terminaciones de género, número o caso. Usá frases breves en los botones.",
+    "claimTerms": ["ókeypis", "frítt", "gjaldfrjáls*", "ábyrgjumst", "ábyrgist", "tryggjum", "trygging*", "afslátt*", "afslætti", "prósent*", "lukkuhjól*", "rúlletta*", "rúllettu*", "umsagnir", "umsögn*", "lækna*", "hafnað", "endurgreið*", "peningana til baka"],
     "noticeRegion": {
       "code": "is",
       "label": "Islandia",
@@ -112,7 +113,7 @@ export default {
     "emailIntro": "Greiðslan þín er staðfest. Takk fyrir að velja okkur: {tienda}.",
     "emailKeep": "Geymdu þennan tölvupóst svo að þú finnir aðgangshlekkina auðveldlega aftur.",
     "supportTitle": "Þarftu hjálp?",
-    "supportText": "Við erum til staðar fyrir þig. Skrifaðu okkur og við svörum í tölvupósti.",
+    "supportText": "Við erum til staðar fyrir þig. Skrifaðu okkur og við svörum í spjallinu og í tölvupósti.",
     "supportLink": "Hafa samband við þjónustuver",
     "supportPageTitle": "Hvernig getum við hjálpað?",
     "supportPageText": "Segðu okkur hvað þig vantar. Notaðu netfangið sem þú keyptir með svo að við finnum pöntunina þína fljótt.",
@@ -149,7 +150,13 @@ export default {
     "unavailableText": "Þessi verslun fannst ekki. Hún er ef til vill ekki lengur í boði.",
     "emailInvalid": "Sláðu inn gilt netfang, til dæmis nafn@example.com.",
     "messageMin": "Að minnsta kosti {minimo} stafir",
-    "messageShort": "Skilaboðin þurfa að vera að minnsta kosti {minimo} stafir. Enn vantar: {faltan}."
+    "messageShort": "Skilaboðin þurfa að vera að minnsta kosti {minimo} stafir. Enn vantar: {faltan}.",
+    "keepTitle": "Samtalið þitt er vistað",
+    "keepText": "Þú getur lokað þessari síðu: svarið birtist hér og berst þér líka í tölvupósti. Vistaðu hlekkinn til að geta komið aftur úr hvaða tæki sem er.",
+    "saveLink": "Vista hlekkinn",
+    "linkCopied": "Hlekkur afritaður",
+    "linkPrivate": "Hlekkurinn er einkahlekkur: allir sem hafa hann geta lesið þetta samtal.",
+    "newReply": "Nýtt svar"
   },
   "supportReply": {
     "subject": "Re: skilaboðin þín · {tienda}",
