@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { EmptyState, ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
 import { api } from '@/lib/api.js';
-import { accountNotices, accountState, campaignCount, campaignsByOffer, campaignsSummary, marketName, restNotice, runSummary } from '@/lib/ad-spend.js';
+import { accountNotices, accountState, campaignChoices, campaignCount, campaignsByOffer, campaignsSummary, marketName, restNotice, runSummary } from '@/lib/ad-spend.js';
 import { errorText, formatDate, formatUsd } from '@/lib/format.js';
 import { STORE_SECTIONS, storeSectionPath } from '@/lib/panel-routes.js';
 import { SPEND_SETTLED_DAYS, SPEND_SYNC_MINUTES } from '../../../shared/analytics.js';
@@ -73,8 +73,9 @@ function PlacedCampaigns({ offers }) {
 }
 
 // Everything about the spend imported from Meta that belongs to no market: whether the last
-// imports went well, each ad account, the campaigns that still have no market, where every
-// other one is and the ones the seller said do not apply, which count in no balance.
+// imports went well, each ad account, the campaigns that still have no market, whether they
+// spent or not, where every other one is and the ones the seller said do not apply, which
+// count in no balance.
 export default function MetaAdsPage() {
   const status = useQuery(api.adSpend.status, {});
   const stores = useQuery(api.stores.list, {});
@@ -102,6 +103,7 @@ export default function MetaAdsPage() {
   const accounts = status.accounts.filter(account => !account.ignored);
   const notices = accountNotices(status.accounts);
   const resting = restNotice(status.restingUntil);
+  const loose = campaignChoices(status.campaigns);
   const excluded = status.campaigns.filter(campaign => campaign.excluded);
   const placed = campaignsByOffer(status.campaigns, stores);
   const setExcluded = (campaignId, value) => run(() => exclude({ campaignId, excluded: value }), 'No se pudo cambiar la campaña. Volvé a intentar.');
@@ -156,14 +158,14 @@ export default function MetaAdsPage() {
       </section>
       <section aria-labelledby="meta-loose" className="space-y-3">
         <h2 id="meta-loose" className="text-xl font-semibold tracking-tight">Campañas sin mercado</h2>
-        {status.unassigned.length > 0 ? <>
-          <p className="text-xs leading-5 text-muted-foreground">{campaignsSummary(status.unassigned)}. Su gasto cuenta en el total de Ateneo y en ningún mercado. Si una es de un mercado, elegilo acá o desde la Configuración de ese mercado. Con «No aplica» deja de contar en todos lados.</p>
+        {loose.length > 0 ? <>
+          <p className="text-xs leading-5 text-muted-foreground">{campaignsSummary(loose)}. Su gasto cuenta en el total de Ateneo y en ningún mercado. Si una es de un mercado, elegilo acá o desde la Configuración de ese mercado. Con «No aplica» deja de contar en todos lados.</p>
           {stores ? <ul className="dashboard-card divide-y px-4 sm:px-5">
-            {status.unassigned.map(campaign => <Unassigned key={campaign.campaignId} campaign={campaign} stores={stores} busy={busy}
+            {loose.map(campaign => <Unassigned key={campaign.campaignId} campaign={campaign} stores={stores} busy={busy}
               onAssign={(campaignId, storeId) => run(() => assign({ campaignId, storeId }), 'No se pudo asignar la campaña. Volvé a intentar.')}
               onExclude={campaignId => setExcluded(campaignId, true)} />)}
           </ul> : <p role="status" className="text-sm">Cargando los mercados…</p>}
-        </> : <p className="text-sm text-muted-foreground">No hay campañas con gasto sin mercado.</p>}
+        </> : <p className="text-sm text-muted-foreground">No hay campañas sin mercado.</p>}
       </section>
       <section aria-labelledby="meta-placed" className="space-y-3">
         <h2 id="meta-placed" className="text-xl font-semibold tracking-tight">Campañas por oferta y mercado</h2>

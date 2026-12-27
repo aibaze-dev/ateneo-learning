@@ -9,6 +9,7 @@ import { EmptyState, PageSkeleton } from '@/components/Field.jsx';
 import { usePanelContext } from '../PanelContext.jsx';
 import { campaignLabel } from './recovery-status.js';
 import { EmailTimeline } from './EmailTimeline.jsx';
+import { Redelivery } from './Redelivery.jsx';
 import { PRODUCT_ROLE } from '../products/product-roles.js';
 
 const STATUS_FILTERS = { paid: 'Pagadas', pending: 'Pendientes', activity: 'Con actividad de pago', refunded: 'Reembolsadas', lost: 'Disputas perdidas', all: 'Todas' };
@@ -70,6 +71,7 @@ export default function OrdersPage({ orderId } = {}) {
               <summary className="flex min-h-11 cursor-pointer items-center text-xs font-medium text-primary">Ver {order.deliveries.length === 1 ? '1 entregable' : `${order.deliveries.length} entregables`}</summary>
               <ul className="space-y-1 pb-1 text-xs">{order.deliveries.map((link, index) => <li key={index}>{link.productName} · <a className="break-all underline underline-offset-4" href={link.url} target="_blank" rel="noreferrer">{link.title}</a></li>)}</ul>
             </details>}
+            {order.status === 'paid' && order.buyer?.email && order.deliveries.length > 0 && <Redelivery order={order} />}
           </TableCell>
         </TableRow>)}</TableBody>
       </Table>

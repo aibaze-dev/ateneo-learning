@@ -24,13 +24,15 @@ export const spendSource = noCampaigns => noCampaigns ? NO_CAMPAIGNS : 'Importad
 // What is said of a market marked that way, wherever its spend is shown.
 export const noCampaignsNote = () => `El mercado está marcado «${NO_CAMPAIGNS}»: su gasto cuenta como ${formatUsd(0)}`;
 
-// The campaigns a market can take, for its picker: the ones that have no market and that the
-// seller did not say do not apply, by what they spent. One of another market is taken from
-// that market first. `search` narrows them to the ones whose name or ID has every word typed,
+// The campaigns still to be placed, for the picker of a market and the Meta Ads page: the ones
+// that have no market and that the seller did not say do not apply, by what they spent, also
+// the ones that spent nothing yet. One of another market is taken from that market first.
+// Spend Meta attributed to no campaign is only listed while there is some: at zero it is no
+// campaign at all. `search` narrows them to the ones whose name or ID has every word typed,
 // whatever its accents or capitals.
 export function campaignChoices(campaigns = [], search = '') {
   const words = plainLetters(search).split(/\s+/).filter(Boolean);
-  return campaigns.filter(campaign => !campaign.storeId && !campaign.excluded)
+  return campaigns.filter(campaign => !campaign.storeId && !campaign.excluded && !(campaign.unidentified && !campaign.spend))
     .filter(campaign => {
       const text = plainLetters(`${campaign.name} ${campaign.unidentified ? '' : campaign.campaignId}`);
       return words.every(word => text.includes(word));

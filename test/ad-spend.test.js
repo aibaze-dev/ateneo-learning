@@ -3,6 +3,7 @@ import { api } from './api';
 import { ADMIN, backend, mockMetaAds, openStore, rows, signedIn } from './helpers';
 import { cleanAttribution } from '../shared/attribution.js';
 import { dateKey, shiftDate, startOfDate, startOfHour } from '../shared/analytics.js';
+import { campaignChoices } from '../src/lib/ad-spend.js';
 
 const TOKEN = 'EAAtest-token';
 // "Now" is 19:00 in Bangkok of the business day TODAY: early morning of the same date in Los
@@ -16,6 +17,8 @@ const NOW = startOfDate(TODAY, ZONE) + 19 * HOUR;
 const LA = { account_id: '111', name: 'Digital Books ', currency: 'USD', timezone_name: 'America/Los_Angeles' };
 const BANGKOK = { account_id: '222', name: 'Ebooks', currency: 'USD', timezone_name: 'Asia/Bangkok' };
 const DIRHAMS = { account_id: '333', name: 'GoldenSpark', currency: 'AED', timezone_name: 'UTC' };
+// The campaigns the panel lists as still to be placed, out of what the import knows.
+const toPlace = status => campaignChoices(status.campaigns).map(row => row.campaignId);
 const spent = (campaign, day, hour, spend, extra = {}) => ({ account: '111', campaign, name: `Campaña ${campaign}`, day, hour, spend, impressions: 100, clicks: 5, ...extra });
 
 beforeEach(() => {
@@ -329,13 +332,13 @@ describe('the market of a Meta campaign', () => {
     await visit(storeId, { campaign: 'Promo', campaignId: 'c1' });
     await sync();
     expect(await campaign('c1')).toMatchObject({ storeId: undefined, cleanName: 'Promo' });
-    expect((await admin.query(api.ad_spend.status, { storeId })).unassigned.map(row => row.campaignId)).toEqual(['c1']);
+    expect(toPlace(await admin.query(api.ad_spend.status, { storeId }))).toEqual(['c1']);
     await assign('c1', other);
     ads.rows.push(spent('c1', TODAY, 2, 100, { name: 'Promo renombrada' }));
     await sync();
     expect(await campaign('c1')).toMatchObject({ storeId: other, name: 'Promo renombrada', spend: 641 });
     const status = await admin.query(api.ad_spend.status, { storeId: other });
-    expect(status.unassigned).toEqual([]);
+    expect(toPlace(status)).toEqual([]);
     expect(status.campaigns).toEqual([expect.objectContaining({ campaignId: 'c1', storeId: other, spend: 641 })]);
     expect(status.accounts[0].inMarket).toBe(true);
     // It moves to another market, or back to none, only when the seller says so.
@@ -369,7 +372,7 @@ describe('the market of a Meta campaign', () => {
     expect(await campaign('old')).toMatchObject({ storeId: undefined, excluded: true });
     expect(await spentByAteneo()).toBeNull();
     let status = await admin.query(api.ad_spend.status, { storeId });
-    expect(status.unassigned).toEqual([]);
+    expect(toPlace(status)).toEqual([]);
     expect(status.campaigns.map(row => [row.campaignId, row.excluded, row.storeId])).toEqual([['c1', true, null], ['old', true, null]]);
     expect((await admin.action(api.analytics.rollingActivity, { storeId, hours: 3 })).ads.profit).toMatchObject({ pending: 'none', spend: null });
     // The import keeps it up to date and never brings it back by itself.
@@ -380,7 +383,7 @@ describe('the market of a Meta campaign', () => {
     await assign('old', storeId);
     expect(await campaign('old')).toMatchObject({ storeId, excluded: undefined });
     status = await admin.query(api.ad_spend.status, { storeId });
-    expect(status.unassigned.map(row => row.campaignId)).toEqual(['c1']);
+    expect(toPlace(status)).toEqual(['c1']);
     expect(await spentByAteneo()).toBe(1441);
     await expect(exclude('nope', true)).rejects.toThrow(/ya no está en la importación/);
     await expect(t.mutation(api.ad_spend.exclude, { campaignId: 'c1', excluded: true })).rejects.toThrow();
@@ -434,7 +437,7 @@ describe('the market of a Meta campaign', () => {
     await admin.mutation(api.stores.remove, { id: empty });
     expect(await campaign('c1')).toMatchObject({ storeId: undefined });
     await expect(assign('c1', empty)).rejects.toThrow(/El mercado ya no existe/);
-    expect((await admin.query(api.ad_spend.status, {})).unassigned.map(row => row.campaignId)).toEqual(['c1']);
+    expect(toPlace(await admin.query(api.ad_spend.status, {}))).toEqual(['c1']);
   });
 });
 
@@ -568,7 +571,7 @@ describe('profitability of a period', () => {
     await sync();
     vi.setSystemTime(utc(12, 20));
     expect((await window()).ads).toMatchObject({ profit: { spend: 300 }, campaigns: [expect.objectContaining({ campaignId: 'c1', ids: ['c1'], spend: 300 })] });
-    expect((await admin.query(api.ad_spend.status, { storeId })).unassigned.map(row => [row.campaignId, row.spend])).toEqual([['c2', 50], ['c9', 4210]]);
+    expect(campaignChoices((await admin.query(api.ad_spend.status, { storeId })).campaigns).map(row => [row.campaignId, row.spend])).toEqual([['c9', 4210], ['c2', 50]]);
     await assign('c2', storeId);
     await assign('c9', other);
     const report = await window();
@@ -592,8 +595,8 @@ describe('profitability of a period', () => {
     // A market without imported campaigns keeps what was typed for it: here, that it spent nothing.
     await admin.mutation(api.ad_totals.save, { storeId: other, campaign: '', spend: { amount: 0, currency: 'USD' }, impressions: null, clicks: null, expectedUpdatedAt: null });
     const all = await admin.action(api.analytics.offerBalance, { offerId: null });
-    // A campaign without a market that spent nothing moves no balance: it is not counted or listed.
-    expect((await admin.query(api.ad_spend.status, {})).unassigned.map(campaign => campaign.campaignId)).toEqual(['loose']);
+    // A campaign without a market that spent nothing moves no balance, and is still one to place.
+    expect(toPlace(await admin.query(api.ad_spend.status, {}))).toEqual(['loose', 'idle']);
     expect(all.total).toMatchObject({ income: 5000, spend: 1000, profit: 4000 });
   });
 });
