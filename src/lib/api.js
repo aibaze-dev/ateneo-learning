@@ -15,7 +15,7 @@ export const api = {
   analytics: { offerBalance: ref('analytics:offerBalance'), offerDetail: ref('analytics:offerDetail'), rollingActivity: ref('analytics:rollingActivity'), liveSessions: ref('analytics:liveSessions'), recordView: ref('analytics:recordView'), report: ref('analytics:report') },
   auth: { getCurrentUser: ref('auth:getCurrentUser') },
   access: { check: ref('access:check') },
-  offers: { list: ref('offers:list'), get: ref('offers:get'), open: ref('offers:open'), checklist: ref('offers:checklist'), update: ref('offers:update'), remove: ref('offers:remove') },
+  offers: { list: ref('offers:list'), visited: ref('offers:visited'), get: ref('offers:get'), open: ref('offers:open'), checklist: ref('offers:checklist'), update: ref('offers:update'), remove: ref('offers:remove') },
   products: { list: ref('products:list'), create: ref('products:create'), update: ref('products:update'), setTexts: ref('products:setTexts'), reorder: ref('products:reorder'), remove: ref('products:remove') },
   stores: { list: ref('stores:list'), get: ref('stores:get'), sale: ref('stores:sale'), create: ref('stores:create'), setStatus: ref('stores:setStatus'), setPrices: ref('stores:setPrices'), remove: ref('stores:remove'), setSubdomain: ref('stores:setSubdomain'), setDirectCheckout: ref('stores:setDirectCheckout') },
   landings: { list: ref('landings:list'), getForStore: ref('landings:getForStore'), unpublish: ref('landings:unpublish') },

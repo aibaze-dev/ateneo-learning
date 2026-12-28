@@ -179,24 +179,52 @@ function CurrentMarket({ store }) {
   </p>;
 }
 
-// Picks the offer; the stores of the selected one are listed right below it.
+const VISITS_TICK_MS = 600_000;
+const visitsClock = () => Math.floor(Date.now() / VISITS_TICK_MS) * VISITS_TICK_MS;
+const QUIET_OFFER = 'Sin visitas en las últimas 24 h';
+
+// The offers visited in the last day, or undefined before the first answer. Asked again every
+// ten minutes: the last answer stays while the next one loads.
+function useVisitedOffers() {
+  const [now, setNow] = useState(visitsClock);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(visitsClock()), VISITS_TICK_MS);
+    return () => clearInterval(timer);
+  }, []);
+  const visited = useQuery(api.offers.visited, { now });
+  const last = useRef(visited);
+  if (visited) last.current = visited;
+  return last.current;
+}
+
+// Picks the offer; the stores of the selected one are listed right below it. The offers come in
+// two groups, each in the order of the list: the ones somebody visited in the last day and, with
+// a grey icon, the ones nobody did. One group, while that isn't known yet.
 function OfferSwitcher({ offers, offer, onNavigate, onCloseAutoFocus }) {
   const navigate = useNavigate();
+  const visited = useVisitedOffers();
+  const quiet = id => !!visited && !visited.includes(id);
+  const offerQuiet = !!offer && quiet(offer._id);
+  const groups = visited && offers.length
+    ? [['Activas', offers.filter(row => !quiet(row._id))], ['Inactivas · sin visitas en 24 h', offers.filter(row => quiet(row._id))]].filter(([, rows]) => rows.length)
+    : [['Mis ofertas', offers]];
   const go = to => { navigate(to); onNavigate(); };
   return <DropdownMenu.Root>
-    <DropdownMenu.Trigger className="workspace-store-switch" aria-label={`Cambiar oferta: ${offer?.name || 'Seleccionar oferta'}`}>
-      <span className="workspace-store-icon"><ShoppingBag aria-hidden="true" /></span>
+    <DropdownMenu.Trigger className="workspace-store-switch" aria-label={`Cambiar oferta: ${offer?.name || 'Seleccionar oferta'}${offerQuiet ? `. ${QUIET_OFFER}` : ''}`}>
+      <span className="workspace-store-icon" data-quiet={offerQuiet || undefined} title={offerQuiet ? QUIET_OFFER : undefined}><ShoppingBag aria-hidden="true" /></span>
       <span className="min-w-0 flex-1 text-left"><span className="block truncate text-sm font-semibold">{offer?.name || 'Tus ofertas'}</span><span className="mt-1 block truncate text-xs text-muted-foreground">{offer ? `${offer.stores.length} ${offer.stores.length === 1 ? 'mercado' : 'mercados'}` : 'Elegí una oferta'}</span></span>
       <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
     </DropdownMenu.Trigger>
     <DropdownMenu.Content onCloseAutoFocus={onCloseAutoFocus} className="workspace-store-menu" sideOffset={8} align="start" collisionPadding={12}>
       <DropdownMenu.Item className="workspace-store-item" onSelect={() => go(offersPath)}><LayoutGrid className="size-4" aria-hidden="true" />Todas las ofertas</DropdownMenu.Item>
       <DropdownMenu.Separator className="my-2 h-px bg-border" />
-      <DropdownMenu.Label className="px-3 py-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Mis ofertas</DropdownMenu.Label>
-      {offers.length === 0 && <p className="px-3 py-3 text-sm text-muted-foreground">Todavía no hay ofertas.</p>}
-      {offers.map(row => <DropdownMenu.Item key={row._id} className="workspace-store-item" onSelect={() => go(offerPath(row._id))}>
-        <ShoppingBag className="size-4 shrink-0 text-primary" aria-hidden="true" /><span className="min-w-0 flex-1 truncate">{row.name}</span>{offer?._id === row._id && <Check className="size-4" aria-label="Oferta actual" />}
-      </DropdownMenu.Item>)}
+      {groups.map(([label, rows]) => <DropdownMenu.Group key={label}>
+        <DropdownMenu.Label className="px-3 py-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{label}</DropdownMenu.Label>
+        {rows.length === 0 && <p className="px-3 py-3 text-sm text-muted-foreground">Todavía no hay ofertas.</p>}
+        {rows.map(row => <DropdownMenu.Item key={row._id} className="workspace-store-item" onSelect={() => go(offerPath(row._id))}>
+          <ShoppingBag className={cn('size-4 shrink-0', quiet(row._id) ? 'text-muted-foreground' : 'text-primary')} aria-hidden="true" /><span className="min-w-0 flex-1 truncate">{row.name}</span>{offer?._id === row._id && <Check className="size-4" aria-label="Oferta actual" />}
+        </DropdownMenu.Item>)}
+      </DropdownMenu.Group>)}
       <DropdownMenu.Separator className="my-2 h-px bg-border" />
       <DropdownMenu.Item className="workspace-store-item text-primary" onSelect={() => go(newOfferPath)}><Plus className="size-4" aria-hidden="true" />Crear oferta</DropdownMenu.Item>
     </DropdownMenu.Content>

@@ -385,7 +385,7 @@ Detalle y pasos de prueba en [idiomas y monedas](docs/idiomas-y-monedas.md).
 
 ## Panel
 
-Solo entran los emails de `ADMIN_EMAILS`. El sidebar elige la oferta y lista sus mercados; dentro de un mercado, el encabezado muestra siempre su bandera y su idioma. Tocar un mercado abre sus analíticas (`marketEntryPath`), o la misma sección si ya estabas en una de otro mercado; el inicio del mercado es una sección más de su menú. Rutas en `src/panel/Panel.jsx`:
+Solo entran los emails de `ADMIN_EMAILS`. El sidebar elige la oferta y lista sus mercados; ese selector separa las ofertas en «Activas» e «Inactivas» según si alguno de sus mercados tuvo visitas en las últimas 24 h (`offers.visited`), cada grupo en el orden de siempre (la más nueva primero) y las inactivas con el ícono en gris; dentro de un mercado, el encabezado muestra siempre su bandera y su idioma. Tocar un mercado abre sus analíticas (`marketEntryPath`), o la misma sección si ya estabas en una de otro mercado; el inicio del mercado es una sección más de su menú. Rutas en `src/panel/Panel.jsx`:
 
 | Ruta | Pantalla |
 | --- | --- |
