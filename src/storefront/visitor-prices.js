@@ -5,6 +5,7 @@ import { BASE_CURRENCY, withCurrencyCode, buyerAmount } from '../../shared/curre
 import { countryCurrency } from '../../shared/country-currency.js';
 import { localAmount, localCurrency, localOrder } from '../../shared/local-prices.js';
 import { useVisitorCountry } from './visitor-country.js';
+import { useEarlyRates } from './early-landing.js';
 
 // A visitor elsewhere reads, and pays, the store's prices in their own currency: every price at
 // the day's rate, rounded down to a whole amount (shared/local-prices.js, the same rule the
@@ -50,10 +51,14 @@ export function visitorPrices(local) {
 // The day's rates, asked once for the whole store (Storefront.jsx) and read by every page of it.
 // Outside that provider there are none: the panel's previews, and a page rendered on its own,
 // read the store's own currency.
+// At a store's address index.html asked for them before the app loaded: that answer prices the
+// page until the live query, which opens with the app's connection, takes over.
 const NO_RATES = null;
 const Rates = createContext(NO_RATES);
 export function VisitorRatesProvider({ children }) {
-  return createElement(Rates.Provider, { value: useQuery(api.fx.rates, {}) }, children);
+  const live = useQuery(api.fx.rates, {});
+  const early = useEarlyRates();
+  return createElement(Rates.Provider, { value: live === undefined ? early : live }, children);
 }
 
 // The prices of a page of the store for this visitor.

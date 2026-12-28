@@ -10,8 +10,9 @@
   <!-- Product covers and quiz images are served by Convex Storage. -->
   <link rel="preconnect" href="%VITE_CONVEX_URL%">
   <script>
-    // At a store's address, asks for its custom landing while the app bundle is still downloading.
-    // src/storefront/early-landing.js picks the answer up; any failure falls back to the live query.
+    // At a store's address, asks for its custom landing, the day's rates and the visitor's country
+    // while the app bundle is still downloading. src/storefront/early-landing.js hands the answers
+    // over; any failure falls back to what the app asks on its own.
     (function () {
       try {
         var convex = '%VITE_CONVEX_URL%', site = '%VITE_SITE_URL%';
@@ -28,14 +29,33 @@
           }
         }
         if (!subdomain) return;
-        var early = window.__earlyLanding = { subdomain: subdomain, value: undefined, promise: null };
-        early.promise = fetch(convex + '/api/query', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: 'storefront:getHome', args: { subdomain: subdomain }, format: 'json' }),
-        }).then(function (response) { return response.json(); })
-          .then(function (result) { return early.value = result && result.status === 'success' && result.value ? result.value : undefined; })
-          .catch(function () { return undefined; });
+        // A public query over HTTP: its answer, or undefined when it fails.
+        var ask = function (path, args) {
+          return fetch(convex + '/api/query', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path: path, args: args, format: 'json' }),
+          }).then(function (response) { return response.json(); })
+            .then(function (result) { return result && result.status === 'success' ? result : undefined; })
+            .catch(function () { return undefined; });
+        };
+        var early = window.__earlyLanding = { subdomain: subdomain, value: undefined, promise: null, rates: null, country: null };
+        early.promise = ask('storefront:getHome', { subdomain: subdomain })
+          .then(function (result) { return early.value = result && result.value ? result.value : undefined; });
+        // The landing writes its prices with the day's rates and the visitor's country: both are
+        // asked for here too, so neither waits for the app. `answer` is `{ value }` once fx.rates
+        // answered (null: there are none) and stays undefined when the request failed.
+        var rates = early.rates = { answer: undefined, promise: null };
+        rates.promise = ask('fx:rates', {})
+          .then(function (result) { return rates.answer = result ? { value: result.value === undefined ? null : result.value } : undefined; });
+        // The same address and storage key as src/storefront/visitor-country.js, which reads the
+        // answer, validates it and falls back to its second source.
+        var country = null;
+        try { country = sessionStorage.getItem('visitor_country'); } catch (error) { /* blocked storage */ }
+        if (!country) {
+          early.country = fetch('https://api.country.is/');
+          early.country.catch(function () { /* visitor-country.js handles the failure */ });
+        }
       } catch (error) { /* The app loads the landing on its own. */ }
     })();
   </script>
