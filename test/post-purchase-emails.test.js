@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
-import { claudeReply, mockStripe, mockResend, sendWebhook, stripeEvent, rows, startCheckout } from './helpers';
+import { advance, claudeReply, mockStripe, mockResend, sendWebhook, stripeEvent, rows, startCheckout } from './helpers';
 import { buyerAmount, paidTotal } from '../shared/currencies.js';
 import { campaign, campaignEnv, attempt, start, paidSession, repriced } from './campaign-fixture';
 import { postPurchaseEmail } from '../convex/lib/email_templates.ts';
@@ -20,13 +20,7 @@ describe('emails of the post-purchase offer', () => {
   afterEach(() => { vi.useRealTimers(); });
 
   const offers = resend => resend.emails.filter(email => email.headers['Idempotency-Key'].startsWith('post-purchase-'));
-  // Moves the clock and lets what came due finish, retries included.
-  async function pass(t, hours) {
-    vi.advanceTimersByTime(hours * HOUR);
-    await t.finishInProgressScheduledFunctions();
-    vi.advanceTimersByTime(1);
-    await t.finishInProgressScheduledFunctions();
-  }
+  const pass = (t, hours) => advance(t, hours * 60);
   // A paid first purchase of an offer with a 30% wheel, and what each test looks at.
   async function bought({ percent = 30, statuses, options, language, euroRate } = {}) {
     const all = await campaign({ language });

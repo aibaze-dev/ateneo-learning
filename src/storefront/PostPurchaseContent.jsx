@@ -71,6 +71,10 @@ function DeliveryThumb({ link, group, web }) {
   return <span className="thanks-thumb" aria-hidden="true"><Icon /></span>;
 }
 
+// The link to an access is the paid product itself: masked, a recording keeps neither its
+// address nor its text.
+const UNRECORDED = { 'data-clarity-mask': 'true' };
+
 // «Open» always, and «Download» first when the deliverable is a file.
 // Files: «Download» and «Open». Pages (apps, external links): one «Visit site» button.
 function DeliveryActions({ link, preview, labels, downloadable }) {
@@ -82,7 +86,7 @@ function DeliveryActions({ link, preview, labels, downloadable }) {
   </div>;
   return <div className="purchase-actions">
     {downloadable && <DownloadButton link={link} labels={labels} />}
-    <a className={`purchase-open${secondary}`} href={link.url} target="_blank" rel="noreferrer">{openLabel}<span className="sr-only"> {link.productName}: {link.title}</span><ExternalLink aria-hidden="true" /></a>
+    <a className={`purchase-open${secondary}`} href={link.url} target="_blank" rel="noreferrer" {...UNRECORDED}>{openLabel}<span className="sr-only"> {link.productName}: {link.title}</span><ExternalLink aria-hidden="true" /></a>
   </div>;
 }
 
@@ -149,7 +153,7 @@ function ThanksHero({ eyebrow, title, subtitle, main, preview, labels }) {
         {subtitle && <p>{subtitle}</p>}
         <div className="thanks-hero-actions">
           {main && !preview && isDownloadable(main) && <DownloadButton link={main} labels={labels} className="thanks-hero-primary" />}
-          {main && !preview && !isDownloadable(main) && <a className="thanks-hero-primary" href={main.url} target="_blank" rel="noreferrer">{labels.openSite}<span className="sr-only"> {main.productName}</span><ExternalLink aria-hidden="true" /></a>}
+          {main && !preview && !isDownloadable(main) && <a className="thanks-hero-primary" href={main.url} target="_blank" rel="noreferrer" {...UNRECORDED}>{labels.openSite}<span className="sr-only"> {main.productName}</span><ExternalLink aria-hidden="true" /></a>}
           {main && preview && (main.kind === 'link'
             ? <span className="thanks-hero-primary is-disabled" aria-disabled="true">{labels.openSite}<ExternalLink aria-hidden="true" /></span>
             : <span className="thanks-hero-primary is-disabled" aria-disabled="true"><Download aria-hidden="true" />{labels.download}</span>)}

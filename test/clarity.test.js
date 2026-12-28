@@ -1,4 +1,8 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
+import { PurchaseResult } from '../src/storefront/PostPurchaseContent.jsx';
 import { CLARITY_DELAY_MS, CLARITY_IDLE_TIMEOUT_MS, clarityTags, runLast, startClarity } from '../src/lib/clarity.js';
 import tracking from '../src/config/trackingData.json';
 
@@ -61,6 +65,19 @@ describe('Clarity loads last', () => {
     expect(clarityTags('libro', { source: 'ig', campaign: 'Ventas Noviembre', content: 'Video testimonio', adId: '120210000000003' }))
       .toEqual({ store: 'libro', campaign: 'Ventas Noviembre', ad: 'Video testimonio' });
     expect(clarityTags('libro', { source: 'newsletter' })).toEqual({ store: 'libro' });
+  });
+
+  it('keeps the address of every access out of a recording of the buyer\'s page', () => {
+    const deliveries = [
+      { role: 'main', kind: 'link', productName: 'Curso', title: 'Curso', url: 'https://app.example.com/acceso' },
+      { role: 'bonus', kind: 'link', productName: 'Bono', title: 'Bono', url: 'https://app.example.com/bono' },
+    ];
+    const html = renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: ['/post-purchase'] },
+      createElement(PurchaseResult, { status: 'paid', presentation: { language: 'es' }, storeName: 'Guía', deliveries })));
+    const links = html.match(/<a [^>]*href="https:\/\/app\.example\.com[^>]*>/g);
+    // The hero's button and one row per access.
+    expect(links).toHaveLength(3);
+    for (const link of links) expect(link).toContain('data-clarity-mask="true"');
   });
 
   it('never starts outside a production build', () => {

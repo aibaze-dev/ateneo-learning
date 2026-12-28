@@ -21,6 +21,7 @@ import { pixelAmount } from '../../shared/pixels.js';
 import { useVisitorPrices, visitorPrices } from './visitor-prices.js';
 import { metaArgs, reportPurchase, trackInitiateCheckout, trackPageView, trackViewContent } from '@/lib/pixel.js';
 import { useStoredChat } from './useStoredChat.js';
+import { useClarity } from './useClarity.js';
 import { CheckoutExtras, CheckoutSummary } from './CheckoutProducts.jsx';
 import CheckoutFooter from './CheckoutFooter.jsx';
 import DemoPurchaseToasts from './DemoPurchaseToasts.jsx';
@@ -417,6 +418,9 @@ function PurchaseThankYou({ sessionId, via, subdomain, fromEmail }) {
   const purchase = useQuery(api.storefront.getDelivery, sessionId && !preview ? { sessionId } : 'skip');
   const sample = useQuery(api.storefront.previewDelivery, preview && isAuthenticated ? { subdomain } : 'skip');
   const delivery = !preview ? purchase : isLoading || isAuthenticated ? sample : null;
+  // Recordings of the page of a purchase that exists, never of an admin's test purchase. By now
+  // the address no longer carries the session (see purchaseReturn).
+  useClarity(subdomain, !preview && Boolean(delivery));
   const claimPurchaseEvent = useMutation(api.postPurchase.claimPurchaseEvent);
   const finishPurchaseEvent = useMutation(api.postPurchase.finishPurchaseEvent);
   // A support conversation already open in this browser: the support card leads back to it.

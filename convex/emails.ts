@@ -6,9 +6,38 @@ import { liveDeliveries } from './lib/deliveries';
 import { deliveryEmail, reviewEmail, supportUrl, type EmailContext } from './lib/email_templates';
 import { resendSettings, sendEmail } from './lib/resend';
 import { nextDelivery } from './lib/email_delivery';
-import { emailStatus } from './schema';
+import { emailStatus, resendState } from './schema';
+import { resendSuppression } from './lib/opt_outs';
 import { purchaseContent } from './lib/purchase';
 import { purchasePresentation } from '../shared/checkout-content.js';
+
+// Webhooks can arrive in either order. Compare the latest evidence of a
+// block separately from its cause. On ties, removal wins over a complaint,
+// then a bounce. A generic block with a reasonAt follows a prior removal.
+const reasonPriority = { resend_bounce: 1, resend_complaint: 2, removed: 3, resend_suppressed: 3 };
+export const recordSuppression = internalMutation({
+  args: { emailKey: v.string(), state: resendState, changedAt: v.number() },
+  handler: async (ctx, event) => {
+    const previous = await resendSuppression(ctx, event.emailKey);
+    const { state, changedAt } = event;
+    const generic = state === 'resend_suppressed';
+    if (!previous) {
+      await ctx.db.insert('resendSuppressions', { ...event, reasonAt: generic ? undefined : changedAt });
+      return;
+    }
+    if (generic) {
+      if (changedAt <= previous.changedAt) return;
+      await ctx.db.patch(previous._id, { changedAt, state: previous.state === 'removed' ? state : previous.state });
+      return;
+    }
+    if (previous.reasonAt !== undefined && (changedAt < previous.reasonAt ||
+        (changedAt === previous.reasonAt && reasonPriority[state] <= reasonPriority[previous.state]))) return;
+    await ctx.db.patch(previous._id, {
+      state: state === 'removed' && changedAt < previous.changedAt ? 'resend_suppressed' : state,
+      reasonAt: changedAt, changedAt: Math.max(previous.changedAt, changedAt),
+    });
+  },
+});
 
 // Queue and sending of the transactional emails that follow a verified Stripe event:
 // - paid: the buyer receives their delivery links.

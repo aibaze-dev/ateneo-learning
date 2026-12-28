@@ -12,7 +12,7 @@ import { internalAction, internalMutation, internalQuery, query } from './lib/fu
 import type { Doc, Id, MutationCtx, QueryCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { emailKey } from './lib/buyer_email';
-import { optedOut, promotionsPaused } from './lib/opt_outs';
+import { promotionBlock } from './lib/opt_outs';
 import { purchaseContent } from './lib/purchase';
 import { resendSettings, sendEmail } from './lib/resend';
 import { nextDelivery } from './lib/email_delivery';
@@ -248,13 +248,13 @@ async function inspect(ctx: QueryCtx, initial: Doc<'orders'>, step: CartStep) {
   const dueAt = plannedEmails('cart', initial).find(job => job.step === step)?.dueAt;
   const now = Date.now();
   const openDecline = paymentHelp && initial.status === 'pending' && initial.recoveryDecline?.intentId;
+  const block = await promotionBlock(ctx, key, 'cart');
   const error = initial.recoveryDecline && initial.recoveryDecline.emailKey !== key ? 'content_changed'
-    : initial.recoveryDecline && initial.status === 'pending' && !openDecline ? 'active_checkout'
+    : initial.recoveryDecline && initial.status === 'pending' && !openDecline ? block ?? 'active_checkout'
     : (!failed(initial) && !openDecline) || await boughtOffer(ctx, initial.storeId, key) ? 'status_changed'
     : !sale ? 'store_inactive'
     : !order.buyer?.email || emailKey(order.buyer.email) !== key ? 'no_recipient'
-    : promotionsPaused('cart') ? 'promotions_paused'
-    : await optedOut(ctx, key) ? 'opted_out'
+    : block ? block
     : !resendSettings() || !checkoutUrl(sale.subdomain!) ? 'not_configured'
     : await activeCheckout(ctx, initial, key, paymentHelp) ? 'active_checkout'
     : schedule?.some(job => job.dueAt > dueAt! && job.dueAt <= now &&

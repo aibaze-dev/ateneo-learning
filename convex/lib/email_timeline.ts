@@ -1,5 +1,5 @@
 import { emailSteps, plannedEmails, POST_HELP_STEP } from '../../shared/email-calendar.js';
-import { optedOut } from './opt_outs';
+import { promotionBlock } from './opt_outs';
 import { BOUGHT_STATUSES } from './buyer_orders';
 import { tookPostPurchase } from './post_purchase';
 import type { Doc, QueryCtx } from './functions';
@@ -19,7 +19,7 @@ export async function emailTimeline(ctx: QueryCtx, order: Doc<'orders'>, flow: F
         q => q.eq('offerId', order.offerId).eq('status', status).eq('buyerEmailKey', order.buyerEmailKey)).first()))).some(Boolean)
     : await tookPostPurchase(ctx, order, await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', order._id)).collect());
   const stopped = !cart && order.status !== 'paid' ? 'refunded'
-    : !bought && await optedOut(ctx, order.buyerEmailKey) ? 'opted_out' : undefined;
+    : bought ? undefined : await promotionBlock(ctx, order.buyerEmailKey);
   const combined = rows.find(row => 'includesHelp' in row && row.includesHelp);
   const emails = emailSteps(flow).map(({ step, label }) => {
     const row = rows.find(item => ('step' in item ? item.step : item.sequence?.step) === step);

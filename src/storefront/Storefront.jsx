@@ -4,7 +4,6 @@ import { Suspense, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useQuery } from 'convex/react';
 import { api } from '@/lib/api.js';
-import { clarityTags, startClarity } from '@/lib/clarity.js';
 import { browserLanguage, storeLocale } from '../../shared/languages.js';
 import { storefrontCopy } from '../../shared/storefront-copy.js';
 import ErrorBoundary from '@/components/ErrorBoundary.jsx';
@@ -13,7 +12,8 @@ import { emailRedirect, useEmailReturn } from './useEmailReturn.js';
 import { useEarlyLanding } from './early-landing.js';
 import { startCountryLookup } from './visitor-country.js';
 import { VisitorRatesProvider } from './visitor-prices.js';
-import { attributionArgs, captureAttribution } from './attribution.js';
+import { captureAttribution } from './attribution.js';
+import { useClarity } from './useClarity.js';
 import { oldCustomRedirect, oldThanksRedirect } from './store-paths.js';
 import { POST_PURCHASE_PATH, UNSUBSCRIBE_PATH } from '../../shared/post-purchase.js';
 import { useStoreDocument, useStoreTranslation } from './useStoreDocument.js';
@@ -72,8 +72,7 @@ function LandingRoutes({ subdomain, via }) {
   useStoreDocument({ language: quizRoute ? undefined : store?.language });
   const fallback = view?.home === 'quiz' || view?.home === 'checkout' ? <Navigate to={{ pathname: view.home, search, hash }} replace /> : unavailable;
   // Recordings of the funnel of a store that exists: landing, quiz, checkout and offer.
-  const exists = Boolean(landing || view);
-  useEffect(() => { if (exists) startClarity(clarityTags(subdomain, attributionArgs(subdomain).attribution)); }, [exists, subdomain]);
+  useClarity(subdomain, Boolean(landing || view));
   const cartReturn = useEmailReturn(subdomain, 'cart');
   if (cartReturn) {
     if (cartReturn.view === undefined || view === undefined) return loading;
