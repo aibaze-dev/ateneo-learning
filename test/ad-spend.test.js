@@ -599,6 +599,54 @@ describe('profitability of a period', () => {
     expect(toPlace(await admin.query(api.ad_spend.status, {}))).toEqual(['loose', 'idle']);
     expect(all.total).toMatchObject({ income: 5000, spend: 1000, profit: 4000 });
   });
+
+  it('narrows the balance of an offer and of all of Ateneo to one business day, against the spend imported for it', async () => {
+    const yesterday = { ...spent('c1', YESTERDAY, 10, 5000), account: '222' };
+    const { admin, storeId, other, ads, sync, paid } = await market([yesterday, hourly('c1', 10, 300), hourly('loose', 9, 700)]);
+    await paid(utc(-10), 9000);
+    await paid(utc(10, 30), 2000);
+    await paid(utc(11), 1000, other);
+    await sync();
+    vi.setSystemTime(utc(12, 20));
+    const offerId = (await admin.query(api.stores.get, { id: storeId })).offerId;
+    const balance = (scope, day) => admin.action(api.analytics.offerBalance, { offerId: scope, ...(day ? { day } : {}) });
+    const today = await balance(offerId, TODAY);
+    expect(today).toMatchObject({ day: TODAY, spendImport: { pending: null, syncedAt: expect.any(Number) } });
+    expect(today.markets[0]).toMatchObject({ income: 2000, spend: 300, profit: 1700, purchases: 1, clicks: 5, pending: null });
+    expect(today.daily.map(row => row.day)).toEqual([TODAY]);
+    expect(today.recent.map(row => row.usd)).toEqual([2000]);
+    expect((await balance(offerId, YESTERDAY)).total).toMatchObject({ income: 9000, spend: 5000, profit: 4000, purchases: 1 });
+    // The whole history is what it was.
+    expect(await balance(offerId)).toMatchObject({ day: null, spendImport: null, total: { income: 11000, spend: 5300, profit: 5700 } });
+    // The embudo of a day reads the same payments as its balance.
+    expect(await admin.action(api.analytics.offerDetail, { offerId, asOf: Date.now(), day: YESTERDAY })).toMatchObject({ purchases: 1, mainUsd: 9000 });
+    expect(await admin.action(api.analytics.offerDetail, { offerId, asOf: Date.now(), day: TODAY })).toMatchObject({ purchases: 1, mainUsd: 2000 });
+    // A total typed by hand has no dates: in a day, a market without campaigns is pending. What
+    // has no market still counts for all of Ateneo.
+    await admin.mutation(api.ad_totals.save, { storeId: other, campaign: '', spend: { amount: 0, currency: 'USD' }, impressions: null, clicks: null, expectedUpdatedAt: null });
+    expect((await balance(null)).total).toMatchObject({ income: 12000, spend: 6000, profit: 6000 });
+    const all = await balance(null, TODAY);
+    expect(all.total).toMatchObject({ income: 3000, spend: 1000, partialSpend: true, profit: null });
+    expect(all.offers.find(row => row.offerId !== offerId)).toMatchObject({ income: 1000, spend: null, partialSpend: true });
+    expect((await balance(all.offers.find(row => row.offerId !== offerId).offerId, TODAY)).markets[0]).toMatchObject({ pending: 'none', spend: null });
+    // Unless the seller said it runs none.
+    await admin.mutation(api.ad_spend.setNoCampaigns, { storeId: other, noCampaigns: true });
+    expect((await balance(null, TODAY)).total).toMatchObject({ income: 3000, spend: 1000, partialSpend: false, profit: 2000 });
+    // Only a real day that has already started.
+    await expect(balance(offerId, shiftDate(TODAY, 1))).rejects.toThrow('Elegí una fecha válida.');
+    await expect(balance(offerId, 'hoy')).rejects.toThrow('Elegí una fecha válida.');
+    // The account stops syncing: today shows what was imported, as partial, and its balance
+    // waits. Yesterday closed before that and is complete.
+    ads.failAccounts.add('222');
+    vi.setSystemTime(utc(14, 20));
+    await sync();
+    vi.setSystemTime(utc(14, 25));
+    const stale = await balance(offerId, TODAY);
+    expect(stale.spendImport).toMatchObject({ pending: 'stale', staleAccount: 'Ebooks' });
+    expect(stale.markets[0]).toMatchObject({ pending: 'stale', income: 2000, spend: 300, partialSpend: true, profit: null, roas: null });
+    expect(stale.total).toMatchObject({ spend: 300, partialSpend: true, profit: null });
+    expect((await balance(offerId, YESTERDAY)).markets[0]).toMatchObject({ pending: null, profit: 4000 });
+  });
 });
 
 describe('clock hours and coverage of the spend', () => {

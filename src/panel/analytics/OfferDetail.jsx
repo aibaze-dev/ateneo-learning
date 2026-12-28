@@ -69,16 +69,17 @@ function Detail({ row, detail }) {
   </div>;
 }
 
-// The parent unmounts on refresh or offer change. Collapse retains its result
-// and any in-flight request, without loading the hidden rows.
-export function useOfferDetail(offerId, asOf, row) {
+// The parent unmounts on refresh, offer change or period change. Collapse retains its result
+// and any in-flight request, without loading the hidden rows. `day`: the business day the
+// balance was narrowed to, if any.
+export function useOfferDetail(offerId, asOf, row, day) {
   const report = useAction(api.analytics.offerDetail);
   const [expanded, setExpanded] = useState(false);
   const [state, setState] = useState(null);
   async function load() {
     setState({ loading: true });
     try {
-      const detail = await report({ offerId, asOf, ...(row.storeId ? { storeId: row.storeId } : {}) });
+      const detail = await report({ offerId, asOf, ...(day ? { day } : {}), ...(row.storeId ? { storeId: row.storeId } : {}) });
       setState({ detail });
     } catch (error) {
       setState({ error: errorText(error, 'No se pudo cargar el detalle.') });
@@ -88,14 +89,14 @@ export function useOfferDetail(offerId, asOf, row) {
     if (!state) load();
     setExpanded(!expanded);
   }
-  const content = expanded && (state.loading ? <PageSkeleton label="Calculando el detalle histórico" />
+  const content = expanded && (state.loading ? <PageSkeleton label={day ? 'Calculando el detalle del día' : 'Calculando el detalle histórico'} />
     : state.error ? <div className="space-y-2"><ErrorAlert>{state.error}</ErrorAlert><Button variant="outline" onClick={load}>Reintentar detalle</Button></div>
       : <Detail row={row} detail={state.detail} />);
   return { expanded, toggle, content };
 }
 
-export function BalanceDetails({ offerId, asOf, row, rateDate }) {
-  const { expanded, toggle, content } = useOfferDetail(offerId, asOf, row);
+export function BalanceDetails({ offerId, asOf, row, rateDate, day }) {
+  const { expanded, toggle, content } = useOfferDetail(offerId, asOf, row, day);
   return <>
     <Button variant="outline" className={row.storeId ? undefined : 'w-full @[32rem]:w-auto'} aria-expanded={expanded} onClick={toggle}>
       <Funnel aria-hidden="true" />{expanded ? 'Ocultar embudo y extras' : 'Ver embudo y extras'}

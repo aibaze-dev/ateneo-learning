@@ -7,7 +7,8 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
 import { api } from '@/lib/api.js';
-import { errorText, formatBalanceValue, formatDate, formatRate, formatUsd, formatUsdSubtotal } from '@/lib/format.js';
+import { cn } from '@/lib/utils.js';
+import { errorText, formatBalanceValue, formatDate, formatDay, formatRate, formatUsd, formatUsdSubtotal } from '@/lib/format.js';
 import { STORE_SECTIONS, storeSectionPath } from '@/lib/panel-routes.js';
 import { OfferTrend } from './OfferTrend.jsx';
 import LiveAnalytics from './LiveAnalytics.jsx';
@@ -18,7 +19,19 @@ import { findLanguage } from '../../../shared/languages.js';
 import { ratio } from '../../../shared/profitability.js';
 import { MarketLabel } from '../PanelContext.jsx';
 import { balanceWarnings } from '@/lib/ad-totals.js';
+import { IMPORTED_SPEND_NOTE, pendingSpend } from '@/lib/ad-spend.js';
+import business from '@/config/businessData.json';
+import { dateKey, shiftDate } from '../../../shared/analytics.js';
 import BalanceSummary from './BalanceSummary.jsx';
+import PeriodButtons from './PeriodButtons.jsx';
+import { AdNotice } from './PeriodProfit.jsx';
+
+// The general balance covers the whole history or one business day.
+const periods = [['all', 'Todo el historial', 'Historial'], ['today', 'Hoy'], ['yesterday', 'Ayer']];
+function periodDay(period) {
+  const today = dateKey(Date.now(), business.timeZone);
+  return period === 'today' ? today : period === 'yesterday' ? shiftDate(today, -1) : undefined;
+}
 
 const metrics = [['profit', 'Ganancia'], ['roas', 'ROAS'], ['purchases', 'Ventas principales'], ['cpa', 'CPA']];
 const revenueGoalCents = 5_000 * 100;
@@ -81,12 +94,14 @@ function AmountBars({ row, max }) {
   </div>;
 }
 
-function BalanceRow({ offerId, asOf, row, max, onSelect }) {
-  const { expanded, toggle, content } = useOfferDetail(offerId, asOf, row);
+function BalanceRow({ offerId, asOf, day, row, max, onSelect }) {
+  const { expanded, toggle, content } = useOfferDetail(offerId, asOf, row, day);
   const market = Boolean(row.storeId);
   const name = market ? findLanguage(row.language)?.name ?? row.language : row.name;
   const action = market ? 'Ver mercado' : 'Ver oferta';
-  const warnings = market ? balanceWarnings(row) : row.partialIncome || row.partialSpend ? ['Balance incompleto. Revisá sus mercados.'] : [];
+  // In a day the spend is the imported one, so a market says why it is pending as its own
+  // period report does.
+  const warnings = market ? balanceWarnings(row, day ? pendingSpend(row) : undefined) : row.partialIncome || row.partialSpend ? ['Balance incompleto. Revisá sus mercados.'] : [];
   const link = <Button asChild variant="link" className="h-auto min-h-11 px-0 text-xs text-foreground underline has-[>svg]:px-0" aria-label={action + ' · ' + name}>
     {market
       ? <Link to={storeSectionPath(row.storeId, STORE_SECTIONS.analytics)}>{action}<ArrowUpRight aria-hidden="true" /></Link>
@@ -119,7 +134,7 @@ function BalanceRow({ offerId, asOf, row, max, onSelect }) {
   </>;
 }
 
-function Breakdown({ items, offerId, asOf, onSelect }) {
+function Breakdown({ items, offerId, asOf, day, onSelect }) {
   const global = offerId === null;
   const [sort, setSort] = useState('profit');
   const max = Math.max(1, ...items.flatMap(row => [row.income, row.spend ?? 0]));
@@ -153,15 +168,16 @@ function Breakdown({ items, offerId, asOf, onSelect }) {
         <TableHead><span className="sr-only">Acciones</span></TableHead>
       </TableRow></TableHeader>
       <TableBody className="block @[58rem]:table-row-group">
-        {rows.map(row => <BalanceRow key={row.storeId ?? row.offerId} row={row} offerId={offerId ?? row.offerId} asOf={asOf} max={max} onSelect={onSelect} />)}
+        {rows.map(row => <BalanceRow key={row.storeId ?? row.offerId} row={row} offerId={offerId ?? row.offerId} asOf={asOf} day={day} max={max} onSelect={onSelect} />)}
       </TableBody>
     </Table>
   </section>;
 }
 
 function Results({ data, offerId, offers, onSelect }) {
-  const { total, asOf, rateDate } = data;
+  const { total, asOf, rateDate, day, spendImport } = data;
   const global = offerId === null;
+  const importPending = day && pendingSpend(spendImport);
   const names = new Map(offers.map(offer => [offer._id, offer.name]));
   const items = global ? data.offers.map(row => ({ ...row, name: names.get(row.offerId) ?? 'Oferta eliminada' })) : data.markets;
   if (!items.length) return <EmptyState title={global ? 'Todavía no hay mercados' : 'Esta oferta todavía no tiene mercados'} />;
@@ -169,30 +185,35 @@ function Results({ data, offerId, offers, onSelect }) {
     <section className="space-y-3" aria-labelledby="offer-total">
       <div className="flex flex-wrap items-baseline justify-between gap-1">
         <h2 id="offer-total" className="text-lg font-semibold tracking-tight">Total de {global ? 'Ateneo' : 'la oferta'}</h2>
-        <span className="text-xs text-muted-foreground">Actualizado {formatDate(asOf)}</span>
+        <span className="text-xs text-muted-foreground">Actualizado {formatDate(asOf)}{spendImport?.syncedAt ? ` · Gasto de Meta importado ${formatDate(spendImport.syncedAt)}` : ''}</span>
       </div>
       {(total.partialIncome || total.partialSpend) && <p role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--order-pending)] px-3 text-sm">
         <CircleAlert className="mt-0.5 size-4 shrink-0 text-[var(--order-pending)]" aria-hidden="true" />
         <span className="py-2">Balance incompleto.</span>
         <a className="inline-flex min-h-11 items-center font-medium underline underline-offset-4" href="#balance-breakdown">Revisar {global ? 'ofertas' : 'mercados'}</a>
       </p>}
-      {global && <RevenueGoal total={total} offerCount={offers.length} />}
+      {importPending && <AdNotice>{importPending}</AdNotice>}
+      {/* The goal is measured against the whole history: a single day has none. */}
+      {global && !day && <RevenueGoal total={total} offerCount={offers.length} />}
       <BalanceSummary row={total} />
+      {day && <p className="text-xs leading-5 text-muted-foreground">{IMPORTED_SPEND_NOTE} El gasto cargado a mano no tiene fecha y no cuenta en un día.</p>}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <BalanceDetails offerId={offerId} asOf={asOf} row={total} rateDate={rateDate} />
+        <BalanceDetails offerId={offerId} asOf={asOf} row={total} rateDate={rateDate} day={day} />
       </div>
     </section>
-    <div className="grid gap-4 @[52rem]:grid-cols-[minmax(0,1fr)_20rem]">
+    <div className={cn('grid gap-4', !day && '@[52rem]:grid-cols-[minmax(0,1fr)_20rem]')}>
       {(global || data.recent?.length > 0) && <>
-        <OfferTrend daily={data.daily} asOf={asOf} />
+        {/* One day is a single point of the daily chart. */}
+        {!day && <OfferTrend daily={data.daily} asOf={asOf} />}
         <RecentSales recent={global ? undefined : data.recent} />
       </>}
-      <Breakdown items={items} offerId={offerId} asOf={asOf} onSelect={onSelect} />
+      <Breakdown items={items} offerId={offerId} asOf={asOf} day={day} onSelect={onSelect} />
     </div>
   </>;
 }
 
-export default function OfferBalance({ offers, offerId, onSelect }) {
+// `period`: 'all', 'today' or 'yesterday', shared by «Por oferta» and «Todo Ateneo».
+export default function OfferBalance({ offers, offerId, onSelect, period, onPeriod }) {
   const { isAuthenticated } = useConvexAuth();
   const report = useAction(api.analytics.offerBalance);
   const [refresh, setRefresh] = useState(0);
@@ -205,14 +226,17 @@ export default function OfferBalance({ offers, offerId, onSelect }) {
     if (!enabled) return;
     let active = true;
     setState(null);
-    report({ offerId }).then(data => {
-      if (active) setState({ offerId, data });
+    // The day is read when the balance is asked for: «Actualizar» after midnight moves on.
+    const day = periodDay(period);
+    report({ offerId, ...(day ? { day } : {}) }).then(data => {
+      if (active) setState({ offerId, period, data });
     }, error => {
-      if (active) setState({ offerId, error: errorText(error, 'No se pudo calcular el balance.') });
+      if (active) setState({ offerId, period, error: errorText(error, 'No se pudo calcular el balance.') });
     });
     return () => { active = false; };
-  }, [enabled, report, offerId, refresh]);
-  const loading = enabled && state?.offerId !== offerId;
+  }, [enabled, report, offerId, period, refresh]);
+  const loading = enabled && (state?.offerId !== offerId || state.period !== period);
+  const day = periodDay(period);
   if (!isAuthenticated) return <PageSkeleton label="Conectando con las analíticas" />;
   if (!offers.length) return <EmptyState title="Todavía no hay ofertas" />;
   return <div className="@container space-y-5">
@@ -226,15 +250,17 @@ export default function OfferBalance({ offers, offerId, onSelect }) {
       <Button variant="outline" disabled={!enabled || loading} onClick={() => { setSavedFor(null); setRefresh(value => value + 1); }}>
         <RefreshCw aria-hidden="true" />{state?.error ? 'Volver a intentar' : 'Actualizar'}
       </Button>
-      {selected && !loading && state?.data?.markets.length > 0 &&
+      {/* The spend typed by hand is a total of the whole history. */}
+      {selected && !day && !loading && state?.data?.markets.length > 0 &&
         <OfferSpendDialog offer={selected} markets={state.data.markets} onSaved={() => { setSavedFor(offerId); setRefresh(value => value + 1); }} />}
-      <p className="py-3 text-xs text-muted-foreground @[20rem]:text-sm sm:ml-auto">Todo el historial · USD</p>
+      <PeriodButtons label="Período del balance" periods={periods} value={period} onChange={key => { setSavedFor(null); onPeriod(key); }} className="flex sm:ml-auto" />
     </div>
+    <p className="text-xs leading-5 text-muted-foreground">{day ? `${formatDay(day)}, ${period === 'today' ? 'desde las 00:00' : 'el día completo'} · ${business.timeZone}` : 'Todo el historial'} · USD</p>
     {selected && savedFor === offerId && <p role="status" className="text-sm font-medium">Gastos guardados.</p>}
     {!enabled ? <EmptyState title="Elegí una oferta para ver su balance">
       <ChartColumn className="mx-auto size-9 text-chart-1" aria-hidden="true" />
       <p>Compará ingresos, gasto publicitario, ganancia y ROAS de todos sus mercados.</p>
-    </EmptyState> : loading ? <PageSkeleton label="Calculando el balance histórico" />
+    </EmptyState> : loading ? <PageSkeleton label={day ? 'Calculando el balance del día' : 'Calculando el balance histórico'} />
       : state.error ? <ErrorAlert>{state.error}</ErrorAlert> : <Results data={state.data} offerId={offerId} offers={offers} onSelect={onSelect} />}
     {global && <LiveAnalytics />}
   </div>;

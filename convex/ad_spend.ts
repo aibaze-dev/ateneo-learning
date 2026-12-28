@@ -5,7 +5,7 @@ import type { ActionCtx } from './_generated/server';
 import { requireAdmin } from './lib/permissions';
 import { fail } from './lib/validation';
 import { adRun } from './schema';
-import { addFigures, adsTokens, graphRows, noFigures, readInsight, sumFigures, MetaAdsError, FIGURES, HOURLY_BREAKDOWN, USAGE_LIMIT, type Figures, type MetaAccess, type SpendRow } from './lib/meta_ads';
+import { accountCover, addFigures, adsTokens, graphRows, noFigures, readInsight, sumFigures, MetaAdsError, FIGURES, HOURLY_BREAKDOWN, USAGE_LIMIT, type Figures, type MetaAccess, type SpendRow } from './lib/meta_ads';
 import { cleanAttribution } from '../shared/attribution.js';
 import { dateKey, shiftDate, startOfDate, SPEND_SYNC_MINUTES } from '../shared/analytics';
 import { BASE_CURRENCY } from '../shared/currencies.js';
@@ -510,10 +510,7 @@ export const inputs = internalQuery({
   handler: async (ctx, { storeId }) => {
     const campaigns = await ctx.db.query('adCampaigns').withIndex('by_store', q => q.eq('storeId', storeId)).collect();
     const own = new Set(campaigns.map(row => row.accountId));
-    const accounts = (await ctx.db.query('adAccounts').collect()).filter(row => own.has(row.accountId)).map(row => ({
-      accountId: row.accountId, name: row.name, syncedAt: row.syncedAt ?? null, closedAt: row.closedAt ?? null,
-      coveredFrom: row.backfill ? startOfDate(row.backfill, row.timeZone) : null,
-    }));
+    const accounts = (await ctx.db.query('adAccounts').collect()).filter(row => own.has(row.accountId)).map(accountCover);
     return { campaigns: campaigns.map(campaignView), noCampaigns: Boolean((await ctx.db.get(storeId))?.noCampaigns), accounts };
   },
 });

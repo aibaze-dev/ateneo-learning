@@ -11,7 +11,7 @@ import business from '../src/config/businessData.json';
 import type { ActionCtx } from './_generated/server';
 import { addRevenue, incomeSubtotal, paymentAmounts, adBalance, offerBalance as sumMarkets } from '../shared/profitability.js';
 import { cleanAttribution } from '../shared/attribution.js';
-import { addFigures, noFigures, sumFigures, type Figures } from './lib/meta_ads';
+import { accountCover, addFigures, noFigures, sumFigures, type Figures } from './lib/meta_ads';
 import { attribution as attributionArg, platform, saleOrigin, viewPage } from './schema';
 
 export const recordView = mutation({
@@ -103,13 +103,16 @@ export const readPurchases = internalQuery({
 // Snapshot the same rates for every market. Stripe's checkout currency restrictions
 // don't apply to ad spend. Only the market-wide row belongs in the offer total.
 // null selects all markets. Omit the scope for the FX-only market report.
+// `day` narrows the spend to one business day: what the campaigns spent in it, with the ad
+// accounts whose import it depends on. The totals typed by hand have no dates, so a day leaves
+// them out and a market without campaigns stays pending.
 const balanceScope = v.union(v.id('offers'), v.null());
-type BalanceArgs = { offerId?: Id<'offers'> | null; storeId?: Id<'stores'> };
-async function readBalanceInputs(ctx: QueryCtx, { offerId, storeId }: BalanceArgs) {
+type BalanceArgs = { offerId?: Id<'offers'> | null; storeId?: Id<'stores'>; day?: string };
+async function readBalanceInputs(ctx: QueryCtx, { offerId, storeId, day }: BalanceArgs) {
   await requireAdmin(ctx);
   const rates = await ctx.db.query('fxRates').first();
   const fx = rates?.base === business.currency ? { date: rates.date, rates: rates.rates } : null;
-  if (offerId === undefined) return { fx, stores: [], unassigned: null };
+  if (offerId === undefined) return { fx, stores: [], unassigned: null, accounts: [] };
   if (offerId && !await ctx.db.get(offerId)) throw new ConvexError('La oferta ya no está disponible.');
   const selected = storeId && await ctx.db.get(storeId);
   if (storeId && selected?.offerId !== offerId) throw new ConvexError('El mercado no pertenece a la oferta.');
@@ -117,25 +120,31 @@ async function readBalanceInputs(ctx: QueryCtx, { offerId, storeId }: BalanceArg
     ? await ctx.db.query('stores').withIndex('by_offer', q => q.eq('offerId', offerId)).collect()
     : await ctx.db.query('stores').collect();
   const campaignsOf = (store: Id<'stores'> | undefined) => ctx.db.query('adCampaigns').withIndex('by_store', q => q.eq('storeId', store)).collect();
+  const spentBy = async (campaigns: Doc<'adCampaigns'>[]) => {
+    const rows = day === undefined ? campaigns : (await Promise.all(campaigns.map(campaign => ctx.db.query('adSpendDays')
+      .withIndex('by_campaign_day', q => q.eq('campaignId', campaign.campaignId).eq('day', day)).unique()))).filter(row => row !== null);
+    return { ...sumFigures(rows), accountIds: [...new Set(campaigns.map(campaign => campaign.accountId))] };
+  };
   const markets = await Promise.all(stores.map(async store => {
-    const ads = await ctx.db.query('adTotals').withIndex('by_store_campaign',
-      q => q.eq('storeId', store._id).eq('campaign', '')).unique();
+    const ads = day === undefined ? await ctx.db.query('adTotals').withIndex('by_store_campaign',
+      q => q.eq('storeId', store._id).eq('campaign', '')).unique() : null;
     const campaigns = await campaignsOf(store._id);
     return { offerId: store.offerId, storeId: store._id, language: store.language, from: dateKey(store._creationTime, business.timeZone),
       spend: ads?.spend ?? null, updatedAt: ads?.updatedAt ?? null, clicks: ads?.clicks ?? null, impressions: ads?.impressions ?? null,
       // The spend imported from Meta for its campaigns, which replaces the typed totals. A
       // market the seller said runs no campaign spent nothing.
       noCampaigns: Boolean(store.noCampaigns),
-      imported: campaigns.length ? sumFigures(campaigns) : store.noCampaigns ? noFigures() : null };
+      imported: campaigns.length || store.noCampaigns ? await spentBy(campaigns) : null };
   }));
   // Every ad account spends on Ateneo alone, so what has no market yet still counts in its
   // total, except the campaigns the seller said do not apply.
   const loose = offerId === null ? (await campaignsOf(undefined)).filter(campaign => campaign.spend > 0 && !campaign.excluded) : [];
-  return { fx, stores: markets, unassigned: loose.length ? sumFigures(loose) : null };
+  const accounts = day === undefined ? [] : (await ctx.db.query('adAccounts').collect()).map(accountCover);
+  return { fx, stores: markets, unassigned: loose.length ? await spentBy(loose) : null, accounts };
 }
 
 export const balanceInputs = internalQuery({
-  args: { offerId: v.optional(balanceScope), storeId: v.optional(v.id('stores')) },
+  args: { offerId: v.optional(balanceScope), storeId: v.optional(v.id('stores')), day: v.optional(v.string()) },
   handler: readBalanceInputs,
 });
 
@@ -180,15 +189,31 @@ type SpendDay = Figures & { day: string };
 // The profitability of a period: its sales up to the moment against the spend the last import
 // brought for it, so what was spent since that import is missing until the next one. `pending`
 // says why the spend cannot be trusted: the market has no imported campaign and the seller did
-// not say it runs none, an account went too long without a good sync, or the first import has
-// not reached the start of the period.
+// not say it runs none (`known` is false), an account went too long without a good sync, or
+// the first import has not reached the start of the period.
 // A period that closed before the last import is complete whatever the accounts did afterwards.
 // `whole` is the whole history, which counts the spend of a campaign from its first day, so it
 // waits for every first import.
-function adsResult(ads: AdInputs, cover: ReturnType<typeof spendCoverage>, window: { start: number; end: number; whole?: boolean },
-  profit: ReturnType<typeof income> & { missingIncome?: string[] }, spent: Map<string, Figures>) {
-  const pending = !ads.campaigns.length && !ads.noCampaigns ? 'none' as const : cover.stale && window.end > cover.until ? 'stale' as const
+type Cover = ReturnType<typeof spendCoverage>;
+type Window = { start: number; end: number; whole?: boolean };
+function spendState(known: boolean, cover: Cover, window: Window) {
+  const pending = !known ? 'none' as const : cover.stale && window.end > cover.until ? 'stale' as const
     : cover.from > (window.whole ? -Infinity : window.start) ? 'backfill' as const : null;
+  return { pending, staleAccount: cover.stale?.name ?? null, staleSince: cover.stale?.syncedAt ?? null };
+}
+// When the spend of those ad accounts was last imported: the one that has gone longest without.
+function lastImport(accounts: AdInputs['accounts']) {
+  const synced = accounts.filter(account => account.closedAt == null).map(account => account.syncedAt ?? 0);
+  return synced.length ? Math.min(...synced) || null : null;
+}
+// A balance may be narrowed to one business day: a real date that has already started.
+function checkDay(day: string | undefined, now: number) {
+  if (day !== undefined && (!validRange(day, day) || day > dateKey(now, business.timeZone))) throw new ConvexError('Elegí una fecha válida.');
+}
+
+function adsResult(ads: AdInputs, cover: Cover, window: Window,
+  profit: ReturnType<typeof income> & { missingIncome?: string[] }, spent: Map<string, Figures>) {
+  const state = spendState(ads.campaigns.length > 0 || ads.noCampaigns, cover, window);
   const view = ({ campaignId, name, cleanName }: AdCampaign) => ({ campaignId, ids: [campaignId], name, cleanName, ...(spent.get(campaignId) ?? noFigures()) });
   // Campaigns of the market with the same name are shown as one, under the lowest of their IDs.
   const joined = new Map<string, ReturnType<typeof view>>();
@@ -200,41 +225,55 @@ function adsResult(ads: AdInputs, cover: ReturnType<typeof spendCoverage>, windo
   }
   const campaigns = [...joined.values()];
   const total = sumFigures(campaigns);
-  const synced = ads.accounts.filter(account => account.closedAt == null).map(account => account.syncedAt ?? 0);
   return {
-    syncedAt: synced.length ? Math.min(...synced) || null : null,
+    syncedAt: lastImport(ads.accounts),
     noCampaigns: ads.noCampaigns,
     profit: {
-      from: window.start, pending,
-      staleAccount: cover.stale?.name ?? null, staleSince: cover.stale?.syncedAt ?? null,
+      from: window.start, ...state,
       revenue: profit.revenue, partialIncome: profit.partialIncome, missingIncome: profit.missingIncome ?? [], purchases: profit.purchases,
-      spend: pending === 'none' ? null : total.spend, clicks: total.clicks, impressions: total.impressions,
+      spend: state.pending === 'none' ? null : total.spend, clicks: total.clicks, impressions: total.impressions,
     },
     campaigns,
   };
 }
 
+// The balance of an offer or, with null, of every market: the whole history, or one business
+// `day`. A day is measured like a period of a market (adsResult): its sales against the spend
+// imported for it, which stays pending while that import cannot be trusted.
 export const offerBalance = action({
-  args: { offerId: balanceScope },
-  handler: async (ctx, { offerId }) => {
+  args: { offerId: balanceScope, day: v.optional(v.string()) },
+  handler: async (ctx, { offerId, day }) => {
     await requireAdmin(ctx);
     const before = Date.now();
-    const to = dateKey(before, business.timeZone);
-    const inputs = await ctx.runQuery(inputsRef, { offerId });
+    checkDay(day, before);
+    const zone = business.timeZone;
+    const to = day ?? dateKey(before, zone);
+    const inputs = await ctx.runQuery(inputsRef, { offerId, ...(day ? { day } : {}) });
+    const window = day ? { start: startOfDate(day, zone), end: Math.min(before, startOfDate(shiftDate(day, 1), zone)) } : null;
+    const coverOf = (accountIds: string[]) => spendCoverage(inputs.accounts.filter(account => accountIds.includes(account.accountId)), before);
+    type Spent = (typeof inputs.stores)[number]['imported'];
+    // Imported spend replaces the typed totals. In a day, spend that cannot be trusted is still
+    // shown, as partial, and what needs it stays pending.
+    const balanceOf = (net: ReturnType<typeof income>, imported: Spent, typed: { amount: number; currency: string } | null) => {
+      const row = adBalance(net, imported ? { amount: imported.spend, currency: business.currency } : typed, inputs.fx);
+      if (!window) return row;
+      const state = spendState(imported !== null, coverOf(imported?.accountIds ?? []), window);
+      return state.pending && imported ? { ...adBalance(net, null, inputs.fx), spend: imported.spend, ...state } : { ...row, ...state };
+    };
     const markets = [];
     // Reuse the payments already read for the balance. Spend has no daily dates.
     const days = new Map<string, ReturnType<typeof income>>();
     const recent: (Pick<Doc<'orders'>, 'deviceType' | 'operatingSystem' | 'browser'> & { storeId: Id<'stores'>; language: string; paidAt: number; usd: number | null; postPurchase: boolean })[] = [];
     for (const { offerId: owner, storeId, language, from, spend, updatedAt, clicks, impressions, imported, noCampaigns } of inputs.stores) {
       const net = income();
-      for await (const page of purchasePages(ctx, { storeId, from, to, before })) {
+      for await (const page of purchasePages(ctx, { storeId, from: day ?? from, to, before })) {
         for (const row of page) {
-          const day = days.get(row.day) ?? income();
-          for (const target of [net, day]) {
+          const paidOn = days.get(row.day) ?? income();
+          for (const target of [net, paidOn]) {
             addRevenue(target, row);
             if (!row.postPurchase) target.purchases++;
           }
-          days.set(row.day, day);
+          days.set(row.day, paidOn);
           const { paidAt, usd, postPurchase } = row;
           // Todo Ateneo already streams the latest payments through orders:recentSales.
           if (offerId && (recent.length < 20 || paidAt > recent[19].paidAt)) {
@@ -248,13 +287,16 @@ export const offerBalance = action({
       markets.push({
         offerId: owner, storeId, language, savedSpend: spend, updatedAt, importedSpend: imported?.spend ?? null, noCampaigns,
         clicks: imported ? imported.clicks : clicks, impressions: imported ? imported.impressions : impressions,
-        ...adBalance(net, imported ? { amount: imported.spend, currency: business.currency } : spend, inputs.fx),
+        ...balanceOf(net, imported, spend),
       });
     }
     const daily = Array.from(days, ([day, counts]) => ({ day, ...counts }));
     const { unassigned } = inputs;
-    const loose = unassigned && { ...adBalance(income(), { amount: unassigned.spend, currency: business.currency }, inputs.fx), clicks: unassigned.clicks, impressions: unassigned.impressions };
-    const balance = { asOf: before, rateDate: inputs.fx?.date ?? null, daily, total: sumMarkets(loose ? [...markets, loose] : markets) };
+    const loose = unassigned && { ...balanceOf(income(), unassigned, null), clicks: unassigned.clicks, impressions: unassigned.impressions };
+    // What every ad account behind the day says of its import, for the total.
+    const accountIds = [...inputs.stores.map(store => store.imported), unassigned].flatMap(spent => spent?.accountIds ?? []);
+    const spendImport = window && { syncedAt: lastImport(inputs.accounts.filter(account => accountIds.includes(account.accountId))), ...spendState(true, coverOf(accountIds), window) };
+    const balance = { asOf: before, day: day ?? null, spendImport, rateDate: inputs.fx?.date ?? null, daily, total: sumMarkets(loose ? [...markets, loose] : markets) };
     if (offerId) return { ...balance, markets, recent };
 
     // Use the original market rows at both levels, including their missing-data flags.
@@ -283,11 +325,12 @@ async function* viewPages(ctx: ActionCtx, range: Range) {
 // Only an explicit expansion scans traffic. Identity and order sets stay inside
 // the action and are discarded after each market, even for the whole offer.
 export const offerDetail = action({
-  args: { offerId: balanceScope, storeId: v.optional(v.id('stores')), asOf: v.number() },
-  handler: async (ctx, { offerId, storeId, asOf }) => {
+  args: { offerId: balanceScope, storeId: v.optional(v.id('stores')), asOf: v.number(), day: v.optional(v.string()) },
+  handler: async (ctx, { offerId, storeId, asOf, day }) => {
     await requireAdmin(ctx);
     const before = Math.min(asOf, Date.now());
-    const to = dateKey(before, business.timeZone);
+    checkDay(day, before);
+    const to = day ?? dateKey(before, business.timeZone);
     const inputs = await ctx.runQuery(inputsRef, { offerId, storeId });
     const platforms = createPlatformReport();
     const detail = {
@@ -296,9 +339,9 @@ export const offerDetail = action({
     };
     const main = income(), extras = income(), post = income();
     for (const market of inputs.stores) {
-      const range = { storeId: market.storeId, from: market.from, to, before };
+      const range = { storeId: market.storeId, from: day ?? market.from, to, before };
       const people = { landing: new Set<string>(), checkout: new Set<string>() };
-      for await (const page of viewPages(ctx, { ...range, from: '' })) {
+      for await (const page of viewPages(ctx, { ...range, from: day ?? '' })) {
         for (const view of page) {
           platforms.visit(view, view.ipHash && !people.landing.has(view.ipHash) && !people.checkout.has(view.ipHash));
           if (view.ipHash) people[view.page].add(view.ipHash);

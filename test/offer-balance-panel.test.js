@@ -8,6 +8,8 @@ import { adBalance, offerBalance } from '../shared/profitability.js';
 import { formatMoney } from '../src/lib/format.js';
 import { InternalThemeProvider } from '../src/components/InternalTheme.jsx';
 import StoreAnalyticsPage from '../src/panel/analytics/StoreAnalyticsPage.jsx';
+import business from '../src/config/businessData.json';
+import { dateKey, shiftDate } from '../shared/analytics.js';
 
 const load = vi.fn();
 const details = vi.fn();
@@ -196,4 +198,59 @@ it('edits several market spends, preserves drafts after an error and refreshes t
   expect(document.body.textContent).toContain('Gastos guardados.');
   expect(load).toHaveBeenCalledTimes(2);
   expect(load).toHaveBeenLastCalledWith({ offerId: 'x' });
+});
+
+it('narrows the balance to today or yesterday in both views, without the revenue goal', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  const offers = [{ _id: 'a', name: 'Primera' }];
+  const today = dateKey(Date.now(), business.timeZone);
+  const yesterday = shiftDate(today, -1);
+  const row = adBalance({ revenue: { USD: 2500 }, purchases: 1 }, { amount: 1000, currency: 'USD' });
+  // The balance of a day says where the import of its spend stands; a market, why it is pending.
+  const pending = { ...adBalance({ revenue: { USD: 900 }, purchases: 1 }, null), pending: 'none', staleAccount: null, staleSince: null };
+  load.mockReset().mockImplementation(async ({ offerId, day }) => {
+    const markets = [{ storeId: 'es', language: 'es', ...row, pending: day ? null : undefined }, ...(day ? [{ storeId: 'pt', language: 'pt', ...pending }] : [])];
+    const total = offerBalance(markets);
+    const period = { asOf: 1, day: day ?? null, spendImport: day ? { syncedAt: null, pending: day === today ? 'stale' : null, staleAccount: 'Ebooks', staleSince: null } : null };
+    return offerId ? { ...period, total, markets, recent: [] } : { ...period, total, offers: [{ ...total, offerId: 'a' }] };
+  });
+  details.mockReset().mockResolvedValue({ purchases: 2, mainUsd: 3400, extraUsd: 0, postUsd: 0, landing: 7, checkout: 3, withExtras: 0, withPost: 0 });
+  await act(async () => root.render(createElement(MemoryRouter, null, createElement(StoreAnalyticsPage, { globalView: true, offers }))));
+  const button = name => [...document.querySelectorAll('button')].find(node => node.textContent === name);
+  const press = name => act(async () => button(name).click());
+  const pressed = () => [...document.querySelectorAll('[aria-pressed="true"]')].map(node => node.textContent);
+  await act(async () => { button('Todo Ateneo').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+  expect(load).toHaveBeenLastCalledWith({ offerId: null });
+  expect(pressed()).toContain('Historial');
+  expect(document.querySelector('[role="progressbar"]')).not.toBeNull();
+  expect(document.body.textContent).toContain('Evolución');
+  await press('Hoy');
+  expect(load).toHaveBeenLastCalledWith({ offerId: null, day: today });
+  expect(pressed()).toContain('Hoy');
+  expect(document.body.textContent).toContain('Total de Ateneo');
+  expect(document.body.textContent).toContain('desde las 00:00');
+  expect(document.querySelector('[role="progressbar"]')).toBeNull();
+  expect(document.body.textContent).not.toContain('Meta de facturación');
+  expect(document.body.textContent).not.toContain('Evolución');
+  expect(document.body.textContent).toContain('Últimas ventas');
+  expect(document.body.textContent).toContain('El gasto de Meta todavía no se importó (cuenta Ebooks)');
+  await press('Ver embudo y extras');
+  expect(details).toHaveBeenLastCalledWith({ offerId: null, asOf: 1, day: today });
+  await press('Ayer');
+  expect(load).toHaveBeenLastCalledWith({ offerId: null, day: yesterday });
+  expect(document.body.textContent).toContain('el día completo');
+  expect(document.body.textContent).not.toContain('todavía no se importó');
+  // «Ver oferta» opens the offer in the same day: its hand-typed spend is not edited there.
+  await press('Ver oferta');
+  expect(load).toHaveBeenLastCalledWith({ offerId: 'a', day: yesterday });
+  expect(pressed()).toContain('Ayer');
+  expect(button('Cargar gastos')).toBeUndefined();
+  expect(document.body.textContent).toContain('todavía no tiene campañas de Meta asignadas');
+  expect(document.body.textContent).not.toContain('Gasto pendiente de carga');
+  await act(async () => document.querySelector('[aria-label="Ver detalle de Español"]').click());
+  expect(details).toHaveBeenLastCalledWith({ offerId: 'a', storeId: 'es', asOf: 1, day: yesterday });
+  await press('Historial');
+  expect(load).toHaveBeenLastCalledWith({ offerId: 'a' });
+  expect(button('Cargar gastos')).toBeDefined();
 });

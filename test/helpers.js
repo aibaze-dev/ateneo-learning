@@ -97,6 +97,19 @@ export function mockResend(responses = []) {
   return { emails };
 }
 
+export function mockEmailit(reply) {
+  const previousFetch = globalThis.fetch;
+  const requests = [];
+  vi.stubEnv('EMAILIT_API_KEY', 'emailit_test_only');
+  vi.stubGlobal('fetch', async (url, init) => {
+    if (!String(url).startsWith('https://api.emailit.com/')) return previousFetch(url, init);
+    const body = JSON.parse(init.body);
+    requests.push({ url, method: init.method, headers: init.headers, body });
+    return reply(body.email, init.signal);
+  });
+  return requests;
+}
+
 // Replaces only the Discord webhook on top of whatever fetch is installed.
 export function mockDiscord(url, status = 204) {
   const previousFetch = globalThis.fetch;
