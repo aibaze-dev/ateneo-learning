@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { CUSTOM_VARIABLES, cleanCustomHtml, customAdjustPrompt, customDocument, customLandingPrompt, customPriceValues, customStorePage, discountParts, fillCustomVariables, removeDiscountParts, resolveCustomHtml, validateCustomHtml } from '../shared/custom-landing.js';
+import { CUSTOM_VARIABLES, cleanCustomHtml, customDocument, customPriceValues, customStorePage, discountParts, fillCustomVariables, removeDiscountParts, resolveCustomHtml, validateCustomHtml } from '../shared/custom-landing.js';
+import { customAdjustPrompt, customLandingPrompt } from '../shared/custom-landing-prompt.js';
 
 const BIBLIA = readFileSync(new URL('../shared/custom-landing-reference.html', import.meta.url), 'utf8');
 const MINIMAL = '<div class="x"><p>{{price}}</p><a href="/checkout">Comprar</a></div>';
@@ -130,6 +131,8 @@ describe('the pasted HTML contract', () => {
     expect(prompt).toContain('NO TOQUES EL DISEÑO');
     expect(prompt).toContain('IDÉNTICA');
     expect(prompt.indexOf('NO TOQUES EL DISEÑO')).toBeLessThan(prompt.indexOf('REGLAS'));
+    // A font stylesheet at the top holds the whole page back until it arrives.
+    expect(prompt).toContain('Las fuentes de Google se cargan sin frenar la página');
     expect(prompt).toContain('<a href="/checkout">');
     for (const name of CUSTOM_VARIABLES) expect(prompt).toContain(`{{${name}}}`);
     expect(prompt).toContain('data-if="has_discount"');

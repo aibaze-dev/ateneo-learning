@@ -10,6 +10,7 @@ import { offerPostPurchase, savedDownsell, storeLanguage } from './schema';
 import { keepSelling, offerProducts, saleIssues, withRole } from './lib/sale';
 import { lacksPrice, pricedIds } from './lib/sold';
 import { storeProductName } from '../shared/product-copy.js';
+import { DAY_MS } from '../shared/analytics.js';
 import { videoSource } from '../shared/post-purchase.js';
 import { MAX_PIXELS } from '../shared/pixels.js';
 import { checkoutPending } from '../shared/checkout-content.js';
@@ -63,6 +64,20 @@ export const list = query({
         })),
       };
     }));
+  },
+});
+
+// The offers with a view in some market in the day before `now`: the panel greys the others in
+// its switcher. `now` is the panel's clock, so an offer goes quiet as its views age without a
+// new one. Only the oldest view of the day is read: the ones after it don't run this again.
+export const visited = query({
+  args: { now: v.number() },
+  handler: async (ctx, { now }) => {
+    await requireAdmin(ctx);
+    const stores = await ctx.db.query('stores').collect();
+    const views = await Promise.all(stores.map(store => ctx.db.query('pageViews')
+      .withIndex('by_store', q => q.eq('storeId', store._id).gte('_creationTime', now - DAY_MS)).first()));
+    return [...new Set(stores.filter((_, index) => views[index]).map(store => store.offerId))];
   },
 });
 

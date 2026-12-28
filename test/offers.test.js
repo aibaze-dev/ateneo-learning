@@ -3,6 +3,7 @@ import { api, internal } from './api';
 import { deliveryEmail } from '../convex/lib/email_templates';
 import { backend, signedIn, mockStripe, mockResend, stripeEvent, sendWebhook, content, product, openStore, openCheckout, WEBHOOK_SECRET, ADMIN, rows, startCheckout } from './helpers';
 import { createQuizTemplate } from '../shared/quiz.js';
+import { DAY_MS } from '../shared/analytics.js';
 import { withMainPrice } from '../src/panel/offer/OpenMarketDialog.jsx';
 
 const KEY = 'lookup-key-test-only';
@@ -336,12 +337,25 @@ describe('an offer and its stores', () => {
     expect(await check({ offerId, email: 'nadie@example.com' })).toEqual({ exists: false });
   });
 
+  it('tells which offers had a view in the last day, in any of their markets', async () => {
+    const { t, admin, offerId } = await offer();
+    const quiet = await openStore(admin, { name: 'Oferta sin visitas' });
+    const second = await admin.mutation(api.stores.create, { offerId, language: 'pt' });
+    expect(await admin.query(api.offers.visited, { now: Date.now() })).toEqual([]);
+    await t.run(ctx => ctx.db.insert('pageViews', { storeId: second, page: 'landing', day: '2026-01-01', eventId: 'view-1' }));
+    const visited = await admin.query(api.offers.visited, { now: Date.now() });
+    expect(visited).toEqual([offerId]);
+    expect(visited).not.toContain(quiet.offerId);
+    // The same view, a day later: nobody came since.
+    expect(await admin.query(api.offers.visited, { now: Date.now() + DAY_MS + 1000 })).toEqual([]);
+  });
+
   it('rejects anonymous visitors and other accounts on offers, products and stores', async () => {
     const { t, offerId, ids, storeId } = await offer();
     const stranger = await signedIn(t, 'stranger@example.com');
     for (const client of [t, stranger]) {
       for (const call of [
-        () => client.query(api.offers.list, {}), () => client.query(api.offers.get, { id: offerId }),
+        () => client.query(api.offers.list, {}), () => client.query(api.offers.visited, { now: Date.now() }), () => client.query(api.offers.get, { id: offerId }),
         () => client.mutation(api.offers.create, { name: 'X', sourceLanguage: 'en' }), () => client.mutation(api.offers.update, { id: offerId, name: 'X' }),
         () => client.mutation(api.offers.open, { name: 'X', language: 'en' }), () => client.query(api.offers.checklist, { id: offerId }),
         () => client.mutation(api.offers.remove, { id: offerId }),

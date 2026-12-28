@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { browserStorage, safeStorage, storageKeys } from './storage.js';
+import { takeEarlyCountry } from './early-landing.js';
 
 // The country the visitor is in, asked once per tab to country.is (their IP to its ISO code).
 // It is asked from the browser, not from the server: the service limits requests per IP, and
@@ -69,7 +70,18 @@ export function createCountryLookup({ getStorage, request, timeoutMs = COUNTRY_W
   };
 }
 
-const lookup = createCountryLookup({ getStorage: browserStorage.session, request: (url, init) => fetch(url, init) });
+// At a store's address index.html has already asked the first source, while the app was still
+// downloading: that request is the one read. It keeps this lookup's timeout.
+export function countryRequest(url, init) {
+  const early = url === SOURCE.url ? takeEarlyCountry() : null;
+  if (!early) return fetch(url, init);
+  return new Promise((resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+    early.then(resolve, reject);
+  });
+}
+
+const lookup = createCountryLookup({ getStorage: browserStorage.session, request: countryRequest });
 const nothing = () => undefined;
 
 // Asks ahead of the page that needs it, so the answer is there when the landing arrives.

@@ -326,7 +326,7 @@ HTML armado afuera (por un agente) y subido tal cual. Hay una por mercado: la fi
 
 El panel sigue el borrador en vivo: el HTML subido aparece en el campo y en la vista previa. Pegar el HTML a mano sigue funcionando (`custom_landings.save`). Publicar es siempre una acción del administrador (`custom_landings.publish`). La landing custom no lleva color: el del checkout se define en la oferta.
 
-**Prompts.** `customLandingPrompt` («Copiar prompt») le pide al agente exportar la landing que ya tiene a un único HTML sin tocar el diseño, aplicar las reglas con reemplazos puntuales, subir los archivos locales, subir la landing y después bajar la vista de tienda para compararla con el original. `customAdjustPrompt` («Copiar prompt de ajustes», visible cuando ya hay borrador) parte del borrador de la tienda: bajarlo, editar solo lo pedido, comprobar con `diff` y volver a subir. Los dos llevan las mismas reglas (`RULES`).
+**Prompts** (`shared/custom-landing-prompt.js`, que solo carga el panel). `customLandingPrompt` («Copiar prompt») le pide al agente exportar la landing que ya tiene a un único HTML sin tocar el diseño, aplicar las reglas con reemplazos puntuales, subir los archivos locales, subir la landing y después bajar la vista de tienda para compararla con el original. `customAdjustPrompt` («Copiar prompt de ajustes», visible cuando ya hay borrador) parte del borrador de la tienda: bajarlo, editar solo lo pedido, comprobar con `diff` y volver a subir. Los dos llevan las mismas reglas (`RULES`).
 
 **Contrato del HTML.**
 
@@ -385,7 +385,7 @@ Detalle y pasos de prueba en [idiomas y monedas](docs/idiomas-y-monedas.md).
 
 ## Panel
 
-Solo entran los emails de `ADMIN_EMAILS`. El sidebar elige la oferta y lista sus mercados; dentro de un mercado, el encabezado muestra siempre su bandera y su idioma. Tocar un mercado abre sus analíticas (`marketEntryPath`), o la misma sección si ya estabas en una de otro mercado; el inicio del mercado es una sección más de su menú. Rutas en `src/panel/Panel.jsx`:
+Solo entran los emails de `ADMIN_EMAILS`. El sidebar elige la oferta y lista sus mercados; ese selector separa las ofertas en «Activas» e «Inactivas» según si alguno de sus mercados tuvo visitas en las últimas 24 h (`offers.visited`), cada grupo en el orden de siempre (la más nueva primero) y las inactivas con el ícono en gris; dentro de un mercado, el encabezado muestra siempre su bandera y su idioma. Tocar un mercado abre sus analíticas (`marketEntryPath`), o la misma sección si ya estabas en una de otro mercado; el inicio del mercado es una sección más de su menú. Rutas en `src/panel/Panel.jsx`:
 
 | Ruta | Pantalla |
 | --- | --- |
@@ -717,8 +717,9 @@ Grabaciones de sesión y mapas de calor del embudo público. El ID del proyecto 
 
 ## Carga de las páginas públicas
 
-- El panel y el acceso se cargan al abrir su ruta (`src/App.jsx`). Checkout, `/oferta` y `/post-purchase` viven en `src/storefront/CheckoutPages.jsx`; el quiz y la landing custom, en chunks propios.
-- `index.html` pide `storefront:getHome` por HTTP mientras se descarga el bundle y `src/storefront/early-landing.js` entrega esa respuesta; la consulta en vivo la reemplaza al llegar y, si la petición falla, la página carga igual. La regla de subdominio del script de `index.html` repite la de `src/lib/site.js`: cambiarlas juntas.
+- El panel y el acceso se cargan al abrir su ruta (`src/App.jsx`). Checkout, `/oferta` y `/post-purchase` viven en `src/storefront/CheckoutPages.jsx` y el quiz en un chunk propio. La landing custom viaja con la app: es lo que abre el enlace de un anuncio y no espera otra descarga.
+- La landing custom necesita tres respuestas antes de mostrarse: su HTML (`storefront:getHome`), las cotizaciones del día (`fx:rates`) y el país del visitante. En la dirección de una tienda, `index.html` pide las tres mientras se descarga el bundle y `src/storefront/early-landing.js` las entrega: la landing a `Storefront.jsx`, las cotizaciones a `VisitorRatesProvider` y el pedido de país a `visitor-country.js`, que lo valida, le aplica su tiempo de espera y recurre a su segunda fuente. Las consultas en vivo reemplazan esas respuestas al llegar y, si un pedido falla, la página carga igual. El script de `index.html` repite tres cosas, que se cambian juntas: la regla de subdominio de `src/lib/site.js`, y la dirección de country.is y la clave de storage de `visitor-country.js` (`test/early-landing.test.js` falla si estas dos difieren).
+- `node scripts/measure-landing.mjs <url>` mide cuánto tarda en verse la oferta de una landing custom en una primera visita: Chrome local, Pixel 5 emulado, caché vacía, red Slow 4G y CPU ×4 (`--network none` para medir sin límite), mediana de 5 corridas (`--runs`). Lee el pintado del iframe de la landing, que PageSpeed y Lighthouse no miden porque solo miran el documento principal. Meta Pixel y Clarity van bloqueados salvo con `--allow-tracking`; cada corrida sí registra una visita en la tienda que se mide.
 - Una visita que abre en `/quiz` descarga el código del quiz junto con la app. Los gráficos del resultado viven en `src/storefront/QuizChart.jsx` y se descargan solo si el resultado tiene uno.
 
 ## Variables de configuración

@@ -17,6 +17,8 @@ import { useClarity } from './useClarity.js';
 import { oldCustomRedirect, oldThanksRedirect } from './store-paths.js';
 import { POST_PURCHASE_PATH, UNSUBSCRIBE_PATH } from '../../shared/post-purchase.js';
 import { useStoreDocument, useStoreTranslation } from './useStoreDocument.js';
+// What an ad's link opens: it ships with the app, so it shows without another download.
+import CustomLanding from './CustomLanding.jsx';
 
 const quizModule = () => import('./Quiz.jsx');
 const Quiz = lazyScreen(quizModule);
@@ -29,8 +31,6 @@ const DownsellOffer = lazyScreen(() => checkoutPages().then(module => ({ default
 const ThankYou = lazyScreen(() => checkoutPages().then(module => ({ default: module.ThankYou })));
 const SupportPage = lazyScreen(() => import('./SupportPage.jsx'));
 const UnsubscribePage = lazyScreen(() => import('./UnsubscribePage.jsx'));
-const customModule = () => import('./CustomLanding.jsx');
-const CustomLanding = lazyScreen(customModule);
 
 function StorefrontStatus({ subdomain, store, unavailable = false }) {
   const publicLanguage = useQuery(api.storefront.getLanguage, store ? 'skip' : { subdomain });
@@ -52,8 +52,6 @@ function LandingRoutes({ subdomain, via }) {
   const early = useEarlyLanding(subdomain);
   // The request index.html started usually answers first; the live query then takes over.
   const landing = live === undefined ? early : live;
-  // Its code is fetched as soon as it is known to be what the address shows.
-  useEffect(() => { if (landing) customModule().catch(() => {}); }, [Boolean(landing)]);
   // Asked for up front so the checkout opens at once; the landing does not wait for it.
   const view = useQuery(api.storefront.getCheckout, { subdomain });
   const store = view?.store ?? landing?.store;

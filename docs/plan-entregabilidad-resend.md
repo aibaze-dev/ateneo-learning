@@ -1,6 +1,6 @@
 # Entregabilidad de Ateneo y Resend Forge
 
-Queremos saber si los compradores reciben los accesos y las promociones en su bandeja de entrada. Mantenemos Resend. Google marca los ocho requisitos del dominio principal como conformes. Falta medir dónde llegan una entrega y un carrito en buzones de prueba.
+Queremos proteger las entregas y reducir los rebotes de las promociones. Resend sigue a cargo de los envíos. Google marca los ocho requisitos del dominio principal como conformes. Para cerrar la validación operativa quedan dos comprobaciones en producción.
 
 ## Alcance
 
@@ -36,12 +36,17 @@ Los rebotes de la raíz se calcularon por diferencia. Resend registró 0 quejas 
 
 Ateneo ya tiene reintentos, baja comercial con un clic y [medición propia de clics y ventas](../README.md#emails-recuperación-y-soporte). «Enviado» en Ateneo significa que Resend aceptó la solicitud.
 
-## Próximas comprobaciones propuestas
+## Protección de promociones y cierre operativo
+
+Según el informe compartido por el dueño, ambas integraciones están desplegadas en producción. Se revisó el código y pasaron las 40 pruebas locales de [Emailit](../test/emailit.test.js) y [webhooks de Resend](../test/resend-webhook.test.js). La revisión local no comprueba la actividad de las cuentas en producción.
+
+- [x] **[Verificación de carritos con Emailit](../README.md#verificación-de-carritos-con-emailit).** Se verifica antes del primer envío elegible de cada secuencia nueva. Solo se omite por una casilla inexistente o deshabilitada confirmada. Si falla la consulta, continúan los controles habituales. Quedan fuera el checkout, las entregas, el soporte y la postcompra.
+- [x] **[Bloqueos de Resend](../README.md#bloqueos-de-resend).** El webhook firmado procesa rebotes permanentes, quejas y cambios de supresión para frenar promociones entre mercados. Los rebotes temporales no crean bloqueos permanentes. Se conservan las bajas voluntarias y los intentos de entrega y soporte. El panel muestra las omisiones. La medición de entregas por mensaje queda fuera de este webhook.
+- [ ] **Primera consulta real de Emailit.** En una secuencia nueva sin caché, confirmar la decisión en `orders.recoveryVerification`, el envío u omisión en `recoveryEmails` y un único cargo de [5 créditos](https://emailit.com/docs/billing/credits/). Si la decisión fue concluyente, comprobar también la caché.
+- [ ] **Primer evento real de Resend.** Confirmar HTTP 200 en el historial del webhook y el efecto esperado en `resendSuppressions` según el tipo de evento. Un evento válido que no requiere bloqueo también puede devolver 200.
+
+## Seguimiento y medición opcional
 
 - [ ] **Seguimiento en Gmail.** Mantener el ritmo normal de envíos. Revisar primero el panel Spam de `news`, que concentra los envíos comerciales. Registrar el período, las quejas, la autenticación y los errores de entrega por subdominio. Si faltan datos, volver a consultar el 30 de diciembre. [Google recomienda](https://support.google.com/mail/answer/81126?hl=en) mantener las quejas por debajo del 0,1 % y evitar llegar al 0,3 %.
-- [ ] **Autenticación y rebotes.** Comprobar SPF, DKIM y DMARC en los encabezados de mensajes recibidos en buzones propios. Revisar los motivos de los seis rebotes de `news` y si se repiten en una misma dirección antes de cambiar la secuencia.
-- [ ] **Bandeja de entrada.** Probar una entrega y un carrito con los [dos créditos gratuitos de GlockApps](https://glockapps.com/pricing/), usando datos de prueba sin accesos reales. Registrar resultados por proveedor y separar Principal, Promociones, spam y ausentes. Promociones cuenta como bandeja de entrada.
-
-## Preguntas abiertas
-
-- ¿Conviene integrar los webhooks de entregas, rebotes y quejas en el panel de Ateneo después del diagnóstico?
+- [ ] **Forge y rebotes.** Observar el paso a `Active` por dominio. Comparar los rebotes de `news` con el corte inicial de 5 transitorios y 1 permanente sobre 392 envíos. Separar ambos tipos al evaluar las nuevas protecciones.
+- [ ] **Bandeja de entrada, opcional.** Probar una entrega y un carrito con buzones propios o los [dos créditos gratuitos de GlockApps](https://glockapps.com/pricing/), usando datos de prueba sin accesos reales. Comprobar SPF, DKIM y DMARC en los encabezados. Separar Principal, Promociones, spam y ausentes. Promociones cuenta como bandeja de entrada.

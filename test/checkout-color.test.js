@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { backend, signedIn, openStore, openCheckout, content, ADMIN } from './helpers';
 import { createQuizTemplate } from '../shared/quiz.js';
-import { customAdjustPrompt, customLandingPrompt } from '../shared/custom-landing.js';
+import { customAdjustPrompt, customLandingPrompt } from '../shared/custom-landing-prompt.js';
 import { CHECKOUT_COLOR_ERROR, CHECKOUT_COLOR_PATH, COLOR_LABELS, checkoutColorPrompt, cleanCheckoutColor, cleanPurchaseStyle } from '../shared/checkout-content.js';
 import { COLOR_ROLES, DEFAULT_ACCENT, contrast, purchaseColors, purchaseTheme } from '../shared/purchase-theme.js';
 import { deliveryEmail } from '../convex/lib/email_templates.ts';

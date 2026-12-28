@@ -7,7 +7,8 @@ import { backend, signedIn, mockStripe, mockResend, mockDiscord, stripeEvent, se
 import { readRates } from '../convex/fx';
 import { COUNTRIES, COUNTRY_CURRENCIES, countryCurrency } from '../shared/country-currency.js';
 import { currencyDigits } from '../shared/currencies.js';
-import { customAdjustPrompt, customLandingPrompt, customPriceValues, fillCustomVariables, resolveCustomHtml, validateCustomHtml } from '../shared/custom-landing.js';
+import { customPriceValues, fillCustomVariables, resolveCustomHtml, validateCustomHtml } from '../shared/custom-landing.js';
+import { customAdjustPrompt, customLandingPrompt } from '../shared/custom-landing-prompt.js';
 import { LARGEST_ORDER, localAmount, localCurrency, localOrder } from '../shared/local-prices.js';
 import { quizCopy } from '../shared/quiz-copy.js';
 import { OfferCard } from '../src/storefront/QuizResult.jsx';

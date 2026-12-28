@@ -23,7 +23,7 @@
 .workspace-nav-link:hover { background: var(--secondary); color: var(--foreground); }
 .workspace-nav-link.is-active { background: var(--accent); color: var(--primary); box-shadow: inset 3px 0 var(--primary); }
 .workspace-sidebar[data-mode="global"] .workspace-nav-link.is-active { background: var(--secondary); color: var(--foreground); box-shadow: inset 2px 0 var(--primary); }
-.workspace-sidebar[data-mode="global"] .workspace-store-icon { background: var(--card); color: var(--muted-foreground); }
+.workspace-sidebar[data-mode="global"] .workspace-store-icon, .workspace-store-icon[data-quiet] { background: var(--card); color: var(--muted-foreground); }
 .workspace-sidebar-footer { display: flex; align-items: center; gap: 12px; padding: 18px 22px; border-top: 1px solid var(--border); }
 .workspace-avatar { display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 50%; background: var(--secondary); color: var(--primary); font-size: 13px; font-weight: 600; }
 .workspace-main { min-width: 0; display: flex; flex-direction: column; }
