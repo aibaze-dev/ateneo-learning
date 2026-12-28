@@ -172,6 +172,8 @@ export const recoveryCopy = v.object({ subject: v.string(), title: v.string(), i
 export const copiesByStep = v.record(v.string(), v.union(recoveryCopy, v.null()));
 
 export const emailStatus = v.union(v.literal('pending'), v.literal('sent'), v.literal('failed'), v.literal('skipped'));
+const mailboxVerdict = v.union(v.literal('confirmed'), v.literal('emailit_invalid'), v.literal('emailit_disabled'));
+export const verificationResult = v.union(mailboxVerdict, v.literal('uncertain'), v.literal('unavailable'), v.literal('no_credit'));
 // How the sending of one email stands, on the row it belongs to (lib/email_delivery.ts).
 // `error`: why it failed or was left out.
 export const emailDelivery = v.object({ status: emailStatus, attempts: v.number(), updatedAt: v.number(), error: v.optional(v.string()) });
@@ -465,6 +467,11 @@ export default defineSchema({
     country: v.optional(v.string()),
     // When this failed checkout started the person's automatic recovery emails (recovery.ts).
     recoveryStartedAt: v.optional(v.number()),
+    // Only enrolled when this sequence starts. Its decision outlives the address cache.
+    recoveryVerification: v.optional(v.object({
+      emailKey: v.string(),
+      state: v.union(v.literal('ready'), v.literal('waiting'), verificationResult),
+    })),
     // Binds payment help to the original contact while the session is editable.
     recoveryDecline: v.optional(v.object({ emailKey: v.string(), intentId: v.optional(v.string()) })),
     // Legacy count for carts without an explicit schedule. Absent meant two.
@@ -616,6 +623,7 @@ export default defineSchema({
     authorEmail: v.optional(v.string()),
     // The order that started the sequence can differ from the latest failed order above.
     sequence: v.optional(v.object({ orderId: v.id('orders'), step: recoveryStep })),
+    continuationJob: v.optional(v.id('_scheduled_functions')),
     ...commercialEmail,
     advertisedPercent: v.optional(v.number()),
     // Legacy, positional copies. New batches are keyed by step above.
@@ -656,6 +664,13 @@ export default defineSchema({
   // Who asked for no more promotional emails (`emailKey` is lib/buyer_email.ts's). It covers every
   // store: they all write from the same address. The purchase and support emails still go out.
   emailOptOuts: defineTable({ emailKey: v.string() }).index('by_email', ['emailKey']),
+  // The document ID identifies one attempt. Only conclusive results survive completion.
+  emailVerifications: defineTable({
+    emailKey: v.string(), expiresAt: v.number(),
+    waiting: v.array(v.id('recoveryEmails')), verdict: v.optional(mailboxVerdict),
+  }).index('by_email', ['emailKey']),
+  // A 402 applies to the whole verification workspace until the next UTC cycle.
+  emailVerificationQuota: defineTable({ resumeAt: v.number() }),
   // One row per normalized address. A skipped send confirms a block but
   // doesn't date its cause. Keep removals so late events cannot undo them.
   resendSuppressions: defineTable({

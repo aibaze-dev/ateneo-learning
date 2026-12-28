@@ -7,6 +7,7 @@ import OfferBalance from './OfferBalance.jsx';
 import LiveAnalytics from './LiveAnalytics.jsx';
 import PeriodAnalytics from './PeriodAnalytics.jsx';
 import PeriodProfit from './PeriodProfit.jsx';
+import PeriodButtons from './PeriodButtons.jsx';
 import AnalyticsCharts from './AnalyticsCharts.jsx';
 import DeviceBreakdown from './DeviceBreakdown.jsx';
 import RecentActivity from '../sales/RecentActivity.jsx';
@@ -173,6 +174,8 @@ export default function StoreAnalyticsPage({ globalView = false, offers }) {
   const offerTab = useRef(null);
   const [tab, setTab] = useState('offer');
   const [offerId, setOfferId] = useState('');
+  // Both views share the period, so «Ver oferta» opens the offer in the days being looked at.
+  const [period, setPeriod] = useState('all');
   function openOffer(id) {
     setOfferId(id);
     setTab('offer');
@@ -189,8 +192,8 @@ export default function StoreAnalyticsPage({ globalView = false, offers }) {
       {['Por oferta', 'Todo Ateneo'].map((label, i) => <Tabs.Trigger key={label} ref={i ? undefined : offerTab} value={i ? 'all' : 'offer'}
         className="min-h-11 scroll-mt-24 cursor-pointer border-b-2 border-transparent px-1 text-sm font-medium text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-foreground">{label}</Tabs.Trigger>)}
     </Tabs.List>
-    <Tabs.Content value="offer"><OfferBalance offers={offers} offerId={offerId} onSelect={setOfferId} /></Tabs.Content>
-    <Tabs.Content value="all"><OfferBalance offers={offers} offerId={null} onSelect={openOffer} /></Tabs.Content>
+    <Tabs.Content value="offer"><OfferBalance offers={offers} offerId={offerId} onSelect={setOfferId} period={period} onPeriod={setPeriod} /></Tabs.Content>
+    <Tabs.Content value="all"><OfferBalance offers={offers} offerId={null} onSelect={openOffer} period={period} onPeriod={setPeriod} /></Tabs.Content>
   </Tabs.Root>;
 }
 
@@ -243,9 +246,7 @@ function AnalyticsPage({ store }) {
         <div className="min-w-0 flex-1 sm:hidden"><NativeSelect aria-label="Período del informe" value={preset} onChange={e => setPreset(e.target.value)}>
           {periods.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </NativeSelect></div>
-        <div role="group" aria-label="Período del informe" className="hidden max-w-full flex-wrap gap-0.5 rounded-xl border bg-muted/50 p-1 sm:flex">{periods.map(([key, label, short]) =>
-          <Button key={key} variant="ghost" aria-label={label} aria-pressed={preset === key} className="h-11 rounded-lg px-3 text-xs aria-pressed:bg-foreground aria-pressed:text-background" onClick={() => setPreset(key)}>{short ?? label}</Button>
-        )}</div>
+        <PeriodButtons label="Período del informe" periods={periods} value={preset} onChange={setPreset} className="hidden sm:flex" />
       </div>
       {note && <p className="text-xs leading-5 text-muted-foreground">{note}</p>}
       {historical && <div className="grid gap-3 border-t pt-3 sm:grid-cols-2">

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, internal } from './api';
-import { backend, signedIn, openStore, openCheckout, rows, startCheckout, mockStripe, mockResend, claudeReply, paidSession, sendWebhook, stripeEvent, WEBHOOK_SECRET } from './helpers';
+import { backend, signedIn, openStore, openCheckout, rows, startCheckout, mockStripe, mockResend, mockEmailit, claudeReply, paidSession, sendWebhook, stripeEvent, WEBHOOK_SECRET } from './helpers';
 import { quizProfile } from '../convex/lib/recovery_profile';
 import { checkRecoveryCopy } from '../convex/lib/recovery_ai';
 
@@ -275,6 +275,19 @@ describe('automatic recovery emails', () => {
     return { sessionId, orderId, intent, session, decline };
   }
 
+  it('checks Stripe again when the buyer pays during verification before the payment webhook arrives', async () => {
+    const { decline, session } = await cardAttempt();
+    const checks = mockEmailit(() => {
+      session.payment_status = 'paid';
+      return new Response(null, { status: 503 });
+    });
+    await sendWebhook(t, decline);
+    await pass(10 * MINUTE);
+    expect(checks).toHaveLength(1);
+    expect((await mail())[0].delivery).toMatchObject({ status: 'skipped', error: 'active_checkout' });
+    expect(resend.emails).toHaveLength(0);
+  });
+
   it('replaces only the first cart email, supports a retry before expiry and deduplicates webhooks', async () => {
     const { sessionId, orderId, decline } = await cardAttempt();
     await pass(4 * MINUTE);
@@ -370,6 +383,8 @@ describe('automatic recovery emails', () => {
     await sendWebhook(t, decline);
     await pass(10 * MINUTE);
     expect(provider.emails).toHaveLength(1);
+    // Enabling Emailit between the original attempt and a reschedule must not enroll it.
+    const checks = mockEmailit(() => new Response(null, { status: 503 }));
     await sendWebhook(t, paidSession(sessionId, 1000, { payment_status: 'unpaid' }));
     await pass(2 * MINUTE);
     expect((await mail())[0].delivery.error).toBe('active_checkout');
@@ -377,6 +392,7 @@ describe('automatic recovery emails', () => {
     await pass(10 * MINUTE);
     expect(provider.emails).toHaveLength(2);
     expect(provider.emails[1]).toEqual(provider.emails[0]);
+    expect(checks).toHaveLength(0);
     expect(await mail()).toMatchObject([{ delivery: { status: 'sent', attempts: 2 } }]);
   });
 

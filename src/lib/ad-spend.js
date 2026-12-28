@@ -107,6 +107,9 @@ export const restNotice = until => until
   ? `Meta rechazó las últimas consultas. Para no insistir, la sincronización automática espera hasta el ${formatDate(until)}. «Sincronizar ahora» consulta en el momento.`
   : null;
 
+// What a period that sets sales against imported spend says under its balance.
+export const IMPORTED_SPEND_NOTE = 'Las ventas están al momento y el gasto es el de la última importación de Meta: si el período llega hasta ahora, lo gastado después todavía no figura.';
+
 // Why the spend of a period is pending, or null when it is not.
 export function pendingSpend(profit) {
   if (profit.pending === 'none') return `Este mercado todavía no tiene campañas de Meta asignadas: el gasto queda pendiente. Si no tiene ninguna, marcalo «${NO_CAMPAIGNS}» en su Configuración.`;

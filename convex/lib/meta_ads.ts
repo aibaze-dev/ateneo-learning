@@ -1,5 +1,6 @@
 import { startOfDate, startOfHour } from '../../shared/analytics';
 import { META_GRAPH } from './meta';
+import type { Doc } from './functions';
 
 // Read-only access to Meta's Marketing API for the ad spend import (convex/ad_spend.ts).
 // The access token travels in the request and nowhere else: no address, page link or
@@ -100,6 +101,13 @@ export function addFigures(target: Figures, row: Figures, sign = 1) {
   for (const field of FIGURES) target[field] += sign * row[field];
 }
 export const sumFigures = (rows: Figures[]) => rows.reduce((total: Figures, row) => { addFigures(total, row); return total; }, noFigures());
+
+// What a balance needs of an ad account to know how far its spend is imported
+// (shared/analytics.js spendCoverage).
+export const accountCover = (row: Doc<'adAccounts'>) => ({
+  accountId: row.accountId, name: row.name, syncedAt: row.syncedAt ?? null, closedAt: row.closedAt ?? null,
+  coveredFrom: row.backfill ? startOfDate(row.backfill, row.timeZone) : null,
+});
 
 // One row of an insights report as the import stores it: a campaign's spend in one clock hour
 // of its ad account, or in one whole account day when the report has no hours. The account
