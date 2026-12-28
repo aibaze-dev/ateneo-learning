@@ -1,6 +1,8 @@
 import { httpRouter } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import Stripe from 'stripe';
+import { Webhook } from 'standardwebhooks';
+import { suppressionEvent } from './lib/resend';
 import { registerStaticRoutes } from '@convex-dev/static-hosting';
 import { components, internal } from './_generated/api';
 import { authComponent, createAuth } from './auth';
@@ -140,7 +142,6 @@ http.route({
   }),
 });
 
-// Verify the original body before processing payments or accepting a dispute.
 // The «unsubscribe» button of mail clients (List-Unsubscribe-Post, RFC 8058): one POST, no page.
 // The link a person opens is the store's /baja, which asks before doing it.
 http.route({
@@ -152,6 +153,29 @@ http.route({
   }),
 });
 
+http.route({
+  path: '/api/resend/webhook',
+  method: 'POST',
+  handler: httpAction(async (ctx, request) => {
+    const secret = process.env.RESEND_WEBHOOK_SECRET?.trim();
+    if (!secret) return new Response('Webhook not configured', { status: 503 });
+    let event;
+    try {
+      const payload = new Webhook(secret).verify(new Uint8Array(await request.arrayBuffer()), {
+        'webhook-id': request.headers.get('svix-id') ?? '',
+        'webhook-timestamp': request.headers.get('svix-timestamp') ?? '',
+        'webhook-signature': request.headers.get('svix-signature') ?? '',
+      });
+      event = suppressionEvent(payload);
+    } catch {
+      return new Response('Invalid signature or payload', { status: 400 });
+    }
+    if (event) await ctx.runMutation(internal.emails.recordSuppression, event);
+    return new Response(null, { status: 200 });
+  }),
+});
+
+// Verify the original body before processing payments or accepting a dispute.
 http.route({
   path: '/api/stripe/webhook',
   method: 'POST',

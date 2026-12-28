@@ -142,6 +142,7 @@ export const paymentObservation = v.union(
 export const stripeFailure = v.union(v.literal('card_declined'), v.literal('declined'), v.literal('failed'));
 
 export const emailFlow = v.union(v.literal('cart'), v.literal('post'));
+export const resendState = v.union(v.literal('resend_bounce'), v.literal('resend_complaint'), v.literal('resend_suppressed'), v.literal('removed'));
 export const emailId = v.union(v.id('recoveryEmails'), v.id('postPurchaseEmails'));
 export const emailDestination = v.union(v.literal('checkout'), v.literal('offer'), v.literal('post'));
 export const recoveryStep = v.union(...CART_STEPS.map(({ step }) => v.literal(step)));
@@ -655,6 +656,14 @@ export default defineSchema({
   // Who asked for no more promotional emails (`emailKey` is lib/buyer_email.ts's). It covers every
   // store: they all write from the same address. The purchase and support emails still go out.
   emailOptOuts: defineTable({ emailKey: v.string() }).index('by_email', ['emailKey']),
+  // One row per normalized address. A skipped send confirms a block but
+  // doesn't date its cause. Keep removals so late events cannot undo them.
+  resendSuppressions: defineTable({
+    emailKey: v.string(),
+    state: resendState,
+    changedAt: v.number(), // Latest evidence from Resend, including skipped sends.
+    reasonAt: v.optional(v.number()), // Latest bounce, complaint or removal.
+  }).index('by_email', ['emailKey']),
   // One case per Stripe object. A bank inquiry can become a formal dispute.
   riskCases: defineTable({
     objectId: v.string(), live: v.boolean(), radar: v.boolean(), eventId: v.string(),

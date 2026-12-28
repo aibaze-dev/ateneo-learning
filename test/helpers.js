@@ -17,6 +17,14 @@ export function backend() {
   return t;
 }
 
+// A due step reserves the message and enqueues delivery in a separate job.
+export async function advance(t, minutes) {
+  vi.advanceTimersByTime(minutes * 60_000);
+  await t.finishInProgressScheduledFunctions();
+  vi.advanceTimersByTime(1);
+  await t.finishInProgressScheduledFunctions();
+}
+
 // Registers a real account through Better Auth and returns a client acting as that user.
 export async function signedIn(t, email) {
   const headers = { 'Content-Type': 'application/json', Origin: origin, 'Better-Auth-Cookie': '', 'Sec-Fetch-Site': 'cross-site' };

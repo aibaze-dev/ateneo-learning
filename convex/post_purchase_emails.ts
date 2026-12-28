@@ -17,7 +17,7 @@ import { newEmailReturn } from './lib/email_returns';
 import { recoveryInput, type RecoveryInput } from './lib/recovery_profile';
 import { commercialFingerprint } from './lib/commercial_text';
 import { generateRecoveryCopies } from './lib/recovery_ai';
-import { optOut, optedOut, promotionsPaused } from './lib/opt_outs';
+import { optOut, optedOut, promotionBlock } from './lib/opt_outs';
 import { copiesByStep, emailStatus, postPurchaseStep } from './schema';
 import { popupOptions } from '../shared/purchase-copy.js';
 import { purchasePresentation } from '../shared/checkout-content.js';
@@ -130,7 +130,8 @@ export const sendStep = internalMutation({
     }
     const busy = await active(ctx, attempts);
     const validBuyer = order.buyerEmailKey && order.buyerEmailKey === emailKey(order.buyer?.email);
-    const reason = promo.reason ?? (promotionsPaused('post') ? 'promotions_paused' : await optedOut(ctx, order.buyerEmailKey) ? 'opted_out' : !validBuyer || !resendSettings() ? 'not_configured' : undefined);
+    const reason = promo.reason ?? await promotionBlock(ctx, order.buyerEmailKey, 'post')
+      ?? (!validBuyer || !resendSettings() ? 'not_configured' : undefined);
     // A retry can push acceptance of a standalone reminder close to the next
     // commercial email. Defer that email without moving the price unlock.
     const reminder = rows.find(item => item.step === HELP);
@@ -187,8 +188,8 @@ export const prepare = internalMutation({
     const promo = await promotion(ctx, order, attempts);
     const { sale, content } = promo;
     if (!sale || !content) return skip(promo.reason ?? 'offer_inactive');
-    if (promotionsPaused('post')) return skip('promotions_paused');
-    if (await optedOut(ctx, order.buyerEmailKey)) return skip('opted_out');
+    const block = await promotionBlock(ctx, order.buyerEmailKey, 'post');
+    if (block) return skip(block);
     if (!resendSettings()) return skip('not_configured');
     if (await active(ctx, attempts)) {
       if (row.step !== HELP && !row.includesHelp) return skip('active_checkout');

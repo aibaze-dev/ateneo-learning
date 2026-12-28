@@ -79,6 +79,8 @@ Los compradores no tienen cuenta: se representan con los datos de su compra.
 
 ### Recuperación de ventas
 
+- **Bloqueos de Resend.** Un rebote permanente, una queja de spam o un bloqueo de Resend detiene los emails promocionales de esa dirección en todos los mercados mientras dure el bloqueo. Un rebote temporal no detiene la secuencia. La baja voluntaria se conserva por separado. Ateneo sigue intentando enviar las entregas y las respuestas de soporte.
+
 - **Remitentes por finalidad.** Los carritos y las ofertas de post-compra comparten un remitente comercial. Las entregas y las respuestas de soporte comparten otro. Ambos son comunes a todos los mercados.
 - **Carritos.** Hasta cinco emails desde el inicio del pago, a los 40 minutos, 6, 24 y 72 horas y 7 días. Si el pago principal se rechaza, sugerir otra tarjeta u otro medio de pago en pantalla y reemplazar el primer email por una ayuda sin descuento a los 10 minutos del rechazo confirmado, siempre que siga sin pagar. Para los demás carritos esperar el vencimiento. Una secuencia por persona y oferta cada 14 días. Si se confirma tarde, evitar varios mensajes juntos.
 - **Retomar la compra.** Recuperar el contacto y los extras disponibles incluso desde otro dispositivo. Permitir revisar y editar el pedido antes del pago con precios vigentes. Los dos últimos mensajes anuncian el descuento inicial si está activo. Si termina después del envío, explicar el cambio y permitir seguir al checkout.

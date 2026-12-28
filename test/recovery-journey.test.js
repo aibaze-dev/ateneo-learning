@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { campaign, campaignEnv, paidSession } from './campaign-fixture';
-import { claudeReply, mockResend, mockStripe, rows, sendWebhook, startCheckout, stripeEvent } from './helpers';
+import { advance, claudeReply, mockResend, mockStripe, rows, sendWebhook, startCheckout, stripeEvent } from './helpers';
 import { createQuizTemplate, newStep } from '../shared/quiz.js';
 import { recoveryReport } from '../shared/recovery-report.js';
 import { emailRedirect } from '../src/storefront/useEmailReturn.js';
@@ -13,14 +13,6 @@ afterEach(() => vi.useRealTimers());
 const subdomain = 'inversion';
 const buyer = { name: 'Compradora', email: 'buyer@example.com' };
 const attribution = { source: 'instagram', content: 'Organizar el ahorro' };
-
-async function advance(t, minutes) {
-  vi.advanceTimersByTime(minutes * 60_000);
-  // A due step reserves the message and enqueues its delivery in a separate job.
-  await t.finishInProgressScheduledFunctions();
-  vi.advanceTimersByTime(1);
-  await t.finishInProgressScheduledFunctions();
-}
 
 async function abandon(t, sessionId) {
   await advance(t, 31);

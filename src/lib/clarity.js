@@ -1,7 +1,7 @@
 import tracking from '../config/trackingData.json';
 
 // Microsoft Clarity: session recordings and heatmaps of the public funnel (landing, quiz,
-// checkout and offer). It is the last thing a page loads: nothing the visitor needs waits
+// checkout, offer and the buyer's page after paying). It is the last thing a page loads: nothing the visitor needs waits
 // for it, so a recording starts a few seconds into the visit.
 export const CLARITY_DELAY_MS = 3000;
 export const CLARITY_IDLE_TIMEOUT_MS = 5000;
@@ -27,7 +27,7 @@ export function clarityTags(subdomain, attribution) {
 let started = false;
 
 // Starts Clarity once per page load, in production builds only. Recording then follows the
-// visitor through the funnel; /post-purchase opens with a full page load, where nothing starts it.
+// visitor through the funnel. /post-purchase opens with a full page load and starts its own.
 export function startClarity(tags = {}) {
   const projectId = tracking.clarityProjectId;
   if (started || !projectId || !import.meta.env.PROD) return;
