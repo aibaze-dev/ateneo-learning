@@ -104,6 +104,8 @@ export const list = query({
         paidAt: transaction?.paidAt ?? null,
         stripePaymentIntentId: transaction?.stripePaymentIntentId ?? '',
         deliveries: await liveDeliveries(ctx, order, transaction?.deliveries ?? []),
+        // The key of the buyer's page (/post-purchase), while this order hands over its accesses.
+        purchaseSessionId: hasDelivery(transaction) ? transaction?.stripeCheckoutSessionId ?? null : null,
         charged: transaction?.charged ?? null,
         reviewReason: transaction?.reviewReason ?? null,
         // The emails of the post-purchase offer, on the first purchase that started them.

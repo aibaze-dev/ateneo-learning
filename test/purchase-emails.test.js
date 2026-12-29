@@ -26,6 +26,7 @@ describe('purchase emails through Resend', () => {
     vi.useFakeTimers();
     const resend = mockResend();
     await start(t, [ids.upsellA]);
+    expect((await admin.query(api.orders.list, {}))[0]).toMatchObject({ status: 'pending', purchaseSessionId: null });
     const event = paidSession('cs_test_1', 3600, { customer_details: { email: 'buyer@example.com', name: '<b>Ana</b>' } });
     await sendWebhook(t, event);
     await sendWebhook(t, event);
@@ -49,7 +50,8 @@ describe('purchase emails through Resend', () => {
     }
     expect(body.html).toContain('&lt;b&gt;Ana&lt;/b&gt;');
     expect(body.html).not.toContain('<b>Ana</b>');
-    expect((await admin.query(api.orders.list, {}))[0].email).toEqual({ status: 'sent', error: '' });
+    // The panel gets the delivery email's state and the key of the buyer's page.
+    expect((await admin.query(api.orders.list, {}))[0]).toMatchObject({ email: { status: 'sent', error: '' }, purchaseSessionId: 'cs_test_1' });
     const delivery = await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' });
     expect(delivery.emailed).toBe(true);
     expect(delivery.presentation.sender).toBe(body.from);

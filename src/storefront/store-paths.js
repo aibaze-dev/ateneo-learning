@@ -15,6 +15,10 @@ export const oldCustomRedirect = ({ search = '', hash = '' } = {}) => ({ pathnam
 // The old address of the buyer's page: payments under way and saved links still return to it.
 export const oldThanksRedirect = ({ search = '', hash = '' } = {}) => ({ pathname: `${STORE_ROOT}/${POST_PURCHASE_PATH}`, search, hash });
 
+// The buyer's page of one purchase, from the store's address: what the panel copies for an order
+// and opens with `preview` as a test purchase. Read back by purchaseReturn.
+export const purchasePagePath = sessionId => `${POST_PURCHASE_PATH}?${new URLSearchParams({ session_id: sessionId })}`;
+
 // Stripe and email links arrive with a delivery key. Keep it in this history entry on
 // reload, outside the address that the pixel sees. The email flag still opens its offer.
 export function purchaseReturn(params) {

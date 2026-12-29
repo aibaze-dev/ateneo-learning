@@ -2,8 +2,11 @@ import { PaymentActivity, hasPaymentActivity } from './PaymentActivity.jsx';
 import { useState } from 'react';
 import { useQuery } from 'convex/react';
 import { api } from '@/lib/api.js';
+import { landingUrls } from '@/lib/site.js';
+import { purchasePagePath } from '@/storefront/store-paths.js';
 import { EMAIL_ERRORS, EMAIL_LABELS, formatPlatform, formatCountry, formatDate, formatMoney } from '@/lib/format.js';
 import OrderStatusBadge from '@/components/OrderStatusBadge.jsx';
+import CopyLinkButton from '@/components/CopyLinkButton.jsx';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState, PageSkeleton } from '@/components/Field.jsx';
 import { usePanelContext } from '../PanelContext.jsx';
@@ -14,6 +17,14 @@ import { PRODUCT_ROLE } from '../products/product-roles.js';
 
 const STATUS_FILTERS = { paid: 'Pagadas', pending: 'Pendientes', activity: 'Con actividad de pago', refunded: 'Reembolsadas', lost: 'Disputas perdidas', all: 'Todas' };
 const REVIEW_REASONS = { cart: ' por una selección de productos distinta a la registrada', amount: ' y no coincide con la orden', duplicate: ' por una oferta post-compra que ya estaba pagada', late: ' por una orden vencida o rechazada' };
+
+// What the copy button puts on the clipboard: one line per deliverable, «product -> link». A product
+// with several deliverables adds the title of each one, so the lines can be told apart.
+function deliveryLines(deliveries) {
+  const repeated = name => deliveries.filter(link => link.productName === name).length > 1;
+  return deliveries.map(link =>
+    `${link.productName}${repeated(link.productName) && link.title ? ` · ${link.title}` : ''} -> ${link.url}`).join('\n');
+}
 
 export default function OrdersPage({ orderId } = {}) {
   const { store } = usePanelContext();
@@ -67,11 +78,16 @@ export default function OrdersPage({ orderId } = {}) {
             </details>}</TableCell>
           <TableCell className="min-w-44">
             <ul className="space-y-1">{order.items.map((item, index) => <li key={index}>{item.name} <span className="text-xs text-muted-foreground">· {PRODUCT_ROLE[item.role]?.short}{item.price > 0 && ` · ${formatMoney(item.price, order.currency)}`}</span></li>)}</ul>
-            {order.deliveries.length > 0 && <details className="mt-2">
-              <summary className="flex min-h-11 cursor-pointer items-center text-xs font-medium text-primary">Ver {order.deliveries.length === 1 ? '1 entregable' : `${order.deliveries.length} entregables`}</summary>
-              <ul className="space-y-1 pb-1 text-xs">{order.deliveries.map((link, index) => <li key={index}>{link.productName} · <a className="break-all underline underline-offset-4" href={link.url} target="_blank" rel="noreferrer">{link.title}</a></li>)}</ul>
-            </details>}
+            {order.deliveries.length > 0 && <div className="mt-2 flex flex-wrap items-start gap-x-1">
+              <details className="min-w-0 flex-1">
+                <summary className="flex min-h-11 cursor-pointer items-center text-xs font-medium text-primary">Ver {order.deliveries.length === 1 ? '1 entregable' : `${order.deliveries.length} entregables`}</summary>
+                <ul className="space-y-1 pb-1 text-xs">{order.deliveries.map((link, index) => <li key={index}>{link.productName} · <a className="break-all underline underline-offset-4" href={link.url} target="_blank" rel="noreferrer">{link.title}</a></li>)}</ul>
+              </details>
+              <CopyLinkButton compact many value={deliveryLines(order.deliveries)} label={`los entregables del pedido del ${formatDate(order.createdAt)}`} />
+            </div>}
             {order.status === 'paid' && order.buyer?.email && order.deliveries.length > 0 && <Redelivery order={order} />}
+            {/* Where the buyer sees and downloads everything. Unlike an email's link, it does not say the visit came from one. */}
+            {order.purchaseSessionId && store?.subdomain && <div><CopyLinkButton text="Copiar su página de compra" value={`${landingUrls(store.subdomain).path}/${purchasePagePath(order.purchaseSessionId)}`} /></div>}
           </TableCell>
         </TableRow>)}</TableBody>
       </Table>
