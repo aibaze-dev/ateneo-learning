@@ -11,6 +11,7 @@ import { api } from '@/lib/api.js';
 import { customPending } from '../../../shared/custom-landing.js';
 import { isLive } from '../../../shared/landing-rows.js';
 import { landingUrls } from '@/lib/site.js';
+import { purchasePagePath } from '@/storefront/store-paths.js';
 import { DIRECT_CHECKOUT_ID, OFFER_SECTIONS, STORE_SECTIONS, offerCheckoutPath, offerSectionPath, offersPath, storeSectionPath } from '@/lib/panel-routes.js';
 import { Switch } from '@/components/ui/switch';
 import { errorText, formatMoney } from '@/lib/format.js';
@@ -133,7 +134,7 @@ export function StoreDashboardView({ store, market, onDirect, summary, custom = 
             <ShareLink key={`quiz-${quizUrl}`} label="Quiz" url={quizUrl} icon={ListChecks} enabled={quizAvailable} />
             <ShareLink key={`checkout-${publicUrl}`} label="Checkout" url={publicUrl ? `${publicUrl}/checkout` : ''} icon={ShoppingCart} enabled={available} />
             {onDirect && <DirectCheckout store={store} onDirect={onDirect} />}
-            {publicUrl && <p className="text-xs leading-6 text-muted-foreground">Solo para vos: <a className="font-medium underline underline-offset-4" href={`${publicUrl}/post-purchase?session_id=preview`} target="_blank" rel="noreferrer">ver la página de gracias con una compra de prueba</a>. Muestra los textos publicados y los accesos reales de la oferta, sin crear una orden; funciona con tu sesión del panel abierta.</p>}
+            {publicUrl && <p className="text-xs leading-6 text-muted-foreground">Solo para vos: <a className="font-medium underline underline-offset-4" href={`${publicUrl}/${purchasePagePath('preview')}`} target="_blank" rel="noreferrer">ver la página de gracias con una compra de prueba</a>. Muestra los textos publicados y los accesos reales de la oferta, sin crear una orden; funciona con tu sesión del panel abierta.</p>}
             {!address && <p className="text-xs leading-6 text-muted-foreground">Este mercado todavía no tiene dirección pública. <Link to={sectionPath(STORE_SECTIONS.settings)} className="font-medium underline underline-offset-4">Definir el subdominio</Link></p>}
             {!active && <p className="text-xs leading-6 text-muted-foreground">Los links se habilitan cuando el mercado está activo. <Link to={sectionPath(STORE_SECTIONS.settings)} className="font-medium underline underline-offset-4">Activar mercado</Link></p>}
             {active && !published && <p className="text-xs leading-6 text-muted-foreground">Publicá la landing o el quiz para habilitar sus links y el checkout. También podés abrir solo el checkout. <Link to={sectionPath(STORE_SECTIONS.landings)} className="font-medium underline underline-offset-4">Ver landings</Link></p>}
