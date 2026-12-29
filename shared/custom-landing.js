@@ -280,6 +280,13 @@ export function customDocument({ html, language, values, monitor = false }) {
   return `<!doctype html><html lang="${escapeHtml(storeLocale(language))}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0}</style></head><body>${monitor ? ERROR_LISTENER : ''}${content}${BRIDGE}</body></html>`;
 }
 
+// A store's landing as its frame holds it, written with the store's prices of today. `money`
+// writes them for a visitor who reads another currency. The app and the script that shows the
+// landing ahead of it (CustomLanding.jsx, landing-boot.js) build it here, so both frames are one.
+export function customFrameDocument({ html, language, price, compareAtPrice, currency, money, monitor = false }) {
+  return customDocument({ html, language, monitor, values: customPriceValues({ price, compareAtPrice: compareAtPrice ?? undefined, currency, money }) });
+}
+
 // That document as the storefront holds it (CustomLanding.jsx), in one page that opens from a
 // file: whoever uploaded the draft sees what the buyer would, sandbox and prices included.
 export function customStorePage({ html, language, values, title = '' }) {
