@@ -1,7 +1,7 @@
 import { buyerStep, reportBuyerError } from '@/lib/sentry.js';
 import { lazyScreen } from '@/lib/stale-build.js';
 import { Suspense, useEffect } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { useQuery } from 'convex/react';
 import { api } from '@/lib/api.js';
 import { browserLanguage, storeLocale } from '../../shared/languages.js';
@@ -10,6 +10,7 @@ import ErrorBoundary from '@/components/ErrorBoundary.jsx';
 import { PageSkeleton } from '@/components/Field.jsx';
 import { emailRedirect, useEmailReturn } from './useEmailReturn.js';
 import { useEarlyLanding } from './early-landing.js';
+import { releaseBootFrame } from './landing-boot.js';
 import { startCountryLookup } from './visitor-country.js';
 import { VisitorRatesProvider } from './visitor-prices.js';
 import { captureAttribution } from './attribution.js';
@@ -52,6 +53,12 @@ function LandingRoutes({ subdomain, via }) {
   const early = useEarlyLanding(subdomain);
   // The request index.html started usually answers first; the live query then takes over.
   const landing = live === undefined ? early : live;
+  // landing-boot.js may have put the landing on screen before the app loaded. Its frame stays
+  // only for the page that takes it over (CustomLanding.jsx): once the address is known to show
+  // anything else, a frame nobody claimed is removed.
+  const { '*': rest = '' } = useParams();
+  const atRoot = !rest.replace(/\/+$/, '');
+  useEffect(() => { if (!atRoot || live === null) releaseBootFrame(); }, [atRoot, live]);
   // Asked for up front so the checkout opens at once; the landing does not wait for it.
   const view = useQuery(api.storefront.getCheckout, { subdomain });
   const store = view?.store ?? landing?.store;
@@ -107,7 +114,7 @@ export default function Storefront({ subdomain, via }) {
   captureAttribution(subdomain);
   // A store that fails to load has no language to read: the visitor's browser picks one.
   // The day's exchange rates are asked once here: every page prices with the same ones.
-  return <ErrorBoundary onError={(error, info) => reportBuyerError('render', error, info)} copy={storefrontCopy(browserLanguage())}><Suspense fallback={<StorefrontStatus subdomain={subdomain} />}><VisitorRatesProvider><Routes>
+  return <ErrorBoundary onError={(error, info) => { releaseBootFrame(); reportBuyerError('render', error, info); }} copy={storefrontCopy(browserLanguage())}><Suspense fallback={<StorefrontStatus subdomain={subdomain} />}><VisitorRatesProvider><Routes>
     <Route path={POST_PURCHASE_PATH} element={<ThankYou via={via} subdomain={subdomain} />} />
     <Route path="gracias" element={<Navigate to={oldThanksRedirect(location)} replace />} />
     <Route path={UNSUBSCRIBE_PATH} element={<UnsubscribePage />} />

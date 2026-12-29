@@ -87,6 +87,9 @@ const nothing = () => undefined;
 // Asks ahead of the page that needs it, so the answer is there when the landing arrives.
 export const startCountryLookup = () => { if (typeof window !== 'undefined') lookup.start(); };
 
+// The same lookup for what runs outside React: resolves to the country, or null when unknown.
+export const visitorCountry = () => lookup.start();
+
 // The country as the checkout sends it with a new order: nothing while it is not known.
 export const countryArgs = () => { const country = lookup.read(); return country ? { country } : {}; };
 

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ChevronDown, Minus, PackagePlus, Plus, Zap } from 'lucide-react';
+import { ChevronDown, Minus, Plus, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { checkoutText } from '../../shared/checkout-copy.js';
@@ -16,20 +16,21 @@ function Prices({ product, money, copy, extra = false, corner = false }) {
   </p>;
 }
 
+// A row with an empty box to tick, not a filled button: it must not read as the pay button below it.
 function ExtraBundle({ items, money, copy, disabled, onAdd }) {
   const { total, reference } = productTotals(items, money.amount);
   const percent = productDiscount(total, reference);
   const action = items.length === 2 ? copy.addBoth : checkoutText(copy, 'addMany', { cantidad: items.length });
   const savings = percent > 0 ? ' ' + checkoutText(copy, 'bundleSavings', { porcentaje: percent }) : '';
   return <Button type="button" className="checkout-bundle" disabled={disabled} onClick={onAdd}>
-    <PackagePlus className="size-5" aria-hidden="true" /><span>{action + savings}</span>
+    <i className="checkout-bundle-box" aria-hidden="true" /><span>{action + savings}</span>
   </Button>;
 }
 
 export function CheckoutExtras({ items, selected, money, copy, disabled, onChange }) {
   const lastControl = useRef(null);
   function addAll() {
-    // The bundle button disappears. Keep keyboard focus next to the new selection.
+    // The bundle row disappears. Keep keyboard focus next to the new selection.
     lastControl.current?.focus({ preventScroll: true });
     onChange(items.map(item => item.productId));
   }
