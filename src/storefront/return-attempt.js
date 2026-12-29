@@ -26,6 +26,12 @@ export async function returnAttempt(token, subdomain, stage, currency, fresh = f
 // An early Stripe rejection can arrive before the local marker times out.
 // Only a server-confirmed end or stale quote permits replacement, never a network error.
 export async function startCart(start, attempt, args) {
+  // Checkout and /oferta share this in-memory key. A recovery link or a copy
+  // of the attempt ID alone must never restore a saved-card visit.
+  if (!args.returnToken && args.elements && args.emailOnly) {
+    attempt.cardRetryKey ??= crypto.randomUUID();
+    args = { ...args, oneClick: true, cardRetryKey: attempt.cardRetryKey };
+  }
   try { return await start(args); }
   catch (error) {
     if (!args.returnToken || error?.data?.code !== 'return_attempt_ended') throw error;

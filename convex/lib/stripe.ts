@@ -6,7 +6,7 @@ import { paymentDeclined, sessionEnded } from '../../shared/checkout-session.js'
 import { stripeAmount } from '../../shared/currencies.js';
 
 const API = 'https://api.stripe.com/v1';
-const API_VERSION = '2026-10-28.endive';
+export const API_VERSION = '2026-10-28.endive';
 
 export type LineItem = { name: string; amount: number };
 
@@ -114,13 +114,19 @@ export async function updateCheckoutItems(secretKey: string, cart: Required<Sess
   return Boolean(await verifiedCart(response, cart));
 }
 
+// Saving a card must never cost the sale. These answers are definitive: Stripe created nothing
+// (a refused parameter, a key without the permission, a missing customer), so one plain request
+// may follow. Anything else stays ambiguous and never opens a second session.
+const SAVE_REFUSED = [400, 403, 404];
+export const CARD_SAVE_REJECTED = Symbol('card_save_rejected');
+
 export async function createEmbeddedCheckoutSession(secretKey: string, input: {
   orderId: string; currency: string; lineItems: LineItem[]; returnUrl: string; elements?: boolean;
   // Defaults to one key per order; a retry after a cached Stripe failure passes a new one.
   idempotencyKey?: string;
   locale: (typeof PAYMENT_LOCALES)[number];
   // Name collection is independent of passing an existing buyer's email.
-  collectName: boolean; customerEmail?: string;
+  collectName: boolean; customerEmail?: string; saveCard?: boolean; customer?: string;
   // Campaign of the order (utm_source, ad_id…), shown on the session and on the payment.
   metadata?: Record<string, string>;
   // Unix seconds. Stripe accepts 30 minutes to 24 hours after creation.
@@ -141,7 +147,17 @@ export async function createEmbeddedCheckoutSession(secretKey: string, input: {
   if (input.elements && input.collectName) {
     body.set('name_collection[individual][enabled]', 'true');
   }
-  if (input.customerEmail) body.set('customer_email', input.customerEmail);
+  if (input.saveCard || input.customer) {
+    if (!input.elements) throw new Error('Elements session required');
+    if (input.customer) {
+      body.set('customer', input.customer);
+      body.set('allowed_payment_method_types[0]', 'card');
+    } else {
+      body.set('customer_creation', 'always');
+      body.set('saved_payment_method_options[payment_method_save]', 'enabled');
+    }
+  }
+  if (!input.customer && input.customerEmail) body.set('customer_email', input.customerEmail);
   for (const [name, value] of Object.entries(input.metadata ?? {})) {
     body.set(`metadata[${name}]`, value);
     // The Payments list and its exports read the payment's own metadata.
@@ -161,6 +177,11 @@ export async function createEmbeddedCheckoutSession(secretKey: string, input: {
   });
   const session = await response.json().catch(() => null);
   if (!response.ok || !session?.id || !session?.client_secret) {
+    const { status } = response;
+    if (input.saveCard && SAVE_REFUSED.includes(status) && session?.error?.type !== 'idempotency_error') {
+      console.error('Stripe rejected card saving', status, session?.error?.param);
+      return CARD_SAVE_REJECTED;
+    }
     console.error('Stripe checkout session failed', response.status, session?.error?.type, session?.error?.code);
     return null;
   }
@@ -189,4 +210,80 @@ export function timingSafeEqual(a: string, b: string) {
   let diff = 0;
   for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
+}
+
+type OrderCart = SessionCart & { orderId: string };
+async function readSession(key: string, sessionId: string, expand: string) {
+  const response = await fetch(sessionUrl(sessionId) + '?expand[]=' + expand, {
+    headers: { Authorization: `Bearer ${key}`, 'Stripe-Version': API_VERSION },
+  });
+  // The status tells a missing key permission (403) from an outage in the logs.
+  if (!response.ok) throw new Error(`Payment status unavailable (${response.status})`);
+  return response.json();
+}
+
+async function matchingSession(key: string, cart: OrderCart, expand: string) {
+  const session = await readSession(key, cart.sessionId, expand);
+  if (session?.id !== cart.sessionId || session.mode !== 'payment' ||
+      session.ui_mode !== 'elements' || session.client_reference_id !== cart.orderId ||
+      session.metadata?.cartRevision !== cart.revision || session.currency !== cart.currency.toLowerCase() ||
+      session.amount_total !== stripeAmount(cart.total, cart.currency)) return null;
+  return session;
+}
+
+// For charging: only the method used by this exact payment, never the customer's first/default card.
+export async function savedCard(key: string, cart: OrderCart & { intentId: string }) {
+  const session = await matchingSession(key, cart, 'payment_intent.payment_method');
+  const intent = session?.payment_intent;
+  const method = intent?.payment_method;
+  if (!session || session.status !== 'complete' || session.payment_status !== 'paid' ||
+      !session.customer?.startsWith('cus_') || session.saved_payment_method_options?.payment_method_save !== 'enabled' ||
+      intent?.id !== cart.intentId || intent.status !== 'succeeded' ||
+      intent.metadata?.orderId !== cart.orderId || intent.customer !== session.customer ||
+      intent.amount_received !== session.amount_total || intent.currency !== session.currency ||
+      method?.type !== 'card' || method.customer !== session.customer ||
+      !method.id?.startsWith('pm_') || !method.card?.brand || method.card.wallet || !/^\d{4}$/.test(method.card.last4)) return null;
+  return { customer: session.customer as string, method: method.id as string,
+    brand: method.card.brand as string, last4: method.card.last4 as string };
+}
+
+// For the cleanup alone: is the card of this exact payment still attached to a customer?
+// «Not attached» and «could not tell» are different answers. The second one throws, so the
+// cleanup retries and alerts instead of forgetting a card that may still be saved.
+export async function attachedCard(key: string, cart: { sessionId: string; intentId: string }) {
+  const session = await readSession(key, cart.sessionId, 'payment_intent.payment_method');
+  const intent = session?.payment_intent;
+  const method = intent?.payment_method;
+  if (session?.id !== cart.sessionId || intent?.id !== cart.intentId ||
+      !method?.id?.startsWith('pm_') || typeof method.type !== 'string' || !method.type) {
+    throw new Error('Saved card could not be verified');
+  }
+  if (method.type !== 'card' || method.customer === null) return null;
+  if (!session.customer?.startsWith('cus_') || intent.customer !== session.customer || method.customer !== session.customer) {
+    throw new Error('Saved card customer could not be verified');
+  }
+  return method.id as string;
+}
+
+export async function detachCard(key: string, method: string) {
+  const response = await fetch(`${API}/payment_methods/${encodeURIComponent(method)}/detach`, {
+    method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Stripe-Version': API_VERSION,
+      'Idempotency-Key': 'detach-' + method },
+  });
+  if (!response.ok) throw new Error(`Temporary card cleanup failed (${response.status})`);
+}
+
+// An ambiguous confirmation can only return to the form once the previous
+// session is definitively unpaid. An open challenge remains with Stripe.
+export async function sessionOutcome(key: string, cart: OrderCart, retireEmpty = true) {
+  const session = await matchingSession(key, cart, 'payment_intent');
+  if (!session) return 'pending';
+  if (session.payment_status === 'paid') return 'paid';
+  if (session.payment_status !== 'unpaid') return 'pending';
+  const intent = session.payment_intent;
+  if (intent && (intent.amount_received !== 0 || intent.metadata?.orderId !== cart.orderId ||
+      !['requires_payment_method', 'canceled'].includes(intent.status))) return 'pending';
+  if (session.status === 'expired') return 'retry';
+  if (!intent && !retireEmpty) return 'pending';
+  return session.status === 'open' && await expireLegacyCheckout(key, session.id) ? 'retry' : 'pending';
 }

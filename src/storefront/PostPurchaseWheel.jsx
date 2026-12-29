@@ -19,7 +19,7 @@ const REST_MS = 450;
 // One spin: `onSpin` saves the discount on the purchase and the wheel only turns once the server
 // has it; `onWon` comes when it stops. `won` is a wheel already spun, here or anywhere else: it
 // rests on the prize.
-function useWheel({ offer, won = false, onSpin, onWon, onBusyChange }) {
+function useWheel({ offer, won = false, disabled = false, onSpin, onWon, onBusyChange }) {
   const copy = wheelCopy(offer.content?.language);
   const segments = useMemo(() => wheelSegments(offer.downsellPercent), [offer.downsellPercent]);
   const [busy, setBusy] = useState(false);
@@ -29,7 +29,7 @@ function useWheel({ offer, won = false, onSpin, onWon, onBusyChange }) {
   useEffect(() => () => clearTimeout(timer.current), []);
 
   async function spin() {
-    if (busy || won) return;
+    if (busy || won || disabled) return;
     setBusy(true); setError(''); onBusyChange?.(true);
     const trace = buyerStep('offer.spin');
     try { await onSpin(); } catch (error) {
@@ -67,9 +67,10 @@ export function WheelPrize({ offer, Title, Description, titleRef, id }) {
 
 // The same invitation on the page and in the exit dialog. On the page the wheel stays
 // mounted after the spin, so the pointer still marks the discount beside the new price.
-export default function PostPurchaseWheel({ offer, won = false, thumbnail, titleRef, children, onDecline, Title = 'h2', Description = 'p', ...events }) {
+// `disabled`: a payment at the current price is still being confirmed, so no discount can be won yet.
+export default function PostPurchaseWheel({ offer, won = false, disabled = false, thumbnail, titleRef, children, onDecline, Title = 'h2', Description = 'p', ...events }) {
   const edit = usePreviewSection();
-  const { copy, busy, error, spin, face } = useWheel({ offer, won, ...events });
+  const { copy, busy, error, spin, face } = useWheel({ offer, won, disabled, ...events });
   const localTitle = useRef(null);
   const title = titleRef ?? localTitle;
   const modal = Boolean(onDecline);
@@ -106,7 +107,7 @@ export default function PostPurchaseWheel({ offer, won = false, thumbnail, title
         <WheelFace {...face} />
         {!won && <>
           <ErrorAlert>{error}</ErrorAlert>
-          <Button type="button" size="lg" className="wheel-action" onClick={() => { pressed.current = true; spin(); }} disabled={busy}>
+          <Button type="button" size="lg" className="wheel-action" onClick={() => { pressed.current = true; spin(); }} disabled={busy || disabled}>
             {busy ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <RotateCw aria-hidden="true" />}
             {busy ? copy.spinning : copy.spin}
           </Button>

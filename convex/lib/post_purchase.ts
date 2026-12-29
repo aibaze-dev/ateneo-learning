@@ -1,10 +1,13 @@
 import type { Doc, QueryCtx } from './functions';
 import { BOUGHT_STATUSES, buyerOrders, hasBought } from './buyer_orders';
 import { liveSale, resolveSale, type Sale } from './sale';
+import { buildPostPurchaseOrder, loadProducts, type PostPurchaseStage } from './pricing';
+import { chargeFor } from '../fx';
+import { timingSafeEqual } from './stripe';
 
 // How far a buyer got in the post-purchase offer. It is kept on their first purchase, not in the
 // browser: the emails bring them back from another device, at the price they had.
-export type PostPurchaseStage = 'offer' | 'downsell' | 'final';
+export type { PostPurchaseStage } from './pricing';
 type Unlocked = Pick<Doc<'orders'>, 'postSpunAt' | 'postFinalAt'>;
 
 // The wheel unlocks the discount, and the 48-hour step the last one. The last one opens both.
@@ -48,8 +51,65 @@ export async function postAvailability(ctx: QueryCtx, order: Doc<'orders'>, chil
 }
 
 // The store as it sells today, when this paid first purchase can still take the offer.
-export async function openPostPurchase(ctx: QueryCtx, order: Doc<'orders'> | null): Promise<Sale | null> {
+export async function openPostPurchase(ctx: QueryCtx, order: Doc<'orders'> | null, existingChildren?: Doc<'orders'>[]): Promise<Sale | null> {
   if (!order || order.parentOrderId || order.status !== 'paid') return null;
-  const children = await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', order._id)).collect();
+  const children = existingChildren ?? await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', order._id)).collect();
   return (await postAvailability(ctx, order, children)).sale ?? null;
+}
+
+// Every path quotes the same product at the best unlocked stage, converted
+// with the same rates. Only the quick path has extra eligibility restrictions.
+export async function currentPostPurchase(ctx: QueryCtx, parent: Doc<'orders'> | null, children?: Doc<'orders'>[]) {
+  if (!parent) return null;
+  const store = await openPostPurchase(ctx, parent, children);
+  const productId = store?.postPurchase.productId;
+  if (!store || !productId) return null;
+  const stage = unlockedStage(parent, store.postPurchase);
+  const listed = buildPostPurchaseOrder(store, await loadProducts(ctx, [productId]), stage);
+  const charge = await chargeFor(ctx, listed, parent.currency);
+  const quote = { productId, stage, currency: charge.currency, total: charge.total };
+  return { store, listed, charge, quote };
+}
+
+export function postOrderStage(order: Pick<Doc<'orders'>, 'downsell' | 'finalDownsell'>): PostPurchaseStage {
+  return order.finalDownsell ? 'final' : order.downsell ? 'downsell' : 'offer';
+}
+
+// A grant must come from private server state for the card verified on the
+// first payment. A receipt and a delivery link are never enough to construct it.
+type VisitGrant = {
+  orderId: Doc<'orders'>['_id'];
+  paymentIntentId: string;
+  visit: string;
+  consentVersion: string;
+};
+
+type Quote = { productId: string; stage: PostPurchaseStage; currency: string; total: number };
+export const REUSE_WINDOW_MS = 30 * 60_000;
+
+// Read-only, also called immediately before an attempted payment.
+// No Checkout Session is created, shared or marked as started when reading a quote.
+export async function quickPostPurchaseQuote(
+  ctx: QueryCtx, grant: VisitGrant | null, visit: string | null, parentSessionId: string,
+  displayed?: Quote, issuedAt?: number,
+) {
+  if (!grant?.consentVersion || !visit || !grant.visit ||
+      !timingSafeEqual(grant.visit, visit)) return null;
+  const tx = await ctx.db.query('transactions').withIndex('by_session', q => q.eq('stripeCheckoutSessionId', parentSessionId)).first();
+  if (!tx || tx.orderId !== grant.orderId || tx.status !== 'paid' ||
+      !tx.stripePaymentIntentId || tx.stripePaymentIntentId !== grant.paymentIntentId ||
+      !tx.stripePaidEventAt || tx.stripePaidEventAt > Date.now() || tx.refundedAmount || tx.disputeLoss) return null;
+  const expiresAt = tx.stripePaidEventAt + REUSE_WINDOW_MS;
+  // Only a previously opened child verified by the server can finish later.
+  if ((issuedAt ?? Date.now()) >= expiresAt) return null;
+  const order = await ctx.db.get(tx.orderId);
+  if (!order || order.currency !== tx.currency || order.total !== tx.amount) return null;
+  const current = await currentPostPurchase(ctx, order);
+  if (!current) return null;
+  const { productId, stage, currency, total } = current.quote;
+  if (stage === 'final' || currency !== order.currency || total <= 0) return null;
+  const quote = current.quote;
+  const matches = displayed && displayed.productId === productId && displayed.stage === stage &&
+    displayed.currency === currency && displayed.total === total;
+  return { quote, expiresAt, state: !displayed ? 'preview' : matches ? 'accepted' : 'changed' } as const;
 }

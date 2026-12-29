@@ -25,7 +25,7 @@ export const PlainDescription = ({ className = '', ...props }) => <p data-slot="
 // panel preview inside a mock of that dialog. `payment` replaces the buttons once accepted.
 // `money` writes the prices; without it they are in `currency`, the store's. `won`: the buyer comes
 // from the wheel, so the card opens with what it gave them.
-export default function PostPurchaseOfferCard({ offer, currency, money = amount => buyerAmount(amount, currency), stage, won = false, deadline, videoPosition, showVideo = true, preview = false, previewState = 'offer', busy = false, error = '', canPurchase = false, onAccept, onDecline, payment = null, editorSection, Title = PlainTitle, Description = PlainDescription }) {
+export default function PostPurchaseOfferCard({ quick, onOther, offer, currency, money = amount => buyerAmount(amount, currency), stage, won = false, deadline, videoPosition, showVideo = true, preview = false, previewState = 'offer', busy = false, error = '', canPurchase = false, onAccept, onDecline, payment = null, editorSection, Title = PlainTitle, Description = PlainDescription }) {
   const edit = usePreviewSection();
   const titleRef = useRef(null);
   const paying = Boolean(payment);
@@ -86,12 +86,13 @@ export default function PostPurchaseOfferCard({ offer, currency, money = amount 
     <ErrorAlert>{error}</ErrorAlert>
     <Button type="button" size="lg" className={intro || won ? 'wheel-action offer-buy-pulse' : 'h-auto min-h-12 w-full py-3 text-base whitespace-normal'} onClick={onAccept} disabled={busy || !canPurchase}>
       {busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}
-      {busy ? <span>{labels.preparing}</span> : intro ? <span className="offer-intro-cta">
+      {quick ? <span data-clarity-mask="true">{quick.label}</span> : busy ? <span>{labels.preparing}</span> : intro ? <span className="offer-intro-cta">
         <span>{ctaText}<ArrowRight aria-hidden="true" /></span>
         {options.showPaymentNote && <small>{quizCopy(null, offer.content?.language).paymentNote}</small>}
       </span> : <><span>{ctaText}</span><ArrowRight aria-hidden="true" /></>}
     </Button>
-    <Button type="button" variant="ghost" className="h-auto min-h-11 w-full whitespace-normal" onClick={onDecline} disabled={busy || !onDecline}>{copy.declineText || defaults.declineText}</Button>
+    {quick && <button type="button" className="min-h-11 text-sm underline underline-offset-2" onClick={onOther} disabled={busy}>{quick.other}</button>}
+    <Button type="button" variant="ghost" className="h-auto min-h-11 w-full whitespace-normal" onClick={onDecline} disabled={(busy && !quick?.pending) || !onDecline}>{quick?.pending ? labels.close : copy.declineText || defaults.declineText}</Button>
     {options.showTrust && <p className="flex flex-wrap justify-center gap-4 text-xs text-muted-foreground"><span className="inline-flex items-center gap-1"><Zap className="size-3.5" aria-hidden="true" />{labels.access}</span><span className="inline-flex items-center gap-1"><LockKeyhole className="size-3.5" aria-hidden="true" />{labels.secure}</span></p>}
     {options.showPaymentNote && <p className="text-center text-xs text-muted-foreground">{labels.paymentNote}</p>}
   </div>;

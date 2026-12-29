@@ -99,18 +99,31 @@ export function saleMessage(sale: Omit<Sale, 'status'>) {
   return { content, embeds: [{ color: sale.test ? 0xf59e0b : 0x22c55e, fields }], allowed_mentions: { parse: [] as string[] } };
 }
 
-// Best effort: a failed alert is logged and never affects the payment or the delivery email.
+// Best effort: a failed alert is logged and never affects the payment, the delivery email or a cleanup.
+async function send(url: string, message: Record<string, unknown>, kind: string) {
+  try {
+    const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(message) });
+    if (!response.ok) console.error(`Discord ${kind} alert failed`, response.status);
+  } catch {
+    console.error(`Discord ${kind} alert failed`, 'network');
+  }
+}
+
 export const notifySale = internalAction({
   args: { transactionId: v.id('transactions') },
   handler: async (ctx, { transactionId }) => {
     const url = process.env.DISCORD_SALE_BOT_URL;
     const paid: Sale | null = await ctx.runQuery(internal.discord.sale, { transactionId });
     if (!url || paid?.status !== 'paid') return;
-    try {
-      const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(saleMessage(paid)) });
-      if (!response.ok) console.error('Discord sale alert failed', response.status);
-    } catch {
-      console.error('Discord sale alert failed', 'network');
-    }
+    await send(url, saleMessage(paid), 'sale');
   },
 });
+
+// A saved card that could not be detached after every retry. Optional: without
+// DISCORD_ALERT_BOT_URL only the log has it. Carries identifiers alone, never the buyer or the card.
+export async function alertCardCleanup(orderId: string, paymentIntentId: string) {
+  const url = process.env.DISCORD_ALERT_BOT_URL;
+  if (!url) return;
+  const content = `⚠️ No se pudo borrar una tarjeta guardada. Desvinculala a mano en Stripe. Pedido ${orderId} · pago ${paymentIntentId}`;
+  await send(url, { content, allowed_mentions: { parse: [] as string[] } }, 'card');
+}

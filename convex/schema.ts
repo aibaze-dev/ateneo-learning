@@ -439,6 +439,7 @@ export default defineSchema({
     offerId: v.id('offers'),
     parentOrderId: v.optional(v.id('orders')),
     attemptId: v.string(),
+    quickCheckout: v.optional(v.boolean()),
     origin: v.optional(saleOrigin),
     quizSessionId: v.optional(v.id('quizSessions')),
     landingBriefId: v.optional(v.id('landingBriefs')),
@@ -519,6 +520,13 @@ export default defineSchema({
     stripeSessionExpiresAt: v.optional(v.number()),
     stripePaymentIntentId: v.optional(v.string()),
     paidAt: v.optional(v.number()),
+    // Signed Stripe event time that opens the one-click post-purchase window. paidAt remains the processing time.
+    stripePaidEventAt: v.optional(v.number()),
+    cardVisit: v.optional(v.string()),
+    // Held only by the browser that opened this attempt, including a lost first response.
+    cardRetryKey: v.optional(v.string()),
+    cardConsent: v.optional(v.object({ granted: v.boolean(), version: v.string(), at: v.number() })),
+    quickConfirmAt: v.optional(v.number()),
     // Recipients at checkout. A later edit can remove a destination but never add one.
     checkoutPixels: v.optional(v.array(v.string())),
     checkoutCapiPixels: v.optional(v.array(v.string())),

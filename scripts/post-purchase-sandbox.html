@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prueba de postcompra · Ateneo</title>
+<style>
+  body { max-width: 420px; margin: 24px auto; padding: 12px; font: 16px/1.5 system-ui; color: #182535 }
+  button { font: inherit; min-height: 44px; cursor: pointer }
+  .pay { width: 100%; background: #087648; color: white; border: 0; font-size: 19px; font-weight: 800;
+    border-radius: 12px; min-height: 56px; margin-top: 16px }
+  button:disabled { opacity: .6; cursor: wait }
+  p { font-size: 14px; color: #485769; text-align: center }
+  #without { font-size: inherit; background: none; color: inherit; text-decoration: underline; border: 0 }
+  output { display: block; margin: 16px 0 }
+</style>
+<h2>Stripe en modo de prueba</h2>
+<p>Usa únicamente tarjetas ficticias de Stripe. Este ensayo no genera pedidos de Ateneo.</p>
+<button id="start">Iniciar prueba de 19 USD</button>
+<div id="payment"></div>
+<div id="choices" hidden>
+  <button id="save" class="pay">ACCEDE AHORA 🔒</button>
+  <p>Al pagar, autorizas a Stripe a guardar tu tarjeta para ofertas en un clic durante 30 min.
+    <button id="without">Pagar sin guardar mi tarjeta.</button></p>
+</div>
+<output id="message" aria-live="polite"></output>
+<button id="extra" class="pay" hidden>Pagar 7 USD con la tarjeta de prueba</button>
+<a href="/">Nueva prueba</a>
+<script src="https://js.stripe.com/endive/stripe.js"></script>
+<script type="module">
+  const el = id => document.getElementById(id);
+  const show = text => { el('message').textContent = text; };
+  let visit = '', stripe, actions, form;
+  async function request(route) {
+    const result = await fetch(route, { method: 'POST', headers: { 'X-Visit': visit } });
+    if (!result.ok) throw new Error();
+    return result.json();
+  }
+  async function checkout(clientSecret, mount) {
+    const sdk = stripe.initCheckoutElementsSdk({
+      clientSecret, adaptivePricing: { allowed: false },
+      elementsOptions: { savedPaymentMethod: { enableSave: 'never', enableRedisplay: 'never' } },
+    });
+    if (mount) {
+      form = sdk.createPaymentElement({ wallets: { applePay: 'never', googlePay: 'never' } });
+      form.mount('#payment');
+    }
+    const loaded = await sdk.loadActions();
+    if (loaded.type !== 'success') throw new Error();
+    return loaded.actions;
+  }
+  function action(id, perform) {
+    el(id).onclick = async () => {
+      const buttons = document.querySelectorAll('button');
+      buttons.forEach(button => { button.disabled = true; });
+      show('Consultando Stripe…');
+      try {
+        await perform();
+        buttons.forEach(button => { button.disabled = false; });
+      } catch {
+        show('Resultado sin confirmar. Revisa el entorno de prueba de Stripe.');
+      }
+    };
+  }
+  action('start', async () => {
+    const initial = await request('/start');
+    visit = initial.visit;
+    stripe = Stripe(initial.publishable, { locale: 'es' });
+    actions = await checkout(initial.clientSecret, true);
+    el('start').hidden = true;
+    el('choices').hidden = false;
+    show('Compra ficticia de 19 USD');
+  });
+  async function pay(savePaymentMethod) {
+    const result = await actions.confirm({ email: 'ateneo-probe@example.com', savePaymentMethod, redirect: 'if_required' });
+    if (result.type !== 'success') return show('Stripe no aprobó el pago inicial.');
+    const { saved, count } = await request('/receipt');
+    el('choices').hidden = true;
+    form.destroy();
+    show('Pago de prueba aprobado. Tarjetas vinculadas al cliente de Stripe: ' + count + '.');
+    el('extra').hidden = !saved || !savePaymentMethod;
+  }
+  action('save', () => pay(true));
+  action('without', () => pay(false));
+  action('extra', async () => {
+    el('extra').hidden = true;
+    const { clientSecret, paymentMethod } = await request('/offer');
+    const extra = await checkout(clientSecret, false);
+    const result = await extra.confirm({ paymentMethod, redirect: 'if_required' });
+    if (result.type !== 'success') return show('Stripe no aprobó el pago adicional.');
+    const { paid, same } = await request('/result');
+    show(paid && same ? 'Adicional de 7 USD pagado con la misma tarjeta.' : 'Verificación del adicional pendiente.');
+  });
+</script>
+</html>

@@ -9,6 +9,9 @@ const PREVIEW_ONLY = [
   'Reiniciar prueba', 'Respuestas y perfil de prueba', 'Vista previa · no guarda contactos',
   'Activá el descuento del producto principal', 'Activá un video en Post-compra',
 ];
+// Stripe's own lockup under the card consent (CardConsent.jsx). A brand mark, not a sentence:
+// by the owner's decision it reads the same in every language.
+const BRAND_MARKS = ['Powered by', 'Stripe'];
 const ATTRIBUTES = 'aria-label|placeholder|alt|title|label|hint';
 const WORD = /\p{L}{3,}/u;
 // What sits between a `>` and a `<` of an expression (a > b ? <X /> : <Y />) is code, not text.
@@ -38,5 +41,5 @@ it('finds the texts written in the JSX, and only those', () => {
 
 it.each(files)('%s shows the buyer no text written in the JSX', file => {
   const source = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
-  expect(literals(source).filter(text => !PREVIEW_ONLY.some(allowed => text.includes(allowed)))).toEqual([]);
+  expect(literals(source).filter(text => !BRAND_MARKS.includes(text) && !PREVIEW_ONLY.some(allowed => text.includes(allowed)))).toEqual([]);
 });
