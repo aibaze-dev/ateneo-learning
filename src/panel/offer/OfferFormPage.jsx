@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery } from 'convex/react';
-import { ArrowLeft, Check, LoaderCircle, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Check, ExternalLink, LoaderCircle, Plus, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { errorText } from '@/lib/format.js';
-import { OFFER_SECTIONS, newProductPath, offerPath, offerSectionPath, offersPath, productPath, productsPath } from '@/lib/panel-routes.js';
+import { OFFER_SECTIONS, newProductPath, offerCheckoutPath, offerPath, offerSectionPath, offersPath, productPath, productsPath } from '@/lib/panel-routes.js';
 import { findLanguage } from '../../../shared/languages.js';
 import { MAX_PIXELS } from '../../../shared/pixels.js';
 import { Button } from '@/components/ui/button';
@@ -182,6 +182,12 @@ export default function OfferFormPage({ section = 'settings' }) {
           Ofrecer un producto después de la compra
         </label>
         <p className="text-sm leading-6 text-muted-foreground">El nombre y la descripción se toman del producto. Los beneficios y el video se configuran en Post-compra del checkout. El descuento que se ofrece si el comprador responde «No, gracias» {form.postDownPercent ? `(hoy ${form.postDownPercent}%) ` : ''}se configura en <Link to={offerSectionPath(offerId, OFFER_SECTIONS.downsell)} className="underline">Downsell</Link>.</p>
+        <Button asChild variant="outline" className="h-auto min-h-11 w-full whitespace-normal text-center sm:w-auto">
+          <Link to={offerCheckoutPath(offerId, undefined, '#postPurchaseBenefits')} target="_blank" rel="noreferrer">
+            Configurar detalles post compra <ExternalLink aria-hidden="true" />
+            <span className="sr-only"> (se abre en otra pestaña)</span>
+          </Link>
+        </Button>
       </CardContent>
     </Card>}
 
