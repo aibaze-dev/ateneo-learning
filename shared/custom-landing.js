@@ -204,12 +204,19 @@ event.preventDefault();window.open(link.href,'_blank','noopener');
 export const CUSTOM_CHECKOUT_MESSAGE = 'ateneo:checkout';
 // Scripts run, but without Ateneo's origin. Links opened in a new tab are ordinary pages.
 export const CUSTOM_SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape-sandbox';
+// How a frame of the landing is laid out, and how the store's page holds it: over the whole
+// screen. The app and the script that shows the landing ahead of it use the same ones.
+export const CUSTOM_FRAME_STYLE = { display: 'block', width: '100%', border: 0 };
+export const CUSTOM_PAGE_STYLE = { holder: { position: 'fixed', inset: 0 }, frame: { height: '100dvh' } };
+// How many errors of its scripts a landing's page reports per visit: the frame sends that many,
+// and the page that holds it reads that many.
+export const LANDING_ERROR_LIMIT = 5;
 
 // Only generated for the published storefront. Run before any seller script,
 // separately from link handling. Only bounded error text crosses the sandbox, never a rejected object.
 export const LANDING_ERROR_MESSAGE = 'ateneo:landing-error';
 const ERROR_LISTENER = `<script>(function(){
-var remaining=5,lastBridge=-Infinity,observer;
+var remaining=${LANDING_ERROR_LIMIT},lastBridge=-Infinity,observer;
 try{observer=(${observeScripts})(document,${JSON.stringify(scriptHosts)},function(){return true;});}catch(e){}
 function notify(kind,line,column,error,fallback,filename){
   if(remaining<=0)return;

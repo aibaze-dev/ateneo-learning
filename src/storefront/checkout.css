@@ -58,9 +58,8 @@
 .checkout-contact-card p { font-size: 13px; }
 .checkout-payment-card { min-height: 136px; }
 .checkout-payment-card .grid { align-items: end; }
-.checkout-page :is(.checkout-pay, .checkout-bundle) { height: auto; white-space: normal; padding-block: 14px; background: var(--purchase-button); color: var(--purchase-on-button); border-radius: 12px; line-height: 1.3; font-weight: 800; }
-.checkout-page :is(.checkout-pay, .checkout-bundle):hover:not(:disabled) { filter: brightness(.94); }
-.checkout-page .checkout-pay { min-height: 56px; font-size: 19px; }
+.checkout-page .checkout-pay { height: auto; min-height: 56px; white-space: normal; padding-block: 14px; background: var(--purchase-button); color: var(--purchase-on-button); border-radius: 12px; font-size: 19px; line-height: 1.3; font-weight: 800; }
+.checkout-page .checkout-pay:hover:not(:disabled) { filter: brightness(.94); }
 .checkout-page .checkout-pay svg { width: 20px; height: 20px; }
 
 .checkout-extras { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
@@ -76,7 +75,11 @@
 .checkout-extras .checkout-extra-selected { background: var(--purchase-paper); border-color: var(--purchase-action); }
 .checkout-extra-button[aria-pressed='true'] { border: 1px solid var(--purchase-action); background: var(--card); color: var(--purchase-action); }
 .checkout-extra-button[aria-pressed='true']:hover:not(:disabled) { background: var(--purchase-cream); }
-.checkout-bundle { min-height: 50px; font-size: 17px; box-shadow: 0 3px 8px color-mix(in srgb, var(--purchase-action) 22%, transparent); }
+/* «Add them all» is a row to tick, with the look of the extras above it. Only the pay button is filled. */
+.checkout-page .checkout-bundle { justify-content: flex-start; gap: 12px; height: auto; min-height: 50px; white-space: normal; padding: 12px; border: 1px solid var(--input); border-radius: 10px; background: var(--card); color: var(--foreground); font-size: 16px; line-height: 1.3; font-weight: 800; text-align: start; }
+.checkout-bundle-box { flex-shrink: 0; width: 22px; height: 22px; border: 2px solid color-mix(in srgb, var(--foreground) 40%, var(--card)); border-radius: 6px; background: var(--card); }
+.checkout-page .checkout-bundle:hover:not(:disabled) { border-color: var(--purchase-action); background: var(--purchase-paper); }
+.checkout-bundle:hover:not(:disabled) .checkout-bundle-box { border-color: var(--purchase-action); }
 
 .checkout-activity-bar { display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--foreground); color: var(--card); border-radius: 9px; padding: 9px 12px; margin-top: 12px; text-align: center; font-size: 13px; font-weight: 700; }
 .checkout-live-dot { flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; background: #4ade80; }

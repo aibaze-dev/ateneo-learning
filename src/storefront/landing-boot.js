@@ -1,4 +1,5 @@
-import { CUSTOM_CHECKOUT_MESSAGE, CUSTOM_SANDBOX, LANDING_ERROR_MESSAGE, customFrameDocument } from '../../shared/custom-landing.js';
+import { CUSTOM_CHECKOUT_MESSAGE, CUSTOM_FRAME_STYLE, CUSTOM_PAGE_STYLE, CUSTOM_SANDBOX, LANDING_ERROR_LIMIT, LANDING_ERROR_MESSAGE, customFrameDocument } from '../../shared/custom-landing.js';
+import { earlyRequests } from './early-landing.js';
 import { CHECKOUT_PATH } from './store-paths.js';
 import { COUNTRY_WAIT_MS, visitorCountry } from './visitor-country.js';
 import { landingMoney } from './visitor-money.js';
@@ -17,8 +18,10 @@ import { landingMoney } from './visitor-money.js';
 
 // How long a buy click waits for the app before the checkout opens as a page of its own.
 export const CHECKOUT_FALLBACK_MS = 5000;
-// The app reports up to five errors of a landing's page: the same ones are kept for it.
-const KEPT_ERRORS = 5;
+// Whether the landing's page reports the errors of its scripts: the same for both frames.
+export const FRAME_MONITORED = Boolean(import.meta.env.VITE_SENTRY_DSN);
+// A style object as the text of a style attribute (these properties are single words).
+const css = style => Object.entries(style).map(([name, value]) => `${name}:${value}`).join(';');
 
 // What of a landing's view its frame is built from, and the title it carries.
 export const frameInput = view => ({ html: view.html, language: view.store.language, price: view.price, compareAtPrice: view.compareAtPrice, currency: view.store.currency });
@@ -50,15 +53,15 @@ export function createLandingBoot({ win, askCountry, monitor = false, waitMs = C
     win.location.assign(`${pathname.replace(/\/+$/, '')}/${CHECKOUT_PATH}${search}`);
   }
 
-  // The same elements and styles CustomLanding.jsx renders, outside the app's root.
+  // The same elements CustomLanding.jsx renders, outside the app's root.
   function show(view, prices) {
     const { document } = win;
     const holder = document.createElement('div');
-    holder.setAttribute('style', 'position:fixed;inset:0');
+    holder.setAttribute('style', css(CUSTOM_PAGE_STYLE.holder));
     const frame = document.createElement('iframe');
     frame.title = frameTitle(view);
     frame.setAttribute('sandbox', CUSTOM_SANDBOX);
-    frame.setAttribute('style', 'display:block;width:100%;border:0;height:100dvh');
+    frame.setAttribute('style', css({ ...CUSTOM_FRAME_STYLE, ...CUSTOM_PAGE_STYLE.frame }));
     frame.srcdoc = customFrameDocument({ ...frameInput(view), money: prices.money, monitor });
     holder.appendChild(frame);
     let kept = { checkout: false, errors: [] };
@@ -70,7 +73,7 @@ export function createLandingBoot({ win, askCountry, monitor = false, waitMs = C
         if (kept.checkout) return;
         kept.checkout = true;
         fallback = win.setTimeout(openCheckout, fallbackMs);
-      } else if (type === LANDING_ERROR_MESSAGE && kept.errors.length < KEPT_ERRORS) kept.errors.push(event.data);
+      } else if (type === LANDING_ERROR_MESSAGE && kept.errors.length < LANDING_ERROR_LIMIT) kept.errors.push(event.data);
     };
     // postMessage is asynchronous: listening before the frame enters the page misses nothing.
     win.addEventListener('message', listen);
@@ -127,7 +130,7 @@ export function createLandingBoot({ win, askCountry, monitor = false, waitMs = C
     // At a store's address, where index.html left its requests. Anywhere else it does nothing.
     start() {
       if (status !== 'none') return;
-      const early = win.__earlyLanding;
+      const early = earlyRequests(win);
       if (!early?.promise || !early.rates?.promise) return;
       status = 'waiting';
       // The error stays visible to the buyer monitoring as an unhandled rejection.
@@ -153,7 +156,7 @@ export function createLandingBoot({ win, askCountry, monitor = false, waitMs = C
 let boot = null;
 export function startLandingBoot() {
   if (typeof window === 'undefined') return;
-  boot ??= createLandingBoot({ win: window, askCountry: visitorCountry, monitor: Boolean(import.meta.env.VITE_SENTRY_DSN) });
+  boot ??= createLandingBoot({ win: window, askCountry: visitorCountry, monitor: FRAME_MONITORED });
   boot.start();
 }
 export const claimBootFrame = view => boot?.claim(view) ?? null;

@@ -3,8 +3,9 @@ import { scriptActivity } from '../../shared/script-activity.js';
 import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { trackPageView, trackViewContent } from '@/lib/pixel.js';
-import { CUSTOM_CHECKOUT_MESSAGE, LANDING_ERROR_MESSAGE, CUSTOM_SANDBOX, customFrameDocument } from '../../shared/custom-landing.js';
-import { claimBootFrame, frameInput, frameTitle } from './landing-boot.js';
+import { CUSTOM_CHECKOUT_MESSAGE, CUSTOM_FRAME_STYLE, CUSTOM_PAGE_STYLE, CUSTOM_SANDBOX, LANDING_ERROR_LIMIT, LANDING_ERROR_MESSAGE, customFrameDocument } from '../../shared/custom-landing.js';
+import { FRAME_MONITORED, claimBootFrame, frameInput, frameTitle } from './landing-boot.js';
+import { decideMoney } from './visitor-money.js';
 import { useStorePresence } from './useStorePresence.js';
 import { useViewTracking } from './useViewTracking.js';
 import { CHECKOUT_PATH } from './store-paths.js';
@@ -21,10 +22,10 @@ export function landingError(data, version) {
 }
 
 // What a landing's frame tells the page that holds it: a buy click opens the checkout, and an
-// error of its scripts is reported (five at most). `frame` is a ref to the iframe; `said`, when
+// error of its scripts is reported (LANDING_ERROR_LIMIT at most). `frame` is a ref to the iframe; `said`, when
 // the frame was on screen before this page, gives what it told in the meantime.
 function useFrameMessages(frame, { monitor, version, onCheckout, said }) {
-  const budget = useRef(5);
+  const budget = useRef(LANDING_ERROR_LIMIT);
   const earlier = useRef([]);
   const hear = data => {
     if (data?.type === CUSTOM_CHECKOUT_MESSAGE) return onCheckout?.();
@@ -56,7 +57,7 @@ export function CustomFrame({ monitor = false, version, html, language, price, c
   const frame = useRef(null);
   const page = useMemo(() => customFrameDocument({ html, language, price, compareAtPrice, currency, money, monitor }), [html, language, price, compareAtPrice, currency, money, monitor]);
   useFrameMessages(frame, { monitor, version, onCheckout });
-  return <iframe ref={frame} title={title} srcDoc={page} sandbox={CUSTOM_SANDBOX} className={className} style={{ display: 'block', width: '100%', border: 0, ...style }} />;
+  return <iframe ref={frame} title={title} srcDoc={page} sandbox={CUSTOM_SANDBOX} className={className} style={{ ...CUSTOM_FRAME_STYLE, ...style }} />;
 }
 
 // The frame landing-boot.js put on screen before the app loaded, now held by this page: nothing
@@ -80,7 +81,7 @@ function useFramePrices(view, already = null) {
     const timer = setTimeout(() => setLate(true), COUNTRY_WAIT_MS);
     return () => clearTimeout(timer);
   }, []);
-  if (!decided.current && (settled || late)) decided.current = { money: settled ? money : undefined };
+  decided.current ??= decideMoney({ settled, money, late });
   return decided.current;
 }
 
@@ -100,10 +101,10 @@ export default function CustomPage({ view, waiting = null }) {
     if (prices) trackViewContent(view.store.metaPixelIds, 'landing');
   }, [view.store.metaPixelIds, prices]);
   if (!prices) return waiting;
-  const page = { monitor: Boolean(import.meta.env.VITE_SENTRY_DSN), version: view.landingBriefId,
+  const page = { monitor: FRAME_MONITORED, version: view.landingBriefId,
     onCheckout: () => navigate(CHECKOUT_PATH, { state: { origin: 'custom', landingBriefId: view.landingBriefId } }) };
   if (boot) return <BootFrame boot={boot} {...page} />;
-  return <div style={{ position: 'fixed', inset: 0 }}>
-    <CustomFrame key={view.landingBriefId} {...page} {...frameInput(view)} money={prices.money} title={frameTitle(view)} style={{ height: '100dvh' }} />
+  return <div style={CUSTOM_PAGE_STYLE.holder}>
+    <CustomFrame key={view.landingBriefId} {...page} {...frameInput(view)} money={prices.money} title={frameTitle(view)} style={CUSTOM_PAGE_STYLE.frame} />
   </div>;
 }

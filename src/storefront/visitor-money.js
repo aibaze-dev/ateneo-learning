@@ -59,12 +59,14 @@ export function visitorLocal({ rates, country, fixed, active = true }) {
   return { settled, local: asked && settled ? localCurrency(fixed ?? countryCurrency(country), rates) : null };
 }
 
-// The prices a custom landing is written with. They are decided once, before its frame loads:
-// `{ money }` to write them with (undefined: the store's own, as the frame writes them without
-// one), or null while the currency cannot be told yet. `late`: the page waited long enough for
-// the country and shows the store's prices.
+// The prices a custom landing is written with are decided once, before its frame loads: new
+// prices would load it again. `{ money }` to write them with, or null while the page has to keep
+// waiting for the visitor's currency. `late`: it waited long enough, and without a currency it
+// shows the store's own prices (`money` undefined, as the frame writes them without one).
+export const decideMoney = ({ settled, money, late = false }) => (settled ? { money } : late ? { money: undefined } : null);
+
+// That decision from the answers themselves, for what runs before the app (landing-boot.js).
 export function landingMoney({ rates, country, late = false }) {
   const { settled, local } = visitorLocal({ rates, country });
-  if (!settled && !late) return null;
-  return { money: settled ? visitorPrices(local).money : undefined };
+  return decideMoney({ settled, late, money: settled ? visitorPrices(local).money : undefined });
 }
