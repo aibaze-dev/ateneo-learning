@@ -616,6 +616,9 @@ it('shows normal card validation to the buyer without reporting it to Sentry', a
     { message: 'Votre numéro de carte est incomplet.' },
     { message: 'Your card’s expiration date is incomplete.' },
     { message: 'El código de seguridad de tu tarjeta está incompleto.' },
+    { message: 'Tu código de seguridad está incompleto.' },
+    { message: 'La date d’expiration saisie n’est pas complète.' },
+    { message: 'Numer karty jest niepełny.' },
     { message: 'O número do seu cartão está incompleto.' },
     { code: 'incomplete_cvc', message: 'CVC' },
     { code: 'invalid_expiry_month', message: 'Expiry' },
@@ -628,9 +631,35 @@ it('shows normal card validation to the buyer without reporting it to Sentry', a
   expect(capture).not.toHaveBeenCalled();
 });
 
-it('keeps technical errors and ambiguous responses even when they mention card validation', async () => {
+it('filters a plain decline and separates authentication from unexplained failures without changing retries', async () => {
   await open();
-  const message = 'Your card number is incomplete.';
+  await act(async () => changePayment({ complete: true, value: { type: 'card' } }));
+  const messages = [
+    'Tu tarjeta ha sido rechazada.',
+    'No podemos autenticar tu método de pago. Elige otro método y vuelve a intentarlo.',
+    'No se ha completado el pago. Vuelve a intentarlo.',
+  ];
+  for (const message of messages) {
+    checkout.confirm.mockResolvedValueOnce({ type: 'error', error: { code: null, message } });
+    await click(pay);
+    expect(find('form [role="alert"]').textContent).toBe(message);
+    expect(find(pay).disabled).toBe(false);
+    expect(recordPaymentActivity.mock.calls.at(-1)[0].kind).toBe('unconfirmed');
+  }
+  await click(pay);
+  expect(checkout.confirm).toHaveBeenCalledTimes(4);
+  expect(find('form [role="alert"]')).toBeNull();
+  await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(2));
+  const [auth, unknown] = capture.mock.calls.map(([event]) => event);
+  expect(auth.tags).toMatchObject({ signal: 'stripe-authentication', priority: 'diagnostic', payment_method: 'card' });
+  expect(auth.exception.values[0].value).toBe(messages[1]);
+  expect(unknown.exception.values[0].value).toBe(messages[2]);
+  expect(unknown.tags).not.toHaveProperty('signal');
+  expect(auth.fingerprint).not.toEqual(unknown.fingerprint);
+});
+
+it.each(['Your card number is incomplete.', 'Tu tarjeta ha sido rechazada.'])('keeps technical errors and ambiguous responses mentioning %s', async message => {
+  await open();
   for (const error of [
     { type: 'api_error', message },
     { code: 'paymentFailed', paymentFailed: { declineCode: null }, message },
@@ -1044,12 +1073,15 @@ it('names a wallet left without paying and offers the buyer another way to pay',
   const alert = () => find('form [role="alert"]').textContent;
   for (const type of ['google_pay', 'apple_pay']) {
     recordPaymentActivity.mockClear();
-    changePayment({ complete: true, value: { type } });
+    await act(async () => changePayment({ complete: true, value: { type } }));
     checkout.confirm.mockResolvedValueOnce({ type: 'error', error: answer });
     await click(pay);
     expect(kinds()).toEqual(['confirm', 'wallet_unfinished']);
     expect(alert()).toBe(copy.confirmError + copy.retryPayment);
   }
+  checkout.confirm.mockResolvedValueOnce({ type: 'error', error: { message: 'Podaj dane karty.' } });
+  await click(pay);
+  expect(capture).not.toHaveBeenCalled();
   // A payment the wallet did send and Stripe failed stays unclassified, with Stripe's own words.
   recordPaymentActivity.mockClear();
   checkout.confirm.mockResolvedValueOnce({ type: 'error', error: { code: 'paymentFailed', message: 'Stripe', paymentFailed: { declineCode: null } } });
@@ -1058,11 +1090,13 @@ it('names a wallet left without paying and offers the buyer another way to pay',
   expect(alert()).toBe('Stripe');
   // The same answer on the card tab is about the card.
   recordPaymentActivity.mockClear();
-  changePayment({ complete: true, value: { type: 'card' } });
+  await act(async () => changePayment({ complete: true, value: { type: 'card' } }));
   checkout.confirm.mockResolvedValueOnce({ type: 'error', error: answer });
   await click(pay);
   expect(kinds()).toEqual(['confirm', 'unconfirmed']);
   expect(alert()).toBe(answer.message);
+  await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(2));
+  expect(capture.mock.calls.map(([event]) => event.exception.values[0].value)).toEqual(['Stripe', answer.message]);
 });
 
 it('changes the promise for a delayed payment, retaining the updated total and email', async () => {

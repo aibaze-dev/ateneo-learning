@@ -578,8 +578,9 @@ export function SessionPayment({ initialRetry, cardVisit, hideSaveOption, onCard
 }
 
 // The preview mounts no Stripe provider, creates no orders and sends no analytics.
-export function CheckoutPaymentPreview({ copy, totalLabel, extras, state = 'ready', askContact = true, onPay, session = false }) {
+export function CheckoutPaymentPreview({ copy, totalLabel, extras, state = 'ready', askContact = true, onPay, session = false, showConsent = false }) {
   const [buyer, setBuyer] = useState({ email: '', name: '' });
+  const [remember, setRemember] = useState(true);
   const paymentLabels = PAYMENT_PREVIEW_LABELS[copy.paymentLocale] ?? PAYMENT_PREVIEW_LABELS.en;
   const messages = { loading: copy.loading, loadingSecure: copy.loadingSecure, unavailable: copy.unavailable, error: copy.confirmError, loadError: copy.loadError, methodError: copy.methodError, sessionError: copy.sessionError, changedError: copy.changedError };
   const showCard = !['loadingSecure', 'unavailable', 'sessionError', 'loadError'].includes(state);
@@ -608,5 +609,6 @@ export function CheckoutPaymentPreview({ copy, totalLabel, extras, state = 'read
     <Button className="checkout-pay h-auto min-h-16 w-full whitespace-normal text-lg" type="button" disabled={!onPay || state !== 'ready'} onClick={() => onPay()}>
       <PayLabel main={!session} copy={copy} totalLabel={totalLabel} processing={state === 'processing'} />
     </Button>
+    {showConsent && showCard && state !== 'loading' && <CardConsent copy={copy} disabled={state === 'processing'} remember={remember} onToggle={() => setRemember(value => !value)} />}
   </div>;
 }

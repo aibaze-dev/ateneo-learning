@@ -2,7 +2,7 @@ import { compareAtPrice } from '../../../shared/local-prices.js';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Tabs } from 'radix-ui';
-import { Check, ChevronDown, Copy, Eye, LoaderCircle, Map as MapIcon, Monitor, Plus, RotateCcw, Smartphone, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, Copy, Eye, LoaderCircle, Monitor, Plus, Smartphone, Trash2 } from 'lucide-react';
 import { OFFER_SECTIONS, STORE_SECTIONS, offerSectionPath, productsPath, storeSectionPath } from '@/lib/panel-routes.js';
 import { errorText } from '@/lib/format.js';
 import { Button } from '@/components/ui/button';
@@ -15,12 +15,13 @@ import { isDownloadable } from '../../../shared/download.js';
 import { storeProductCopy, storeProductCover, storeProductDeliverables } from '../../../shared/product-copy.js';
 import { localizeContent } from '../../../shared/localize.js';
 import { POST_PURCHASE_PREVIEW_STAGES, discountedPrice, finalPostPurchasePercent, mainDiscountPrices } from '../../../shared/post-purchase.js';
-import { POST_EMAIL_DESCRIPTION, POST_FINAL_DELAY, RESULT_STATES, POST_OPTION_FIELDS, POPUP_OPTION_FIELDS, postOptions, popupOptions, PURCHASE_PREVIEW_STATES, POPUP_PREVIEW_TARGETS } from '../../../shared/purchase-copy.js';
+import { POST_EMAIL_DESCRIPTION, POST_FINAL_DELAY, RESULT_STATES, POST_OPTION_FIELDS, POPUP_OPTION_FIELDS, postOptions, popupOptions, PURCHASE_PREVIEW_STATES, POPUP_PREVIEW_TARGETS, OFFER_PREVIEW_STATES } from '../../../shared/purchase-copy.js';
 import { CHECKOUT_FLAGS, checkoutConfig } from '../../../shared/checkout-copy.js';
 import { checkoutColorPrompt, checkoutPending, cleanCheckoutColor, normalizeCheckout, shownCheckout } from '../../../shared/checkout-content.js';
 import { CHECKOUT_IDENTITY_MAX } from '../../../shared/limits.js';
 import { CHECKOUT_SECTIONS as SECTIONS, CHECKOUT_TABS as TABS, checkoutSectionTab } from '../../../shared/checkout-sections.js';
 import { OptionFields } from './OptionFields.jsx';
+import { popupJourney } from '../../../shared/popup-journey.js';
 import PopupJourney from './PopupJourney.jsx';
 import CheckoutContentFields from './CheckoutContentFields.jsx';
 import CheckoutFrame from './CheckoutFrame.jsx';
@@ -31,6 +32,20 @@ import { usePromptCopy } from '../media/usePromptCopy.js';
 import { BASE_CURRENCY } from '../../../shared/currencies.js';
 
 const postTargets = Object.fromEntries(Object.entries(POST_PURCHASE_PREVIEW_STAGES).map(([target, stage]) => [stage, target]));
+const beforePayment = { checkout: 'Checkout', ...POPUP_PREVIEW_TARGETS };
+const afterPayment = {
+  post: 'Oferta inicial', 'post-wheel': 'Ruleta', 'post-downsell': 'Precio ganado', 'post-final': 'Último descuento',
+  'post-thanks': 'Confirmación sin oferta', email: 'Email de entrega',
+};
+const checkoutStates = {
+  ready: 'Formulario listo', loadingSecure: 'Carga inicial', loading: 'Cargando medios', processing: 'Procesando pago',
+  unavailable: 'Pagos deshabilitados', error: 'Error de confirmación', loadError: 'Error de carga', methodError: 'Error del medio',
+  sessionError: 'Error al iniciar', changedError: 'Precio actualizado', emailError: 'Falta email',
+};
+const tabTargets = { popups: 'popup-exit-checkout', checkout: 'checkout', post: 'post' };
+const sectionTarget = id => ({
+  popupBack: 'popup-back-checkout', popupPost: 'post', postPurchaseDownsell: 'post-downsell', postPurchaseFinal: 'post-final',
+})[id] ?? tabTargets[checkoutSectionTab(id)];
 const newBenefit = () => ({ title: '', description: '', icon: 'check' });
 
 // One collapsible part of the form. A link to the editor may open it by its id.
@@ -56,10 +71,8 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [mode, setMode] = useState('mobile');
-  const tabFor = id => checkoutSectionTab(id);
-  const targetFor = tab => ({ popups: 'popup-exit-checkout', checkout: 'checkout', post: 'post' })[tab];
-  const [activeTab, setActiveTab] = useState(() => tabFor(hash.slice(1)));
-  const [previewTarget, setPreviewTarget] = useState(() => targetFor(tabFor(hash.slice(1))));
+  const [activeTab, setActiveTab] = useState(() => checkoutSectionTab(hash.slice(1)));
+  const [previewTarget, setPreviewTarget] = useState(() => sectionTarget(hash.slice(1)));
   const [previewRevision, setPreviewRevision] = useState(0);
   const [purchase, setPurchase] = useState(null);
   const [postState, setPostState] = useState('offer');
@@ -67,8 +80,8 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
   const [selections, setSelections] = useState({});
   const [checkoutState, setCheckoutState] = useState('ready');
   const [showPreview, setShowPreview] = useState(false);
-  // Post-purchase preview: the page with the modal it opens with, or the page alone.
-  const [postAsModal, setPostAsModal] = useState(true);
+  const [postAsModal, setPostAsModal] = useState(previewTarget === 'post');
+  const [withCard, setWithCard] = useState(true);
   // The color being edited: the preview outlines what it paints, and a little after the seller
   // leaves the field it stops.
   const [colorFocus, setColorFocus] = useState(null);
@@ -150,19 +163,20 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
       }),
     },
   } : null;
-  // Explicit jumps start a fresh preview. Navigation within a run keeps the extras,
-  // the price paid and the spin, without touching the checkout draft.
-  function jump(target, expand = false) {
+  const journey = Object.fromEntries((preview ? popupJourney(preview) : []).map(entry => [entry.target, entry]));
+  const screen = previewTarget in OFFER_PREVIEW_STATES ? 'popup-back-page' : previewTarget;
+  const showCardOptions = postState === 'offer' && ['post', 'post-wheel', 'post-downsell'].includes(screen) && journey[screen]?.enabled;
+  const canShowPopup = screen === 'post' || journey['post-wheel']?.reopens;
+  const screenOptions = group => Object.entries(group).map(([target, label]) =>
+    <option key={target} value={target}>{label}{journey[target]?.enabled === false ? ' · desactivado' : ''}</option>);
+
+  function jump(target) {
     setPreviewTarget(target);
     setPreviewRevision(value => value + 1);
     setPostState(target === 'post-thanks' ? 'paid' : 'offer');
-    setPostAsModal(true);
+    setPostAsModal(target === 'post');
     setCheckoutState('ready');
     setPurchase(null);
-    if (expand) {
-      setShowPreview(true);
-      requestAnimationFrame(() => document.querySelector('.editor-preview-viewport')?.scrollIntoView({ block: 'center' }));
-    }
   }
   function focusColor(role) {
     clearTimeout(colorTimer.current);
@@ -172,17 +186,8 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
     clearTimeout(colorTimer.current);
     colorTimer.current = setTimeout(() => setColorFocus(null), 2500);
   }
-  // The page that shows a color, opened in the preview without leaving this tab of the editor.
-  function showColorPage(target) {
-    setPreviewTarget(target);
-    setPreviewRevision(value => value + 1);
-    setPostState('offer');
-    setPostAsModal(true);
-    setCheckoutState('ready');
-    setPurchase(null);
-  }
   function previewPayment(price) {
-    jump('post', showPreview);
+    jump('post');
     setPurchase({ storeId, price });
     setPostState('celebration');
     setActiveTab('post');
@@ -197,25 +202,15 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
     if (key === 'celebration') return previewTarget === 'post';
     return previewTarget !== 'post-wheel' || key === 'offer' || RESULT_STATES.includes(key);
   });
-  function restart() {
-    setSelections(current => ({ ...current, [storeId]: [] }));
-    if (purchase?.storeId === storeId) {
-      jump('checkout', showPreview);
-      setActiveTab('checkout');
-    } else jump(previewTarget, showPreview);
-  }
   function selectTab(tab) {
     setActiveTab(tab);
     setShowPreview(false);
-    jump(targetFor(tab));
+    jump(tabTargets[tab]);
   }
   function openSection(id) {
-    selectTab(tabFor(id));
-    if (id === 'popupCheckout') setPreviewTarget('popup-exit-checkout');
-    if (id === 'popupBack') setPreviewTarget('popup-back-checkout');
-    if (id === 'popupPost') setPreviewTarget('post');
-    if (id === 'postPurchaseDownsell') setPreviewTarget('post-downsell');
-    if (id === 'postPurchaseFinal') setPreviewTarget('post-final');
+    setActiveTab(checkoutSectionTab(id));
+    setShowPreview(false);
+    jump(sectionTarget(id));
     requestAnimationFrame(() => {
       const element = document.getElementById(id);
       if (!element) return;
@@ -247,7 +242,6 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
       <Section id="postPurchase" description="La oferta que se muestra después del pago">
         <p className="text-sm leading-6 text-muted-foreground">{store.postPurchase.enabled && postProduct ? `Producto: ${postProduct.name}. El precio se toma de los precios de este mercado.` : 'La oferta post-compra está desactivada o no tiene un producto. Revisá la activación y el precio del mercado.'}</p>
         <Link to={offerSectionPath(offer._id, OFFER_SECTIONS.postPurchase)} target="_blank" rel="noreferrer" className="text-sm underline">Configurar producto y activación</Link>
-        <Button type="button" variant="outline" onClick={() => jump('post', true)}><Eye aria-hidden="true" />Ver post-compra</Button>
       </Section>
       <Section id="postPurchaseBenefits" description="Qué incluye el producto adicional">
         {toggle('postPurchaseBenefits', 'Mostrar esta sección')}
@@ -275,20 +269,15 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
       </Section>
       <Section id="postPurchaseDownsell" description="Si dicen que no, una ruleta les da el mismo producto más barato">
         <p className="text-xs leading-6 text-muted-foreground">Aparece en la página al cerrar el modal, y queda ahí detenida en el descuento ganado. Solo se muestra si configurás un descuento para la post-compra en Downsell. Siempre cae en ese descuento, que es el número más alto de la rueda; los demás se calculan a partir de él.</p>
-        <div className="flex flex-wrap gap-3">
-          <Button type="button" variant="outline" disabled={!preview?.postPurchaseOffer?.downsellPrice} onClick={() => jump('post-wheel', true)}><Eye aria-hidden="true" />Ver la ruleta</Button>
-          <Button type="button" variant="outline" disabled={!preview?.postPurchaseOffer?.downsellPrice} onClick={() => jump('post-downsell', true)}><Eye aria-hidden="true" />Ver oferta con descuento</Button>
-        </div>
       </Section>
       <Section id="postPurchaseFinal" description={`El precio más bajo, a las ${POST_FINAL_DELAY}`}>
         <p className="text-xs leading-6 text-muted-foreground">{POST_EMAIL_DESCRIPTION} Con los emails y el último descuento activos, el precio baja a las {POST_FINAL_DELAY} aunque falle el envío. El descuento es 10 puntos más que el de la oferta con descuento (10% si no hay) y se calcula automáticamente.</p>
-        <Button type="button" variant="outline" disabled={!preview?.postPurchaseOffer} onClick={() => jump('post-final', true)}><Eye aria-hidden="true" />Ver último descuento</Button>
       </Section>
     </>,
     popups: <>
       <section className="dashboard-card space-y-5 p-5 sm:p-6">
         <h2 className="text-lg font-semibold">Después del pago</h2>
-        <p className="text-sm text-muted-foreground">La oferta post-compra activa es el contenido de /post-purchase, y además se abre en un modal al terminar la animación.</p>
+        <p className="text-sm text-muted-foreground">Al terminar o adelantar la animación, la oferta se abre en un pop-up y queda en la página. Con tarjeta guardada, el comprador puede pagar en un clic o elegir otro medio.</p>
         <OptionFields fields={Object.fromEntries(['postOnReturn', 'postOnExit', 'postDownsell', 'postEmails', 'postFinal'].map(key => [key, POPUP_OPTION_FIELDS[key]]))} value={popupOptions(content)} onChange={patch => change('popupOptions', patch)} disabled={Boolean(busy)} />
         <Link className="inline-block text-sm underline underline-offset-4" to={offerSectionPath(offer._id, OFFER_SECTIONS.downsell)}>Configurar descuento y video de la oferta principal</Link>
       </section>
@@ -339,7 +328,6 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
     <Tabs.List className="editor-settings-tabs" aria-label="Configuración del checkout">
       {TABS.map(tab => <Tabs.Trigger key={tab.id} value={tab.id} disabled={Boolean(busy)}>{tab.label}</Tabs.Trigger>)}
     </Tabs.List>
-    {activeTab === 'popups' && <PopupJourney view={preview} target={previewTarget} onChoose={target => jump(target, true)} />}
     {TABS.map(tab => <Tabs.Content key={tab.id} value={tab.id} forceMount hidden={activeTab !== tab.id} className="editor-settings-panel">
       <div className={`editor-grid ${showPreview ? 'preview-expanded' : ''}`}>
         <form onSubmit={submit} onInvalidCapture={event => { for (let section = event.target.closest('details'); section; section = section.parentElement?.closest('details')) section.open = true; }} className="editor-form" aria-busy={Boolean(busy)}>
@@ -349,29 +337,51 @@ export function CheckoutEditor({ offer, checkout, store, products, hash = '', up
         </form>
         {tab.id === activeTab && <aside className="editor-preview-panel">
           <div className="editor-preview-toolbar">
-            <div className="min-w-0 flex-1"><strong>Vista previa</strong><span>Pagos simulados en {BASE_CURRENCY}. No se crean pedidos ni se realizan cobros.</span></div>
+            <div className="min-w-0 flex-1"><strong>Vista previa en {BASE_CURRENCY}.</strong><span>No se crean pedidos ni se realizan cobros.</span></div>
             <div className="flex flex-wrap items-center gap-1">
-              {activeTab === 'popups' && <Button type="button" variant="outline" onClick={() => document.querySelector('.popup-journey')?.scrollIntoView({ block: 'start' })}><MapIcon aria-hidden="true" />Mapa de modales</Button>}
-              <Button type="button" variant="outline" onClick={restart}><RotateCcw aria-hidden="true" />Reiniciar recorrido</Button>
               <Button type="button" variant={mode === 'desktop' ? 'secondary' : 'ghost'} size="icon" aria-label="Vista de escritorio" aria-pressed={mode === 'desktop'} onClick={() => setMode('desktop')}><Monitor aria-hidden="true" /></Button>
               <Button type="button" variant={mode === 'mobile' ? 'secondary' : 'ghost'} size="icon" aria-label="Vista de celular" aria-pressed={mode === 'mobile'} onClick={() => setMode('mobile')}><Smartphone aria-hidden="true" /></Button>
             </div>
           </div>
           <div className="editor-preview-options">
-            <Field label="Página de la vista previa">{ids => <NativeSelect {...ids} value={previewTarget} onChange={event => { const target = event.target.value; jump(target, showPreview); if (target !== 'email') setActiveTab(target.startsWith('popup') ? 'popups' : target === 'checkout' ? 'checkout' : activeTab === 'popups' ? 'popups' : 'post'); }}>
-              <option value="checkout">Checkout</option><option value="email">Email de entrega</option><option value="post-thanks">/post-purchase · sin oferta</option><option value="post">/post-purchase · oferta inicial</option>{Object.entries(POPUP_PREVIEW_TARGETS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}<option value="post-wheel">/post-purchase · ruleta</option><option value="post-downsell">/post-purchase · precio ganado</option><option value="post-final">/post-purchase · último descuento</option>
-            </NativeSelect>}</Field>
-            {previewTarget.startsWith('post') && <Field label="Estado de post-compra">{ids => <NativeSelect {...ids} value={postState} onChange={event => {
-              setPostState(event.target.value);
-              setPreviewRevision(value => value + 1);
-            }}>{postStates.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</NativeSelect>}</Field>}
-            {previewTarget === 'post' && postState === 'offer' && <label className="col-span-full flex min-h-11 items-center gap-3 text-sm font-medium"><Switch aria-label="Mostrar la oferta como modal" checked={postAsModal} onCheckedChange={checked => { setPostAsModal(checked); setPreviewRevision(value => value + 1); }} />Ver el modal sobre la página</label>}
-            {previewTarget === 'checkout' && <Field label="Estado del checkout">{ids => <NativeSelect {...ids} value={checkoutState} onChange={event => setCheckoutState(event.target.value)}>{Object.entries({ ready: 'Formulario listo', loadingSecure: 'Carga inicial', loading: 'Cargando medios', processing: 'Procesando pago', unavailable: 'Pagos deshabilitados', error: 'Error de confirmación', loadError: 'Error de carga', methodError: 'Error del medio', sessionError: 'Error al iniciar', changedError: 'Precio actualizado', emailError: 'Falta email', exit: 'Popup al salir' }).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</NativeSelect>}</Field>}
+            <div className="space-y-2">
+              <Field label="Pantalla">{ids => <NativeSelect {...ids} value={screen} onChange={event => jump(event.target.value)}>
+                <optgroup label="Antes del pago">{screenOptions(beforePayment)}</optgroup>
+                <optgroup label="Después del pago">{screenOptions(afterPayment)}</optgroup>
+              </NativeSelect>}</Field>
+              <PopupJourney target={screen} entry={journey[screen]} />
+            </div>
+            {(screen.startsWith('post') || screen === 'checkout' || screen === 'popup-back-page') && <div className="space-y-2">
+              {showCardOptions && <>
+                <div role="group" aria-label="Tarjeta de la vista previa" className="grid grid-cols-2 gap-1">
+                  {[true, false].map(card => <Button key={String(card)} type="button" aria-pressed={card === withCard}
+                    variant={card === withCard ? 'default' : 'outline'} className="h-auto min-h-11 px-2 py-2 whitespace-normal"
+                    onClick={() => setWithCard(card)}>{card ? 'Con tarjeta guardada' : 'Sin tarjeta guardada'}</Button>)}
+                </div>
+                {canShowPopup && <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
+                  <Switch checked={postAsModal} onCheckedChange={checked => { setPostAsModal(checked); setPreviewRevision(value => value + 1); }} />Ver en pop-up
+                </label>}
+              </>}
+              <details key={screen}>
+                <summary className="cursor-pointer py-2 text-sm font-medium">Otros estados</summary>
+                {screen.startsWith('post') && <Field label="Estado de post-compra">{ids => <NativeSelect {...ids} value={postState} onChange={event => {
+                  setPostState(event.target.value);
+                  setPreviewRevision(value => value + 1);
+                }}>{postStates.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</NativeSelect>}</Field>}
+                {screen === 'checkout' && <Field label="Estado del checkout">{ids => <NativeSelect {...ids} value={checkoutState} onChange={event => setCheckoutState(event.target.value)}>
+                  {Object.entries(checkoutStates).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </NativeSelect>}</Field>}
+                {screen === 'popup-back-page' && <Field label="Estado de la oferta">{ids => <NativeSelect {...ids} value={previewTarget} onChange={event => jump(event.target.value)}>
+                  {Object.entries(OFFER_PREVIEW_STATES).map(([target, label]) => <option key={target} value={target}>{label}</option>)}
+                </NativeSelect>}</Field>}
+              </details>
+            </div>}
           </div>
           {preview && previewTarget === 'email' ? <EmailPreview offerId={offer._id} storeId={storeId} style={form.purchaseStyle} mode={mode}
             sample={{ storeName: preview.store.name, productName: preview.offer.main.name, price: preview.offer.main.price }} />
-          : preview ? <CheckoutFrame key={storeId} onPreviewExtras={ids => setSelections(current => ({ ...current, [storeId]: ids }))} previewRevision={previewRevision} view={preview} mode={mode} target={previewTarget} checkoutState={checkoutState} postState={postState} onPostStageChange={followPostPurchase} postAsModal={postAsModal} onSelectSection={showPreview ? undefined : openSection}
-            onTargetChange={target => { setCheckoutState('ready'); setPreviewTarget(target); }} colorFocus={colorFocus} onColorTarget={showColorPage}
+          : preview ? <CheckoutFrame key={storeId} onPreviewExtras={ids => setSelections(current => ({ ...current, [storeId]: ids }))} previewRevision={previewRevision} view={preview} mode={mode} target={previewTarget} checkoutState={checkoutState} postState={postState} onPostStageChange={followPostPurchase}
+            withCard={withCard && showCardOptions} postAsModal={canShowPopup && postAsModal} onSelectSection={showPreview ? undefined : openSection}
+            onTargetChange={target => { setCheckoutState('ready'); setPreviewTarget(target); }} colorFocus={colorFocus} onColorTarget={jump}
             onPreviewPay={previewPayment} purchasePrice={purchase?.storeId === storeId ? purchase.price : null} /> : <p className="p-6 text-sm">La vista previa requiere un mercado con producto principal, traducción y precio.</p>}
         </aside>}
       </div>

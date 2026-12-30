@@ -125,7 +125,7 @@
 @media (max-width: 639px) { .wizard { padding: 20px; } .wizard.is-closed { grid-template-columns: auto minmax(0, 1fr); } }
 .editor-preview-panel { position: sticky; top: 96px; border: 1px solid var(--border); border-radius: 16px; overflow: hidden; background: var(--card); min-width: 0; }
 .editor-grid:not(.preview-expanded) .editor-preview-panel { max-height: calc(100dvh - 108px); overflow-y: auto; }
-.editor-preview-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; padding: 12px; border-bottom: 1px solid var(--border); }
+.editor-preview-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 8px 16px; padding: 12px; border-bottom: 1px solid var(--border); }
 .editor-preview-options > div { min-width: 0; }
 .editor-preview-toolbar > div:first-child { flex-basis: 150px; }
 .editor-preview-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
@@ -150,11 +150,6 @@ html:has(#preview-root dialog[open]) { overflow: hidden; }
 @media (max-width: 1279px) { .editor-grid:not(.preview-expanded) .editor-preview-panel { display: none; } }
 @media (max-width: 639px) { .editor-section-fields { padding: 20px; } .editor-item-fields { padding: 16px; } .editor-save-bar { bottom: 8px; } .editor-save-bar button { flex: 1; padding-inline: 12px; font-size: 12px; } .editor-preview-viewport { padding: 0; } }
 
-.popup-journey { display: grid; gap: 20px; margin-bottom: 28px; }
-.popup-journey-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; }
-.popup-journey-card { display: grid; align-content: start; gap: 10px; padding: 18px; text-align: left; border: 1px solid var(--border); border-radius: 12px; background: var(--card); cursor: pointer; }
-.popup-journey-card[aria-pressed='true'] { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
-.popup-journey-card:focus-visible { outline: 3px solid var(--ring); outline-offset: 3px; }
 @media (max-width: 400px) { .editor-settings-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Editable purchase copy: checkout, popups and post-purchase. */
@@ -163,10 +158,6 @@ html:has(#preview-root dialog[open]) { overflow: hidden; }
 .option-row + .option-row { border-top: 1px solid var(--border); }
 .option-row > label { display: grid; gap: 2px; min-width: 0; font-size: 14px; cursor: pointer; }
 .option-row > label small { color: var(--muted-foreground); font-size: 12px; line-height: 1.5; }
-.editor-preview-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
-.popup-journey-status { display: inline-flex; width: fit-content; align-items: center; gap: 6px; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; background: var(--muted); color: var(--muted-foreground); }
-.popup-journey-status.is-on { background: var(--accent); color: var(--primary); }
-.popup-journey-status::before { content: ''; width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
 
 /* Landings list: one card per entrance of the market (custom landing and quiz). */
 .landings-page { display: grid; gap: 24px; max-width: 1120px; margin-inline: auto; }

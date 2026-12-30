@@ -3,7 +3,8 @@ import { useAction, useMutation } from 'convex/react';
 import { api } from '@/lib/api.js';
 import { metaArgs, trackInitiateCheckout } from '@/lib/pixel.js';
 import { pixelAmount } from '../../shared/pixels.js';
-import { checkoutConfig, checkoutText } from '../../shared/checkout-copy.js';
+import { checkoutConfig } from '../../shared/checkout-copy.js';
+import { quickCardLabel } from './post-purchase-funnel.js';
 import { paymentDeclined, SESSION_MARGIN_MS } from '../../shared/checkout-session.js';
 import { postPurchaseStage } from '../../shared/post-purchase.js';
 import { postLabels } from '../../shared/purchase-copy.js';
@@ -141,10 +142,9 @@ export function useQuickPostPurchase({ sessionId, offer, stage, prices, enabled,
 
   const available = card && card.identity === identity && card.expiresAt > Date.now();
   if (!busy && !available) return null;
-  const amount = checkoutText(copy, 'pay', { importe: prices.totalLabel(price) });
   return {
     busy, pending: Boolean(pending), pay, other: copy.otherPayment,
     label: pending ? postLabels(offer.content).pendingTitle : busy ? copy.processing
-      : amount + ' · ' + card.brand.toUpperCase() + ' •••• ' + card.last4,
+      : quickCardLabel(copy, prices.totalLabel(price), card),
   };
 }

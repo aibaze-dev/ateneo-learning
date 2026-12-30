@@ -1,12 +1,18 @@
 import { popupJourney } from '../shared/popup-journey.js';
 import { postLabels, backPopupConfig, spamNotice } from '../shared/purchase-copy.js';
 import { STORE_LANGUAGE_CODES } from '../shared/languages.js';
-import { initialFunnel, canSpin, claimReopen, funnelStore, openingStage } from '../src/storefront/post-purchase-funnel.js';
+import { checkoutConfig } from '../shared/checkout-copy.js';
+import { quickCardLabel, initialFunnel, canSpin, claimReopen, funnelStore, openingStage } from '../src/storefront/post-purchase-funnel.js';
 import { normalizeCheckout } from '../shared/checkout-content.js';
 import { describe, expect, it, vi } from 'vitest';
 import { postPurchaseContent, videoSource } from '../shared/post-purchase.js';
 
 describe('post-purchase presentation', () => {
+  it.each([['es', 'Pagar'], ['en', 'Pay']])('formats the saved card with the market language %s', (language, verb) => {
+    const copy = checkoutConfig({ store: { language } });
+    expect(quickCardLabel(copy, '$47.00 USD', { brand: 'visa', last4: '4242' })).toBe(verb + ' $47.00 USD · VISA •••• 4242');
+  });
+
   it('keeps legacy offers usable and respects video and section visibility', () => {
     const legacy = postPurchaseContent();
     expect(legacy.postPurchase.title).toBe('');
@@ -43,7 +49,7 @@ describe('post-purchase presentation', () => {
   });
 });
 
-describe('editable popups and their preview map', () => {
+describe('editable popups and preview availability', () => {
   const offer = { name: 'Curso', price: 4700, downsellPrice: 3760, finalPrice: 3290, content: {} };
   it('keeps the reopen counts across reloads, also from records of the earlier funnel', () => {
     const counts = { visibility: 1, mouse: 2 };

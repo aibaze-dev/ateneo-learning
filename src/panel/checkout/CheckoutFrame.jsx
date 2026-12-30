@@ -12,10 +12,9 @@ import { colorFocusCss, colorRow } from './color-roles.js';
 // `colorFocus` is the color the seller is editing: what it paints is outlined and brought into
 // view, and `onColorTarget` asks for the page that shows it when the current one does not.
 const DOCUMENT = '<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="preview-root"></div></body></html>';
-export default function CheckoutFrame({ view, mode, target = 'checkout', previewRevision = 0, checkoutState = 'ready', postState = 'offer', postAsModal = true, onPostStageChange, onPreviewExtras, onSelectSection, onTargetChange, colorFocus = null, onColorTarget, onPreviewPay, purchasePrice }) {
+export default function CheckoutFrame({ view, mode, target = 'checkout', previewRevision = 0, checkoutState = 'ready', postState = 'offer', postAsModal, withCard, onPostStageChange, onPreviewExtras, onSelectSection, onTargetChange, colorFocus = null, onColorTarget, onPreviewPay, purchasePrice }) {
   const [root, setRoot] = useState(null);
   const viewportRef = useRef(null);
-  const [controls, setControls] = useState(null);
   useEffect(() => {
     root?.ownerDocument.defaultView.scrollTo({ top: 0, behavior: 'instant' });
   }, [root, previewRevision]);
@@ -119,13 +118,12 @@ export default function CheckoutFrame({ view, mode, target = 'checkout', preview
       upsells: purchasePrice == null ? view.offer.upsells.filter(item => selected.includes(item.productId)) : [],
     } };
     screen = <PostPurchasePreview key={previewRevision} view={purchase}
-      stage={POST_PURCHASE_PREVIEW_STAGES[target]} modal={postAsModal} state={postState} controls={controls} onStageChange={onPostStageChange} />;
+      stage={POST_PURCHASE_PREVIEW_STAGES[target]} modal={postAsModal} state={postState} withCard={withCard} onStageChange={onPostStageChange} />;
   } else {
     screen = <PopupPreview key={previewRevision} view={view} target={target} checkoutState={checkoutState}
       onTargetChange={onTargetChange} onPreviewPay={onPreviewPay} onPreviewExtras={onPreviewExtras} />;
   }
   return <>
-    <div ref={setControls} />
     <div ref={viewportRef} className="editor-preview-viewport">
       <div className="editor-preview-canvas" style={{ width: frameWidth * scale, height: frameHeight * scale }}>
         <iframe title="Vista previa de tu checkout" srcDoc={DOCUMENT} onLoad={ready} style={{ width: frameWidth, height: frameHeight, transform: `scale(${scale})`, transformOrigin: 'top left' }} />

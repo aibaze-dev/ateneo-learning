@@ -1,4 +1,5 @@
 import { postPurchaseStage } from '../../shared/post-purchase.js';
+import { checkoutText } from '../../shared/checkout-copy.js';
 import { popupOptions, postOptions } from '../../shared/purchase-copy.js';
 import { defaultTexts, formatText } from '../../shared/locales/index.js';
 import { session, storageKeys } from './storage.js';
@@ -91,6 +92,11 @@ export function postPurchaseCta(copy, stage) {
 export function quickPurchaseCta(quick, labels, hasDiscount) {
   if (quick.busy || quick.pending) return quick.label;
   return hasDiscount ? labels.quickBuyDiscount : labels.quickBuy;
+}
+
+export function quickCardLabel(copy, totalLabel, card) {
+  const amount = checkoutText(copy, 'pay', { importe: totalLabel });
+  return amount + ' · ' + card.brand.toUpperCase() + ' •••• ' + card.last4;
 }
 
 // How far the wheel turns, in degrees, for the pointer at the top to end on slice `index`.

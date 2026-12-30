@@ -9,6 +9,7 @@ import { COLOR_LABELS, EMPTY_CHECKOUT, shownCheckout } from '../shared/checkout-
 import { COLOR_ROWS, COLOR_ISSUES, colorFocusCss } from '../src/panel/checkout/color-roles.js';
 import { COLOR_ROLES, purchaseTheme } from '../shared/purchase-theme.js';
 import { Window } from 'happy-dom';
+import { popupJourney } from '../shared/popup-journey.js';
 import { CHECKOUT_SECTIONS } from '../shared/checkout-sections.js';
 import { PreviewEditing } from '../src/storefront/PreviewEditing.jsx';
 import { PostPurchasePreview } from '../src/panel/checkout/PostPurchasePreview.jsx';
@@ -110,7 +111,9 @@ describe('the checkout editor', () => {
   it('opens on the tab of the section a link names', () => {
     expect(activeTab(render({ hash: '#checkoutColor' }))).toBe('Checkout');
     expect(activeTab(render({ hash: '#popupBack' }))).toBe('Popups');
-    expect(render({ hash: '#popupBack' })).toContain('Mapa de modales');
+    expect(render({ hash: '#popupBack' })).toContain('El comprador pide un descuento en el aviso del checkout.');
+    expect(render()).toContain('El comprador revisa el pedido');
+    expect(render({ hash: '#postPurchaseVideo' })).toContain('Con tarjeta guardada, compra el adicional en un clic.');
     expect(activeTab(render({ hash: '#postPurchaseVideo' }))).toBe('Post-compra');
   });
 
@@ -132,6 +135,39 @@ describe('the checkout editor', () => {
     expect(band).toContain('value="#aa5500"');
     expect(band).toContain('Hoy pinta solo la franja');
     expect(chips(band, 'Propio')).toHaveLength(1);
+  });
+
+  it('has one screen index and marks only destinations disabled by the market', () => {
+    for (const enabled of [true, false]) {
+      const market = { ...store, downsell: { enabled, percent: 20 },
+        postPurchase: { enabled, productId: 'p1', price: 4700, downsellPercent: 20 } };
+      const draft = { ...content, checkout: { showExit: enabled } };
+      const html = render({ store: market, checkout: { ...checkout, draft } });
+      const panel = html.split('class="editor-preview-panel"')[1];
+      expect(panel).toMatch(/Pantalla.*Antes del pago.*Después del pago.*<details><summary[^>]*>Otros estados.*Estado del checkout/);
+      expect(html).not.toMatch(/Mapa de modales|Reiniciar recorrido|Simular regreso|Ver la ruleta|Ver último descuento|Ver post-compra|Ver oferta con descuento/);
+      const index = panel.split('</select>')[0];
+      expect(index.match(/<option /g)).toHaveLength(11);
+      expect(index).not.toMatch(/popup-offer-return|popup-offer-unlocked|Procesando pago/);
+      const entries = popupJourney({ content: draft, postPurchaseOffer: enabled && view.postPurchaseOffer,
+        downsell: enabled && { price: 2160, finalPrice: 1890 } });
+      for (const { target, enabled } of entries) {
+        const option = index.match(new RegExp('<option value="' + target + '">([^<]+)'))[1];
+        expect(option.endsWith(' · desactivado'), target).toBe(!enabled);
+      }
+      expect(index.match(/ · desactivado/g) ?? []).toHaveLength(entries.filter(entry => !entry.enabled).length);
+    }
+  });
+
+  it('shows the card variant only for available offers before the final discount', () => {
+    const market = { ...store, postPurchase: { enabled: true, productId: 'p1', price: 4700, downsellPercent: 20 } };
+    for (const hash of ['#postPurchase', '#postPurchaseDownsell']) {
+      const html = render({ store: market, hash });
+      expect(html).toMatch(/aria-pressed="true"[^>]*>Con tarjeta guardada.*aria-pressed="false"[^>]*>Sin tarjeta guardada/);
+      expect(html).toContain('Ver en pop-up');
+    }
+    expect(render({ store: market, hash: '#postPurchaseFinal' })).not.toContain('Tarjeta de la vista previa');
+    expect(render({ hash: '#postPurchaseDownsell' })).not.toContain('Tarjeta de la vista previa');
   });
 
   it('previews the purchase of a market, or says what that market lacks', () => {
@@ -168,12 +204,15 @@ const sectionsOf = html => [...html.matchAll(/data-editor-section="([^"]+)"/g)].
 
 it('puts checkout extras between the card and pay button, outside the summary', async () => {
   const { CheckoutView } = await import('../src/storefront/CheckoutPages.jsx');
-  const renderCheckout = offer => renderToStaticMarkup(createElement(MemoryRouter, null,
-    createElement(CheckoutView, { preview: true, view: { ...view, offer } })));
+  const renderCheckout = (offer, props) => renderToStaticMarkup(createElement(MemoryRouter, null,
+    createElement(CheckoutView, { preview: true, view: { ...view, offer }, ...props })));
   const html = renderCheckout(view.offer);
   expect(html).toMatch(/<\/aside>.*1234 1234 1234 1234.*id="checkout-extras".*checkout-pay/);
   expect(html.match(/id="checkout-extras"/g)).toHaveLength(1);
   expect(html).toMatch(/Pago seguro.*14:59.*Garantía de devolución de por vida.*type="email".*checkout-pay.*6 personas están comprando ahora/);
+  expect(html).toContain('No recordarme');
+  expect(renderCheckout(view.offer, { view: { ...view, postPurchaseOffer: null } })).not.toContain('No recordarme');
+  expect(renderCheckout(view.offer, { previewState: 'unavailable' })).not.toContain('No recordarme');
   expect(html).toMatch(/Pago exprés.*type="email".*Medio de pago/);
   expect(html).not.toMatch(/autocomplete="name"|name="name"/);
   expect(renderCheckout({ ...view.offer, upsells: [] })).not.toContain('checkout-extras');
@@ -184,6 +223,7 @@ it('distinguishes an ended email promotion from the independent checkout timer',
   const renderReturn = ended => renderToStaticMarkup(createElement(MemoryRouter, null,
     createElement(CheckoutView, { preview: true, view, cartReturn: { view: { ended } } })));
   const running = renderReturn(false);
+  expect(running).not.toContain('No recordarme');
   expect(running).not.toContain('La oferta termina en');
   expect(running).toContain('14:59');
   const ended = renderReturn(true);
@@ -194,6 +234,28 @@ it('distinguishes an ended email promotion from the independent checkout timer',
 });
 
 describe('the simulated post-purchase journey', () => {
+  it.each([true, false])('renders the page and pop-up with saved card = %s', withCard => {
+    const page = previewOf({ withCard, modal: false });
+    const dialog = previewOf({ withCard }).split('<dialog')[1];
+    expect(page.includes('Pagar $47.00 USD · VISA •••• 4242')).toBe(withCard);
+    expect(dialog.includes('Sí, comprar ahora')).toBe(withCard);
+    expect(dialog).not.toContain('4242');
+    for (const modal of [true, false]) {
+      const wheel = previewOf({ withCard, stage: 'wheel', modal });
+      expect(wheel).toContain('wheel-invite');
+      expect(wheel).not.toMatch(/4242|Usar otro medio de pago|Comprar ahora con descuento/);
+      const prize = previewOf({ withCard, stage: 'downsell', modal });
+      const result = modal ? prize.split('<dialog')[1] : prize;
+      expect(result).toContain('$37.60 USD');
+      expect(result.includes('Comprar ahora con descuento')).toBe(withCard);
+      expect(result.includes('Usar otro medio de pago')).toBe(withCard);
+      expect(result).not.toContain('VISA');
+    }
+    for (const html of [previewOf({ withCard, stage: 'final' }), previewOf({ withCard, state: 'payment' })]) {
+      expect(html).not.toMatch(/No recordarme|4242|Usar otro medio de pago/);
+    }
+  });
+
   it('shows the configured purchase sender in the email hint only when appropriate', () => {
     const withSender = { ...view, sender: 'Ateneo Learning <support@mail.ateneolearning.store>' };
     for (const state of ['paid', 'pending']) {

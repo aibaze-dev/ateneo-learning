@@ -15,7 +15,6 @@ import { eligible, CONSENT_VERSION, oneClickEnabled, quote as quickQuote } from 
 import { REUSE_WINDOW_MS, currentPostPurchase, postOrderStage, tookPostPurchase } from './lib/post_purchase';
 import { scheduleRecovery } from './recovery';
 import { queueSaleAlert } from './discord';
-import { queuePushoverAlert } from './pushover';
 import { fail } from './lib/validation';
 import { liveSale, type Sale } from './lib/sale';
 import { buyerFields, emailKey } from './lib/buyer_email';
@@ -697,10 +696,7 @@ async function classifySale(ctx: MutationCtx, transactionId: Id<'transactions'>,
       return;
     }
   }
-  if (payment.status === 'paid') {
-    await queueSaleAlert(ctx, transactionId);
-    await queuePushoverAlert(ctx, transactionId);
-  }
+  if (payment.status === 'paid') await queueSaleAlert(ctx, transactionId);
 }
 
 export const retryEmailCredit = internalMutation({
