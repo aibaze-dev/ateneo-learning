@@ -1,5 +1,4 @@
-// What a buyer accepts by paying with a card that Stripe may remember, with the way to pay
-// without it. The texts are the store's language; the Stripe mark is Stripe's own lockup, the
+// The texts are the store's language; the Stripe mark is Stripe's own lockup, the
 // same in every language, drawn in the colour of the text around it.
 const STRIPE_TERMS = 'https://stripe.com/legal/consumer';
 const STRIPE_PRIVACY = 'https://stripe.com/privacy';
@@ -20,15 +19,15 @@ function StripeMark() {
   </svg>;
 }
 
-// `onPlain` runs on the «pay without saving» button, which submits the form as any other submit.
-export default function CardConsent({ copy, disabled, onPlain }) {
+export default function CardConsent({ copy, disabled, remember, onToggle }) {
   return <div className="mt-3 space-y-1 text-center text-xs leading-relaxed text-muted-foreground">
     <p>{withParts(copy.cardTerms, { terminos: link(STRIPE_TERMS, copy.cardTermsLink), privacidad: link(STRIPE_PRIVACY, copy.cardPrivacyLink) })}</p>
     <p>
-      {copy.cardNotice}{' '}
-      {/* The padding gives a finger room to tap; the negative margin keeps the lines as tight as the text. */}
-      <button type="submit" onClick={onPlain} className="-my-3 cursor-pointer py-3 underline underline-offset-2" disabled={disabled}>{copy.payWithoutSaving}</button>
+      <span aria-live="polite">{remember ? copy.cardNotice : copy.cardNoticeOff}</span>{' '}
+      <button type="button" onClick={onToggle} className="cursor-pointer py-2 underline underline-offset-2" disabled={disabled}>
+        {remember ? copy.dontRememberMe : copy.rememberMe}
+      </button>
     </p>
-    <p className="pt-2 font-medium">Powered by <StripeMark /></p>
+    <p className="font-medium">Powered by <StripeMark /></p>
   </div>;
 }

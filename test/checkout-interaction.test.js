@@ -24,7 +24,7 @@ const recordPaymentActivity = vi.fn(async () => {});
 const setDeliveryEmail = vi.fn(async () => true);
 const save = vi.fn(async () => {});
 const session = total => ({ currency: 'usd', total: { total: { minorUnitsAmount: total } } });
-let providerOptions, checkout, loadFailure, elementFailure, changePayment, paymentOptions, express, methods;
+let providerOptions, checkout, loadFailure, elementFailure, failElement, changePayment, paymentOptions, express, methods;
 vi.mock('convex/react', () => ({
   useAction: ref => ({
     'checkout:start': start, 'checkout:startPostPurchase': startPostPurchase,
@@ -52,6 +52,7 @@ vi.mock('@stripe/react-stripe-js/checkout', () => ({
   // An uncontrolled field loses its value on remount, just like the Stripe iframe.
   PaymentElement: ({ onReady, onLoadError, onChange, options }) => {
     changePayment = onChange;
+    failElement = onLoadError;
     paymentOptions = options;
     useEffect(() => { if (elementFailure) onLoadError({ error: elementFailure }); else onReady(); }, []);
     return createElement('input', { id: 'stripe-field' });
@@ -1461,7 +1462,9 @@ it('offers the wallets on a returned payment, except when its session still need
   expect(find('#wallet')).toBeNull();
 });
 
-it.each(['save', 'without', 'implicit', 'express'])('keeps the CTA and records the explicit card choice (%s)', async mode => {
+const rememberButton = 'form p button[type=button]';
+
+it.each(['save', 'without', 'implicit', 'implicit-off', 'express'])('keeps the CTA and records the current card choice (%s)', async mode => {
   const { cardVisitFor, forgetCardVisit } = await import('../src/storefront/card-visit.js');
   forgetCardVisit();
   const localWrites = vi.fn();
@@ -1470,37 +1473,87 @@ it.each(['save', 'without', 'implicit', 'express'])('keeps the CTA and records t
   start.mockResolvedValue({ ...first, cardVisit });
   await open();
   const label = find(pay).textContent;
-  expect(find('form p button[type=submit]')).toBeNull();
+  expect(find(rememberButton)).toBeNull();
   await act(async () => changePayment({ value: { type: 'card' }, complete: true }));
   expect(find(pay).textContent).toBe(label);
   expect(find(pay).querySelector('.checkout-lock')).not.toBeNull();
-  const optOut = find('form p button[type=submit]');
-  expect(optOut.textContent).toBe('Pagar sin guardar mis datos');
-  // Three lines: what the buyer accepts, with Stripe's own pages; the way out; Stripe's mark.
-  const [terms, notice, mark] = optOut.closest('div').querySelectorAll('p');
+  const toggle = find(rememberButton);
+  expect(toggle.textContent).toBe('No recordarme');
+  // Three lines: what the buyer accepts, with Stripe's own pages; the current choice; Stripe's mark.
+  const [terms, notice, mark] = toggle.closest('div').querySelectorAll('p');
   expect(terms.textContent).toBe('Al continuar, aceptas los Términos de servicio y la Política de privacidad de Stripe.');
   expect([...terms.querySelectorAll('a')].map(link => [link.textContent, link.href, link.target])).toEqual([
     ['Términos de servicio', 'https://stripe.com/legal/consumer', '_blank'],
     ['Política de privacidad', 'https://stripe.com/privacy', '_blank'],
   ]);
-  expect(notice.textContent).toBe('Stripe te recordará para que pagues más rápido. Pagar sin guardar mis datos');
+  expect(notice.textContent).toBe('Stripe te recordará para que pagues más rápido. No recordarme');
   expect(mark.textContent.trim()).toBe('Powered by');
   expect(mark.querySelector('svg').getAttribute('aria-label')).toBe('Stripe');
-  if (mode === 'save') {
-    find(pay).focus();
-    await click(pay);
-  } else if (mode === 'without') await act(async () => optOut.click());
-  else if (mode === 'express') await act(async () => express.onConfirm({ expressPaymentType: 'link' }));
-  else await act(async () => submit());
-  expect(setDeliveryEmail.mock.calls[0][0]).toMatchObject({ visit: cardVisit, saveCard: mode === 'save' });
+  const saveCard = mode === 'save' || mode === 'implicit';
+  if (mode === 'without' || mode === 'implicit-off') {
+    await click(rememberButton);
+    expect(notice.textContent).toBe('Stripe no te recordará. Recordarme');
+    expect(checkout.confirm).not.toHaveBeenCalled();
+    expect(setDeliveryEmail).not.toHaveBeenCalled();
+    expect(recordPaymentActivity).not.toHaveBeenCalled();
+  }
+  if (mode === 'express') await act(async () => express.onConfirm({ expressPaymentType: 'link' }));
+  else if (mode.startsWith('implicit')) await act(async () => submit());
+  else await click(pay);
+  expect(setDeliveryEmail.mock.calls[0][0]).toMatchObject({ visit: cardVisit, saveCard });
   expect(checkout.confirm).toHaveBeenCalledOnce();
-  expect(checkout.confirm.mock.calls[0][0].savePaymentMethod).toBe(mode === 'express' ? undefined : mode === 'save');
-  expect(cardVisitFor(first.sessionId)).toBe(mode === 'save' ? cardVisit : undefined);
+  expect(checkout.confirm.mock.calls[0][0].savePaymentMethod).toBe(mode === 'express' ? undefined : saveCard);
+  expect(cardVisitFor(first.sessionId)).toBe(saveCard ? cardVisit : undefined);
   expect(JSON.stringify(sessionStorage)).not.toContain(cardVisit);
   expect(JSON.stringify(localWrites.mock.calls)).not.toContain(cardVisit);
   expect(cardVisitFor('cs_test_other')).toBeUndefined();
   window.dispatchEvent(new Event('pagehide'));
   expect(cardVisitFor(first.sessionId)).toBeUndefined();
+});
+
+it('keeps the opt-out when reloading Stripe but starts fresh on a new session', async () => {
+  start.mockResolvedValue({ ...first, cardVisit: crypto.randomUUID() });
+  await open();
+  const selectCard = () => act(async () => changePayment({ value: { type: 'card' }, complete: true }));
+  await selectCard();
+  await click(rememberButton);
+  await act(async () => failElement({ error: new Error('offline') }));
+  await retry();
+  await selectCard();
+  expect(find(rememberButton).textContent).toBe('Recordarme');
+  expect(start).toHaveBeenCalledOnce();
+  start.mockResolvedValue({ ...first, sessionId: 'cs_test_new', clientSecret: 'secret_new', cardVisit: crypto.randomUUID(), total: 2025 });
+  Object.assign(checkout, session(2025));
+  await renderOffer();
+  await click('main .wheel-action');
+  await selectCard();
+  expect(find(rememberButton).textContent).toBe('No recordarme');
+  expect(checkout.confirm).not.toHaveBeenCalled();
+});
+
+it.each(['checkout', 'oferta'])('keeps the card choice through declines and method changes in %s', async page => {
+  const total = page === 'checkout' ? 2700 : 2025;
+  start.mockResolvedValue({ ...first, total, cardVisit: crypto.randomUUID(), requireName: false });
+  Object.assign(checkout, session(total));
+  if (page === 'checkout') await open();
+  else { await renderOffer(); await click('main .wheel-action'); }
+  const select = type => act(async () => changePayment({ value: { type }, complete: true }));
+  await select('card');
+  await click(rememberButton);
+  await click(rememberButton);
+  expect(find(rememberButton).textContent).toBe('No recordarme');
+  await click(rememberButton);
+  expect(checkout.confirm).not.toHaveBeenCalled();
+  checkout.confirm.mockResolvedValueOnce({ type: 'error', error: { code: 'card_declined', message: 'Declined' } });
+  await click(pay);
+  await select('apple_pay');
+  expect(find(rememberButton)).toBeNull();
+  await select('card');
+  expect(find(rememberButton).textContent).toBe('Recordarme');
+  await act(async () => submit());
+  expect(setDeliveryEmail.mock.calls.map(([args]) => args.saveCard)).toEqual([false, false]);
+  expect(checkout.confirm.mock.calls.map(([args]) => args.savePaymentMethod)).toEqual([false, false]);
+  expect(start).toHaveBeenCalledOnce();
 });
 
 async function renderOffer(cartReturn) {
@@ -1519,7 +1572,7 @@ it.each(['checkout', 'oferta'])('hides both save options for a recovered %s with
   if (page === 'checkout') await open();
   else { await renderOffer(); await click('main .wheel-action'); }
   await act(async () => changePayment({ value: { type: 'card' }, complete: true }));
-  expect(find('form p button[type=submit]')).toBeNull();
+  expect(find(rememberButton)).toBeNull();
   expect(providerOptions.elementsOptions.savedPaymentMethod).toEqual({ enableSave: 'never', enableRedisplay: 'never' });
   await click(pay);
   expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith({ email: 'ana@example.com' });
@@ -1561,7 +1614,7 @@ it.each([false, true])('opens /oferta, uses the selected price and carries the v
   expect(find(pay).textContent).toContain(final ? '17.55' : '20.25');
   expect(find('input[name=name]')).toBeNull();
   await act(async () => changePayment({ value: { type: 'card' }, complete: true }));
-  expect(find('form p button[type=submit]').textContent).toBe('Pagar sin guardar mis datos');
+  expect(find(rememberButton).textContent).toBe('No recordarme');
   find(pay).focus();
   await click(pay);
   expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith({
@@ -1573,7 +1626,7 @@ it.each([false, true])('opens /oferta, uses the selected price and carries the v
   forgetCardVisit();
 });
 
-it('retries /oferta with the original private key and still permits the no-save button', async () => {
+it('retries /oferta with the original private key and can opt out before paying', async () => {
   await renderOffer();
   start.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({
     ...first, total: 2025, cardVisit: crypto.randomUUID(), requireName: false,
@@ -1585,7 +1638,9 @@ it('retries /oferta with the original private key and still permits the no-save 
   expect(cardRetryKey).toBeTruthy();
   expect(start.mock.calls[1][0]).toMatchObject({ attemptId, cardRetryKey, retry: true });
   await act(async () => changePayment({ value: { type: 'card' }, complete: true }));
-  await click('form p button[type=submit]');
+  await click(rememberButton);
+  expect(checkout.confirm).not.toHaveBeenCalled();
+  await click(pay);
   expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith({ email: 'ana@example.com', savePaymentMethod: false });
 });
 
@@ -1603,7 +1658,7 @@ it('does not request a card visit for the /oferta recovery link', async () => {
   expect(request.cardRetryKey).toBeUndefined();
   expect(find(pay).textContent).toContain('17.55');
   await act(async () => changePayment({ value: { type: 'card' }, complete: true }));
-  expect(find('form p button[type=submit]')).toBeNull();
+  expect(find(rememberButton)).toBeNull();
   await click(pay);
   expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith({ email: 'ana@example.com' });
 });

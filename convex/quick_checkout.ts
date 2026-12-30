@@ -11,7 +11,7 @@ import { alertCardCleanup } from './discord';
 // so turning the switch off never strands a card or a charge.
 export const oneClickEnabled = () => process.env.POST_PURCHASE_ONE_CLICK === 'true';
 // Bump it whenever the words of src/storefront/CardConsent.jsx change: a consent given to other words does not count.
-export const CONSENT_VERSION = 'stripe-remember-v2';
+export const CONSENT_VERSION = 'stripe-remember-v3';
 const CONFIRM_GRACE_MS = 60_000;
 const CLEANUP_ATTEMPTS = 8;
 export const quote = v.object({

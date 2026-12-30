@@ -8,6 +8,8 @@
 
 Se usó `POST_PURCHASE_ONE_CLICK=test` como apagado por indicación de Tomas y `true` como encendido. Quedó sin probar la variable ausente. Se usó Stripe en modo de prueba en el proyecto `ateneo-learning-dev`, despliegue `adorable-viper-776`.
 
+Para el comportamiento vigente de «No recordarme» y «Recordarme», ver la [regresión del 30 de diciembre](#preferencia-de-guardado-en-desarrollo). Cambió la expectativa de B4.
+
 ## Resultado por caso
 
 La columna móvil corresponde al ancho de 375 px en el navegador integrado. El agente de usuario siguió siendo el de escritorio. ✓ indica cobertura del flujo indicado y — indica que no se informa una prueba separada. Los resultados de pago se distinguen de la entrega por email.
@@ -134,10 +136,31 @@ Esta revisión usó Stripe simulado. No suma cobros a la corrida original.
 - **C6.** Se simularon respuestas tardías durante la preparación, la autorización, la confirmación y la consulta del resultado. La ruleta queda bloqueada también en otra pestaña mientras el banco verifica el pago.
 - **C7 y C8.** Sin la variable de activación se mantiene el checkout habitual. Si falta la clave o Stripe devuelve datos insuficientes o contradictorios sobre el titular, la limpieza conserva el registro y programa un reintento.
 
+## Preferencia de guardado en desarrollo
+
+**30 de diciembre de 2026 · La biblia del split · Stripe sandbox**. Pasaron los cinco casos. Ventas de Ateneo mostró **7 pagos por MXN 2.802** entre tres compras a precio completo, dos con descuento y dos adicionales. Los importes coincidieron con los mostrados al pagar y no aparecieron duplicados. Esta corrida se contabiliza por separado de la anterior en USD.
+
+**Cambio respecto de B4.** Enter desde el email usa la elección vigente. Si el comprador nunca la toca, el guardado está activo. Tanto el checkout principal como el de `/oferta` arrancaron así. Se comprobó en la misma pestaña abriendo directamente `/oferta` tras desactivar el guardado en el principal.
+
+Cada alias corresponde a `dev+v3qa-<alias>@aibaze.agency`. Las horas de confirmación del panel se convirtieron de Bangkok (UTC+7) a UTC. Los intentos corresponden al pago principal.
+
+| Alias | Acción y resultado observado | Principal en MXN · UTC | Intentos | Adicional en MXN · UTC |
+|---|---|---|---:|---|
+| `enter-on` | Desactivar y volver a activar. Enter desde el email ofreció Visa 4242. Se confirmó la compra rápida del adicional. | 278 · 13:48:48 | 1 | 776 · 13:49:27 |
+| `click-off` | Se apagó el guardado manualmente con «No recordarme» antes del primer intento. Se mantuvo apagado tras el email inválido y el rechazo por fondos insuficientes. Se cambió la tarjeta, se pagó con «Accede ahora» y se reingresó la tarjeta para el adicional. | 278 · 13:50:10 | 2 | 776 · 13:52:11 |
+| `oferta-on` | Pago con botón al 25 % de descuento y 3D Secure aprobado. Se ofreció Visa 3155. Al recargar la post-compra desapareció el pago rápido. | 208 · 13:54:02 | 1 | — |
+| `oferta-off` | Rechazo con guardado activo. Enter en «No recordarme», cambio de tarjeta y Enter en el email. El adicional pidió todos los datos de tarjeta. Se cerró sin pagar. | 208 · 13:54:57 | 2 | — |
+| `implicit` | Enter en el email sin tocar la preferencia. Se ofreció la compra rápida con Visa 4242. | 278 · 13:56:25 | 1 | — |
+
+- **Control de guardado.** Clic, Enter y espacio sobre la opción cambiaron la elección sin enviar el formulario. Con los campos vacíos no se disparó la validación. Con los datos completos tampoco se inició un pago. La opción se bloqueó durante la confirmación y el desafío 3D Secure, y volvió a estar disponible tras un rechazo.
+- **Control adicional sin cobro (`keep-on`).** A 375 px se dejó el guardado encendido de inicio a fin en el checkout principal. Tras el error de email con doble arroba y luego del rechazo por fondos insuficientes en la misma sesión, la pantalla siguió mostrando «Stripe te recordará para que pagues más rápido» y «No recordarme».
+- **Reintentos.** En `click-off` hubo tres envíos del formulario. El email inválido se frenó antes del primer intento de pago. En `click-off` y `oferta-off`, el aviso de fondos insuficientes se vio brevemente al cambiar el número y desapareció antes de volver a pagar. No se reprodujo la persistencia hasta el siguiente envío descrita en R2–R3.
+- **Alcance.** Se usó el navegador integrado a 375 y 1280 px, con tarjeta en español y precios en MXN. Se verificaron la interfaz y las ventas del panel de desarrollo. La aparición de la tarjeta acredita que se ofreció la compra rápida. En esta corrida no se inspeccionaron las filas de consentimiento en Convex ni la desvinculación en Stripe. Quedaron fuera las billeteras, los dispositivos físicos y el envío de emails, desactivado en desarrollo.
+
 ## Lista para producción
 
 - [ ] Si usás una clave restringida, verificá lectura y escritura de Payment Methods con la clave de producción. Comprobá que el flujo permite guardar, consultar y desvincular la tarjeta. Si querés recibir avisos de fallas de limpieza, configurá `DISCORD_ALERT_BOT_URL`.
 - [ ] Con `POST_PURCHASE_ONE_CLICK=true`, probá en iPhone con Safari la compra principal y el adicional a precio completo. En Android con Chrome, entrá por `/oferta` y pagá el adicional con el descuento de la ruleta. Compará los importes con Stripe y verificá la entrega. Si usás anuncios de Instagram o Facebook, repetí desde el navegador de la app.
-- [ ] Elegí pagar sin guardar en otra compra. La post-compra debe abrir el formulario común.
+- [ ] Tocá «No recordarme» en otra compra. Verificá que solo cambie la opción a «Recordarme». Pagá desde el botón principal o con Enter desde el email y comprobá que el adicional pida la tarjeta de nuevo.
 - [ ] Con la ayuda de pago habilitada, iniciá el pago del adicional con descuento y dejalo vencer. A los 40 minutos desde el inicio, revisá el correo real y abrí el enlace en otro dispositivo. Verificá el descuento, el formulario sin la tarjeta anterior y la entrega al completar el pago.
 - [ ] Pasados 30 minutos desde la compra principal, comprobá que no se puede iniciar otro pago rápido. Cuando terminen las sesiones ya abiertas, verificá en Stripe que se haya desvinculado la tarjeta.

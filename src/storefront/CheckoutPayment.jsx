@@ -248,7 +248,7 @@ function PayLabel({ copy, totalLabel, processing, loading = processing, labelRef
 
 // `total` and `currency` are what the page shows the buyer it charges: the session is only
 // confirmed when it charges exactly that.
-function PaymentForm({ initialRetry, cardVisit, onCardPaid, onStale, sessionId, orderId, cart, expressTarget, requireName = false, onReload, redirectProof = cart?.attemptId, deliveryAttempt = cart?.attemptId, beforeConfirm, extras, metaCapi, buyer, total, currency, totalLabel, onPayingChange, pixelIds, flow, payRef, copy = CHECKOUT_DEFAULTS }) {
+function PaymentForm({ initialRetry, initialRemember = true, cardVisit, onCardPaid, onStale, sessionId, orderId, cart, expressTarget, requireName = false, onReload, redirectProof = cart?.attemptId, deliveryAttempt = cart?.attemptId, beforeConfirm, extras, metaCapi, buyer, total, currency, totalLabel, onPayingChange, pixelIds, flow, payRef, copy = CHECKOUT_DEFAULTS }) {
   const state = useCheckoutElements();
   const sync = useCartSync(state.type === 'success' ? state.checkout : null, sessionId, orderId, cart);
   // Without buyer details (post-purchase) the email comes from the session; asked only if missing.
@@ -291,6 +291,7 @@ function PaymentForm({ initialRetry, cardVisit, onCardPaid, onStale, sessionId, 
   const paymentMethod = useRef();
   const paymentComplete = useRef();
   const [cardSelected, setCardSelected] = useState(false);
+  const [remember, setRemember] = useState(initialRemember);
   const showChoice = Boolean(cardVisit && onCardPaid && cardSelected && deliveryAttempt);
   const [deferred, setDeferred] = useState(false);
   useLayoutEffect(() => {
@@ -332,9 +333,9 @@ function PaymentForm({ initialRetry, cardVisit, onCardPaid, onStale, sessionId, 
       observe(invalidEmail && invalidName ? 'contact' : invalidEmail ? 'email' : 'name', globalThis.crypto?.randomUUID?.());
     }
   }
-  async function submit(expressEvent, save = false) {
+  async function submit(expressEvent) {
     const savePaymentMethod = cardVisit && !expressEvent && paymentMethod.current === 'card'
-      ? Boolean(showChoice && save) : undefined;
+      ? showChoice && remember : undefined;
     if (submitting.current || (expressEvent ? sessionBlocked : blocked)) {
       expressEvent?.paymentFailed();
       return;
@@ -450,7 +451,7 @@ function PaymentForm({ initialRetry, cardVisit, onCardPaid, onStale, sessionId, 
         onLoadError={event => { reportBuyerError('stripe-element', event?.error, { trace: elementTrace.current, orderId }); setLoadError(true); }} />}
       {loadError && <ErrorAlert>{copy.methodError}</ErrorAlert>}
       {!ready && state.type !== 'error' && !loadError && <p role="status" className="text-sm text-muted-foreground">{copy.loading}</p>}
-      {onReload && (loadError || state.type === 'error') && <Button type="button" variant="outline" disabled={sync.synced === UPDATING_CART} onClick={() => onReload(sync.synced)}>{copy.retry}</Button>}
+      {onReload && (loadError || state.type === 'error') && <Button type="button" variant="outline" disabled={sync.synced === UPDATING_CART} onClick={() => onReload(sync.synced, remember)}>{copy.retry}</Button>}
     </section>
     {extras}
     {(changed || stale) && <ErrorAlert>{copy.changedError}</ErrorAlert>}
@@ -462,17 +463,10 @@ function PaymentForm({ initialRetry, cardVisit, onCardPaid, onStale, sessionId, 
       <Button type="button" variant="outline" onClick={sync.retry}>{copy.retry}</Button>
     </div>}
     {deferred && <p className="text-center text-sm text-muted-foreground" role="status">{copy.confirmedAccess}</p>}
-    <Button ref={payRef} onClick={event => {
-      checkContact(event);
-      // Enter from the email field can implicitly click the first submit button.
-      if (showChoice && (event.detail > 0 || event.currentTarget === document.activeElement)) {
-        event.preventDefault();
-        if (event.currentTarget.form.reportValidity()) submit(undefined, true);
-      }
-    }} className="checkout-pay h-16 w-full text-lg" type="submit" disabled={busy || blocked}>
+    <Button ref={payRef} onClick={checkContact} className="checkout-pay h-16 w-full text-lg" type="submit" disabled={busy || blocked}>
       <PayLabel main={Boolean(cart)} deferred={deferred} copy={copy} totalLabel={totalLabel} processing={busy} loading={loading} labelRef={labelRef} />
     </Button>
-    {showChoice && <CardConsent copy={copy} disabled={busy || blocked} onPlain={checkContact} />}
+    {showChoice && <CardConsent copy={copy} disabled={busy || blocked} remember={remember} onToggle={() => setRemember(value => !value)} />}
   </form>;
 }
 
@@ -530,8 +524,9 @@ export default function CheckoutPayment({ onCardPaid, view, via, selected, extra
   const saveDraft = useBuyerDraft(live?.sessionId, buyer);
   // A new attempt is a new order and a new Stripe session; the expired one stays expired.
   function renew() { currentAttempt.current = { renew: true }; setSession(null); setRetry(value => value + 1); }
-  function reloadPayment(synced) {
-    setSession(current => ({ ...current, initialSelection: synced }));
+  function reloadPayment(synced, remember) {
+    // Remounting Stripe retries the same session, including the buyer’s choice.
+    setSession(current => ({ ...current, initialSelection: synced, initialRemember: remember }));
     setRetry(value => value + 1);
   }
   const setProcessing = value => { setPaying(value); onPayingChange(value); };
@@ -542,7 +537,7 @@ export default function CheckoutPayment({ onCardPaid, view, via, selected, extra
       <PersonalDetails buyer={buyer} setBuyer={setBuyer} disabled={paying} formId="checkout-payment" onBlur={saveDraft} copy={copy} />
     </section>
     {ready && clock.ended && !paying ? <SessionExpired copy={copy} extras={extras} onRenew={renew} /> : ready ? <CheckoutElementsProvider key={`${session.clientSecret}:${copy.paymentLocale}:${retry}`} stripe={stripe} options={{ clientSecret: session.clientSecret, elementsOptions: paymentElements(view.content?.style, session), adaptivePricing: ADAPTIVE_PRICING }}>
-      <PaymentForm cardVisit={session.cardVisit} onCardPaid={onCardPaid} expressTarget={expressTarget} onReload={reloadPayment} orderId={session.orderId} extras={extras} cart={{ selection, initialSelection: session.initialSelection, attemptId: session.attemptId, changed: clock.changed, settled: clock.settled, checking: clock.checking }} sessionId={session.sessionId} metaCapi={view.store.metaCapi} copy={copy} total={total} currency={currency} buyer={buyer} onPayingChange={setProcessing} payRef={payRef} pixelIds={view.store.metaPixelIds} flow={view.store.id} />
+      <PaymentForm initialRemember={session.initialRemember} cardVisit={session.cardVisit} onCardPaid={onCardPaid} expressTarget={expressTarget} onReload={reloadPayment} orderId={session.orderId} extras={extras} cart={{ selection, initialSelection: session.initialSelection, attemptId: session.attemptId, changed: clock.changed, settled: clock.settled, checking: clock.checking }} sessionId={session.sessionId} metaCapi={view.store.metaCapi} copy={copy} total={total} currency={currency} buyer={buyer} onPayingChange={setProcessing} payRef={payRef} pixelIds={view.store.metaPixelIds} flow={view.store.id} />
     </CheckoutElementsProvider> : <div className="space-y-4">
       <section className="checkout-payment-card space-y-4">
         <h2 className="flex items-center gap-3 text-2xl font-bold">{stepIcon(copy, CreditCard, 2)}{copy.paymentTitle}</h2>
