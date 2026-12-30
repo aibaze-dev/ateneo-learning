@@ -6,6 +6,7 @@ import PostPurchaseOfferCard from '../src/storefront/PostPurchaseOfferCard.jsx';
 import { visitorPrices } from '../src/storefront/visitor-prices.js';
 import { wheelCopy } from '../shared/purchase-copy.js';
 import { LOCALES } from '../shared/locales/index.js';
+import { localizeContent, sourceKey } from '../shared/localize.js';
 
 const offer = { name: 'Recetas', price: 2700, downsellPrice: 1890, downsellPercent: 30, content: { language: 'es' } };
 const money = amount => `$${(amount / 100).toFixed(2)}`;
@@ -15,13 +16,13 @@ const pitch = props => renderToStaticMarkup(createElement(PostPurchasePitch, { o
 describe('post-purchase wheel', () => {
   it('only offers the spin while the discount is locked, keeping the full price available without a wheel', () => {
     const before = pitch();
-    expect(before).toContain(wheelCopy('es').spin);
+    expect(before).toContain(wheelCopy('es').reveal);
     expect(before).toContain(offer.name);
     expect(before).not.toContain(money(offer.price));
     expect(before.match(/<button /g)).toHaveLength(1);
     const full = pitch({ showWheel: false });
     expect(full).toContain(money(offer.price));
-    expect(full).not.toContain(wheelCopy('es').spin);
+    expect(full).not.toContain(wheelCopy('es').reveal);
   });
 
   it('keeps the chosen media on the page before and after the spin', () => {
@@ -44,11 +45,25 @@ describe('post-purchase wheel', () => {
   it('uses the same saved prize and formatted payment amount on the page and in the dialog', () => {
     const stage = 'downsell';
     const dialog = renderToStaticMarkup(createElement(PostPurchaseOfferCard, { offer, stage, won: true, money }));
-    for (const html of [pitch({ stage }), dialog]) {
+    const page = pitch({ stage });
+    expect(page).toContain(wheelCopy('es').saved);
+    expect(dialog).toContain(wheelCopy('es').applied);
+    for (const html of [page, dialog]) {
+      expect(html).toContain(wheelCopy('es').won);
       expect(html).toContain('30% OFF');
-      expect(html).toContain(wheelCopy('es').saved);
-      expect(html).toContain('Sí, pagar solo $18.90 USD');
-      expect(html).not.toContain(wheelCopy('es').spin);
+      expect(html).toContain(money.named(offer.downsellPrice));
+      expect(html).toContain(LOCALES.es.sections.postPurchase.downsellCtaText);
+      expect(html).not.toContain(wheelCopy('es').reveal);
+    }
+  });
+
+  it('keeps the prize and price when the seller hides the discount label', () => {
+    const props = { stage: 'downsell', offer: { ...offer, content: { language: 'es', postOptions: { showDiscount: false } } } };
+    const dialog = renderToStaticMarkup(createElement(PostPurchaseOfferCard, { ...props, won: true, money }));
+    for (const html of [pitch(props), dialog]) {
+      expect(html).not.toContain(wheelCopy('es').won);
+      expect(html).toContain('30% OFF');
+      expect(html).toContain(money.named(offer.downsellPrice));
     }
   });
 });
@@ -72,43 +87,165 @@ describe('first post-purchase dialog', () => {
     }
   });
 
+  it.each([
+    ['offer', null, '$28.00', '$19.00 USD'],
+    ['downsell', null, '$5.70', '$13.30 USD'],
+    ['final', null, '$7.60', '$11.40 USD'],
+    ['downsell', { currency: 'COP', rate: 4100 }, '$ 23.370', '$ 54.530 COP'],
+    ['downsell', { currency: 'MXN', rate: 19.8847 }, '$113', '$264 MXN'],
+  ])('advertises only the difference between the displayed prices for %s in %j', (stage, local, saving, total) => {
+    const product = { ...offer, price: 1900, compareAtPrice: 4700, downsellPrice: 1330, finalPrice: 1140, finalPercent: 40 };
+    const props = { offer: product, stage, money: visitorPrices(local).money, showWheel: false };
+    for (const html of [render({}, props), pitch(props), render({}, { ...props, won: true })]) {
+      expect(html.match(/post-savings/g)).toHaveLength(1);
+      const normalized = html.replace(/\s/g, ' ');
+      expect(normalized).toContain('Ahorras ' + saving);
+      expect(normalized).toContain(total);
+    }
+    const hidden = { ...props, offer: { ...product, content: { ...offer.content, postOptions: { showDiscount: false } } } };
+    for (const html of [render({}, hidden), pitch(hidden), render({}, { ...props, payment: 'Stripe' }), render({}, { ...props, money })]) {
+      expect(html).not.toContain('post-savings');
+    }
+  });
+
+  it('keeps both the savings and the charge in USD when the local amount exceeds the limit', () => {
+    const props = { offer: { ...offer, price: 100_000, compareAtPrice: 150_000 }, money: visitorPrices({ currency: 'ARS', rate: 1065.5 }).money };
+    for (const html of [render({}, props), pitch({ ...props, showWheel: false })]) {
+      expect(html).toContain('Ahorras $500.00');
+      expect(html).toContain('$1,000.00 USD');
+    }
+  });
+
   it('omits the comparison if both amounts round to the same local price', () => {
     const { money } = visitorPrices({ currency: 'EUR', rate: 0.92 });
-    expect(render({}, { offer: { ...offer, compareAtPrice: 2701 }, money })).not.toContain('<del');
+    const props = { offer: { ...offer, compareAtPrice: 2701 }, money };
+    for (const html of [render({}, props), pitch({ ...props, showWheel: false })]) {
+      expect(html).not.toContain('<del');
+      expect(html).not.toContain(LOCALES.es.post.specialPrice);
+      expect(html).not.toContain('post-savings');
+    }
   });
 
   it('confirms the purchase and presents a separate full-price offer with an immediate opt-out', () => {
     const html = render();
     expect(html).toContain('>1</span>Compra confirmada');
     expect(html).toContain('aria-current="step"');
-    expect(html).toContain('>2</span>Oferta especial');
-    expect(html).toContain('¡Llévate también «<span>Recetas</span>»!');
+    expect(html).toContain('>2</span>Oferta desbloqueada');
+    expect(html).toContain('¡Espera! También puedes llevarte <span>Recetas</span>');
     expect(html).toContain(money.named(offer.price));
     expect(html).not.toContain('<del');
-    expect(html).toContain('Sí, lo quiero ahora');
+    expect(html).toContain('Sí, quiero sumarlo a mi pedido');
     expect(html).toContain('Pago único · Sin suscripción');
     expect(html).toContain('Es un cobro aparte.');
     expect(html).toContain('No, gracias');
     expect(render({ postOptions: { showPaymentNote: false } })).not.toMatch(/Pago único|Es un cobro aparte/);
-    expect(render({}, { busy: true })).not.toContain('Sí, lo quiero ahora');
+    expect(render({}, { busy: true })).not.toContain('Sí, quiero sumarlo a mi pedido');
   });
 
-  it('puts the product in its localized headline and uses the store language for the action', () => {
-    for (const [language, { post }] of Object.entries(LOCALES)) {
-      const text = render({ language }).replace(/<[^>]+>/g, '');
-      expect(post.introTitle.match(/{producto}/g)).toHaveLength(1);
-      expect(text).toContain(post.introTitle.replace('{producto}', offer.name));
-      expect(text).toContain(post.introCta);
+  it('shows one stage label only for the visible offer, never in the payment summary', () => {
+    const { post, wheel } = LOCALES.es;
+    const labels = [post.specialPrice, wheel.won, post.lastChance];
+    const product = { ...offer, compareAtPrice: 5900, finalPrice: 1620, finalPercent: 40 };
+    expect(pitch({ offer: product })).not.toContain(post.specialPrice);
+    for (const [stage, label] of [['offer', post.specialPrice], ['downsell', wheel.won], ['final', post.lastChance]]) {
+      const props = { offer: { ...product, stage }, stage, showWheel: false };
+      const hidden = { ...props, offer: { ...props.offer, content: { language: 'es', postOptions: { showDiscount: false } } } };
+      for (const html of [pitch(props), render({}, props)]) {
+        expect(labels.filter(text => html.includes(text))).toEqual([label]);
+        expect(html.split(label)).toHaveLength(2);
+      }
+      for (const html of [pitch(hidden), render({}, hidden), render({}, { ...props, payment: 'Stripe' })]) {
+        expect(labels.filter(text => html.includes(text))).toEqual([]);
+      }
+    }
+    const upgraded = render({}, { offer: product, stage: 'final', won: true });
+    expect(upgraded).toContain(post.lastChance);
+    expect(upgraded).not.toContain(wheel.won);
+  });
+
+  it('keeps only the first three benefit titles in sales dialogs and all details on the page', () => {
+    const items = Array.from({ length: 6 }, (_, i) => ({ title: `Beneficio ${i}`, description: `Detalle ${i}` }));
+    const content = { language: 'es', postPurchaseBenefits: { enabled: true, items } };
+    for (const stage of ['offer', 'downsell', 'final']) {
+      const html = render(content, { stage });
+      expect(html.match(/Beneficio \d/g)).toEqual(items.slice(0, 3).map(item => item.title));
+      expect(html).not.toContain('Detalle 0');
+      expect(render(content, { stage, payment: 'Stripe' })).not.toContain('Beneficio 0');
+    }
+    expect(render(content, { stage: 'downsell', won: true })).not.toContain('Beneficio 0');
+    const page = pitch({ offer: { ...offer, content } });
+    expect(page.match(/Detalle \d/g)).toEqual(items.map(item => item.description));
+    const texts = new Map(items.flatMap(item => Object.values(item)).slice(0, -1).map(text => [sourceKey(text), text]));
+    const pending = localizeContent(content, { source: 'es', texts, media: new Map() });
+    for (const empty of [pending, { postPurchaseBenefits: { enabled: false, items } }, { postPurchaseBenefits: { enabled: true, items: [] } }]) {
+      expect(render(empty)).not.toContain('offer-intro-details');
+      expect(pitch({ offer: { ...offer, content: empty } })).not.toContain('offer-pitch-benefits');
     }
   });
 
-  it('pairs the description with the product cover below either a photo or a video', () => {
+  it('preserves custom section titles and recognizes published defaults without changing the editor', () => {
+    for (const title of [undefined, LOCALES.en.sections.postPurchaseBenefits.title, LOCALES.es.sections.postPurchaseBenefits.title, 'Mis recetas favoritas']) {
+      const content = { language: 'es', postPurchaseBenefits: { enabled: true, title, subtitle: 'Para compartir', items: [{ title: 'Menús' }] } };
+      const html = pitch({ offer: { ...offer, content } });
+      expect(html).toContain(title === 'Mis recetas favoritas' ? title : LOCALES.es.post.pageBenefitsTitle);
+      expect(html).toContain('Para compartir');
+      expect(render(content)).toContain(LOCALES.es.post.benefitsTitle);
+      expect(content.postPurchaseBenefits.title).toBe(title);
+    }
+  });
+
+  it('keeps the total above the localized one-click action and the card outside the modal', () => {
+    for (const [language, { post }] of Object.entries(LOCALES)) {
+      const product = { ...offer, finalPrice: 1620, finalPercent: 40, content: { language } };
+      for (const [stage, won, price] of [['offer', false, 2700], ['downsell', true, 1890], ['final', false, 1620]]) {
+        const quick = { label: money.named(price) + ' · VISA •••• 4242', other: 'Other' };
+        const html = render({}, { offer: product, stage, won, quick });
+        const action = stage === 'offer' ? post.quickBuy : post.quickBuyDiscount;
+        expect(html, language).toContain('data-clarity-mask="true">' + action + '</span>');
+        expect(html, language).not.toMatch(/VISA|4242|••••/);
+        expect(html.split(money.named(price)), language).toHaveLength(2);
+        expect(html.indexOf(money.named(price))).toBeLessThan(html.indexOf('class="offer-actions'));
+      }
+    }
+  });
+
+  it('only promises one-click purchase with an available card and visible trust signals', () => {
+    const quick = { label: 'VISA •••• 4242', other: 'Otro' };
+    for (const changes of [{ quick }, { quick, busy: true }, { quick, canPurchase: false }, { quick: { ...quick, pending: true } }, {}]) {
+      const props = { stage: 'downsell', canPurchase: true, ...changes };
+      for (const html of [pitch(props), render({}, props)]) {
+        expect(html.includes(LOCALES.es.post.quickAccess)).toBe(changes.quick === quick && !changes.busy && props.canPurchase);
+      }
+    }
+    expect(render({ postOptions: { showTrust: false } }, { quick })).not.toContain(LOCALES.es.post.quickAccess);
+  });
+
+  it('uses each catalog directly for the headline, action and wheel invitation', () => {
+    const plain = html => html.replace(/<[^>]+>/g, '').replaceAll('&#x27;', "'").replaceAll('&quot;', '"');
+    for (const [language, { post, sections, wheel }] of Object.entries(LOCALES)) {
+      const text = plain(render({ language }));
+      expect(post.introTitle.match(/{producto}/g)).toHaveLength(1);
+      expect(text).toContain(post.introTitle.replace('{producto}', offer.name));
+      expect(text).toContain(sections.postPurchase.ctaText);
+      expect(wheel.text.match(/{producto}/g)).toHaveLength(1);
+      const invitation = plain(pitch({ offer: { ...offer, content: { language } } }));
+      expect(invitation).toContain(wheel.text.replace('{producto}', offer.name));
+      expect(invitation).toContain(wheel.reveal);
+      expect(wheel).not.toHaveProperty('pay');
+      expect(post).not.toHaveProperty('introCta');
+    }
+  });
+
+  it('keeps the description above the media and only adds a thumbnail for video', () => {
     const product = { ...offer, coverUrl: '/cover.webp', description: 'Cocina en casa' };
     const video = { enabled: true, url: 'https://example.com/reel.mp4' };
     for (const postPurchaseVideo of [undefined, video]) {
       const content = { ...offer.content, postPurchaseVideo };
       const html = render({}, { offer: { ...product, content } });
-      expect(html).toMatch(/class="offer-intro-summary"><img [^>]*src="\/cover.webp"[^>]*><p [^>]*>Cocina en casa/);
+      expect(html.match(/<img /g)).toHaveLength(1);
+      expect(html).toContain('Cocina en casa');
+      expect(html.indexOf('Cocina en casa')).toBeLessThan(html.indexOf(postPurchaseVideo ? '<video ' : 'offer-intro-cover'));
+      expect(html.includes('class="offer-intro-summary"><img')).toBe(Boolean(postPurchaseVideo));
       const hidden = render({}, { offer: { ...product, content: { ...content, postOptions: { showCover: false } } } });
       expect(hidden).toContain('Cocina en casa');
       expect(hidden).not.toContain('/cover.webp');

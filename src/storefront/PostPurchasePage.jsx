@@ -1,20 +1,22 @@
 import { useQuickPostPurchase } from './useQuickPostPurchase.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation } from 'convex/react';
-import { ArrowRight, Check, Gift, LockKeyhole, Play, Zap } from 'lucide-react';
+import { ArrowRight, Check, Gift, Play } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { Button } from '@/components/ui/button';
 import { buyerAmount } from '../../shared/currencies.js';
+import { isDefaultText } from '../../shared/locales/index.js';
 import { postLabels, postOptions, purchaseText, wheelCopy } from '../../shared/purchase-copy.js';
 import { postPurchaseContent, videoSource } from '../../shared/post-purchase.js';
 import { onVisible } from './useEmailReturn.js';
 import { stripeKey } from './CheckoutPayment.jsx';
 import PostPurchaseModal from './PostPurchaseModal.jsx';
+import PostPurchaseLabel, { PostPurchaseTrust } from './PostPurchaseLabel.jsx';
 import PostPurchaseWheel from './PostPurchaseWheel.jsx';
 import { Video } from './PurchaseVideo.jsx';
 import { usePreviewSection } from './PreviewEditing.jsx';
 import { useVisitorPrices } from './visitor-prices.js';
-import { canSpin, openingModal, postPurchaseAmounts, unlockedStage } from './post-purchase-funnel.js';
+import { canSpin, openingModal, postPurchaseAmounts, postPurchaseCta, unlockedStage } from './post-purchase-funnel.js';
 
 // Whether `ref`'s element is out of sight, to repeat it in the bar. Seen until the browser says
 // otherwise, so the bar never flashes over a button already on screen.
@@ -46,7 +48,7 @@ export function PostPurchasePitch({ quick, offer, currency, money = amount => bu
   const { postPurchase: copy, postPurchaseVideo: video, postPurchaseBenefits: benefits } = postPurchaseContent(offer.content);
   const labels = postLabels(offer.content);
   const options = postOptions(offer.content);
-  const { previous, total, percent } = postPurchaseAmounts(offer, stage, money);
+  const { previous, total, percent, savings } = postPurchaseAmounts(offer, stage, money);
   const wheel = wheelCopy(offer.content?.language);
   const off = stage === 'final' && purchaseText(wheel, 'off', { porcentaje: percent });
   const won = stage === 'downsell';
@@ -54,21 +56,24 @@ export function PostPurchasePitch({ quick, offer, currency, money = amount => bu
   // stream or embedded player underneath it on the first visit.
   const hasVideo = showVideo && video.enabled && Boolean(videoSource(video.url));
   const hasCover = options.showCover && Boolean(offer.coverUrl);
-  const cta = stage === 'final' ? copy.finalCtaText : won ? copy.downsellCtaText : copy.ctaText;
+  const cta = quick?.label ?? postPurchaseCta(copy, stage);
   const blocked = !canPurchase || busy;
   const prices = <>{previous && <del>{previous}</del>}<strong>{total}</strong></>;
   // When the wheel is out, the buyer gets the discounted checkout as soon as it stops.
   const purchase = <>
-    <p className="offer-pitch-price">{prices}</p>
+    {!won && <PostPurchaseLabel stage={stage} previous={previous} content={offer.content} />}
+    <p className="offer-pitch-price">{prices}{savings && <span className="post-savings">{savings}</span>}</p>
     <Button ref={action} type="button" size="lg" className={won ? 'wheel-action offer-buy-pulse' : 'h-auto min-h-14 w-full py-3 text-base whitespace-normal'} onClick={openPayment} disabled={blocked}>
-      <span data-clarity-mask="true">{quick?.label ?? (won ? purchaseText(wheel, 'pay', { importe: total }) : cta)}</span><ArrowRight aria-hidden="true" />
+      <span data-clarity-mask="true">{cta}</span><ArrowRight aria-hidden="true" />
     </Button>
     {quick && <button type="button" className="min-h-11 text-sm underline underline-offset-2" disabled={blocked} onClick={onAccept}>{quick.other}</button>}
-    {options.showTrust && <p className="offer-pitch-trust"><span><Zap aria-hidden="true" />{labels.access}</span><span><LockKeyhole aria-hidden="true" />{labels.secure}</span></p>}
+    {options.showTrust && <PostPurchaseTrust labels={labels} quick={quick} disabled={blocked} className="offer-pitch-trust" />}
     {options.showPaymentNote && <p className="offer-pitch-note">{labels.paymentNote}</p>}
   </>;
   const wheelVisible = won || showWheel;
   const showBenefits = benefits.enabled && benefits.items.length > 0;
+  const benefitsTitle = !benefits.title || isDefaultText('postPurchaseBenefits', 'title', benefits.title, offer.content?.language)
+    ? labels.pageBenefitsTitle : benefits.title;
   const showCover = hasCover && !hasVideo;
   const showBody = !wheelVisible || showCover || offer.description;
   // The wheel is the first screen after dismissing the offer. Link straight to
@@ -102,19 +107,19 @@ export function PostPurchasePitch({ quick, offer, currency, money = amount => bu
         {showCover && <img ref={media} tabIndex={-1} className="offer-pitch-cover" src={offer.coverUrl} alt={offer.name} />}
         <div className="offer-pitch-buy">
           {offer.description && <p className="offer-pitch-text">{offer.description}</p>}
-          {stage === 'final' && <p {...edit('postPurchaseFinal')} className="offer-pitch-won"><Gift aria-hidden="true" /><span><strong>{off}</strong>{copy.finalText}</span></p>}
+          {stage === 'final' && <p {...edit('postPurchaseFinal')} className="offer-pitch-won"><Gift aria-hidden="true" /><span>{options.showDiscount && <strong>{off}</strong>}{copy.finalText}</span></p>}
           {!wheelVisible && purchase}
         </div>
       </div>}
       {showBenefits && <section {...edit('postPurchaseBenefits')} className="offer-pitch-benefits">
-        <h3>{benefits.title || labels.benefitsTitle}</h3>
+        <h3>{benefitsTitle}</h3>
         {benefits.subtitle && <p>{benefits.subtitle}</p>}
         <ul>{benefits.items.map((item, index) => <li key={index}><Check aria-hidden="true" /><span><strong>{item.title}</strong>{item.description && <small>{item.description}</small>}</span></li>)}</ul>
       </section>}
     </article>}
     {percent > 0 && actionHidden && <div className="offer-bar">
       <p className="offer-pitch-price">{prices}</p>
-      <Button type="button" className={`h-auto min-h-12 py-2 whitespace-normal${won ? ' offer-buy-pulse' : ''}`} onClick={openPayment} disabled={blocked}><span data-clarity-mask="true">{quick?.label ?? cta}</span></Button>
+      <Button type="button" className={`h-auto min-h-12 py-2 whitespace-normal${won ? ' offer-buy-pulse' : ''}`} onClick={openPayment} disabled={blocked}><span data-clarity-mask="true">{cta}</span></Button>
     </div>}
   </>;
 }

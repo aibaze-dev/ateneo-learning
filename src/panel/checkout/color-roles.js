@@ -17,7 +17,7 @@ export const COLOR_ROWS = [
     marks: ['.checkout-urgency-bar', '.thanks-hero', '.thanks-strip', '.purchase-masthead', '.celebration-cover'],
     hint: 'La franja «Pago seguro» del checkout y los encabezados de la página de gracias y de los emails.' },
   { role: 'highlightColor', token: '--purchase-action', target: 'checkout',
-    marks: ['.checkout-step-number', '.checkout-method-tab', '.checkout-thumb', '.checkout-back', '.checkout-page footer a', '.purchase-eyebrow', '.main-offer > a'],
+    marks: ['.checkout-step-number', '.checkout-method-tab', '.checkout-thumb', '.checkout-back', '.checkout-page footer a', '.purchase-eyebrow', '.main-offer > a', '.offer-pitch-benefits li svg', '.offer-pitch .post-price-label', '.post-offer-dialog:not(:has(.offer-intro)) .post-price-label', '.post-payment-loading svg'],
     hint: 'Números de pasos, enlaces, bordes de lo seleccionado y la pestaña activa del formulario de pago.' },
   { role: 'backgroundColor', token: '--purchase-canvas', target: 'checkout', inside: true,
     marks: ['.checkout-main', '.main-offer', '.purchase-pages.purchase-landing'],

@@ -1,98 +1,79 @@
-# Post-compra · Plan de implementación y pruebas
+# Plan de rediseño de la postcompra de Ateneo
 
-**Estado** · Acceso al editor implementado en el panel. El rediseño de la tienda queda planificado, pendiente de implementación.
+**Objetivo.** Aumentar las compras del adicional. El modal debe explicar de un vistazo qué aporta el producto y cuánto cuesta. Al cerrar, la ruleta ocupa el primer plano si hay un giro disponible. Al ganar, el comprador ve cuánto baja el precio junto al botón de compra.
 
-**Objetivo** · Que el comprador entienda qué suma el adicional y cuánto pagaría. Después de cerrar el modal, la ruleta sigue siendo lo primero que encuentra si tiene un giro disponible.
+**Punto de partida.** Ya existen los dos pasos del modal, el producto destacado, el video o la portada, los beneficios y la zona de decisión fija en móvil. La página ya tiene miniatura, ruleta, premio compartido y barra móvil. En el panel ya funciona **Configurar detalles post compra**. Las fases 0 a 3 están implementadas localmente. Ver el [registro de verificación](./qa-recuperacion-post-compra.md) para la cobertura y las pruebas externas pendientes.
 
-De la plantilla de Bilbao tomamos la conexión entre ambas compras, la vista previa del contenido y la oferta junto al botón. Conservamos la identidad de cada mercado, su paleta y sus controles de visibilidad. Ninguna oferta requiere completar campos nuevos ni volver a publicarse para aprovechar el diseño.
+**Alcance.** Tras la corrección aislada de la fase 0, limitar los cambios a presentación en JSX, CSS de postcompra, textos localizados y pruebas. Conservar la identidad de cada mercado y sus opciones de visibilidad. Las ofertas publicadas deben aprovechar el cambio sin configuración ni publicación adicional. Mantener intactos el checkout principal, `/oferta`, Stripe, Convex, precios, temporizadores, eventos y reglas de la ruleta. Usar los datos y componentes existentes.
 
-## Acceso al editor desde el panel
+## Fase 0 · Aislar el pedido al volver por email
 
-En `/panel/ofertas/:offerId/post-compra`, **Configurar detalles post compra** aparece junto a la explicación sobre los beneficios y el video. Abre `/panel/ofertas/:offerId/checkout#postPurchaseBenefits` en otra pestaña para conservar los cambios sin guardar en la primera. El editor selecciona **Post-compra**, despliega **Beneficios** y lleva el foco a su encabezado. La sección **Video VSL** queda a continuación.
+En un navegador compartido, `/post-purchase?from=email` sin sesión pudo mostrar el nombre y el correo del comprador anterior y abrir su formulario pendiente. La simulación no confirmó ningún cobro. La fase 0 ya incluye la corrección y sus pruebas de regresión.
 
-- Usar el enlace de `OfferFormPage.jsx` con `offerCheckoutPath` y el identificador de la oferta actual. Mantener la selección habitual de mercado de la vista previa. Cada oferta comparte un editor entre sus mercados.
-- Dejar el acceso disponible sin producto, sin mercado o con la post-compra desactivada. En esos casos se puede preparar el contenido aunque falte la vista previa. El editor refleja la activación guardada.
-- Abrir el enlace no guarda, publica ni activa la oferta. La activación se guarda en la pestaña original. El contenido se guarda como borrador y se publica desde el editor.
-- Verificar con `test/post-purchase-panel.test.js` que la oferta y la sección sean correctas y que abrir el editor no ejecute escrituras. Revisar también el enlace inverso existente, **Configurar producto y activación**.
+1. En `test/checkout-interaction.test.js`, montar `ThankYou` con otra compra guardada. Reproducir el fallo antes de corregirlo. Agrupar en tres pruebas el enlace sin sesión o con sesión vacía, la recarga con sesión propia en el historial y la visita directa sin marca de email.
+2. En `src/storefront/CheckoutPages.jsx`, conservar la prioridad de `session_id` y `location.state?.purchaseSession`. Consultar `lastPurchase(subdomain)` únicamente cuando `openedFromEmail(params)` sea falso. Mantener la normalización de enlaces actual.
+3. Verificar el [QA de enlaces y recuperación](./qa-recuperacion-post-compra.md). El test de normalización por sí solo no ejercita la selección del pedido en `ThankYou`.
 
-## 1. Modal inicial
+**Para avanzar**, un enlace de email sin referencia propia debe mostrar «Compra no encontrada» sin consultar el pedido recordado ni iniciar su pago. Los enlaces válidos nuevos y anteriores, la recarga y la visita directa conservan su comportamiento. Mantener esta corrección independiente del rediseño.
 
-Orden de lectura propuesto para móvil, de arriba abajo.
+## Fase 1 · Textos de venta en los 42 idiomas
 
-| Zona | Contenido |
+Abrir con **«Complementa tu compra con {producto}»**. Destacar el nombre y adaptar el tratamiento a cada mercado. Usar la descripción publicada para explicar por qué vale la pena sumarlo, incluso sin reproducir el video.
+
+| Momento | Mensaje y condición |
 | --- | --- |
-| Confirmación | Conservar «Compra confirmada» y «Oferta especial». Dejar visible el cierre. |
-| Titular | «Complementá tu compra con **[nombre del adicional]**». Destacar el producto. Adaptar el tratamiento al idioma del mercado. |
-| Motivo para sumarlo | Usar la descripción publicada del adicional, si existe. Debe poder leerse sin reproducir el video. |
-| Vista previa | Un solo video o portada según lo disponible. Evitar repetir la misma portada inmediatamente debajo. |
-| Beneficios | Hasta tres títulos, en el orden del editor. Dejar el detalle para la página. |
-| Decisión | Etiqueta de etapa, precio vigente, botón de compra y opción de rechazar. Conservar el importe y la tarjeta enmascarada en el botón rápido, el cambio de medio y la aclaración de cobro separado. |
+| Oferta inicial | **PRECIO ESPECIAL DISPONIBLE AHORA** junto al total si `postPurchaseAmounts` devuelve un `previous` mayor y visible tras el redondeo local. Si falta, basta el paso «Oferta especial» y el precio actual. |
+| Invitación o giro en curso | Conservar la invitación de la ruleta. Un giro fallido permite reintentar sin anunciar un premio. |
+| Premio confirmado y visible | **DESCUENTO DESBLOQUEADO** sustituye la etiqueta del premio en `WheelPrize`. Respetar `showDiscount`. Mantener la etiqueta al volver con el premio vigente. |
+| Etapa `final` | **ÚLTIMA OPORTUNIDAD** exclusivamente cuando la etapa vigente sea `final`, incluso sin ruleta. Destacar el precio final. El tiempo transcurrido y el origen del enlace no determinan la etapa. |
 
-En celulares, mantener el precio y las acciones a mano mientras se desplaza el contenido. Cuando se abre el formulario, conservar el resumen compacto actual. No repetir la presentación ni desplazar los campos de pago hacia abajo.
+Usar un punto o ícono de acento de la paleta actual. Una etiqueta por etapa, sin repetirla en el titular ni sumar contadores o escasez de unidades. Mantener los porcentajes junto al precio cuando correspondan.
 
-### De dónde salen los beneficios
+- En `shared/locales/`, ajustar `post.introTitle` y el texto predeterminado `sections.postPurchase.finalTitle`. Para el segundo, usar una promesa distinta, por ejemplo «Súmalo a tu pedido al mejor precio». Respetar los textos personalizados.
+- Usar claves propias de postcompra para las etiquetas. `post.discount` también aparece en `/oferta` y `wheel.off` en correos. Conservar esas claves, el `finalTitle` de `/oferta` y los textos del cuestionario.
+- Aplicar mayúsculas con CSS según el idioma. Conservar los marcadores de cada cadena, con `{producto}` exactamente una vez en `post.introTitle`.
 
-El editor ya tiene **Post-compra · Beneficios**. La lista `postPurchaseBenefits.items` empieza vacía y admite hasta seis elementos. Cada uno tiene título y puede tener descripción. La cifra de tres es un límite visual propuesto para el modal inicial.
+**Para avanzar**, comprobar las claves y marcadores directamente en los 42 archivos. El respaldo en inglés puede ocultar traducciones faltantes. Verificar textos largos y escrituras sin mayúsculas en `test/storefront-language.test.js`, `test/storefront-literals.test.js` y `test/post-purchase-wheel.test.js` según corresponda.
 
-| Contenido publicado | Modal inicial | Página |
-| --- | --- | --- |
-| Sección desactivada, vacía o sin traducción disponible | Omitir el bloque y su espacio | Omitir el bloque y su espacio |
-| Uno a tres beneficios | Mostrar sus títulos | Mostrar todos con sus descripciones disponibles |
-| Cuatro a seis beneficios | Mostrar los tres primeros títulos | Mostrar todos en el orden original |
+## Fase 2 · Concentrar la decisión en el modal
 
-Sin beneficios, dejar que la descripción y la portada o el video presenten el producto. Si también faltan, ir directamente del nombre a la oferta. Separar las condiciones de compra de los beneficios. Evitar inventar resultados, regalos, garantías o valores individuales.
+Trabajar en `src/storefront/PostPurchaseOfferCard.jsx` y `post-purchase.css`. Conservar «Compra confirmada» y «Oferta especial». Dar prioridad al titular y la descripción, mostrar una sola vista previa grande y evitar repetir la portada como miniatura si ya es la imagen principal. Sin contenido opcional, pasar del producto al precio sin huecos.
 
-## 2. Una etiqueta por etapa
-
-| Momento | Texto propuesto | Ubicación y condición |
-| --- | --- | --- |
-| Oferta inicial | **PRECIO ESPECIAL DISPONIBLE AHORA** | Sobre el importe inicial cuando hay una referencia de precio mayor visible. Sin esa referencia, mantener «Oferta especial» y el precio actual. |
-| Giro disponible o en curso | Invitación actual de la ruleta | Conservar la rueda como protagonista. Esperar al resultado antes de mostrar el premio. |
-| Descuento de ruleta vigente | **DESCUENTO DESBLOQUEADO** | Reemplazar la etiqueta del premio en el modal y la página. Mostrar el mismo descuento al volver. Respetar la opción de mostrar descuentos. |
-| Última oferta real | **ÚLTIMA OPORTUNIDAD** | Reservar para la etapa `final` ya desbloqueada. Evitar repetirlo en el titular. No agregar una cuenta regresiva ni dar a entender que queda una sola unidad. |
-
-El indicador junto al texto puede usar un punto o ícono en el color de acento de la oferta. El mensaje debe entenderse también sin color. El último descuento puede habilitarse a las 48 horas, pero la interfaz solo lee la etapa que recibe. El tiempo transcurrido, el origen por email o la ausencia de ruleta no determinan por sí solos que sea la oferta final.
-
-## 3. La página después de cerrar el modal
-
-**Idea central** · Que el comprador vea cómo cambia el precio del mismo producto cuando gana. La portada, el nombre y la ubicación del precio dan continuidad a la experiencia.
-
-1. **Antes de girar.** Conservar la ruleta arriba y la miniatura que lleva al contenido. Debajo, presentar el producto con su descripción y una sola portada grande o un reproductor. Si la oferta no tiene ruleta, empezar directamente por el producto y la acción de compra.
-2. **Al ganar.** Mantener la rueda detenida en el premio. Agrupar etiqueta, porcentaje visible, precio anterior tachado, precio vigente y botón en un mismo bloque. Destacar brevemente el nuevo importe al terminar el giro, respetando la preferencia de movimiento reducido. Al volver, mostrar el resultado estable.
-3. **Para quien necesita más detalle.** Presentar los beneficios existentes como una lista visual de tarjetas compactas. Conservar el título y subtítulo de la sección. Probar dos aclaraciones breves junto al precio cuando correspondan, «Pago único» y «Tu compra original no cambia». Evitar duplicarlas si ya están visibles.
-4. **Al decidir.** Mantener la barra móvil actual cuando hay descuento y el botón principal sale de pantalla. Conservar el acceso a la compra original. Sin adicional disponible, mostrar únicamente la entrega como hoy.
-
-## 4. Orden de implementación
-
-Hacer cada paso por separado. Antes de continuar, comprobar el resultado en la vista previa y en la tienda. Conservar la paleta de cada mercado mediante los colores de compra actuales. No agregar estilos globales que puedan cambiar el checkout principal o `/oferta`.
-
-| Paso | Trabajo | Condición para avanzar |
-| --- | --- | --- |
-| 1. Registrar el estado actual | Usar las vistas de `PostPurchasePreview.jsx` y los casos de prueba de la tienda. Capturar modal inicial, página con giro disponible, premio, oferta final y resumen de pago a 375 px y en escritorio. | Identificar en cada captura el precio, el botón, la salida y el acceso al pedido. Registrar cualquier fallo previo por separado. |
-| 2. Textos y modal | Trabajar en `shared/locales/`, `PostPurchaseOfferCard.jsx` y `post-purchase.css`. Aplicar el límite de tres títulos solo a la presentación inicial. Mantener el contenido completo en el editor y en la página. | Los mercados conservan sus textos y colores. Sin portada ni beneficios no quedan huecos. El formulario conserva el resumen compacto. |
-| 3. Página y ruleta | Ajustar `PostPurchasePitch` en `PostPurchasePage.jsx` y el bloque de premio de `PostPurchaseWheel.jsx`. Reutilizar `WheelPrize` en página y modal. Mantener la rueda montada al ganar. | Cerrar el primer modal lleva a la ruleta disponible. El precio del premio coincide en página, modal, barra móvil y formulario. El recibo sigue accesible. |
-| 4. Revisión conjunta | Comparar el editor con la tienda, repetir la matriz de abajo, ejecutar la suite completa y la compilación. Actualizar el README al implementar el rediseño. | Resolver diferencias antes de publicar. Si una corrección requiere cambiar el flujo de cobro, dejarla fuera de este cambio visual y documentarla aparte. |
-
-Los archivos de la tienda están en `src/storefront/`. Quedan fuera los cambios a Stripe, Convex, precios, plazos, emails, eventos, elegibilidad del pago rápido, giro de la ruleta y arquitectura. Tampoco se agregan campos al panel, generación automática de contenido, consultas ni dependencias.
-
-## 5. Puntos críticos revisados en el código
-
-| Riesgo | Qué preservar y cómo comprobarlo |
+| Vista | Beneficios que se muestran |
 | --- | --- |
-| Mostrar el premio antes de tiempo | `PostPurchasePage` distingue la etapa visible durante el giro de la etapa ya devuelta por el servidor. Conservar esa distinción y el bloqueo actual. Si falla el giro, mostrar el error y permitir reintentar sin anunciar un premio. |
-| Perder el descuento o volver al precio anterior | Usar los valores de `postPurchaseAmounts` y la etapa vigente. Nunca recalcular precios, ahorro o porcentajes en JSX. Si el redondeo local elimina la referencia anterior, omitir el tachado y la etiqueta de precio especial inicial. Probar una actualización de precio con el formulario abierto. |
-| Confundir oferta final con premio | El premio usa el porcentaje de la ruleta. La etapa final tiene su propio importe y porcentaje y puede existir sin ruleta. Probar el regreso por email antes y después de la etapa final. Mantener el temporizador actual independiente de la selección de etapa. |
-| Interferir con un cobro | Mantener los manejadores, las referencias de los botones y los estados de espera de `PostPurchaseModal` y `useQuickPostPurchase`. No duplicar controles interactivos dentro de las tarjetas. En 3DS o con respuesta pendiente, comprobar que el cambio visual no reinicia el pago ni habilita la ruleta. Ante rechazo confirmado se abre el formulario al precio vigente. |
-| Mostrar una tarjeta donde no corresponde | Mantener la etiqueta que entrega `quick` y su enmascaramiento. Comprobar visita original, otro medio, compra sin guardar, recarga, vencimiento y retorno por email. El enlace de recuperación abre el formulario habitual cuando corresponde. |
-| Romper la vista previa o publicar por accidente | La vista previa comparte `PostPurchaseOfferCard`, `PostPurchasePitch` y la ruleta con la tienda. Preservar los anclajes de edición, incluso con tres títulos visibles de seis. Verificar borrador modificado frente a versión publicada en otro mercado. La simulación no puede contactar a Stripe. |
-| Mostrar contenido incompleto o desactualizado | Usar `postPurchaseContent` con el contenido ya localizado. Mantener los marcadores de producto e importe. Revisar los consumidores de cada texto antes de cambiarlo para no modificar otros flujos. Con traducción pendiente, respetar las omisiones actuales. |
-| Duplicar el video o perder el foco | Conservar la posición compartida del video y la miniatura que lleva al reproductor. Comprobar portada rota, video vertical y horizontal, cierre por teclado, foco al ganar y movimiento reducido. Mantener las referencias que usa la barra móvil para saber cuándo el botón sale de pantalla. |
+| Modal inicial | Hasta tres títulos, en el orden del editor. |
+| Premio inmediato (`won`) | Ninguno. Priorizar premio, producto, precio y acción. |
+| Modal de descuento (`downsell` sin `won`) y modal final | Hasta tres títulos en cada uno. |
+| Página `/post-purchase` | Hasta seis tarjetas con título y descripción disponible. Conservar el título y el subtítulo de la sección. |
+| Formulario de cualquier etapa | El resumen compacto tiene prioridad. Omitir beneficios y presentación comercial. |
 
-## 6. Pruebas y salida
+Aplicar el límite de tres al renderizar la lista del modal, después de localizar `postPurchaseBenefits.items`. Si la sección está desactivada, vacía o se omite por traducción incompleta, ocultar el bloque entero. Conservar los seis elementos en el editor, la página y las fuentes compartidas. Nunca generar beneficios.
 
-- **Contenido.** Probar cero, uno, tres y seis beneficios, sección desactivada y traducción incompleta. Con seis, el modal inicial muestra tres títulos y la página los seis completos. El borrador conserva los seis. Verificar nombre largo, contenido mínimo y botones de visibilidad apagados.
-- **Recorrido.** Verificar en móvil de 320 y 375 px y en escritorio. Probar aceptar, cerrar con la X, rechazar, regresar a la pestaña, girar en la página y en el modal de salida, recargar después de ganar y volver por correo. Probar también sin ruleta, sin oferta y con el adicional ya comprado. La barra nunca debe tapar la entrega ni las acciones del formulario.
-- **Pruebas automatizadas.** Ampliar `test/checkout-editor-render.test.js` para el detalle visual y `test/post-purchase-wheel.test.js` y `test/post-purchase-return.test.js` para las transiciones. Mantener verdes las pruebas de un clic, edición, colores, idiomas, checkout y oferta de salida. Ejecutar `pnpm test`, `pnpm build` y `git diff --check`.
-- **Criterio de salida.** Frenar la publicación ante un precio inconsistente, exposición de tarjeta fuera de la visita, pérdida de la ruleta o del acceso original, escrituras desde la vista previa o una acción de pago inaccesible. Comprobar el pago rápido en el entorno de prueba porque el editor solo simula el pago.
-- **Reversión.** Mantener el cambio visual separado del acceso del panel para poder restaurar los componentes, estilos y textos anteriores sin perder el botón del editor. El interruptor de pago rápido controla cobros y no revierte la interfaz.
-- **Conversión.** Comparar por mercado la proporción de compras principales elegibles con adicional pagado y el ingreso adicional por compra principal elegible si los datos actuales permiten calcularlos. Usar el mismo plazo de observación para incluir recuperaciones por email. Registrar cambios de precio o campaña al interpretar los resultados.
+**Zona de decisión.** Agrupar etiqueta, referencia tachada si existe, total y acción. En el modal de un clic, dejar el importe sobre el botón de compra inmediata y omitir la tarjeta en ese botón. Conservar «Usar otro medio de pago» y la protección en grabaciones. Mantener visibles el cierre, el rechazo y la acción habitual del formulario cuando corresponda.
+
+Con `showPaymentNote` activo, mantener las dos aclaraciones donde aportan información. «Pago único · Sin suscripción» explica la frecuencia y «Es un cobro aparte. Tu pedido original no cambia» explica el alcance. Aprovechar las líneas existentes y mostrar cada mensaje una sola vez por vista. Mantener el resumen de pago breve.
+
+Actualizar la prueba de `test/post-purchase-wheel.test.js` que hoy exige una miniatura junto a la descripción incluso cuando ya hay una portada grande. Verificar una sola portada con foto, miniatura opcional con video y ninguna imagen con `showCover` apagado. La descripción debe seguir visible en los tres casos.
+
+**Para avanzar**, probar cero, uno, tres y seis beneficios, una sexta descripción sin traducir, sección apagada, nombre largo, portada rota y video vertical u horizontal. Verificar anclajes y borrador completo en `test/checkout-editor-render.test.js`. Abrir el formulario debe conservar el importe y dejar los campos al alcance.
+
+## Fase 3 · Hacer visible lo ganado en /post-purchase
+
+En `PostPurchasePitch` de `src/storefront/PostPurchasePage.jsx` y `WheelPrize` de `PostPurchaseWheel.jsx`, compartir la presentación del premio entre modal y página.
+
+1. Al cerrar el modal, conservar la ruleta arriba y la miniatura que lleva al único reproductor o portada. Mantener la posición del video. Sin giro disponible, presentar el producto y la acción de compra según la etapa.
+2. Al finalizar un giro exitoso, dejar la rueda detenida y reunir etiqueta, porcentaje, precio anterior si existe, nuevo total y botón. Resaltar brevemente el total una sola vez. Conservar el foco que recibe el premio y respetar movimiento reducido. Al recargar o volver por email, mostrar el resultado estable.
+3. Debajo, presentar los beneficios como tarjetas compactas. Conservar la barra móvil cuando hay descuento y el botón sale de pantalla. Mantener accesible el pedido original incluso sin oferta.
+
+**Para avanzar**, verificar en `test/post-purchase-wheel.test.js` y `test/post-purchase-return.test.js` el giro desde la página y el modal de salida, el error, el regreso y la etapa final sin ruleta. Usar la etapa visible y `postPurchaseAmounts` sin recalcular. El total debe coincidir en modal, página, barra y formulario. Si el precio cambia durante el pago, mostrarlo y esperar otra confirmación.
+
+## Fase 4 · Verificar antes de publicar
+
+- [x] **Móvil y escritorio en Chromium.** Probar 320×568, 375×667, 390×844, 568×320 y escritorio. Comparar alturas de 509 y 510 px a igual ancho móvil y revisar el modo compacto hasta 735 px. Con un clic activo e inactivo, texto largo, importe ancho y video, verificar que se pueda leer y operar todo. Desde 510 px, comprobar los 160 px mínimos del cuerpo desplazable. Si falta espacio, compactar la etiqueta o pasarla al cuerpo. En horizontal bajo, permitir desplazar todo el modal. Revisar teclado, foco, áreas seguras y entrega sin superposiciones.
+- [ ] **Panel y tienda.** En `/panel/ofertas/:offerId/post-compra`, comprobar que el botón abre `/panel/ofertas/:offerId/checkout#postPurchaseBenefits` en otra pestaña, con Beneficios enfocado y Video VSL a continuación. Conservar cambios sin guardar, sin activar ni publicar. Comparar `PostPurchasePreview.jsx` con la tienda en dos mercados. Revisar `test/post-purchase-panel.test.js`.
+- [ ] **Pago en desarrollo.** La vista previa solo simula. Repetir con Stripe de prueba la visita original, otro medio, compra sin guardar, recarga, vencimiento, rechazo con formulario al mismo precio y verificación 3DS pendiente. Conservar los bloqueos y la elegibilidad de `useQuickPostPurchase`. Revisar `test/post-purchase-one-click.test.js` y completar el [QA de recuperación](./qa-recuperacion-post-compra.md).
+- [x] **Regresión.** Comprobar checkout principal y `/oferta`. Ejecutar `pnpm test`, `pnpm build` y `git diff --check`. Frenar la publicación ante fallos de aislamiento, precio, pago, interacción, entrega, ruleta o escrituras desde la vista previa.
+
+**Salida y medición.** El [QA de un clic en desarrollo](./qa-post-compra-un-clic.md) ya existe. Confirmar qué versión está activa y separar los lanzamientos de un clic y del rediseño. Mantener estable `POST_PURCHASE_ONE_CLICK` durante la comparación. El cambio visual debe poder retirarse conservando la fase 0 y el acceso del panel.
+
+Por mercado, comparar la proporción de compras principales elegibles con adicional pagado y el ingreso adicional por compra elegible, si los datos actuales lo permiten. Usar ventanas iguales que incluyan la recuperación por email. Registrar cambios de precio y campaña. Una comparación temporal orienta la decisión sin demostrar causalidad.

@@ -3,6 +3,9 @@ import { postLabels, recoveryCopy } from '../../shared/purchase-copy.js';
 import PostPurchaseWheel from './PostPurchaseWheel.jsx';
 import { checkoutConfig } from '../../shared/checkout-copy.js';
 import { useEffect, useRef, useState } from 'react';
+import { LoaderCircle } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { ErrorAlert } from '@/components/Field.jsx';
 import { useAction } from 'convex/react';
 import { api } from '@/lib/api.js';
 import { purchaseTheme } from '../../shared/purchase-theme.js';
@@ -33,6 +36,7 @@ export default function PostPurchaseModal({ quick, offer, pixelIds, flow, sessio
   // The page owns reconciliation and keeps it running after this dialog closes.
   const confirming = blocked && !quick.pending;
   const labels = postLabels(offer.content);
+  const checkout = checkoutConfig({ content: offer.content });
   const start = useAction(api.checkout.startPostPurchase);
   const [funnel, setFunnelState] = useState(() => funnelStore.read(sessionId));
   const [deadline] = useState(() => postOfferDeadline(sessionId));
@@ -121,6 +125,14 @@ export default function PostPurchaseModal({ quick, offer, pixelIds, flow, sessio
   function reprice() { setRepriced(true); renew(); }
 
   const { price } = postPurchaseStage(offer, stage);
+  // A direct return opens on the payment summary, including the first render before accept().
+  const openingPayment = modal.pay && modal.stage === stage && canPurchase && !blocked;
+  const preparation = openingPayment && (error ? <div className="grid gap-3">
+    <ErrorAlert>{error}</ErrorAlert>
+    <Button type="button" variant="outline" onClick={accept}>{checkout.retry}</Button>
+  </div> : <p role="status" className="post-payment-loading">
+    <LoaderCircle className="size-5 motion-safe:animate-spin" aria-hidden="true" />{labels.preparing}
+  </p>);
   // The modal cannot be dismissed while Stripe confirms the payment or the wheel turns.
   const guard = event => { if (confirming || paying || busy || spinning) event.preventDefault(); };
 
@@ -132,8 +144,8 @@ export default function PostPurchaseModal({ quick, offer, pixelIds, flow, sessio
         payment={payment?.stage === stage ? <>
           {repriced && <p role="status">{recoveryCopy(offer.content?.language).changed}</p>}
           {fromEmail && offer.buyer && <p className="text-sm break-words" data-clarity-mask="true">{[offer.buyer.name, offer.buyer.email].filter(Boolean).join(' · ')}</p>}
-          <SessionPayment initialRetry={modal.failed} onStale={reprice} redirectProof={sessionId} metaCapi={offer.metaCapi} pixelIds={pixelIds} flow={flow} copy={checkoutConfig({ content: offer.content, store: { language: offer.content?.language || undefined } })} colors={colors} key={payment.clientSecret} clientSecret={payment.clientSecret} orderId={payment.orderId} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={renew} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} onPayingChange={setPaying} />
-        </> : null} />}
+          <SessionPayment initialRetry={modal.failed} onStale={reprice} redirectProof={sessionId} metaCapi={offer.metaCapi} pixelIds={pixelIds} flow={flow} copy={checkout} colors={colors} key={payment.clientSecret} clientSecret={payment.clientSecret} orderId={payment.orderId} sessionId={payment.sessionId} expiresAt={payment.expiresAt} onRenew={renew} total={charge(price).total} currency={charge(price).currency} totalLabel={totalLabel(price)} onPayingChange={setPaying} />
+        </> : preparation} />}
     </DialogContent>
   </Dialog>;
 }

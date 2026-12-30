@@ -15,8 +15,10 @@ vi.mock('../src/lib/sentry-client.js', () => ({ createSender: () => capture }));
 const paymentInfo = vi.hoisted(() => vi.fn());
 vi.mock('../src/lib/pixel.js', async original => ({ ...await original(), trackPaymentInfo: paymentInfo }));
 const start = vi.fn();
+const startPostPurchase = vi.fn();
 const resume = vi.fn();
 let delivery, rates, cartStatus;
+const deliveryQuery = vi.fn(() => delivery);
 const update = vi.fn();
 const recordPaymentActivity = vi.fn(async () => {});
 const setDeliveryEmail = vi.fn(async () => true);
@@ -24,12 +26,17 @@ const save = vi.fn(async () => {});
 const session = total => ({ currency: 'usd', total: { total: { minorUnitsAmount: total } } });
 let providerOptions, checkout, loadFailure, elementFailure, changePayment, paymentOptions, express, methods;
 vi.mock('convex/react', () => ({
-  useAction: ref => ({ 'checkout:start': start, 'checkout:updateExtras': update, 'checkout:resumeRedirect': resume })[getFunctionName(ref)],
+  useAction: ref => ({
+    'checkout:start': start, 'checkout:startPostPurchase': startPostPurchase,
+    'checkout:updateExtras': update, 'checkout:resumeRedirect': resume,
+  })[getFunctionName(ref)],
   useMutation: ref => ({
     'checkout:checkPostPurchase': async () => true, 'checkout:recordPaymentActivity': recordPaymentActivity, 'checkout:setDeliveryEmail': setDeliveryEmail,
-  })[getFunctionName(ref)] ?? save, useQuery: ref => ({
-    'storefront:getDelivery': delivery, 'fx:rates': rates, 'checkout:sessionStatus': cartStatus,
-  })[getFunctionName(ref)],
+  })[getFunctionName(ref)] ?? save, useQuery: (ref, args) => {
+    const name = getFunctionName(ref);
+    if (name === 'storefront:getDelivery') return deliveryQuery(args);
+    return { 'fx:rates': rates, 'checkout:sessionStatus': cartStatus }[name];
+  },
   useConvexAuth: () => ({ isAuthenticated: false, isLoading: false }),
   useConvexConnectionState: () => ({ isWebSocketConnected: false }),
 }));
@@ -89,6 +96,8 @@ beforeEach(() => {
   setDeliveryEmail.mockClear();
   save.mockClear();
   delivery = rates = undefined;
+  deliveryQuery.mockClear();
+  startPostPurchase.mockClear();
   cartStatus = 'open';
   resume.mockReset();
   sessionStorage.removeItem(storageKeys.redirectProof(first.sessionId));
@@ -166,10 +175,36 @@ it('opens every payment form on the card, with wallets behind it and no PayPal',
   cardFirst();
 });
 
-async function returnPage() {
-  await act(async () => root.render(createElement(MemoryRouter, { initialEntries: ['/post-purchase?session_id=' + first.sessionId] },
+async function returnPage(entry = '/post-purchase?session_id=' + first.sessionId) {
+  await act(async () => root.render(createElement(MemoryRouter, { initialEntries: [entry] },
     createElement(ThankYou, { subdomain: 'fixture', via: 'path' }))));
 }
+
+function rememberPreviousPurchase() {
+  vi.stubGlobal('localStorage', { getItem: key => key === storageKeys.lastPurchase('fixture') ? 'cs_previous' : null });
+}
+
+it.each(['?from=email', '?from=email&session_id='])('never loads a remembered purchase for an incomplete email link %s', async search => {
+  rememberPreviousPurchase();
+  await returnPage('/post-purchase' + search);
+  expect(deliveryQuery).toHaveBeenCalledWith('skip');
+  expect(deliveryQuery).not.toHaveBeenCalledWith({ sessionId: 'cs_previous' });
+  expect(startPostPurchase).not.toHaveBeenCalled();
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it('reloads the email purchase from this history entry after cleaning the link', async () => {
+  rememberPreviousPurchase();
+  await returnPage({ pathname: '/post-purchase', search: '?from=email', state: { purchaseSession: first.sessionId } });
+  expect(deliveryQuery).toHaveBeenCalledWith({ sessionId: first.sessionId });
+  expect(deliveryQuery).not.toHaveBeenCalledWith({ sessionId: 'cs_previous' });
+});
+
+it('keeps the remembered purchase for direct visits', async () => {
+  rememberPreviousPurchase();
+  await returnPage('/post-purchase');
+  expect(deliveryQuery).toHaveBeenCalledWith({ sessionId: 'cs_previous' });
+});
 
 function prepareReturn() {
   const retry = { ...first, requireName: false, intentId: 'pi_1', expiresAt: Date.now() + 120000, buyer: { name: 'Ana', email: 'ana@example.com' } };

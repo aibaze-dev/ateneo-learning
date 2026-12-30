@@ -403,11 +403,13 @@ export function ThankYou({ via, subdomain }) {
   const [params] = useSearchParams();
   const location = useLocation();
   const redirect = purchaseReturn(params);
-  useLayoutEffect(() => { if (redirect || openedFromEmail(params)) forgetCardVisit(); }, [params]);
+  const fromEmail = openedFromEmail(params);
+  useLayoutEffect(() => { if (redirect || fromEmail) forgetCardVisit(); }, [params]);
   if (redirect) return <Navigate replace to={{ pathname: location.pathname, search: redirect.search }} state={redirect.state} />;
-  const sessionId = params.get('session_id') || location.state?.purchaseSession || localStore.get(storageKeys.lastPurchase(subdomain)) || '';
-  // The emails of the offer open the page days later, maybe on another device.
-  return <PurchaseThankYou key={sessionId} sessionId={sessionId} via={via} subdomain={subdomain} fromEmail={openedFromEmail(params)} />;
+  // A stripped email link has no authority to open a different buyer's remembered order.
+  const sessionId = params.get('session_id') || location.state?.purchaseSession ||
+    (fromEmail ? '' : localStore.get(storageKeys.lastPurchase(subdomain)) || '');
+  return <PurchaseThankYou key={sessionId} sessionId={sessionId} via={via} subdomain={subdomain} fromEmail={fromEmail} />;
 }
 
 // `?session_id=preview` is a test purchase for the store's admins: the page as a buyer would see it

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { buyerStep, reportBuyerError } from '@/lib/sentry.js';
-import { Gift, LoaderCircle, PartyPopper, RotateCw, Sparkle } from 'lucide-react';
+import { Gift, LoaderCircle, RotateCw, Sparkle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ErrorAlert } from '@/components/Field.jsx';
 import { defaultTexts } from '../../shared/locales/index.js';
-import { postOptions, purchaseText, wheelCopy } from '../../shared/purchase-copy.js';
+import { purchaseText, wheelCopy } from '../../shared/purchase-copy.js';
+import PostPurchaseLabel from './PostPurchaseLabel.jsx';
 import { WHEEL_WIN_INDEX, wheelSegments } from '../../shared/post-purchase.js';
 import { wheelRotation } from './post-purchase-funnel.js';
 import { usePreviewSection } from './PreviewEditing.jsx';
@@ -43,7 +44,7 @@ function useWheel({ offer, won = false, disabled = false, onSpin, onWon, onBusyC
   }
 
   const turned = angle ?? (won ? wheelRotation(WHEEL_WIN_INDEX, segments.length, .5) : 0);
-  return { copy, busy, error, spin, face: { segments, angle: turned, spinning: busy, label: copy.label } };
+  return { copy, busy, error, spin, justWon: won && angle !== null, face: { segments, angle: turned, spinning: busy, label: copy.label } };
 }
 
 function WheelFace({ segments, angle, spinning, label }) {
@@ -56,12 +57,12 @@ function WheelFace({ segments, angle, spinning, label }) {
   </div>;
 }
 
-export function WheelPrize({ offer, Title, Description, titleRef, id }) {
+export function WheelPrize({ offer, Title, Description, titleRef, id, justWon }) {
   const copy = wheelCopy(offer.content?.language);
   return <>
-    {postOptions(offer.content).showDiscount && <span className="wheel-kicker"><PartyPopper aria-hidden="true" />{copy.won}</span>}
+    <PostPurchaseLabel stage="downsell" content={offer.content} prize />
     <Title {...(id && { id })} ref={titleRef} tabIndex={-1} className="wheel-title">{purchaseText(copy, 'off', { porcentaje: offer.downsellPercent })}</Title>
-    <Description className="wheel-lead">{copy.saved}</Description>
+    <Description className="wheel-lead">{justWon ? copy.applied : copy.saved}</Description>
   </>;
 }
 
@@ -70,7 +71,7 @@ export function WheelPrize({ offer, Title, Description, titleRef, id }) {
 // `disabled`: a payment at the current price is still being confirmed, so no discount can be won yet.
 export default function PostPurchaseWheel({ offer, won = false, disabled = false, thumbnail, titleRef, children, onDecline, Title = 'h2', Description = 'p', ...events }) {
   const edit = usePreviewSection();
-  const { copy, busy, error, spin, face } = useWheel({ offer, won, disabled, ...events });
+  const { copy, busy, error, spin, justWon, face } = useWheel({ offer, won, disabled, ...events });
   const localTitle = useRef(null);
   const title = titleRef ?? localTitle;
   const modal = Boolean(onDecline);
@@ -88,10 +89,10 @@ export default function PostPurchaseWheel({ offer, won = false, disabled = false
 
   const id = modal ? undefined : 'page-wheel-title';
   const [before, after] = copy.text.split('{producto}');
-  return <section className={modal ? 'offer-wheel' : `thanks-card page-wheel${won ? ' is-won' : ''}`} aria-labelledby={id}>
+  return <section className={modal ? 'offer-wheel' : `thanks-card page-wheel${won ? ' is-won' : ''}`} aria-labelledby={id} data-just-won={justWon || undefined}>
     <div className={won ? 'wheel-prize' : 'wheel-invite'}>
       <div {...edit('postPurchaseDownsell')} className="wheel-copy">
-        {won ? <WheelPrize offer={offer} Title={Title} Description={Description} titleRef={title} id={id} /> : <>
+        {won ? <WheelPrize offer={offer} Title={Title} Description={Description} titleRef={title} id={id} justWon={justWon} /> : <>
           <Title {...(id && { id })} ref={title} tabIndex={-1} className="wheel-title">{copy.intro} <em>{copy.title}</em></Title>
           <Description className="wheel-lead">{before}<strong>{offer.name}</strong>{after}</Description>
           <div className="wheel-hook">
@@ -109,7 +110,7 @@ export default function PostPurchaseWheel({ offer, won = false, disabled = false
           <ErrorAlert>{error}</ErrorAlert>
           <Button type="button" size="lg" className="wheel-action" onClick={() => { pressed.current = true; spin(); }} disabled={busy || disabled}>
             {busy ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <RotateCw aria-hidden="true" />}
-            {busy ? copy.spinning : copy.spin}
+            {busy ? copy.spinning : copy.reveal}
           </Button>
         </>}
       </div>

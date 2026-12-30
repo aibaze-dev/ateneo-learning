@@ -49,6 +49,7 @@ vi.mock('@stripe/react-stripe-js/checkout', () => ({
 vi.stubEnv('VITE_STRIPE_PUBLISHABLE_KEY', 'pk_test_fixture');
 const { cardReturn, forgetCardVisit } = await import('../src/storefront/card-visit.js');
 const { default: PostPurchaseOffer } = await import('../src/storefront/PostPurchasePage.jsx');
+const { default: PostPurchaseOfferCard } = await import('../src/storefront/PostPurchaseOfferCard.jsx');
 vi.unstubAllEnvs();
 const { postLabels, recoveryCopy, wheelCopy } = await import('../shared/purchase-copy.js');
 const { checkoutConfig } = await import('../shared/checkout-copy.js');
@@ -107,11 +108,123 @@ it('waits for visibility before opening the latest unlocked checkout and only co
   expect(document.querySelector('[role="dialog"]')).not.toBeNull();
 });
 
+it('moves the label out of the fixed actions on short phones without replacing the one-click button', async () => {
+  const media = Object.assign(new EventTarget(), { matches: true });
+  vi.spyOn(window, 'matchMedia').mockReturnValue(media);
+  await act(async () => root.render(createElement(PostPurchaseOfferCard, {
+    stage: 'offer', offer: { ...offer, compareAtPrice: 7900 }, currency: 'USD', canPurchase: true,
+    quick: { label: 'Visa •••• 4242', other: 'Other' },
+  })));
+  const button = document.querySelector('.offer-actions button');
+  button.focus();
+  expect(document.querySelector('.offer-intro-body .post-price-label')).not.toBeNull();
+  expect(document.querySelector('.offer-intro-price .post-price-label')).toBeNull();
+  media.matches = false;
+  await act(async () => media.dispatchEvent(new Event('change')));
+  expect(document.querySelector('.offer-intro-price .post-price-label')).not.toBeNull();
+  expect(document.querySelectorAll('.post-price-label')).toHaveLength(1);
+  expect(document.activeElement).toBe(button);
+});
+
+it.each([['offer', offer.price], ['downsell', offer.downsellPrice], ['final', offer.finalPrice]])('keeps email recovery compact while the %s session loads', async (stage, total) => {
+  let finish;
+  start.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  await render({ resumePayment: true, buyer, stage });
+  const dialog = document.querySelector('[role="dialog"]');
+  const summary = dialog.querySelector('.post-payment-summary');
+  expect(summary?.textContent).toContain((total / 100).toFixed(2));
+  expect(dialog.querySelector('[role="status"]').textContent).toBe(postLabels().preparing);
+  expect(dialog.querySelector('.offer-intro, .post-price-label, .post-savings, .offer-actions, [role="timer"]')).toBeNull();
+  expect(confirm).not.toHaveBeenCalled();
+  await act(async () => finish({ sessionId: 'cs_test_2', clientSecret: 'secret', currency: 'USD', total }));
+  expect(dialog.querySelector('.post-payment-summary')).toBe(summary);
+  expect(dialog.querySelector('#stripe-field')).not.toBeNull();
+  expect(start).toHaveBeenCalledOnce();
+  expect(confirm).not.toHaveBeenCalled();
+});
+
+it('offers a retry without reopening the pitch when the recovery session fails', async () => {
+  start.mockRejectedValueOnce(new Error('offline'));
+  await render({ resumePayment: true, buyer, stage: 'final' });
+  const dialog = document.querySelector('[role="dialog"]');
+  expect(dialog.textContent).toContain(postLabels().startError);
+  expect(dialog.querySelector('.offer-actions')).toBeNull();
+  const retry = [...dialog.querySelectorAll('button')].find(button => button.textContent === checkoutConfig().retry);
+  await act(async () => retry.click());
+  expect(start.mock.calls[1][0]).toMatchObject({ attemptId: start.mock.calls[0][0].attemptId, retry: true, fromEmail: true });
+  expect(dialog.querySelector('#stripe-field')).not.toBeNull();
+  expect(confirm).not.toHaveBeenCalled();
+});
+
 it('does not start a checkout for a first visit to the wheel', async () => {
   await render();
   expect(viewed).toHaveBeenCalledOnce();
   expect(start).not.toHaveBeenCalled();
   expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it('waits for a successful spin to finish before showing and highlighting the new total', async () => {
+  vi.useFakeTimers();
+  await render();
+  const spin = document.querySelector('.wheel-play button');
+  checkPrice.mockRejectedValueOnce(new Error('offline'));
+  await act(async () => spin.click());
+  expect(document.body.textContent).toContain(wheelCopy('en').error);
+  expect(document.body.textContent).not.toContain(wheelCopy('en').applied);
+  expect(spin.disabled).toBe(false);
+  await act(async () => spin.click());
+  await render({ stage: 'downsell' });
+  expect(spin.disabled).toBe(true);
+  expect(document.body.textContent).not.toContain(wheelCopy('en').won);
+  expect(document.querySelector('.wheel-checkout')).toBeNull();
+  await act(async () => vi.advanceTimersByTimeAsync(6000));
+  expect(document.querySelector('[data-just-won] .offer-pitch-price strong').textContent).toContain('32.90');
+  expect(document.querySelector('.wheel-lead').textContent).toBe(wheelCopy('en').applied);
+  expect(document.querySelector('.post-savings').textContent).toContain('14.10');
+  expect(document.body.textContent).not.toContain(postLabels().quickAccess);
+  expect(document.activeElement).toBe(document.querySelector('.wheel-title'));
+  expect(start).not.toHaveBeenCalled();
+});
+
+it('keeps the exit wheel prize, total and focus on the page after dismissing the dialog', async () => {
+  vi.useFakeTimers();
+  await render({ stage: 'offer' });
+  await act(async () => document.documentElement.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse', clientY: 0 })));
+  const dialog = document.querySelector('[role="dialog"]');
+  const spin = dialog.querySelector('.wheel-play button');
+  await act(async () => spin.click());
+  await render({ stage: 'downsell' });
+  expect(spin.disabled).toBe(true);
+  expect(dialog.textContent).not.toContain(wheelCopy('en').won);
+  await act(async () => vi.advanceTimersByTimeAsync(6000));
+  expect(dialog.querySelector('.wheel-kicker').textContent).toBe(wheelCopy('en').won);
+  expect(dialog.querySelector('.post-prize-total').textContent).toContain('32.90');
+  expect(dialog.querySelector('.wheel-lead').textContent).toBe(wheelCopy('en').applied);
+  expect(document.activeElement).toBe(dialog.querySelector('.wheel-title'));
+  await act(async () => dialog.querySelector('.offer-actions [data-variant="ghost"]').click());
+  await act(async () => vi.advanceTimersByTimeAsync(100));
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(document.querySelector('.page-wheel .wheel-kicker').textContent).toBe(wheelCopy('en').won);
+  expect(document.querySelector('.page-wheel .wheel-lead').textContent).toBe(wheelCopy('en').saved);
+  expect(document.querySelector('.wheel-checkout .offer-pitch-price strong').textContent).toContain('32.90');
+  expect(document.querySelector('.wheel-play button, [data-just-won]')).toBeNull();
+  expect(document.activeElement).toBe(document.querySelector('.page-wheel .wheel-title'));
+  expect(start).not.toHaveBeenCalled();
+});
+
+it('shows the saved prize without replaying it and switches to the final offer on an email return', async () => {
+  await render({ stage: 'downsell' });
+  expect(document.querySelector('.wheel-kicker').textContent).toBe(wheelCopy('en').won);
+  expect(document.querySelector('[data-just-won]')).toBeNull();
+  expect(document.querySelector('.wheel-lead').textContent).toBe(wheelCopy('en').saved);
+  expect(document.querySelector('.wheel-checkout .offer-pitch-price strong').textContent).toContain('32.90');
+  await render({ stage: 'final', downsellPrice: undefined });
+  expect(document.querySelector('.page-wheel')).toBeNull();
+  expect(document.querySelector('.post-price-label').textContent).toBe(postLabels().lastChance);
+  expect(document.querySelector('.offer-pitch-price strong').textContent).toContain('28.20');
+  expect(document.querySelector('.post-savings').textContent).toContain('18.80');
+  expect(start).not.toHaveBeenCalled();
+  expect(previewCard).not.toHaveBeenCalled();
 });
 
 it('never records preview views or creates a payment from a preview', async () => {
@@ -138,16 +251,28 @@ async function withCard(stage, { decline = false, stale = false, email = false }
 }
 
 const payCard = () => act(async () => {
-  const scope = document.querySelector('[role="dialog"]') ?? document.body;
-  const button = [...scope.querySelectorAll('button')].find(item => item.textContent.includes('4242'));
-  expect(button.textContent).toContain('USD');
-  button.click();
+  const scope = document.querySelector('[role="dialog"] .offer-actions') ?? document.querySelector('.wheel-checkout');
+  scope.querySelector('button:has([data-clarity-mask])').click();
 });
 
-it.each(['offer', 'downsell'])('charges only on an explicit click for %s, with the exact price and masked card', async stage => {
+it.each(['offer', 'downsell'])('charges the displayed price only on an explicit click for %s', async stage => {
   const quote = await withCard(stage);
   expect(start).not.toHaveBeenCalled();
   expect(confirmCard).not.toHaveBeenCalled();
+  if (stage === 'offer') {
+    const dialog = document.querySelector('[role="dialog"]');
+    const button = dialog.querySelector('.offer-actions button');
+    const total = dialog.querySelector('.offer-intro-price strong');
+    expect(button.textContent).toBe(postLabels().quickBuy);
+    expect(button.getAttribute('aria-describedby')).toBe(total.id);
+    expect(total.textContent).toBe('$47.00 USD');
+    expect(dialog.textContent).not.toMatch(/visa|4242|••••/i);
+  } else {
+    const card = document.querySelector('.wheel-checkout [data-clarity-mask]');
+    expect(card.textContent).toContain('32.90 USD');
+    expect(card.textContent).toContain('VISA •••• 4242');
+  }
+  expect(document.body.textContent).toContain(postLabels().quickAccess);
   await payCard();
   expect(start).toHaveBeenCalledOnce();
   expect(start.mock.calls[0][0].quick).toEqual({ displayed: quote, visit: 'original-visit' });
@@ -176,6 +301,7 @@ it('frees the offer when preparation hangs and ignores the late session', async 
   await payCard();
   await act(async () => vi.advanceTimersByTimeAsync(15_001));
   expect(document.body.textContent).not.toContain('4242');
+  expect(document.body.textContent).not.toContain(postLabels().quickBuy);
   const buttons = document.querySelectorAll('[role="dialog"] .offer-actions button');
   expect(buttons.length).toBeGreaterThan(0);
   expect([...buttons].every(button => !button.disabled)).toBe(true);
@@ -196,6 +322,7 @@ it.each(['authorize', 'confirm'])('recovers a stalled %s using the same session,
   await act(async () => vi.advanceTimersByTimeAsync(15_001));
   expect(outcome).toHaveBeenCalledOnce();
   expect(document.body.textContent).toContain(postLabels(offer.content).pendingTitle);
+  expect(document.body.textContent).not.toContain(postLabels().quickAccess);
   await act(async () => vi.advanceTimersByTimeAsync(19_000));
   await act(async () => finish(step === 'authorize' ? 'pm_fixture' : { type: 'success' }));
   expect(onPaid).toHaveBeenCalledExactlyOnceWith('cs_test_2');
@@ -218,7 +345,7 @@ it('keeps the quick payment pending on connection loss, without submitting a new
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(confirmCard).toHaveBeenCalledOnce();
   // No discount can be won while the payment at the full price may still go through.
-  const spin = [...document.querySelectorAll('button')].find(item => item.textContent.includes(wheelCopy('en').spin));
+  const spin = [...document.querySelectorAll('button')].find(item => item.textContent.includes(wheelCopy('en').reveal));
   expect(spin.disabled).toBe(true);
 });
 
