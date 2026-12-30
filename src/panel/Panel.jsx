@@ -13,6 +13,7 @@ import { api } from '@/lib/api.js';
 import { authClient } from '@/lib/auth-client.js';
 import { OFFER_SECTIONS, QUERY, STORE_SECTIONS, globalAnalyticsPath, globalMetaAdsPath, globalPath, globalRecoveryPath, languagesPath, newOfferPath, newProductPath, offerPath, offerSectionPath, offersPath, panelRoute, productPath, recoveryErrorsPath, storePath, storeSectionPath, storesPath } from '@/lib/panel-routes.js';
 import { findLanguage } from '../../shared/languages.js';
+import { ACTIVE_OFFER_VIEWS } from '../../shared/analytics.js';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import ErrorBoundary from '@/components/ErrorBoundary.jsx';
@@ -181,9 +182,9 @@ function CurrentMarket({ store }) {
 
 const VISITS_TICK_MS = 600_000;
 const visitsClock = () => Math.floor(Date.now() / VISITS_TICK_MS) * VISITS_TICK_MS;
-const QUIET_OFFER = 'Sin visitas en las últimas 24 h';
+const QUIET_OFFER = `Menos de ${ACTIVE_OFFER_VIEWS} visitas en las últimas 24 h`;
 
-// The offers visited in the last day, or undefined before the first answer. Asked again every
+// The active offers (enough views in the last day), or undefined before the first answer. Asked again every
 // ten minutes: the last answer stays while the next one loads.
 function useVisitedOffers() {
   const [now, setNow] = useState(visitsClock);
@@ -198,15 +199,15 @@ function useVisitedOffers() {
 }
 
 // Picks the offer; the stores of the selected one are listed right below it. The offers come in
-// two groups, each in the order of the list: the ones somebody visited in the last day and, with
-// a grey icon, the ones nobody did. One group, while that isn't known yet.
+// two groups, each in the order of the list: the active ones and, with a grey icon, the ones
+// with fewer views in the last day. One group, while that isn't known yet.
 function OfferSwitcher({ offers, offer, onNavigate, onCloseAutoFocus }) {
   const navigate = useNavigate();
   const visited = useVisitedOffers();
   const quiet = id => !!visited && !visited.includes(id);
   const offerQuiet = !!offer && quiet(offer._id);
   const groups = visited && offers.length
-    ? [['Activas', offers.filter(row => !quiet(row._id))], ['Inactivas · sin visitas en 24 h', offers.filter(row => quiet(row._id))]].filter(([, rows]) => rows.length)
+    ? [['Activas', offers.filter(row => !quiet(row._id))], [`Inactivas · menos de ${ACTIVE_OFFER_VIEWS} visitas en 24 h`, offers.filter(row => quiet(row._id))]].filter(([, rows]) => rows.length)
     : [['Mis ofertas', offers]];
   const go = to => { navigate(to); onNavigate(); };
   return <DropdownMenu.Root>

@@ -6,6 +6,9 @@ export const PRESENCE_WINDOW_MS = 45_000;
 export const PRESENCE_REFRESH_MS = 15_000;
 export const DAY_MS = 86_400_000;
 export const HOUR_MS = 3_600_000;
+// The views an offer needs in a day, all its markets together, to count as active in the
+// panel's switcher (convex/offers.ts `visited`).
+export const ACTIVE_OFFER_VIEWS = 10;
 
 // Ad spend imported from Meta (convex/ad_spend.ts). The import runs every SPEND_SYNC_MINUTES:
 // seldom on purpose, so Meta sees few requests. A balance sets the sales up to the moment

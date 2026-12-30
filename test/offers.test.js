@@ -3,7 +3,7 @@ import { api, internal } from './api';
 import { deliveryEmail } from '../convex/lib/email_templates';
 import { backend, signedIn, mockStripe, mockResend, stripeEvent, sendWebhook, content, product, openStore, openCheckout, WEBHOOK_SECRET, ADMIN, rows, startCheckout } from './helpers';
 import { createQuizTemplate } from '../shared/quiz.js';
-import { DAY_MS } from '../shared/analytics.js';
+import { ACTIVE_OFFER_VIEWS, DAY_MS } from '../shared/analytics.js';
 import { withMainPrice } from '../src/panel/offer/OpenMarketDialog.jsx';
 
 const KEY = 'lookup-key-test-only';
@@ -337,16 +337,25 @@ describe('an offer and its stores', () => {
     expect(await check({ offerId, email: 'nadie@example.com' })).toEqual({ exists: false });
   });
 
-  it('tells which offers had a view in the last day, in any of their markets', async () => {
-    const { t, admin, offerId } = await offer();
-    const quiet = await openStore(admin, { name: 'Oferta sin visitas' });
+  it('tells which offers had ten views or more in the last day, all their markets together', async () => {
+    const { t, admin, offerId, storeId } = await offer();
+    const quiet = await openStore(admin, { name: 'Oferta con pocas visitas' });
     const second = await admin.mutation(api.stores.create, { offerId, language: 'pt' });
-    expect(await admin.query(api.offers.visited, { now: Date.now() })).toEqual([]);
-    await t.run(ctx => ctx.db.insert('pageViews', { storeId: second, page: 'landing', day: '2026-01-01', eventId: 'view-1' }));
-    const visited = await admin.query(api.offers.visited, { now: Date.now() });
-    expect(visited).toEqual([offerId]);
-    expect(visited).not.toContain(quiet.offerId);
-    // The same view, a day later: nobody came since.
+    let count = 0;
+    const view = (store, times) => t.run(async ctx => {
+      for (let i = 0; i < times; i++) await ctx.db.insert('pageViews', { storeId: store, page: 'landing', day: '2026-01-01', eventId: `view-${++count}` });
+    });
+    const visited = () => admin.query(api.offers.visited, { now: Date.now() });
+    expect(ACTIVE_OFFER_VIEWS).toBe(10);
+    expect(await visited()).toEqual([]);
+    // Nine between its two markets are not enough; neither are nine in the only market of another.
+    await view(storeId, 4);
+    await view(second, 5);
+    await view(quiet.storeId, 9);
+    expect(await visited()).toEqual([]);
+    await view(second, 1);
+    expect(await visited()).toEqual([offerId]);
+    // The same views, a day later: nobody came since.
     expect(await admin.query(api.offers.visited, { now: Date.now() + DAY_MS + 1000 })).toEqual([]);
   });
 
