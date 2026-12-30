@@ -1,5 +1,5 @@
 import { useQuickPostPurchase } from './useQuickPostPurchase.js';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useMutation } from 'convex/react';
 import { ArrowRight, Check, Gift, Play } from 'lucide-react';
 import { api } from '@/lib/api.js';
@@ -16,7 +16,7 @@ import PostPurchaseWheel from './PostPurchaseWheel.jsx';
 import { Video } from './PurchaseVideo.jsx';
 import { usePreviewSection } from './PreviewEditing.jsx';
 import { useVisitorPrices } from './visitor-prices.js';
-import { canSpin, openingModal, postPurchaseAmounts, postPurchaseCta, unlockedStage } from './post-purchase-funnel.js';
+import { canSpin, openingModal, postPurchaseAmounts, postPurchaseCta, quickPurchaseCta, unlockedStage } from './post-purchase-funnel.js';
 
 // Whether `ref`'s element is out of sight, to repeat it in the bar. Seen until the browser says
 // otherwise, so the bar never flashes over a button already on screen.
@@ -56,14 +56,18 @@ export function PostPurchasePitch({ quick, offer, currency, money = amount => bu
   // stream or embedded player underneath it on the first visit.
   const hasVideo = showVideo && video.enabled && Boolean(videoSource(video.url));
   const hasCover = options.showCover && Boolean(offer.coverUrl);
-  const cta = quick?.label ?? postPurchaseCta(copy, stage);
+  const quickWheel = quick && won;
+  const priceId = useId();
+  const totalId = quickWheel ? priceId : undefined;
+  const barTotalId = quickWheel ? `${priceId}-bar` : undefined;
+  const cta = quickWheel ? quickPurchaseCta(quick, labels, previous) : quick?.label ?? postPurchaseCta(copy, stage);
   const blocked = !canPurchase || busy;
-  const prices = <>{previous && <del>{previous}</del>}<strong>{total}</strong></>;
+  const prices = id => <>{previous && <del>{previous}</del>}<strong id={id}>{total}</strong></>;
   // When the wheel is out, the buyer gets the discounted checkout as soon as it stops.
   const purchase = <>
     {!won && <PostPurchaseLabel stage={stage} previous={previous} content={offer.content} />}
-    <p className="offer-pitch-price">{prices}{savings && <span className="post-savings">{savings}</span>}</p>
-    <Button ref={action} type="button" size="lg" className={won ? 'wheel-action offer-buy-pulse' : 'h-auto min-h-14 w-full py-3 text-base whitespace-normal'} onClick={openPayment} disabled={blocked}>
+    <p className="offer-pitch-price">{prices(totalId)}{savings && <span className="post-savings">{savings}</span>}</p>
+    <Button ref={action} type="button" size="lg" className={won ? 'wheel-action offer-buy-pulse' : 'h-auto min-h-14 w-full py-3 text-base whitespace-normal'} onClick={openPayment} disabled={blocked} aria-describedby={totalId}>
       <span data-clarity-mask="true">{cta}</span><ArrowRight aria-hidden="true" />
     </Button>
     {quick && <button type="button" className="min-h-11 text-sm underline underline-offset-2" disabled={blocked} onClick={onAccept}>{quick.other}</button>}
@@ -118,8 +122,8 @@ export function PostPurchasePitch({ quick, offer, currency, money = amount => bu
       </section>}
     </article>}
     {percent > 0 && actionHidden && <div className="offer-bar">
-      <p className="offer-pitch-price">{prices}</p>
-      <Button type="button" className={`h-auto min-h-12 py-2 whitespace-normal${won ? ' offer-buy-pulse' : ''}`} onClick={openPayment} disabled={blocked}><span data-clarity-mask="true">{cta}</span></Button>
+      <p className="offer-pitch-price">{prices(barTotalId)}</p>
+      <Button type="button" className={`h-auto min-h-12 py-2 whitespace-normal${won ? ' offer-buy-pulse' : ''}`} onClick={openPayment} disabled={blocked} aria-describedby={barTotalId}><span data-clarity-mask="true">{cta}</span></Button>
     </div>}
   </>;
 }

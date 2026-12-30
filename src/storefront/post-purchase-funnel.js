@@ -87,6 +87,12 @@ export function postPurchaseCta(copy, stage) {
   return stage === 'final' ? copy.finalCtaText : stage === 'downsell' ? copy.downsellCtaText : copy.ctaText;
 }
 
+// The dialog and wheel show the total separately. Only mention a visible discount.
+export function quickPurchaseCta(quick, labels, hasDiscount) {
+  if (quick.busy || quick.pending) return quick.label;
+  return hasDiscount ? labels.quickBuyDiscount : labels.quickBuy;
+}
+
 // How far the wheel turns, in degrees, for the pointer at the top to end on slice `index`.
 // `random` (0 to 1) moves the stop inside the slice, never past its edges.
 export const WHEEL_TURNS = 6;

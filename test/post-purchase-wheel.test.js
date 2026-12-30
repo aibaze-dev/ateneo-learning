@@ -194,7 +194,7 @@ describe('first post-purchase dialog', () => {
     }
   });
 
-  it('keeps the total above the localized one-click action and the card outside the modal', () => {
+  it('uses the same localized one-click action in the dialog and on the wheel, with the total separate', () => {
     for (const [language, { post }] of Object.entries(LOCALES)) {
       const product = { ...offer, finalPrice: 1620, finalPercent: 40, content: { language } };
       for (const [stage, won, price] of [['offer', false, 2700], ['downsell', true, 1890], ['final', false, 1620]]) {
@@ -205,6 +205,12 @@ describe('first post-purchase dialog', () => {
         expect(html, language).not.toMatch(/VISA|4242|••••/);
         expect(html.split(money.named(price)), language).toHaveLength(2);
         expect(html.indexOf(money.named(price))).toBeLessThan(html.indexOf('class="offer-actions'));
+        if (won) {
+          const page = pitch({ offer: product, stage, quick });
+          expect(page, language).toContain('data-clarity-mask="true">' + action + '</span>');
+          expect(page, language).not.toMatch(/VISA|4242|••••/);
+          expect(page.split(money.named(price)), language).toHaveLength(2);
+        }
       }
     }
   });
