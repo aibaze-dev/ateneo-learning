@@ -15,27 +15,34 @@ vi.mock('../src/lib/sentry-client.js', () => ({ createSender: () => capture }));
 const paymentInfo = vi.hoisted(() => vi.fn());
 vi.mock('../src/lib/pixel.js', async original => ({ ...await original(), trackPaymentInfo: paymentInfo }));
 const start = vi.fn();
+const startPostPurchase = vi.fn();
 const resume = vi.fn();
 let delivery, rates, cartStatus;
+const deliveryQuery = vi.fn(() => delivery);
 const update = vi.fn();
 const recordPaymentActivity = vi.fn(async () => {});
 const setDeliveryEmail = vi.fn(async () => true);
 const save = vi.fn(async () => {});
 const session = total => ({ currency: 'usd', total: { total: { minorUnitsAmount: total } } });
-let checkout, loadFailure, elementFailure, changePayment, paymentOptions, express, methods;
+let providerOptions, checkout, loadFailure, elementFailure, failElement, changePayment, paymentOptions, express, methods;
 vi.mock('convex/react', () => ({
-  useAction: ref => ({ 'checkout:start': start, 'checkout:updateExtras': update, 'checkout:resumeRedirect': resume })[getFunctionName(ref)],
-  useMutation: ref => ({
-    'checkout:recordPaymentActivity': recordPaymentActivity, 'checkout:setDeliveryEmail': setDeliveryEmail,
-  })[getFunctionName(ref)] ?? save, useQuery: ref => ({
-    'storefront:getDelivery': delivery, 'fx:rates': rates, 'checkout:sessionStatus': cartStatus,
+  useAction: ref => ({
+    'checkout:start': start, 'checkout:startPostPurchase': startPostPurchase,
+    'checkout:updateExtras': update, 'checkout:resumeRedirect': resume,
   })[getFunctionName(ref)],
+  useMutation: ref => ({
+    'checkout:checkPostPurchase': async () => true, 'checkout:recordPaymentActivity': recordPaymentActivity, 'checkout:setDeliveryEmail': setDeliveryEmail,
+  })[getFunctionName(ref)] ?? save, useQuery: (ref, args) => {
+    const name = getFunctionName(ref);
+    if (name === 'storefront:getDelivery') return deliveryQuery(args);
+    return { 'fx:rates': rates, 'checkout:sessionStatus': cartStatus }[name];
+  },
   useConvexAuth: () => ({ isAuthenticated: false, isLoading: false }),
   useConvexConnectionState: () => ({ isWebSocketConnected: false }),
 }));
 vi.mock('@stripe/stripe-js/pure', () => ({ loadStripe: () => Promise.resolve(null) }));
 vi.mock('@stripe/react-stripe-js/checkout', () => ({
-  CheckoutElementsProvider: ({ children }) => children,
+  CheckoutElementsProvider: ({ children, options }) => { providerOptions = options; return children; },
   useCheckoutElements: () => loadFailure ? { type: 'error', error: loadFailure } : { type: 'success', checkout },
   ExpressCheckoutElement: props => {
     express = props;
@@ -45,6 +52,7 @@ vi.mock('@stripe/react-stripe-js/checkout', () => ({
   // An uncontrolled field loses its value on remount, just like the Stripe iframe.
   PaymentElement: ({ onReady, onLoadError, onChange, options }) => {
     changePayment = onChange;
+    failElement = onLoadError;
     paymentOptions = options;
     useEffect(() => { if (elementFailure) onLoadError({ error: elementFailure }); else onReady(); }, []);
     return createElement('input', { id: 'stripe-field' });
@@ -56,7 +64,7 @@ vi.stubEnv('VITE_SENTRY_DSN', 'https://abc@ingest.sentry.io/1');
 window.history.replaceState({}, '', '/l/fixture/checkout');
 const { startBuyerMonitoring, reportBuyerError } = await import('../src/lib/sentry.js');
 startBuyerMonitoring();
-const { CheckoutView, ThankYou } = await import('../src/storefront/CheckoutPages.jsx');
+const { CheckoutView, DownsellOffer, ThankYou } = await import('../src/storefront/CheckoutPages.jsx');
 const { VisitorRatesProvider } = await import('../src/storefront/visitor-prices.js');
 const { SessionPayment } = await import('../src/storefront/CheckoutPayment.jsx');
 vi.unstubAllEnvs();
@@ -89,6 +97,8 @@ beforeEach(() => {
   setDeliveryEmail.mockClear();
   save.mockClear();
   delivery = rates = undefined;
+  deliveryQuery.mockClear();
+  startPostPurchase.mockClear();
   cartStatus = 'open';
   resume.mockReset();
   sessionStorage.removeItem(storageKeys.redirectProof(first.sessionId));
@@ -166,10 +176,36 @@ it('opens every payment form on the card, with wallets behind it and no PayPal',
   cardFirst();
 });
 
-async function returnPage() {
-  await act(async () => root.render(createElement(MemoryRouter, { initialEntries: ['/post-purchase?session_id=' + first.sessionId] },
+async function returnPage(entry = '/post-purchase?session_id=' + first.sessionId) {
+  await act(async () => root.render(createElement(MemoryRouter, { initialEntries: [entry] },
     createElement(ThankYou, { subdomain: 'fixture', via: 'path' }))));
 }
+
+function rememberPreviousPurchase() {
+  vi.stubGlobal('localStorage', { getItem: key => key === storageKeys.lastPurchase('fixture') ? 'cs_previous' : null });
+}
+
+it.each(['?from=email', '?from=email&session_id='])('never loads a remembered purchase for an incomplete email link %s', async search => {
+  rememberPreviousPurchase();
+  await returnPage('/post-purchase' + search);
+  expect(deliveryQuery).toHaveBeenCalledWith('skip');
+  expect(deliveryQuery).not.toHaveBeenCalledWith({ sessionId: 'cs_previous' });
+  expect(startPostPurchase).not.toHaveBeenCalled();
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it('reloads the email purchase from this history entry after cleaning the link', async () => {
+  rememberPreviousPurchase();
+  await returnPage({ pathname: '/post-purchase', search: '?from=email', state: { purchaseSession: first.sessionId } });
+  expect(deliveryQuery).toHaveBeenCalledWith({ sessionId: first.sessionId });
+  expect(deliveryQuery).not.toHaveBeenCalledWith({ sessionId: 'cs_previous' });
+});
+
+it('keeps the remembered purchase for direct visits', async () => {
+  rememberPreviousPurchase();
+  await returnPage('/post-purchase');
+  expect(deliveryQuery).toHaveBeenCalledWith({ sessionId: 'cs_previous' });
+});
 
 function prepareReturn() {
   const retry = { ...first, requireName: false, intentId: 'pi_1', expiresAt: Date.now() + 120000, buyer: { name: 'Ana', email: 'ana@example.com' } };
@@ -359,7 +395,10 @@ it('retries a failed session with the same attempt when the cart has not changed
   expect(find(pay).disabled).toBe(true);
   await retry();
   await act(async () => vi.advanceTimersByTimeAsync(300));
-  expect(start.mock.calls[1][0]).toMatchObject({ attemptId: start.mock.calls[0][0].attemptId, retry: true });
+  const { attemptId, cardRetryKey } = start.mock.calls[0][0];
+  expect(cardRetryKey).toBeTruthy();
+  expect(cardRetryKey).not.toBe(attemptId);
+  expect(start.mock.calls[1][0]).toMatchObject({ attemptId, cardRetryKey, oneClick: true, retry: true });
   expect(find(pay).disabled).toBe(false);
 });
 
@@ -486,6 +525,51 @@ it('suggests another payment method only for a decline, keeps the form and clear
   }
   await click(pay);
   expect(find('form [role="alert"]')).toBeNull();
+});
+
+it.each(['checkout', 'oferta', 'post-purchase'])('clears a previous decline or 3DS failure on card edits in %s', async page => {
+  if (page === 'checkout') await open();
+  else if (page === 'oferta') {
+    start.mockResolvedValue({ ...first, total: 2025, requireName: false });
+    Object.assign(checkout, session(2025));
+    await renderOffer();
+    await click('main .wheel-action');
+  } else {
+    checkout.email = 'ana@example.com';
+    await secondary({ redirectProof: 'cs_test_parent', initialRetry: true, copy: checkoutConfig(view) });
+  }
+  const field = find('#stripe-field');
+  const change = (type, complete) => act(async () => changePayment({ value: { type }, complete }));
+  const alert = () => find('form [role="alert"]');
+  await change('card', false);
+  if (page === 'post-purchase') expect(alert().textContent).toContain(checkoutConfig(view).retryPayment);
+  await change('card', true);
+  expect(alert()).toBeNull();
+  for (const declineCode of ['insufficient_funds', null]) {
+    const message = declineCode ?? 'Authentication failed';
+    checkout.confirm.mockResolvedValueOnce({ type: 'error', error: { code: 'paymentFailed', paymentFailed: { declineCode }, message } });
+    await click(pay);
+    expect(alert().textContent).toContain(message);
+    await change('card', false);
+    expect(alert()).toBeNull();
+    await change('card', true);
+    expect(find('#stripe-field')).toBe(field);
+  }
+  expect(checkout.confirm).toHaveBeenCalledTimes(2);
+  expect(find(pay).disabled).toBe(false);
+});
+
+it('clears a decline when switching methods but keeps connection errors while editing', async () => {
+  await open();
+  await act(async () => changePayment({ value: { type: 'card' }, complete: true }));
+  checkout.confirm.mockResolvedValueOnce({ type: 'error', error: { code: 'card_declined', message: 'Declined' } });
+  await click(pay);
+  await act(async () => changePayment({ value: { type: 'apple_pay' } }));
+  expect(find('form [role="alert"]')).toBeNull();
+  checkout.confirm.mockRejectedValueOnce(new Error('offline'));
+  await click(pay);
+  await act(async () => changePayment({ value: { type: 'card' }, complete: false }));
+  expect(find('form [role="alert"]').textContent).toContain(checkoutConfig(view).confirmError);
 });
 
 it('tracks each submit separately and skips validation and declines', async () => {
@@ -1376,4 +1460,205 @@ it('offers the wallets on a returned payment, except when its session still need
   await act(async () => {});
   expect(find('input[name=name]')).not.toBeNull();
   expect(find('#wallet')).toBeNull();
+});
+
+const rememberButton = 'form p button[type=button]';
+
+it.each(['save', 'without', 'implicit', 'implicit-off', 'express'])('keeps the CTA and records the current card choice (%s)', async mode => {
+  const { cardVisitFor, forgetCardVisit } = await import('../src/storefront/card-visit.js');
+  forgetCardVisit();
+  const localWrites = vi.fn();
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: localWrites, removeItem: vi.fn() });
+  const cardVisit = crypto.randomUUID();
+  start.mockResolvedValue({ ...first, cardVisit });
+  await open();
+  const label = find(pay).textContent;
+  expect(find(rememberButton)).toBeNull();
+  await act(async () => changePayment({ value: { type: 'card' }, complete: true }));
+  expect(find(pay).textContent).toBe(label);
+  expect(find(pay).querySelector('.checkout-lock')).not.toBeNull();
+  const toggle = find(rememberButton);
+  expect(toggle.textContent).toBe('No recordarme');
+  // Three lines: what the buyer accepts, with Stripe's own pages; the current choice; Stripe's mark.
+  const [terms, notice, mark] = toggle.closest('div').querySelectorAll('p');
+  expect(terms.textContent).toBe('Al continuar, aceptas los Términos de servicio y la Política de privacidad de Stripe.');
+  expect([...terms.querySelectorAll('a')].map(link => [link.textContent, link.href, link.target])).toEqual([
+    ['Términos de servicio', 'https://stripe.com/legal/consumer', '_blank'],
+    ['Política de privacidad', 'https://stripe.com/privacy', '_blank'],
+  ]);
+  expect(notice.textContent).toBe('Stripe te recordará para que pagues más rápido. No recordarme');
+  expect(mark.textContent.trim()).toBe('Powered by');
+  expect(mark.querySelector('svg').getAttribute('aria-label')).toBe('Stripe');
+  const saveCard = mode === 'save' || mode === 'implicit';
+  if (mode === 'without' || mode === 'implicit-off') {
+    await click(rememberButton);
+    expect(notice.textContent).toBe('Stripe no te recordará. Recordarme');
+    expect(checkout.confirm).not.toHaveBeenCalled();
+    expect(setDeliveryEmail).not.toHaveBeenCalled();
+    expect(recordPaymentActivity).not.toHaveBeenCalled();
+  }
+  if (mode === 'express') await act(async () => express.onConfirm({ expressPaymentType: 'link' }));
+  else if (mode.startsWith('implicit')) await act(async () => submit());
+  else await click(pay);
+  expect(setDeliveryEmail.mock.calls[0][0]).toMatchObject({ visit: cardVisit, saveCard });
+  expect(checkout.confirm).toHaveBeenCalledOnce();
+  expect(checkout.confirm.mock.calls[0][0].savePaymentMethod).toBe(mode === 'express' ? undefined : saveCard);
+  expect(cardVisitFor(first.sessionId)).toBe(saveCard ? cardVisit : undefined);
+  expect(JSON.stringify(sessionStorage)).not.toContain(cardVisit);
+  expect(JSON.stringify(localWrites.mock.calls)).not.toContain(cardVisit);
+  expect(cardVisitFor('cs_test_other')).toBeUndefined();
+  window.dispatchEvent(new Event('pagehide'));
+  expect(cardVisitFor(first.sessionId)).toBeUndefined();
+});
+
+it('keeps the opt-out when reloading Stripe but starts fresh on a new session', async () => {
+  start.mockResolvedValue({ ...first, cardVisit: crypto.randomUUID() });
+  await open();
+  const selectCard = () => act(async () => changePayment({ value: { type: 'card' }, complete: true }));
+  await selectCard();
+  await click(rememberButton);
+  await act(async () => failElement({ error: new Error('offline') }));
+  await retry();
+  await selectCard();
+  expect(find(rememberButton).textContent).toBe('Recordarme');
+  expect(start).toHaveBeenCalledOnce();
+  start.mockResolvedValue({ ...first, sessionId: 'cs_test_new', clientSecret: 'secret_new', cardVisit: crypto.randomUUID(), total: 2025 });
+  Object.assign(checkout, session(2025));
+  await renderOffer();
+  await click('main .wheel-action');
+  await selectCard();
+  expect(find(rememberButton).textContent).toBe('No recordarme');
+  expect(checkout.confirm).not.toHaveBeenCalled();
+});
+
+it.each(['checkout', 'oferta'])('keeps the card choice through declines and method changes in %s', async page => {
+  const total = page === 'checkout' ? 2700 : 2025;
+  start.mockResolvedValue({ ...first, total, cardVisit: crypto.randomUUID(), requireName: false });
+  Object.assign(checkout, session(total));
+  if (page === 'checkout') await open();
+  else { await renderOffer(); await click('main .wheel-action'); }
+  const select = type => act(async () => changePayment({ value: { type }, complete: true }));
+  await select('card');
+  await click(rememberButton);
+  await click(rememberButton);
+  expect(find(rememberButton).textContent).toBe('No recordarme');
+  await click(rememberButton);
+  expect(checkout.confirm).not.toHaveBeenCalled();
+  checkout.confirm.mockResolvedValueOnce({ type: 'error', error: { code: 'card_declined', message: 'Declined' } });
+  await click(pay);
+  await select('apple_pay');
+  expect(find(rememberButton)).toBeNull();
+  await select('card');
+  expect(find(rememberButton).textContent).toBe('Recordarme');
+  await act(async () => submit());
+  expect(setDeliveryEmail.mock.calls.map(([args]) => args.saveCard)).toEqual([false, false]);
+  expect(checkout.confirm.mock.calls.map(([args]) => args.savePaymentMethod)).toEqual([false, false]);
+  expect(start).toHaveBeenCalledOnce();
+});
+
+async function renderOffer(cartReturn) {
+  const offerView = { ...view, downsell: { percent: 25, price: 2025, finalPercent: 35, finalPrice: 1755 } };
+  const initialEntries = [{ pathname: '/oferta', state: { buyer: { email: 'ana@example.com' } } }];
+  await act(async () => root.render(createElement(MemoryRouter, { initialEntries },
+    createElement(Routes, null,
+      createElement(Route, { path: '/oferta', element: createElement(DownsellOffer, { view: offerView, via: 'path', cartReturn }) }),
+      createElement(Route, { path: '/post-purchase', element: createElement('div', { id: 'receipt' }) })))));
+}
+
+it.each(['checkout', 'oferta'])('hides both save options for a recovered %s without visit proof', async page => {
+  const total = page === 'checkout' ? 2700 : 2025;
+  start.mockResolvedValue({ ...first, total, hideSaveOption: true, requireName: false });
+  Object.assign(checkout, session(total));
+  if (page === 'checkout') await open();
+  else { await renderOffer(); await click('main .wheel-action'); }
+  await act(async () => changePayment({ value: { type: 'card' }, complete: true }));
+  expect(find(rememberButton)).toBeNull();
+  expect(providerOptions.elementsOptions.savedPaymentMethod).toEqual({ enableSave: 'never', enableRedisplay: 'never' });
+  await click(pay);
+  expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith({ email: 'ana@example.com' });
+});
+
+it.each(['checkout', 'oferta'])('pays normally in %s if saving was disabled while the form was open', async page => {
+  const { cardVisitFor, forgetCardVisit } = await import('../src/storefront/card-visit.js');
+  forgetCardVisit();
+  const total = page === 'checkout' ? 2700 : 2025;
+  start.mockResolvedValue({ ...first, total, cardVisit: crypto.randomUUID(), requireName: false });
+  Object.assign(checkout, session(total));
+  if (page === 'checkout') await open();
+  else { await renderOffer(); await click('main .wheel-action'); }
+  await act(async () => changePayment({ value: { type: 'card' }, complete: true }));
+  setDeliveryEmail.mockResolvedValueOnce('without_saving');
+  find(pay).focus();
+  await click(pay);
+  expect(setDeliveryEmail.mock.calls[0][0].saveCard).toBe(true);
+  expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith({ email: 'ana@example.com', savePaymentMethod: false });
+  expect(cardVisitFor(first.sessionId)).toBeUndefined();
+  expect(document.body.textContent).not.toContain(checkoutConfig(view).confirmError);
+});
+
+it.each([false, true])('opens /oferta, uses the selected price and carries the visit to the receipt (final=%s)', async final => {
+  const { cardVisitFor, forgetCardVisit } = await import('../src/storefront/card-visit.js');
+  const cardVisit = crypto.randomUUID();
+  const total = final ? 1755 : 2025;
+  start.mockResolvedValue({ ...first, total, cardVisit, requireName: false });
+  Object.assign(checkout, session(total));
+  await renderOffer();
+  expect(start).not.toHaveBeenCalled();
+  if (final) await click('main button[data-variant=ghost]');
+  expect(start).not.toHaveBeenCalled();
+  await click(final ? '[role=dialog] .wheel-action' : 'main .wheel-action');
+  expect(start).toHaveBeenCalledOnce();
+  const request = start.mock.calls[0][0];
+  expect(request).toMatchObject({ downsell: true, finalDownsell: final, upsellProductIds: [],
+    oneClick: true, cardRetryKey: expect.any(String), emailOnly: true });
+  expect(find(pay).textContent).toContain(final ? '17.55' : '20.25');
+  expect(find('input[name=name]')).toBeNull();
+  await act(async () => changePayment({ value: { type: 'card' }, complete: true }));
+  expect(find(rememberButton).textContent).toBe('No recordarme');
+  find(pay).focus();
+  await click(pay);
+  expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith({
+    email: 'ana@example.com', savePaymentMethod: true, redirect: 'if_required',
+  });
+  expect(find('#receipt')).not.toBeNull();
+  expect(cardVisitFor(first.sessionId)).toBe(cardVisit);
+  expect(sessionStorage.getItem(storageKeys.redirectProof(first.sessionId))).toBe(request.attemptId);
+  forgetCardVisit();
+});
+
+it('retries /oferta with the original private key and can opt out before paying', async () => {
+  await renderOffer();
+  start.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({
+    ...first, total: 2025, cardVisit: crypto.randomUUID(), requireName: false,
+  });
+  Object.assign(checkout, session(2025));
+  await click('main .wheel-action');
+  await click('main .wheel-action');
+  const { attemptId, cardRetryKey } = start.mock.calls[0][0];
+  expect(cardRetryKey).toBeTruthy();
+  expect(start.mock.calls[1][0]).toMatchObject({ attemptId, cardRetryKey, retry: true });
+  await act(async () => changePayment({ value: { type: 'card' }, complete: true }));
+  await click(rememberButton);
+  expect(checkout.confirm).not.toHaveBeenCalled();
+  await click(pay);
+  expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith({ email: 'ana@example.com', savePaymentMethod: false });
+});
+
+it('does not request a card visit for the /oferta recovery link', async () => {
+  const cartReturn = { token: crypto.randomUUID(), view: { buyer: { email: 'ana@example.com' }, finalDownsell: true } };
+  start.mockResolvedValue({ ...first, total: 1755, requireName: false });
+  Object.assign(checkout, session(1755));
+  await renderOffer(cartReturn);
+  await click('main .wheel-action');
+  // A recovery link hashes its token before starting: that work outlives the click.
+  await act(async () => { await vi.waitFor(() => expect(start).toHaveBeenCalledOnce()); });
+  const request = start.mock.calls[0][0];
+  expect(request).toMatchObject({ returnToken: cartReturn.token, finalDownsell: true });
+  expect(request.oneClick).toBeUndefined();
+  expect(request.cardRetryKey).toBeUndefined();
+  expect(find(pay).textContent).toContain('17.55');
+  await act(async () => changePayment({ value: { type: 'card' }, complete: true }));
+  expect(find(rememberButton)).toBeNull();
+  await click(pay);
+  expect(checkout.confirm).toHaveBeenCalledExactlyOnceWith({ email: 'ana@example.com' });
 });

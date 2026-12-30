@@ -54,10 +54,27 @@
 .offer-pitch-benefits { padding-top: 26px; border-top: 1px solid var(--page-border); }
 .purchase-pages.purchase-landing .offer-pitch-benefits h3 { color: var(--page-ink); font-size: 20px; text-align: left; }
 .purchase-pages.purchase-landing .offer-pitch-benefits > p { margin-top: 6px; color: var(--page-muted); }
-.offer-pitch-benefits ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px 24px; margin-top: 18px; }
-.offer-pitch-benefits li { display: flex; gap: 10px; color: var(--page-ink); font-size: 15px; line-height: 1.45; }
-.offer-pitch-benefits li svg { flex: none; width: 20px; height: 20px; margin-top: 1px; color: var(--purchase-action); stroke-width: 3; }
-.offer-pitch-benefits small { display: block; margin-top: 2px; color: var(--page-muted); font-size: 14px; }
+.offer-pitch-benefits ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; margin-top: 16px; }
+.offer-pitch-benefits li {
+  display: flex; gap: 12px; padding: 16px; border-radius: 14px; border: 1px solid var(--purchase-edge);
+  background: var(--purchase-cream); color: var(--page-ink); font-size: 15px; line-height: 1.45;
+}
+.offer-pitch-benefits li svg { flex: none; width: 24px; height: 24px; padding: 4px; border-radius: 50%; background: var(--purchase-action); color: var(--purchase-on-action); stroke-width: 3; }
+.offer-pitch-benefits strong { font-weight: 850; }
+.offer-pitch-benefits small { display: block; margin-top: 4px; color: var(--page-muted); font-size: 14px; }
+.post-price-label {
+  display: flex; align-items: center; gap: 8px; color: var(--purchase-action); font-size: 12px; line-height: 1.35;
+  font-weight: 900; letter-spacing: .06em; text-transform: uppercase; text-wrap: balance;
+}
+.post-price-label::before { content: ''; width: 8px; height: 8px; flex: none; border-radius: 50%; background: currentColor; }
+.offer-pitch-buy .post-price-label { margin-bottom: -8px; }
+.post-savings {
+  flex-basis: 100%; font-size: 15px; line-height: 1.25; font-weight: 850; color: var(--purchase-ink);
+  font-variant-numeric: tabular-nums; text-wrap: balance;
+}
+:is(.offer-intro, .wheel-checkout) .post-savings { color: var(--wheel-light); }
+.offer-intro-price .post-savings { order: 2; }
+.offer-intro header .post-savings { display: block; margin: -4px 0 8px; }
 
 /* The wheel follows the color of the dark sections (the main one unless set). A second hue separates adjacent slices, with
    lightness bounded so the white numbers stay readable even for pale checkout colors. */
@@ -146,7 +163,7 @@
   display: flex; justify-content: center; align-items: center; gap: 10px; margin: 0 auto 18px;
   color: var(--purchase-on-night); font-size: 15px; font-weight: 700; line-height: 1.2; text-align: start; overflow-wrap: anywhere;
 }
-.offer-intro-steps li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.offer-intro-steps li { display: flex; align-items: center; gap: 8px; min-width: 0; text-wrap: wrap; }
 .offer-intro-steps span {
   display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%;
   border: 1px solid var(--wheel-light); color: var(--wheel-light); background: #0003; font-size: 17px; font-weight: 900;
@@ -183,14 +200,17 @@
 }
 .offer-intro-body { display: contents; }
 .offer-intro-details, .offer-intro-decision { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; width: min(100%, 490px); margin-inline: auto; }
-.offer-intro-summary { display: flex; gap: 14px; justify-content: center; align-items: center; }
-.offer-intro-summary:has(.sr-only):not(:has(img)) { position: absolute; }
+.offer-intro-summary { display: flex; gap: 14px; justify-content: center; align-items: center; margin-top: 12px; }
 .offer-intro-summary img { flex: none; width: 62px; max-height: 80px; object-fit: contain; border-radius: 6px; }
 .offer-intro-summary [data-slot="dialog-description"] { color: var(--purchase-on-night); font-size: 15px; line-height: 1.45; text-wrap: pretty; }
 .offer-intro-summary img + p { text-align: left; }
 .offer-intro-details ul { padding: 14px; border-radius: 16px; border: 1px solid var(--wheel-glow); background: #0003; text-align: left; }
 .offer-intro-details li svg { color: var(--wheel-light); stroke-width: 3; }
+.post-offer-dialog .offer-intro-details h3 { text-wrap: balance; font-size: 16px; line-height: 1.25; }
 .offer-intro-price { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 16px; }
+.offer-intro .post-price-label { flex-basis: 100%; display: block; color: var(--wheel-light); }
+.offer-intro .post-price-label::before { display: inline-block; margin-inline-end: 7px; }
+.offer-intro header .post-price-label { margin-bottom: 8px; }
 .offer-intro .offer-intro-price del { color: var(--purchase-on-night); font-size: 18px; }
 .offer-intro-price strong { font-size: clamp(30px, 8cqi, 40px); letter-spacing: -.035em; line-height: 1; font-weight: 950; }
 .post-offer-timer {
@@ -211,21 +231,29 @@
     grid-template-columns: 44% minmax(0, 1fr); grid-template-rows: auto max-content auto; column-gap: 30px; padding-block: 36px 24px;
   }
   .offer-intro:has(.purchase-video[data-portrait="false"]) { grid-template-columns: 52% minmax(0, 1fr); }
+  .post-offer-dialog .offer-intro:not(:has(.offer-intro-details)) { row-gap: 12px; }
   .offer-intro-body > :is(.offer-intro-cover, .purchase-video) { grid-area: 1 / 1 / 4; align-self: center; }
   .offer-intro header { align-self: end; padding-inline: 12px; }
   .offer-intro-decision { align-self: start; }
+  .post-offer-dialog .offer-intro-price { gap: 6px 10px; }
+  .post-offer-dialog .offer-intro-price strong { font-size: clamp(30px, 4cqi, 36px); }
   .offer-intro-cover img { max-height: min(64svh, 455px); }
   .offer-intro .purchase-video :is(iframe, video):not(:fullscreen) { width: min(100%, calc(72svh * var(--vsl-ratio))); }
 }
 
 /* Pulse around the invitation and prize CTAs only. The label stays still and fully opaque. */
 @media (prefers-reduced-motion: no-preference) {
+  .post-prize-total, .page-wheel[data-just-won] .offer-pitch-price strong { animation: post-prize-reveal 650ms ease-out; }
   .offer-buy-pulse:enabled { position: relative; }
   .offer-buy-pulse:enabled::after {
     content: ''; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
     box-shadow: 0 0 0 2px #ffffff85, 0 0 23px 6px var(--wheel-glow, var(--purchase-accent));
     animation: offer-buy-pulse 2.1s ease-in-out infinite;
   }
+}
+@keyframes post-prize-reveal {
+  from { opacity: .55; transform: translateY(6px) scale(.92); }
+  55% { transform: translateY(0) scale(1.045); }
 }
 @keyframes offer-buy-pulse {
   0%, 85%, 100% { opacity: 0; }
@@ -318,12 +346,20 @@
 }
 
 /* A single, short order summary leaves room for the payment methods. */
-.post-payment-summary { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px 14px; }
+.post-payment-summary {
+  --muted-foreground: color-mix(in srgb, var(--purchase-muted) 75%, var(--purchase-ink));
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px 14px;
+}
 .post-payment-summary > img { width: 60px; max-height: 84px; object-fit: contain; border-radius: 8px; }
 .post-payment-summary > div { padding-right: 30px; }
 .post-payment-summary:not(:has(img)) > div, .post-payment-summary [data-slot="dialog-description"] { grid-column: 1 / -1; }
 .post-payment-summary [data-slot="dialog-title"] { font-size: 22px; }
 .post-payment-summary [data-slot="dialog-description"] { line-height: 1.4; }
+.post-payment-loading {
+  display: flex; align-items: center; justify-content: center; gap: 10px; padding: 20px 14px; border-radius: 14px;
+  background: var(--purchase-cream); color: var(--purchase-ink); font-size: 15px; font-weight: 700;
+}
+.post-payment-loading svg { flex: none; color: var(--purchase-action); }
 .post-offer-dialog { overscroll-behavior: contain; grid-template-columns: minmax(0, 1fr); }
 .post-offer-dialog .checkout-pay { height: auto; min-height: 56px; white-space: normal; padding-block: 12px; }
 
@@ -375,7 +411,7 @@
   }
   .offer-intro header { padding-inline: 0; }
   .offer-intro-steps { padding-inline: 0 24px; gap: 8px; margin-bottom: 16px; font-size: clamp(14px, 4cqi, 16px); }
-  .offer-intro-steps li { max-width: 9em; }
+  .offer-intro-steps li { max-width: 10em; hyphens: auto; hyphenate-limit-chars: 10 4 4; }
   .offer-intro-steps::after { flex: 1 0 14px; max-width: 44px; }
   .offer-intro [data-slot="dialog-title"] { font-size: clamp(21px, 6cqi, 26px); line-height: 1.12; }
   /* Reserve room for the description and cover. Long content scrolls above the actions. */
@@ -388,6 +424,12 @@
   .offer-intro-summary img { width: 56px; max-height: 72px; }
   .offer-intro-decision { gap: 20px; padding: 20px 18px 10px; border-top: 1px solid var(--wheel-glow); background: #0002; }
   .offer-intro-price { gap: 6px 12px; }
+  .post-offer-dialog .offer-intro { align-content: start; }
+  .post-offer-dialog .offer-intro-body:focus-visible { outline: 2px solid var(--wheel-light); outline-offset: -4px; border-radius: 20px 20px 0 0; }
+  .post-offer-dialog .offer-intro-price { gap: 5px 8px; }
+  .post-offer-dialog .offer-intro-price del { font-size: 14px; }
+  .offer-intro .post-offer-timer { padding: 4px 8px; gap: 4px; font-size: 15px; }
+  .offer-intro .post-offer-timer svg { width: 14px; height: 14px; }
 }
 @media (max-width: 640px) and (max-height: 735px) {
   .wheel-invite { gap: 10px; }
@@ -410,14 +452,20 @@
   .offer-intro-summary [data-slot="dialog-description"] { font-size: 14px; line-height: 1.4; }
   .offer-intro-decision { padding-block: 16px 6px; gap: 16px; }
   .offer-intro .offer-actions { gap: 10px; }
+  .post-offer-dialog .offer-intro-decision { padding-block: 12px 6px; gap: 12px; }
+  .post-offer-dialog .offer-intro .offer-actions { gap: 6px; }
   .post-offer-timer { font-size: 16px; }
 }
+@media (max-width: 440px) {
+  .offer-intro-steps { gap: 4px; padding-inline: 0 20px; font-size: clamp(13px, 3.6vw, 15px); letter-spacing: -.015em; }
+  .offer-intro-steps li { gap: 4px; }
+  .offer-intro-steps span { width: 1.75em; height: 1.75em; font-size: 1.05em; }
+  .offer-intro-steps::after { flex: 0 0 12px; }
+}
 @media (max-width: 350px) {
-  .offer-intro-steps { gap: 5px; padding-inline-end: 20px; font-size: 13px; }
-  .offer-intro-steps li { gap: 5px; }
-  .offer-intro-steps span { width: 26px; height: 26px; font-size: 15px; }
   .offer-intro [data-slot="dialog-title"] { font-size: 19px; }
   .offer-intro-decision { padding-inline: 14px; }
+  .offer-intro .post-price-label { letter-spacing: .015em; }
   .offer-intro-body { padding-inline: 14px; }
   :is(.offer-intro, .wheel-checkout) .wheel-action svg:not(.animate-spin) { display: none; }
   .post-payment-summary { gap: 6px 10px; }
@@ -434,5 +482,8 @@
   .offer-intro .purchase-video :is(iframe, video):not(:fullscreen) { width: min(100%, calc(26svh * var(--vsl-ratio))); }
   .offer-intro-decision { padding-block: 14px 4px; gap: 14px; }
   .offer-intro .offer-actions { gap: 8px; }
+  .post-offer-dialog .offer-intro-decision { padding-block: 10px 4px; gap: 10px; }
+  .post-offer-dialog .offer-intro .offer-actions { gap: 4px; }
+  .post-offer-dialog .offer-intro-price:has(del) strong { order: 1; flex-basis: 100%; }
   .offer-intro [data-slot="button"].wheel-action { padding-block: 10px; }
 }

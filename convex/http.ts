@@ -221,6 +221,7 @@ http.route({
       orderId: text(session?.client_reference_id ?? attempt?.metadata?.orderId),
       failure: attempt ? (paymentDeclined(error) ? (card ? 'card_declined' : 'declined') : 'failed') : undefined,
       failedAt: attempt && typeof event.created === 'number' ? event.created * 1000 : undefined,
+      paidEventAt: session?.payment_status === 'paid' && Number.isSafeInteger(event.created) ? event.created * 1000 : undefined,
       cartRevision: text(session?.metadata?.cartRevision),
       paymentStatus: text(session?.payment_status),
       paymentIntentId: typeof intent === 'string' ? intent : text(intent?.id),

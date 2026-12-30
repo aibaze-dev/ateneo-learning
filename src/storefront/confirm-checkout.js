@@ -12,7 +12,7 @@ const invalid = (reason, message) => ({ type: 'error', localError: reason, error
 
 // Stripe handles payment details. Pass the wallet event through to Stripe without storing it.
 // Without `buyer` (post-purchase) the session already knows who pays; only a missing email is sent.
-export async function confirmCheckout(checkout, buyer, expected, email = '', copy = CHECKOUT_DEFAULTS, { onStep, beforeConfirm, expressEvent } = {}) {
+export async function confirmCheckout(checkout, buyer, expected, email = '', copy = CHECKOUT_DEFAULTS, { onStep, beforeConfirm, expressEvent, savePaymentMethod } = {}) {
   if (!matchesCheckout(checkout, expected)) {
     return invalid('changed', copy.changedError);
   }
@@ -30,11 +30,19 @@ export async function confirmCheckout(checkout, buyer, expected, email = '', cop
     if (named.type === 'error') return named;
     if (!matchesCheckout(named.session, expected)) return invalid('changed', copy.changedError);
   }
-  if (beforeConfirm && !(await beforeConfirm(contact))) return invalid('pending', copy.confirmError);
+  if (beforeConfirm) {
+    const decision = await beforeConfirm(contact);
+    if (!decision) return invalid('pending', copy.confirmError);
+    if (decision === 'without_saving') savePaymentMethod = false;
+  }
   if (!matchesCheckout(checkout, expected)) return invalid('changed', copy.changedError);
   onStep?.('confirm');
   // A session that already has its email is confirmed without sending another, wallet included.
   const known = !buyer && checkout.email;
   if (expressEvent) return checkout.confirm({ ...(!known && { email: contact }), expressCheckoutConfirmEvent: expressEvent });
+  if (buyer && savePaymentMethod !== undefined) {
+    const result = await checkout.confirm({ email: contact, savePaymentMethod, ...(savePaymentMethod && { redirect: 'if_required' }) });
+    return { ...result, savePaymentMethod };
+  }
   return checkout.confirm(known ? undefined : { email: contact });
 }

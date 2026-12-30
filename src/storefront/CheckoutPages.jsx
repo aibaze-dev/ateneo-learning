@@ -11,7 +11,7 @@ import { openedFromEmail, videoSource } from '../../shared/post-purchase.js';
 import { presentationColors, purchaseTheme } from '../../shared/purchase-theme.js';
 import PostPurchaseOffer from './PostPurchasePage.jsx';
 import PurchaseCelebration from './PurchaseCelebration.jsx';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAction, useConvexAuth, useMutation, useQuery } from 'convex/react';
 import { ArrowLeft, ArrowRight, Check, Gift, LoaderCircle, LockKeyhole, ShieldCheck } from 'lucide-react';
@@ -43,6 +43,7 @@ import { returnAttempt, startCart } from './return-attempt.js';
 import { attributionArgs } from './attribution.js';
 import { detectPlatform } from './device-type.js';
 import { countryArgs } from './visitor-country.js';
+import { cardReturn, forgetCardVisit } from './card-visit.js';
 import { backPath, purchaseReturn } from './store-paths.js';
 import { useStoreDocument } from './useStoreDocument.js';
 import { local as localStore, session as tabStore, storageKeys } from './storage.js';
@@ -153,7 +154,7 @@ export function CheckoutView({ view, via, cartReturn, initialBuyer, preview = fa
       <div className="checkout-form-column">
         {preview
           ? <CheckoutPaymentPreview extras={extras} copy={copy} state={previewState} onPay={onPreviewPay} />
-          : <CheckoutPayment extras={extras} origin={origin} landingBriefId={location.state?.landingBriefId} returnToken={cartReturn?.token}
+          : <CheckoutPayment onCardPaid={(id, visit) => cardReturn(navigate, id, visit)} extras={extras} origin={origin} landingBriefId={location.state?.landingBriefId} returnToken={cartReturn?.token}
               quizToken={origin === 'quiz' ? readQuizToken(view.subdomain) : undefined} initialBuyer={initialBuyer} view={view} via={via}
               selected={selected} total={charged.total} currency={charged.currency} ready={settled}
               onPayingChange={setBusy} payRef={payRef} />}
@@ -331,7 +332,7 @@ export function DownsellOfferView({ view, initialFinal = false, restored = false
       </div>
       {restored && <ReturnNotice language={store.language} changed={changed} />}
       {preview ? <CheckoutPaymentPreview copy={checkout} session totalLabel={totalLabel(price)} onPay={onPreviewPay && (() => onPreviewPay(price))} />
-        : <SessionPayment metaCapi={store.metaCapi} pixelIds={store.metaPixelIds} flow={store.id} copy={checkout}
+        : <SessionPayment cardVisit={payment.cardVisit} hideSaveOption={payment.hideSaveOption} onCardPaid={(id, visit) => cardReturn(navigate, id, visit)} metaCapi={store.metaCapi} pixelIds={store.metaPixelIds} flow={store.id} copy={checkout}
             colors={view.content?.style} key={payment.clientSecret} clientSecret={payment.clientSecret}
             orderId={payment.orderId} sessionId={payment.sessionId} redirectProof={payment.attemptId} expiresAt={payment.expiresAt} onRenew={() => onPay(useFinal, true)}
             total={current.total} currency={current.currency} totalLabel={totalLabel(price)} askContact initialBuyer={initialBuyer}
@@ -402,10 +403,13 @@ export function ThankYou({ via, subdomain }) {
   const [params] = useSearchParams();
   const location = useLocation();
   const redirect = purchaseReturn(params);
+  const fromEmail = openedFromEmail(params);
+  useLayoutEffect(() => { if (redirect || fromEmail) forgetCardVisit(); }, [params]);
   if (redirect) return <Navigate replace to={{ pathname: location.pathname, search: redirect.search }} state={redirect.state} />;
-  const sessionId = params.get('session_id') || location.state?.purchaseSession || localStore.get(storageKeys.lastPurchase(subdomain)) || '';
-  // The emails of the offer open the page days later, maybe on another device.
-  return <PurchaseThankYou key={sessionId} sessionId={sessionId} via={via} subdomain={subdomain} fromEmail={openedFromEmail(params)} />;
+  // A stripped email link has no authority to open a different buyer's remembered order.
+  const sessionId = params.get('session_id') || location.state?.purchaseSession ||
+    (fromEmail ? '' : localStore.get(storageKeys.lastPurchase(subdomain)) || '');
+  return <PurchaseThankYou key={sessionId} sessionId={sessionId} via={via} subdomain={subdomain} fromEmail={fromEmail} />;
 }
 
 // `?session_id=preview` is a test purchase for the store's admins: the page as a buyer would see it
@@ -413,6 +417,10 @@ export function ThankYou({ via, subdomain }) {
 const PREVIEW_SESSION = 'preview';
 
 function PurchaseThankYou({ sessionId, via, subdomain, fromEmail }) {
+  const navigate = useNavigate();
+  const showAdditional = useCallback(id => {
+    navigate('.', { replace: true, state: { purchaseSession: id } });
+  }, [navigate]);
   const preview = sessionId === PREVIEW_SESSION;
   const { isAuthenticated, isLoading } = useConvexAuth();
   const purchase = useQuery(api.storefront.getDelivery, sessionId && !preview ? { sessionId } : 'skip');
@@ -468,7 +476,7 @@ function PurchaseThankYou({ sessionId, via, subdomain, fromEmail }) {
     if (proof) return <RedirectReturn sessionId={sessionId} proof={proof} delivery={delivery} presentation={presentation} supportChat={supportChat} />;
   }
   return <PurchaseResult status={sessionId && delivery === undefined ? 'loading' : delivery?.status ?? 'missing'} presentation={presentation} storeName={delivery?.storeName ?? context?.store?.name} emailed={delivery?.emailed} deliveries={deliveries} order={paid ? { items: delivery.items, total: delivery.total, currency: delivery.currency } : null} entrance={entrance} supportChat={supportChat}
-    offer={paid && delivery.postPurchaseOffer && <PostPurchaseOffer pixelIds={delivery.metaPixelIds} flow={delivery.purchaseEventId} key={delivery.postPurchaseOffer.currency} offer={delivery.postPurchaseOffer} sessionId={sessionId} via={via} paid={delivery.currency} colors={presentationColors(presentation)} ready={phase === 'done'} fromEmail={fromEmail} test={preview} />}>
+    offer={paid && delivery.postPurchaseOffer && <PostPurchaseOffer onPaid={showAdditional} pixelIds={delivery.metaPixelIds} flow={delivery.purchaseEventId} key={delivery.postPurchaseOffer.currency} offer={delivery.postPurchaseOffer} sessionId={sessionId} via={via} paid={delivery.currency} colors={presentationColors(presentation)} ready={phase === 'done'} fromEmail={fromEmail} test={preview} />}>
     {paid && phase !== 'done' && <PurchaseCelebration productName={product?.name ?? ''} coverUrl={cover} presentation={presentation} onExitStart={() => { setHandoff(true); setPhase('leaving'); }} onDone={finishCelebration} />}
   </PurchaseResult>;
 }
@@ -519,7 +527,7 @@ function RedirectReturn({ sessionId, proof, delivery, presentation, supportChat 
       <div className="checkout-page space-y-6">
         <OrderSummary order={delivery} labels={{ ...labels, summaryTotal: copy.total }} />
         {isPostPurchase && <p>{labels.paymentNote}</p>}
-        <SessionPayment clientSecret={retry.clientSecret} sessionId={sessionId} orderId={retry.orderId} beforeConfirm={beforeConfirm}
+        <SessionPayment hideSaveOption={retry.hideSaveOption} clientSecret={retry.clientSecret} sessionId={sessionId} orderId={retry.orderId} beforeConfirm={beforeConfirm}
           total={total} currency={currency} totalLabel={paidTotal(delivery)} askContact={!isPostPurchase} initialBuyer={retry.buyer} requireName={retry.requireName}
           copy={copy} colors={presentationColors(presentation)} />
       </div>

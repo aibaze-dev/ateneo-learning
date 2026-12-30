@@ -274,6 +274,18 @@ describe('the parts of the preview that open a section of the editor', () => {
     expect(ids.filter(([, id]) => !Object.hasOwn(CHECKOUT_SECTIONS, id))).toEqual([]);
   });
 
+  it('keeps all six editable benefits behind the three-title dialog preview', () => {
+    const items = Array.from({ length: 6 }, (_, i) => ({ title: `Título ${i}`, description: `Detalle ${i}` }));
+    const content = { ...view.content, postPurchaseBenefits: { enabled: true, items } };
+    const html = previewOf({ view: { ...view, content }, stage: 'offer' });
+    const dialog = html.slice(html.indexOf('<dialog'), html.indexOf('</dialog>'));
+    expect(sectionsOf(dialog)).toContain('postPurchaseBenefits');
+    expect(dialog.match(/Título \d/g)).toHaveLength(3);
+    expect(dialog).not.toContain('Detalle 0');
+    expect(html).toContain('Detalle 5');
+    expect(items).toHaveLength(6);
+  });
+
   it('are drawn in the thank-you page and every step of its offer without breaking the preview', () => {
     const steps = { offer: 'postPurchase', downsell: 'postPurchaseDownsell', final: 'postPurchaseFinal' };
     for (const [stage, section] of Object.entries(steps)) {

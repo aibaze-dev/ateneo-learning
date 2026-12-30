@@ -48,6 +48,7 @@ Antes de escribir una constante, una validación o un helper, buscá si ya exist
 - **Acceso**: el registro está cerrado y registrarse nunca otorga administración. El panel depende de la lista `ADMIN_EMAILS`. Toda función privada llama `requireAdmin` (`convex/lib/permissions.ts`) o `requireUser` (`convex/auth.ts`) y valida en el servidor. En React, esperá `useConvexAuth().isAuthenticated` antes de consultar datos privados.
 - **Métricas del panel**: personas únicas, no visitas ni sesiones.
 - **Datos**: se persisten en Convex. Nada de `localStorage` como base de negocio ni datos de demostración. Cada pantalla tiene estado vacío, de carga y de error.
+- **Mismo código en desarrollo y producción**: el código no mira si las claves de Stripe son de prueba o reales (`sk_test_`, `cs_test_`, `livemode`); las de cada entorno deciden. Una función se prende con una variable. En la post-compra en un clic, `oneClickEnabled()` (`convex/quick_checkout.ts`) es el único lugar que lee `POST_PURCHASE_ONE_CLICK`: lo que **empieza** un cobro rápido la exige, y lo que lo **termina** (limpiar la tarjeta, consultar un pago en curso, bloquear el formulario normal) depende solo de lo ya guardado.
 - **Borrador y publicación** están separados en el checkout, el quiz y la landing custom: una edición no cambia una campaña activa hasta publicarla.
 
 ## Entorno y despliegue

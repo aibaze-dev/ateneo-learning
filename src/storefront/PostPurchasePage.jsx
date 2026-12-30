@@ -1,19 +1,22 @@
-import { useEffect, useRef, useState } from 'react';
+import { useQuickPostPurchase } from './useQuickPostPurchase.js';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation } from 'convex/react';
-import { ArrowRight, Check, Gift, LockKeyhole, Play, Zap } from 'lucide-react';
+import { ArrowRight, Check, Gift, Play } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { Button } from '@/components/ui/button';
 import { buyerAmount } from '../../shared/currencies.js';
+import { isDefaultText } from '../../shared/locales/index.js';
 import { postLabels, postOptions, purchaseText, wheelCopy } from '../../shared/purchase-copy.js';
 import { postPurchaseContent, videoSource } from '../../shared/post-purchase.js';
 import { onVisible } from './useEmailReturn.js';
 import { stripeKey } from './CheckoutPayment.jsx';
 import PostPurchaseModal from './PostPurchaseModal.jsx';
+import PostPurchaseLabel, { PostPurchaseTrust } from './PostPurchaseLabel.jsx';
 import PostPurchaseWheel from './PostPurchaseWheel.jsx';
 import { Video } from './PurchaseVideo.jsx';
 import { usePreviewSection } from './PreviewEditing.jsx';
 import { useVisitorPrices } from './visitor-prices.js';
-import { canSpin, openingModal, postPurchaseAmounts, unlockedStage } from './post-purchase-funnel.js';
+import { canSpin, openingModal, postPurchaseAmounts, postPurchaseCta, unlockedStage } from './post-purchase-funnel.js';
 
 // Whether `ref`'s element is out of sight, to repeat it in the bar. Seen until the browser says
 // otherwise, so the bar never flashes over a button already on screen.
@@ -33,19 +36,19 @@ function useOutOfSight(ref, stage) {
 // bar repeats price and button on phones while the button is out of sight. `stage` is the price on
 // screen; `busy`, that the wheel is turning and the price about to change. The panel's preview
 // uses the same pitch with a simulated payment.
-export function PostPurchasePitch({ offer, currency, money = amount => buyerAmount(amount, currency), stage = unlockedStage(offer), showVideo = true, videoPosition, showWheel = canSpin(offer), canPurchase = true, busy = false, preview = false, onAccept, wheelTitle, ...wheelEvents }) {
+export function PostPurchasePitch({ quick, offer, currency, money = amount => buyerAmount(amount, currency), stage = unlockedStage(offer), showVideo = true, videoPosition, showWheel = canSpin(offer), canPurchase = true, busy = false, preview = false, onAccept, wheelTitle, ...wheelEvents }) {
   const edit = usePreviewSection();
   const media = useRef(null);
   const action = useRef(null);
   const actionHidden = useOutOfSight(action, stage);
   function openPayment() {
     media.current?.querySelector('video')?.pause();
-    onAccept?.();
+    if (quick) quick.pay(); else onAccept?.();
   }
   const { postPurchase: copy, postPurchaseVideo: video, postPurchaseBenefits: benefits } = postPurchaseContent(offer.content);
   const labels = postLabels(offer.content);
   const options = postOptions(offer.content);
-  const { previous, total, percent } = postPurchaseAmounts(offer, stage, money);
+  const { previous, total, percent, savings } = postPurchaseAmounts(offer, stage, money);
   const wheel = wheelCopy(offer.content?.language);
   const off = stage === 'final' && purchaseText(wheel, 'off', { porcentaje: percent });
   const won = stage === 'downsell';
@@ -53,20 +56,24 @@ export function PostPurchasePitch({ offer, currency, money = amount => buyerAmou
   // stream or embedded player underneath it on the first visit.
   const hasVideo = showVideo && video.enabled && Boolean(videoSource(video.url));
   const hasCover = options.showCover && Boolean(offer.coverUrl);
-  const cta = stage === 'final' ? copy.finalCtaText : won ? copy.downsellCtaText : copy.ctaText;
+  const cta = quick?.label ?? postPurchaseCta(copy, stage);
   const blocked = !canPurchase || busy;
   const prices = <>{previous && <del>{previous}</del>}<strong>{total}</strong></>;
   // When the wheel is out, the buyer gets the discounted checkout as soon as it stops.
   const purchase = <>
-    <p className="offer-pitch-price">{prices}</p>
+    {!won && <PostPurchaseLabel stage={stage} previous={previous} content={offer.content} />}
+    <p className="offer-pitch-price">{prices}{savings && <span className="post-savings">{savings}</span>}</p>
     <Button ref={action} type="button" size="lg" className={won ? 'wheel-action offer-buy-pulse' : 'h-auto min-h-14 w-full py-3 text-base whitespace-normal'} onClick={openPayment} disabled={blocked}>
-      {won ? purchaseText(wheel, 'pay', { importe: total }) : cta}<ArrowRight aria-hidden="true" />
+      <span data-clarity-mask="true">{cta}</span><ArrowRight aria-hidden="true" />
     </Button>
-    {options.showTrust && <p className="offer-pitch-trust"><span><Zap aria-hidden="true" />{labels.access}</span><span><LockKeyhole aria-hidden="true" />{labels.secure}</span></p>}
+    {quick && <button type="button" className="min-h-11 text-sm underline underline-offset-2" disabled={blocked} onClick={onAccept}>{quick.other}</button>}
+    {options.showTrust && <PostPurchaseTrust labels={labels} quick={quick} disabled={blocked} className="offer-pitch-trust" />}
     {options.showPaymentNote && <p className="offer-pitch-note">{labels.paymentNote}</p>}
   </>;
   const wheelVisible = won || showWheel;
   const showBenefits = benefits.enabled && benefits.items.length > 0;
+  const benefitsTitle = !benefits.title || isDefaultText('postPurchaseBenefits', 'title', benefits.title, offer.content?.language)
+    ? labels.pageBenefitsTitle : benefits.title;
   const showCover = hasCover && !hasVideo;
   const showBody = !wheelVisible || showCover || offer.description;
   // The wheel is the first screen after dismissing the offer. Link straight to
@@ -85,7 +92,7 @@ export function PostPurchasePitch({ offer, currency, money = amount => buyerAmou
     {hasVideo && <Play aria-hidden="true" />}
   </button>;
   return <>
-    {wheelVisible && <PostPurchaseWheel offer={offer} won={won} thumbnail={thumbnail} titleRef={wheelTitle} {...wheelEvents}>
+    {wheelVisible && <PostPurchaseWheel offer={offer} won={won} disabled={Boolean(quick?.busy)} thumbnail={thumbnail} titleRef={wheelTitle} {...wheelEvents}>
       <div className="wheel-checkout"><strong>{thumbnail}{offer.name}</strong>{purchase}</div>
     </PostPurchaseWheel>}
     {(showBody || hasVideo || showBenefits) && <article className="thanks-card offer-pitch" aria-labelledby="offer-pitch-title">
@@ -100,19 +107,19 @@ export function PostPurchasePitch({ offer, currency, money = amount => buyerAmou
         {showCover && <img ref={media} tabIndex={-1} className="offer-pitch-cover" src={offer.coverUrl} alt={offer.name} />}
         <div className="offer-pitch-buy">
           {offer.description && <p className="offer-pitch-text">{offer.description}</p>}
-          {stage === 'final' && <p {...edit('postPurchaseFinal')} className="offer-pitch-won"><Gift aria-hidden="true" /><span><strong>{off}</strong>{copy.finalText}</span></p>}
+          {stage === 'final' && <p {...edit('postPurchaseFinal')} className="offer-pitch-won"><Gift aria-hidden="true" /><span>{options.showDiscount && <strong>{off}</strong>}{copy.finalText}</span></p>}
           {!wheelVisible && purchase}
         </div>
       </div>}
       {showBenefits && <section {...edit('postPurchaseBenefits')} className="offer-pitch-benefits">
-        <h3>{benefits.title || labels.benefitsTitle}</h3>
+        <h3>{benefitsTitle}</h3>
         {benefits.subtitle && <p>{benefits.subtitle}</p>}
         <ul>{benefits.items.map((item, index) => <li key={index}><Check aria-hidden="true" /><span><strong>{item.title}</strong>{item.description && <small>{item.description}</small>}</span></li>)}</ul>
       </section>}
     </article>}
     {percent > 0 && actionHidden && <div className="offer-bar">
       <p className="offer-pitch-price">{prices}</p>
-      <Button type="button" className={`h-auto min-h-12 py-2 whitespace-normal${won ? ' offer-buy-pulse' : ''}`} onClick={openPayment} disabled={blocked}>{cta}</Button>
+      <Button type="button" className={`h-auto min-h-12 py-2 whitespace-normal${won ? ' offer-buy-pulse' : ''}`} onClick={openPayment} disabled={blocked}><span data-clarity-mask="true">{cta}</span></Button>
     </div>}
   </>;
 }
@@ -120,9 +127,9 @@ export function PostPurchasePitch({ offer, currency, money = amount => buyerAmou
 // The offer on the buyer's page and the modal over it. `ready`: the celebration ended, so the
 // modal may open. `paid` is the currency of the purchase, which the offer is charged in. `test`
 // is an admin's test purchase: the whole flow, with nothing saved and nothing to pay.
-export default function PostPurchaseOffer({ offer, pixelIds, flow, sessionId, via, colors, paid, ready, fromEmail = false, test = false }) {
+export default function PostPurchaseOffer({ onPaid, offer, pixelIds, flow, sessionId, via, colors, paid, ready, fromEmail = false, test = false }) {
   const spinWheel = useMutation(api.postPurchase.spin);
-  const { money } = useVisitorPrices({ store: { currency: offer.currency } }, { currency: paid ?? offer.currency });
+  const prices = useVisitorPrices({ store: { currency: offer.currency } }, { currency: paid ?? offer.currency });
   // A test purchase has no order to keep the discount on.
   const [testSpun, setTestSpun] = useState(false);
   const current = testSpun ? { ...offer, stage: 'downsell' } : offer;
@@ -153,9 +160,26 @@ export default function PostPurchaseOffer({ offer, pixelIds, flow, sessionId, vi
   const bringWheel = useRef(false);
   const canPurchase = Boolean(stripeKey) && !test;
   const stage = spinning ? 'offer' : unlockedStage(current);
+  const dismissedPending = useRef(false);
+  const openForm = useCallback((failed = false) => {
+    if (failed && dismissedPending.current) return;
+    setModal({ open: true, stage, pay: true, failed });
+  }, [stage]);
+  const quick = useQuickPostPurchase({
+    sessionId, offer: current, stage: unlockedStage(current), prices, via, pixelIds, flow, onPaid, onForm: openForm,
+    enabled: canPurchase && !fromEmail && Boolean(onPaid),
+  });
+  useEffect(() => { if (!quick?.pending) dismissedPending.current = false; }, [quick?.pending]);
+  // Drop an old form when another view has already improved the price.
+  useEffect(() => {
+    if (spinning || quick?.busy) return;
+    setModal(previous => previous.open && previous.stage !== stage && !(previous.stage === 'wheel' && stage === 'offer')
+      ? { open: true, stage, pay: false } : previous);
+  }, [stage, spinning, quick?.busy]);
 
   // Closing the modal shows the buyer the wheel: the first time, and with the prize won in it.
   function changeModal(next, { won = false } = {}) {
+    if (!next.open && quick?.pending) dismissedPending.current = true;
     if (!next.open) { bringWheel.current = !wheelOut || won; setWheelOut(true); }
     setModal(next);
   }
@@ -173,8 +197,8 @@ export default function PostPurchaseOffer({ offer, pixelIds, flow, sessionId, vi
     onBusyChange: setSpinning,
   };
   return <>
-    <PostPurchasePitch offer={current} currency={offer.currency} money={money} stage={stage} videoPosition={videoPosition} showVideo={wheelOut} showWheel={wheelOut && (spinning || canSpin(current))} canPurchase={canPurchase} busy={spinning}
-      onAccept={() => setModal({ open: true, stage, pay: true })} wheelTitle={wheelTitle} {...wheel} onWon={() => {}} />
-    {ready && (test || visible) && <PostPurchaseModal pixelIds={pixelIds} flow={flow} videoPosition={videoPosition} offer={current} sessionId={sessionId} via={via} paid={paid} colors={colors} fromEmail={fromEmail} canPurchase={canPurchase} modal={modal} onModal={changeModal} onClosed={showWheel} spinning={spinning} {...wheel} />}
+    <PostPurchasePitch quick={spinning ? null : quick} offer={current} currency={offer.currency} money={prices.money} stage={stage} videoPosition={videoPosition} showVideo={wheelOut} showWheel={wheelOut && (spinning || canSpin(current))} canPurchase={canPurchase} busy={spinning || quick?.busy}
+      onAccept={() => openForm()} wheelTitle={wheelTitle} {...wheel} onWon={() => {}} />
+    {ready && (test || visible) && <PostPurchaseModal quick={quick} pixelIds={pixelIds} flow={flow} videoPosition={videoPosition} offer={current} sessionId={sessionId} via={via} paid={paid} colors={colors} fromEmail={fromEmail} canPurchase={canPurchase} modal={modal} onModal={changeModal} onClosed={showWheel} spinning={spinning} {...wheel} />}
   </>;
 }

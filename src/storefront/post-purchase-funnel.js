@@ -1,5 +1,6 @@
 import { postPurchaseStage } from '../../shared/post-purchase.js';
-import { popupOptions } from '../../shared/purchase-copy.js';
+import { popupOptions, postOptions } from '../../shared/purchase-copy.js';
+import { defaultTexts, formatText } from '../../shared/locales/index.js';
 import { session, storageKeys } from './storage.js';
 // Steps of the post-purchase offer on the buyer's page (/post-purchase). Pure, so the rules can
 // be tested.
@@ -74,7 +75,16 @@ export function postPurchaseAmounts(offer, stage, money) {
   const { price, percent, reference } = postPurchaseStage(offer, stage);
   const total = money.named?.(price) ?? money(price);
   const previous = reference > price ? (money.previous ? money.previous(reference, price) : money(reference)) : null;
-  return { percent, total, previous };
+  // Only advertise a saving when the buyer can see both sides of the comparison.
+  const savings = previous && money.minus && postOptions(offer.content).showDiscount
+    ? formatText(defaultTexts('checkout', offer.content?.language).savings, { importe: money.minus(reference, price) })
+    : null;
+  return { percent, total, previous, savings };
+}
+
+// The form-opening action is shared by the dialog, page and mobile bar.
+export function postPurchaseCta(copy, stage) {
+  return stage === 'final' ? copy.finalCtaText : stage === 'downsell' ? copy.downsellCtaText : copy.ctaText;
 }
 
 // How far the wheel turns, in degrees, for the pointer at the top to end on slice `index`.

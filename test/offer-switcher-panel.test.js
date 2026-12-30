@@ -42,21 +42,21 @@ describe('Selector de ofertas del sidebar', () => {
   });
   afterEach(async () => { await act(async () => root.unmount()); document.body.innerHTML = ''; vi.unstubAllGlobals(); });
 
-  it('greys the icon of the selected offer when nobody visited it in the last day', async () => {
+  it('greys the icon of the selected offer when it is not active', async () => {
     await render(quietOffer);
     expect(icon().hasAttribute('data-quiet')).toBe(true);
-    expect(trigger().getAttribute('aria-label')).toBe('Cambiar oferta: Oferta quiet-new. Sin visitas en las últimas 24 h');
+    expect(trigger().getAttribute('aria-label')).toBe('Cambiar oferta: Oferta quiet-new. Menos de 10 visitas en las últimas 24 h');
     await render(visitedOffer);
     expect(icon().hasAttribute('data-quiet')).toBe(false);
     expect(trigger().getAttribute('aria-label')).toBe('Cambiar oferta: Oferta visited-new');
   });
 
-  it('lists the visited offers first and the others after, each group in the order of the list', async () => {
+  it('lists the active offers first and the others after, each group in the order of the list', async () => {
     await render(visitedOffer);
     await open();
     expect(groups()).toEqual([
       ['Activas', ['visited-new', 'visited-old']],
-      ['Inactivas · sin visitas en 24 h', ['quiet-new', 'quiet-old']],
+      ['Inactivas · menos de 10 visitas en 24 h', ['quiet-new', 'quiet-old']],
     ]);
     expect(iconOf('visited-old')).toContain('text-primary');
     expect(iconOf('quiet-old')).toContain('text-muted-foreground');
@@ -81,6 +81,6 @@ describe('Selector de ofertas del sidebar', () => {
     visited = undefined;
     await render(quietOffer);
     expect(icon().hasAttribute('data-quiet')).toBe(true);
-    expect(groups().map(([label]) => label)).toEqual(['Activas', 'Inactivas · sin visitas en 24 h']);
+    expect(groups().map(([label]) => label)).toEqual(['Activas', 'Inactivas · menos de 10 visitas en 24 h']);
   });
 });

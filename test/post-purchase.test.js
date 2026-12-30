@@ -20,7 +20,9 @@ describe('post-purchase presentation', () => {
   it('uses persuasive defaults for the discount steps and upgrades the old default texts', () => {
     const fresh = postPurchaseContent().postPurchase;
     expect(fresh.downsellTitle).not.toBe('Una oportunidad más');
-    expect(fresh.finalTitle).toMatch(/Last chance/);
+    expect(postLabels().lastChance).toBe('Last chance');
+    expect(fresh.finalTitle).toMatch(/lowest price/);
+    expect(fresh.finalTitle).not.toContain(postLabels().lastChance);
     expect(fresh.finalCtaText).toBeTruthy();
     const old = postPurchaseContent({ postPurchase: { downsellTitle: 'Una oportunidad más', downsellText: 'Sumá este producto con un descuento especial.', downsellCtaText: 'Sí, lo quiero con descuento' } }).postPurchase;
     expect(old).toMatchObject({ downsellTitle: fresh.downsellTitle, downsellText: fresh.downsellText, downsellCtaText: fresh.downsellCtaText, finalTitle: fresh.finalTitle });

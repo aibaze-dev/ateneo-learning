@@ -1,5 +1,6 @@
 import { v } from 'convex/values';
 import { mutation, type MutationCtx } from './lib/functions';
+import { quickConfirmationPending } from './quick_checkout';
 import { openPostPurchase } from './lib/post_purchase';
 import { purchaseContent } from './lib/purchase';
 import { fail } from './lib/validation';
@@ -39,6 +40,7 @@ export const spin = mutation({
     const percent = sale?.postPurchase.downsellPercent;
     if (!order || !sale || !percent) fail('Esta oferta ya no está disponible.');
     if (order.postSpunAt === undefined) {
+      if (transaction && await quickConfirmationPending(ctx, transaction)) fail('El pago todavía no se confirmó.');
       if (!popupOptions(await purchaseContent(ctx, sale)).postDownsell) fail('Esta oferta ya no está disponible.');
       await ctx.db.patch(order._id, { postSpunAt: Date.now() });
     }
