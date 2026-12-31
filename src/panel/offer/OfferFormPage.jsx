@@ -172,7 +172,7 @@ export default function OfferFormPage({ section = 'settings' }) {
     </Card>}
 
     {offerId && section === 'post' && <Card>
-      <CardHeader><CardTitle>Oferta post-compra</CardTitle><CardDescription>Se ofrece después del primer pago y se cobra con un segundo checkout. Si el comprador la rechaza, sigue a sus entregables.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>Oferta post-compra</CardTitle><CardDescription>El adicional se cobra por separado. Con tarjeta guardada se puede comprar en un clic. Si el comprador lo rechaza, conserva sus accesos y puede girar la ruleta si está activa.</CardDescription></CardHeader>
       <CardContent className="space-y-5">
         {postProduct
           ? <p className="text-sm leading-6">Producto: <Link className="underline underline-offset-4" to={productPath(offerId, postProduct._id)}>{postProduct.name}</Link>. Su precio se carga en cada mercado; un mercado sin precio no la ofrece.</p>
@@ -193,7 +193,7 @@ export default function OfferFormPage({ section = 'settings' }) {
 
     {offerId && section === 'downsell' && <>
       <Card>
-        <CardHeader><CardTitle>Downsell del producto principal</CardTitle><CardDescription>Cuando el visitante intenta volver atrás para abandonar la landing o el checkout, se abre un cartel con un regalo. Si acepta, ve el producto principal con sus bonos, sin extras, al precio con descuento. Se muestra una vez por pestaña.</CardDescription></CardHeader>
+        <CardHeader><CardTitle>Downsell del producto principal</CardTitle><CardDescription>Al intentar salir del checkout, el comprador puede pedir un descuento para el producto principal y sus bonos, sin extras. El aviso aparece hasta dos veces por pestaña y mercado.</CardDescription></CardHeader>
         <CardContent className="space-y-5">
           <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
             <input type="checkbox" className="size-5 accent-primary" checked={form.downEnabled} onChange={event => set({ downEnabled: event.target.checked })} disabled={busy} />

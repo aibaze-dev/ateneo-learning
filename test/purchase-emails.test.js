@@ -164,23 +164,10 @@ describe('purchase emails through Resend', () => {
   });
 });
 
-describe('sale alerts on Discord and Pushover', () => {
+describe('sale alerts on Discord', () => {
   const HOOK = 'https://discord.com/api/webhooks/1/test-only';
   afterEach(() => { vi.useRealTimers(); });
   const settle = t => t.finishAllScheduledFunctions(vi.runAllTimers);
-
-  function mockPushover(status = 200) {
-    vi.stubEnv('PUSHOVER_API_TOKEN', 'test-app');
-    vi.stubEnv('PUSHOVER_USER_KEY', 'test-user');
-    const previousFetch = globalThis.fetch;
-    const messages = [];
-    vi.stubGlobal('fetch', async (url, init) => {
-      if (String(url) !== 'https://api.pushover.net/1/messages.json') return previousFetch(url, init);
-      messages.push({ method: init.method, ...Object.fromEntries(init.body) });
-      return new Response(null, { status });
-    });
-    return messages;
-  }
 
   it.each([true, false])('posts the offer, the market and the price once per paid sale (Discord enabled: %s)', async discordEnabled => {
     vi.stubEnv('DISCORD_SALE_BOT_URL', discordEnabled ? HOOK : '');
@@ -188,17 +175,12 @@ describe('sale alerts on Discord and Pushover', () => {
     mockStripe();
     vi.useFakeTimers();
     const discord = mockDiscord(HOOK);
-    const pushes = mockPushover();
     await start(t, [ids.upsellA]);
     const event = paidSession('cs_test_1', 3600);
     await sendWebhook(t, event);
     await sendWebhook(t, event);
     await settle(t);
 
-    expect(pushes).toEqual([{
-      method: 'POST', token: 'test-app', user: 'test-user', title: '💸 Nueva venta',
-      message: expect.stringMatching(/^Campaña inversión · 🇺🇸 Inglés · USD\s36\.00$/), sound: 'cashregister',
-    }]);
     expect(discord.messages).toHaveLength(discordEnabled ? 1 : 0);
     if (!discordEnabled) return;
     const order = await t.run(async ctx => (await ctx.db.query('orders').collect())[0]);
@@ -216,7 +198,6 @@ describe('sale alerts on Discord and Pushover', () => {
     mockStripe();
     vi.useFakeTimers();
     const discord = mockDiscord(HOOK);
-    const pushes = mockPushover();
     await startCheckout(t, { country: 'US', operatingSystem: 'android', browser: 'chrome' });
     await sendWebhook(t, paidSession('cs_test_1', 2700));
     // The alert reads the offer as it is called when it goes out.
@@ -225,15 +206,15 @@ describe('sale alerts on Discord and Pushover', () => {
 
     expect(discord.messages[0].content).toMatch(/^🔥 NUEVA VENTA 🔥 - Horta em casa 🇧🇷 - en 🇺🇸 a USD\s27\.00$/);
     expect(discord.messages[0].embeds[0].fields).toContainEqual({ name: 'Dispositivo', value: 'Android · Chrome', inline: true });
-    expect(pushes.map(push => push.message)).toEqual([expect.stringMatching(/^Horta em casa · 🇧🇷 Portugués · USD\s27[.,]00$/)]);
+    expect(discord.messages[0].embeds[0].fields).toContainEqual({ name: 'Mercado', value: '🇧🇷 Portugués', inline: true });
   });
 
-  it('labels the credited step on both channels and distinguishes assistance from a click', async () => {
+  it('labels the credited step and distinguishes assistance from a click', async () => {
     vi.stubEnv('DISCORD_SALE_BOT_URL', HOOK);
     const { t, storeId } = await campaign();
     mockStripe();
     vi.useFakeTimers();
-    const discord = mockDiscord(HOOK), pushes = mockPushover();
+    const discord = mockDiscord(HOOK);
     await start(t);
     const [{ _id: orderId }] = await rows(t, 'orders');
     const email = 'buyer@example.com';
@@ -254,7 +235,6 @@ describe('sale alerts on Discord and Pushover', () => {
     const titles = ['♻️ Venta atribuida por email (carrito · 6 h)', '♻️ Venta asistida por email (post-compra · 12 h)'];
     expect(discord.messages.map(message => message.content.split(' - ')[0])).toEqual(['🔥 NUEVA VENTA 🔥', '🔥 NUEVA VENTA 🔥']);
     expect(discord.messages.map(message => message.embeds[0].fields.find(field => field.name === 'Recuperación')?.value)).toEqual(titles);
-    expect(pushes.map(message => message.title)).toEqual(titles);
   });
 
   it('does not award credit based on the campaign or fromEmail alone', async () => {
@@ -272,37 +252,33 @@ describe('sale alerts on Discord and Pushover', () => {
     for (const message of discord.messages) expect(message.embeds[0].fields.map(field => field.name)).not.toContain('Recuperación');
   });
 
-  it('labels a test payment on both channels from the signed event mode', async () => {
+  it('labels a test payment from the signed event mode', async () => {
     vi.stubEnv('DISCORD_SALE_BOT_URL', HOOK);
     const { t } = await campaign();
     mockStripe();
     vi.useFakeTimers();
-    const discord = mockDiscord(HOOK), pushes = mockPushover();
+    const discord = mockDiscord(HOOK);
     const { sessionId } = await start(t);
     await sendWebhook(t, { ...paidSession(sessionId, 2700, { livemode: true }), livemode: false });
     await settle(t);
     expect(discord.messages[0].content).toMatch(/^🧪 Venta de prueba - /);
-    expect(pushes[0].title).toBe('🧪 Venta de prueba');
   });
 
-  it('stays silent for held charges, failed alerts do not break the payment, and it is optional', async () => {
+  it('skips held charges and keeps the payment valid if the alert fails', async () => {
     vi.stubEnv('DISCORD_SALE_BOT_URL', HOOK);
     const { t } = await campaign();
     mockStripe();
     vi.useFakeTimers();
     const discord = mockDiscord(HOOK, 500);
-    const pushes = mockPushover(500);
     await start(t);
     await sendWebhook(t, paidSession('cs_test_1', 100));
     await settle(t);
     expect(discord.messages).toHaveLength(0);
-    expect(pushes).toHaveLength(0);
 
     await start(t, [], 'attempt-discord-2');
     await sendWebhook(t, paidSession('cs_test_2', 2700));
     await settle(t);
     expect(discord.messages).toHaveLength(1);
-    expect(pushes).toHaveLength(1);
     expect(await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_2' })).toMatchObject({ status: 'paid' });
   });
 });

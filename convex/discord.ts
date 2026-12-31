@@ -16,8 +16,8 @@ export async function queueSaleAlert(ctx: MutationCtx, transactionId: Id<'transa
   await ctx.scheduler.runAfter(0, internal.discord.notifySale, { transactionId });
 }
 
-// Keep contact details and raw browser data out of both notifications.
-export type Sale = Pick<Doc<'orders'>, 'country' | 'deviceType' | 'operatingSystem' | 'browser' | 'currency' | 'total'> & {
+// Keep contact details and raw browser data out of the sale alert.
+type Sale = Pick<Doc<'orders'>, 'country' | 'deviceType' | 'operatingSystem' | 'browser' | 'currency' | 'total'> & {
   status: string;
   test: boolean;
   credit?: Pick<EmailCredit, 'flow' | 'kind' | 'step'>;
@@ -55,17 +55,7 @@ function marketLabel(code: string) {
   return language ? `${language.flag} ${language.name}` : code.toUpperCase();
 }
 
-// "Oferta · 🇪🇸 Español · MXN 377.00 (USD 19.00)": offer, market, and what the buyer paid with
-// its currency code, followed by the store's own price when they paid in another currency. A
-// sale whose offer no longer exists starts at the market.
-export function saleLabel(sale: Omit<Sale, 'status'>, separator: string) {
-  const listed = sale.base ? ` (${formatMoney(sale.base.amount, sale.base.currency)})` : '';
-  return [sale.offerName.trim(), marketLabel(sale.language), formatMoney(sale.total, sale.currency) + listed].filter(Boolean).join(separator);
-}
-
-export function saleTitle({ test, credit }: Pick<Sale, 'test' | 'credit'>) {
-  if (test) return '🧪 Venta de prueba';
-  if (!credit) return '💸 Nueva venta';
+function recoveryLabel(credit: NonNullable<Sale['credit']>) {
   const flow = credit.flow === 'cart' ? 'carrito' : 'post-compra';
   const label = emailStep(credit.flow, credit.step)?.label;
   const kind = credit.kind === 'attributed' ? 'atribuida' : 'asistida';
@@ -78,7 +68,7 @@ function countryFlag(code: string) {
 }
 
 export function saleMessage(sale: Omit<Sale, 'status'>) {
-  const headline = sale.test ? saleTitle(sale) : '🔥 NUEVA VENTA 🔥';
+  const headline = sale.test ? '🧪 Venta de prueba' : '🔥 NUEVA VENTA 🔥';
   const market = findLanguage(sale.language);
   const offer = [sale.offerName.trim(), market?.flag].filter(Boolean).join(' ');
   const country = countryCode(sale.country);
@@ -94,7 +84,7 @@ export function saleMessage(sale: Omit<Sale, 'status'>) {
   fields.push({ name: 'Cobrado', value: paid, inline: true });
   const device = sale.operatingSystem || sale.browser ? formatPlatform(sale) : sale.deviceType && platformLabels.devices[sale.deviceType];
   if (device) fields.push({ name: 'Dispositivo', value: device, inline: true });
-  if (sale.credit && !sale.test) fields.push({ name: 'Recuperación', value: saleTitle(sale), inline: false });
+  if (sale.credit && !sale.test) fields.push({ name: 'Recuperación', value: recoveryLabel(sale.credit), inline: false });
 
   return { content, embeds: [{ color: sale.test ? 0xf59e0b : 0x22c55e, fields }], allowed_mentions: { parse: [] as string[] } };
 }

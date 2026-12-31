@@ -15,7 +15,7 @@ export default function PopupPreview({ view, target, checkoutState, onTargetChan
       restored={restored} initialFinal={unlocked} onPreviewPay={onPreviewPay} onPreviewLeave={leave} />;
   }
   const discount = target === 'popup-back-checkout';
-  const exit = target === 'popup-exit-checkout' || checkoutState === 'exit';
+  const exit = target === 'popup-exit-checkout';
   function dismiss() {
     leave();
     if (!discount) requestAnimationFrame(() => {

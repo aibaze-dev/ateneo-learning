@@ -57,12 +57,15 @@ export function backPopupConfig(view = {}) {
   return defaultTexts('backPopup', view.store?.language ?? view.content?.language);
 }
 export const RESULT_STATES = ['paid', 'saved', 'empty', 'loading', 'missing', 'pending', 'needs_review', 'failed', 'expired', 'refunded'];
-export const PURCHASE_PREVIEW_STATES = { offer: 'Oferta', celebration: 'Recorrido desde el pago confirmado', preparing: 'Preparando pago', error: 'Error al iniciar pago', payment: 'Formulario de pago', processing: 'Procesando pago', 'payment-error': 'Error al confirmar el pago', 'payment-loading': 'Cargando medios de pago', videoError: 'Error del video', paid: 'Compra confirmada con email', saved: 'Compra confirmada sin email', empty: 'Sin links cargados', loading: 'Buscando compra', missing: 'Compra no encontrada', pending: 'Pago pendiente', needs_review: 'Pago en revisión', failed: 'Pago rechazado', expired: 'Pago vencido', refunded: 'Compra reembolsada' };
+export const PURCHASE_PREVIEW_STATES = { offer: 'Oferta', celebration: 'Animación de compra confirmada', preparing: 'Preparando pago', error: 'Error al iniciar pago', payment: 'Formulario de pago', processing: 'Procesando pago', 'payment-error': 'Error al confirmar el pago', 'payment-loading': 'Cargando medios de pago', videoError: 'Error del video', paid: 'Compra confirmada con email', saved: 'Compra confirmada sin email', empty: 'Sin links cargados', loading: 'Buscando compra', missing: 'Compra no encontrada', pending: 'Pago pendiente', needs_review: 'Pago en revisión', failed: 'Pago rechazado', expired: 'Pago vencido', refunded: 'Compra reembolsada' };
 export const POPUP_PREVIEW_TARGETS = {
   'popup-exit-checkout': 'Salida del checkout',
   'popup-back-checkout': 'Ver oferta del checkout',
   'popup-back-page': 'Página de oferta con descuento',
   'popup-offer-final': 'Último descuento en /oferta',
+};
+export const OFFER_PREVIEW_STATES = {
+  'popup-back-page': POPUP_PREVIEW_TARGETS['popup-back-page'],
   'popup-offer-return': 'Oferta retomada desde un email',
   'popup-offer-unlocked': 'Oferta retomada con el descuento final',
 };

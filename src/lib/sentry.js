@@ -1,4 +1,4 @@
-import { paymentDataInvalid } from './payment-validation.js';
+import { paymentDataInvalid, walletUnfinished } from './payment-validation.js';
 import { appFrames, exceptionDetails } from './error-details.js';
 import { webviewPostMessage } from '../../shared/platform.js';
 import { observeScripts, scriptActivity, scriptHosts } from '../../shared/script-activity.js';
@@ -60,7 +60,17 @@ const connectionMessages = [
   /problemas de conexão com nosso provedor de (?:serviços de )?pagamento/i,
 ];
 
-function confirmationTags(error, context = {}) {
+// Exact message-only replies seen in Checkout. Keep these rules local to Sentry:
+// paymentDataInvalid also controls the buyer's alert and the order's activity.
+const ignoredConfirmationMessages = new Set([
+  'Tu código de seguridad está incompleto.',
+  "La date d'expiration saisie n'est pas complète.",
+  'Numer karty jest niepełny.',
+  'Tu tarjeta ha sido rechazada.',
+]);
+const walletCardPrompts = new Set(['Introduce los datos de tu tarjeta.', 'Podaj dane karty.']);
+
+function confirmationTags(error, context = {}, method) {
   const { step, livemode, returned } = context;
   const { type, code } = error ?? {};
   // Checkout's paymentFailed can arrive without a bank decline. Keep those
@@ -70,11 +80,22 @@ function confirmationTags(error, context = {}) {
     if (typeof decline === 'string' && decline.trim()) return null;
   } else if (type === 'card_error' || type === 'validation_error' || code === 'card_declined') return null;
   const message = typeof error?.message === 'string' ? error.message.trim().replaceAll('’', "'") : '';
-  if (returned && step === 'confirm' && paymentDataInvalid(error)) return null;
+  const confirmReply = returned && step === 'confirm';
+  if (confirmReply && paymentDataInvalid(error)) return null;
+  const messageOnly = confirmReply && type == null && code == null;
+  if (messageOnly) {
+    if (ignoredConfirmationMessages.has(message)) return null;
+    if (walletCardPrompts.has(message) && walletUnfinished(error, method)) return null;
+  }
   const fetchFailed = error?.name === 'TypeError' &&
     ['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.'].includes(message);
   const connection = type === 'api_connection_error' || connectionMessages.some(pattern => pattern.test(message));
-  const signal = fetchFailed ? 'fetch-failed' : connection ? 'stripe-connection' : undefined;
+  let signal;
+  if (fetchFailed) signal = 'fetch-failed';
+  else if (connection) signal = 'stripe-connection';
+  else if (messageOnly && message === 'No podemos autenticar tu método de pago. Elige otro método y vuelve a intentarlo.') {
+    signal = 'stripe-authentication';
+  }
   return {
     stripe_step: ['refresh_meta', 'prepare', 'update_name', 'confirm'].includes(step) ? step : 'unknown',
     stripe_mode: livemode === true ? 'live' : livemode === false ? 'test' : 'unknown',
@@ -157,7 +178,7 @@ export function startBuyerMonitoring() {
     const { route, orderId, payment } = trace;
     const confirmation = code === 'stripe-confirm';
     const detail = code.startsWith('landing-') ? context : undefined;
-    const stripe = confirmation ? confirmationTags(error, context) : {};
+    const stripe = confirmation ? confirmationTags(error, context, payment?.method) : {};
     if (!stripe) return;
     // The internal order reference is searchable, never part of the issue fingerprint.
     const reference = context?.orderId ?? orderId;
@@ -217,7 +238,7 @@ export function startBuyerMonitoring() {
     addBreadcrumb(trace, 'error.' + code);
     if (displayingError && code === 'render') finishPayment(trace);
     const fingerprint = [route.stage, source, code];
-    if (stripe.signal === 'stripe-connection') {
+    if (stripe.signal === 'stripe-connection' || stripe.signal === 'stripe-authentication') {
       // Group by the Stripe operation and failure, independent of locale or capture stack.
       fingerprint.push(...diagnosis);
     } else if (!bridgeWarning) {

@@ -11,7 +11,7 @@ import { usePreviewSection } from './PreviewEditing.jsx';
 import { WheelPrize } from './PostPurchaseWheel.jsx';
 import PostPurchaseLabel, { PostPurchaseTrust } from './PostPurchaseLabel.jsx';
 import { Video } from './PurchaseVideo.jsx';
-import { postPurchaseAmounts, postPurchaseCta } from './post-purchase-funnel.js';
+import { postPurchaseAmounts, postPurchaseCta, quickPurchaseCta } from './post-purchase-funnel.js';
 import { storefrontCopy } from '../../shared/storefront-copy.js';
 
 export const PlainTitle = props => <h2 data-slot="dialog-title" className="text-2xl font-semibold tracking-tight" {...props} />;
@@ -76,9 +76,6 @@ export default function PostPurchaseOfferCard({ quick, onOther, offer, currency,
   const title = final ? copy.finalTitle || defaults.finalTitle : discounted ? copy.downsellTitle || offer.name : offer.name;
   const subtitle = final ? copy.finalText : discounted ? copy.downsellText : offer.description;
   const ctaText = postPurchaseCta(copy, stage);
-  // The modal already shows the total above the action. Keep the payment status during confirmation.
-  const quickCta = quick?.busy || quick?.pending ? quick.label
-    : discounted && previous ? labels.quickBuyDiscount : labels.quickBuy;
   const hasVideo = showVideo && video.enabled && Boolean(videoSource(video.url));
   const intro = !discounted;
   const labelInHeader = useLabelInHeader(titleRef, Boolean(intro && !paying && previous));
@@ -113,7 +110,7 @@ export default function PostPurchaseOfferCard({ quick, onOther, offer, currency,
     <ErrorAlert>{error}</ErrorAlert>
     <Button type="button" size="lg" className={intro || won ? 'wheel-action offer-buy-pulse' : 'h-auto min-h-12 w-full py-3 text-base whitespace-normal'} onClick={onAccept} disabled={busy || !canPurchase} aria-describedby={quick ? totalId : undefined}>
       {busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}
-      {quick ? <span data-clarity-mask="true">{quickCta}</span> : busy ? <span>{labels.preparing}</span> : intro ? <span className="offer-intro-cta">
+      {quick ? <span data-clarity-mask="true">{quickPurchaseCta(quick, labels, discounted && previous)}</span> : busy ? <span>{labels.preparing}</span> : intro ? <span className="offer-intro-cta">
         <span>{ctaText}<ArrowRight aria-hidden="true" /></span>
         {options.showPaymentNote && <small>{quizCopy(null, offer.content?.language).paymentNote}</small>}
       </span> : <><span>{ctaText}</span><ArrowRight aria-hidden="true" /></>}

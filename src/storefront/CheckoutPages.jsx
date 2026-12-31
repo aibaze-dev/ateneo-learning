@@ -153,7 +153,7 @@ export function CheckoutView({ view, via, cartReturn, initialBuyer, preview = fa
       <CheckoutSummary offer={offer} chosen={chosen} recovered={Boolean(cartReturn)} copy={copy} money={money} totalLabel={totalLabel} />
       <div className="checkout-form-column">
         {preview
-          ? <CheckoutPaymentPreview extras={extras} copy={copy} state={previewState} onPay={onPreviewPay} />
+          ? <CheckoutPaymentPreview showConsent={view.postPurchaseOffer && !cartReturn} extras={extras} copy={copy} state={previewState} onPay={onPreviewPay} />
           : <CheckoutPayment onCardPaid={(id, visit) => cardReturn(navigate, id, visit)} extras={extras} origin={origin} landingBriefId={location.state?.landingBriefId} returnToken={cartReturn?.token}
               quizToken={origin === 'quiz' ? readQuizToken(view.subdomain) : undefined} initialBuyer={initialBuyer} view={view} via={via}
               selected={selected} total={charged.total} currency={charged.currency} ready={settled}
@@ -331,7 +331,7 @@ export function DownsellOfferView({ view, initialFinal = false, restored = false
         </div>
       </div>
       {restored && <ReturnNotice language={store.language} changed={changed} />}
-      {preview ? <CheckoutPaymentPreview copy={checkout} session totalLabel={totalLabel(price)} onPay={onPreviewPay && (() => onPreviewPay(price))} />
+      {preview ? <CheckoutPaymentPreview showConsent={view.postPurchaseOffer && !restored} copy={checkout} session totalLabel={totalLabel(price)} onPay={onPreviewPay && (() => onPreviewPay(price))} />
         : <SessionPayment cardVisit={payment.cardVisit} hideSaveOption={payment.hideSaveOption} onCardPaid={(id, visit) => cardReturn(navigate, id, visit)} metaCapi={store.metaCapi} pixelIds={store.metaPixelIds} flow={store.id} copy={checkout}
             colors={view.content?.style} key={payment.clientSecret} clientSecret={payment.clientSecret}
             orderId={payment.orderId} sessionId={payment.sessionId} redirectProof={payment.attemptId} expiresAt={payment.expiresAt} onRenew={() => onPay(useFinal, true)}

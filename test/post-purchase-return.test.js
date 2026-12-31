@@ -268,9 +268,13 @@ it.each(['offer', 'downsell'])('charges the displayed price only on an explicit 
     expect(total.textContent).toBe('$47.00 USD');
     expect(dialog.textContent).not.toMatch(/visa|4242|••••/i);
   } else {
-    const card = document.querySelector('.wheel-checkout [data-clarity-mask]');
-    expect(card.textContent).toContain('32.90 USD');
-    expect(card.textContent).toContain('VISA •••• 4242');
+    const wheel = document.querySelector('.wheel-checkout');
+    const button = wheel.querySelector('.wheel-action');
+    const total = wheel.querySelector('.offer-pitch-price strong');
+    expect(button.textContent).toBe(postLabels().quickBuyDiscount);
+    expect(button.getAttribute('aria-describedby')).toBe(total.id);
+    expect(total.textContent).toBe('$32.90 USD');
+    expect(wheel.textContent).not.toMatch(/visa|4242|••••/i);
   }
   expect(document.body.textContent).toContain(postLabels().quickAccess);
   await payCard();
@@ -280,6 +284,21 @@ it.each(['offer', 'downsell'])('charges the displayed price only on an explicit 
   expect(confirmCard).toHaveBeenCalledExactlyOnceWith({ paymentMethod: 'pm_fixture', redirect: 'if_required' });
   expect(onPaid).toHaveBeenCalledExactlyOnceWith('cs_test_2');
   expect(document.querySelector('#stripe-field')).toBeNull();
+});
+
+it('repeats the wheel action and its discounted total in the mobile bar', async () => {
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(callback) { this.observe = () => callback([{ isIntersecting: false }]); }
+    disconnect() {}
+  });
+  await withCard('downsell');
+  const bar = document.querySelector('.offer-bar');
+  const button = bar.querySelector('button');
+  expect(button.textContent).toBe(postLabels().quickBuyDiscount);
+  const total = document.getElementById(button.getAttribute('aria-describedby'));
+  expect(total).toBe(bar.querySelector('strong'));
+  expect(total.textContent).toBe('$32.90 USD');
+  expect(start).not.toHaveBeenCalled();
 });
 
 it('automatically opens the discounted ordinary form when a confirmed decline is retryable', async () => {
@@ -420,5 +439,5 @@ it('never confirms a stale SDK total or reuses the visit on an email return', as
   previewCard.mockClear();
   await withCard('downsell', { email: true });
   expect(previewCard).not.toHaveBeenCalled();
-  expect(document.body.textContent).not.toContain('4242');
+  expect(document.body.textContent).not.toContain(postLabels().quickBuyDiscount);
 });

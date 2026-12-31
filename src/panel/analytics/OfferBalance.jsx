@@ -35,6 +35,7 @@ function periodDay(period) {
 
 const metrics = [['profit', 'Ganancia'], ['roas', 'ROAS'], ['purchases', 'Ventas principales'], ['cpa', 'CPA']];
 const revenueGoalCents = 5_000 * 100;
+const PRE_ATENEO_OFFERS = 3;
 const tallyLean = [.7, -.5, .4, -.7];
 
 function TallyMarks({ count }) {
@@ -194,7 +195,7 @@ function Results({ data, offerId, offers, onSelect }) {
       </p>}
       {importPending && <AdNotice>{importPending}</AdNotice>}
       {/* The goal is measured against the whole history: a single day has none. */}
-      {global && !day && <RevenueGoal total={total} offerCount={offers.length} />}
+      {global && !day && <RevenueGoal total={total} offerCount={offers.length + PRE_ATENEO_OFFERS} />}
       <BalanceSummary row={total} />
       {day && <p className="text-xs leading-5 text-muted-foreground">{IMPORTED_SPEND_NOTE} El gasto cargado a mano no tiene fecha y no cuenta en un día.</p>}
       <div className="flex flex-wrap items-center justify-between gap-2">
