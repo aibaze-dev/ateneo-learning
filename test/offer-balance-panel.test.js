@@ -138,17 +138,17 @@ it('tracks historical net revenue against the USD 5,000 goal and caps only the b
   expect(document.body.textContent).toContain('Falta valor en USD');
 });
 
-it('counts the offers with tally marks, crossing every fifth one', async () => {
+it('includes the three pre-Ateneo offers in the count and crosses every fifth tally mark', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   root = createRoot(document.body.appendChild(document.createElement('div')));
-  const offers = Array.from({ length: 7 }, (_, index) => ({ _id: 'offer' + index, name: 'Oferta ' + index }));
+  const offers = Array.from({ length: 9 }, (_, index) => ({ _id: 'offer' + index, name: 'Oferta ' + index }));
   const total = offerBalance([adBalance({ revenue: { USD: 100_000 } }, null)]);
   load.mockResolvedValueOnce({ total, asOf: Date.now(), offers: [{ ...total, offerId: 'offer0' }] });
   await act(async () => root.render(createElement(MemoryRouter, null, createElement(StoreAnalyticsPage, { globalView: true, offers }))));
   const tab = [...document.querySelectorAll('button')].find(node => node.textContent === 'Todo Ateneo');
   await act(async () => { tab.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
-  const counter = [...document.querySelectorAll('p')].find(node => node.textContent === 'Ofertas7');
-  expect([...counter.querySelectorAll('svg')].map(group => group.querySelectorAll('line').length)).toEqual([5, 2]);
+  const counter = [...document.querySelectorAll('p')].find(node => node.textContent === 'Ofertas12');
+  expect([...counter.querySelectorAll('svg')].map(group => group.querySelectorAll('line').length)).toEqual([5, 5, 2]);
   expect(counter.querySelector('[aria-hidden="true"]').contains(counter.querySelector('svg'))).toBe(true);
 });
 
