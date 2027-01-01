@@ -48,6 +48,11 @@ export default {
     downloading: 'Atsisiunčiama…',
     webBadge: 'Interneto portalas',
     openSite: 'Eiti į svetainę',
+    installTitle: 'Įdiekite programėlę telefone',
+    installText: 'Ją atidarysite iš pradžios ekrano, kaip bet kurią kitą programėlę.',
+    installAndroid: 'Android (Chrome): palieskite „Įdiegti“, kai programėlė tai pasiūlys, arba atidarykite naršyklės meniu (⋮) ir pasirinkite „Įdiegti programą“ arba „Pridėti prie pagrindinio ekrano“.',
+    installIphone: 'iPhone/iPad (Safari): palieskite „Bendrinti“ (Share), tada – „Pridėti prie pradžios ekrano“ (Add to Home Screen).',
+    installNote: 'Jei nuoroda atsidaro kitoje programėlėje (pavyzdžiui, el. pašto), pirmiausia atidarykite ją naršyklėje Chrome arba Safari.',
     seeLinks: 'Visos jūsų prieigos nuorodos',
     summaryTitle: 'Užsakymo suvestinė',
     summaryTotal: 'Iš viso sumokėta',
@@ -409,5 +414,11 @@ export default {
     promotion: {
       timerLabel: 'Pasiūlymas baigsis po',
     },
+  },
+  appCheckout: {
+    back: 'Grįžti į programėlę',
+    changed: 'Pasikeitė šio produkto kaina arba jo nebegalima įsigyti. Pinigai nebuvo nuskaičiuoti. Grįžkite į programėlę ir bandykite dar kartą.',
+    endedTitle: 'Šis mokėjimas nebegalimas',
+    pendingText: 'Paprastai tai užtrunka kelias sekundes. Kai mokėjimas bus patvirtintas, grįšite į programėlę.',
   },
 };

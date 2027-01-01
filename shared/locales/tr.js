@@ -70,6 +70,11 @@ export default {
     "downloading": "İndiriliyor…",
     "webBadge": "Web portalı",
     "openSite": "Siteye gidin",
+    "installTitle": "Uygulamayı telefonunuza yükleyin",
+    "installText": "Böylece diğer uygulamalar gibi ana ekrandan açabilirsiniz.",
+    "installAndroid": "Android (Chrome): uygulama önerdiğinde “Yükle”ye dokunun veya tarayıcı menüsünü (⋮) açıp “Uygulamayı yükle” ya da “Ana ekrana ekle” seçeneğini belirleyin.",
+    "installIphone": "iPhone/iPad (Safari): “Paylaş”a, ardından “Ana Ekrana Ekle”ye dokunun.",
+    "installNote": "Bağlantı başka bir uygulamanın içinde açılırsa (örneğin e-posta uygulamanızda), önce Chrome veya Safari’de açın.",
     "seeLinks": "Tüm erişim bağlantılarınızı görün",
     "summaryTitle": "Sipariş özeti",
     "summaryTotal": "Ödenen toplam tutar",
@@ -440,5 +445,11 @@ export default {
     "promotion": {
       "timerLabel": "Teklifin bitmesine kalan süre"
     }
+  },
+  "appCheckout": {
+    "back": "Uygulamaya dönün",
+    "changed": "Bu ürünün fiyatı veya satış durumu değişti. Hesabınızdan para çekilmedi. Tekrar denemek için uygulamaya dönün.",
+    "endedTitle": "Bu ödeme artık kullanılamıyor",
+    "pendingText": "Bu işlem genellikle birkaç saniye sürer. Ödemeniz onaylandığında uygulamaya döneceksiniz."
   }
 };

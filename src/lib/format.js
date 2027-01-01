@@ -112,4 +112,6 @@ export function errorText(error, fallback = 'No se pudo completar la acción. Vo
 
 export const STATUS_LABELS = { pending: 'Pendiente', paid: 'Pagado', expired: 'Vencido', lost: 'Disputa perdida', refunded: 'Reembolsado', failed: 'Rechazado', needs_review: 'Revisar cobro' };
 export const EMAIL_LABELS = { pending: 'Email de entrega en cola', sent: 'Email de entrega enviado', failed: 'El email de entrega falló', skipped: 'Email de entrega no enviado' };
+// A purchase made from inside the offer's app, as every list of sales names it.
+export const FROM_APP_LABEL = 'Desde la app';
 export const EMAIL_ERRORS = { not_configured: 'falta configurar Resend', no_recipient: 'sin email del comprador', status_changed: 'la compra cambió de estado' };

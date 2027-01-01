@@ -70,6 +70,11 @@ export default {
     "downloading": "Po shkarkohet…",
     "webBadge": "Portali web",
     "openSite": "Vizitoni faqen",
+    "installTitle": "Instaloni aplikacionin në telefon",
+    "installText": "Do ta hapni nga ekrani kryesor, si çdo aplikacion tjetër.",
+    "installAndroid": "Android (Chrome): prekni “Instalo” kur aplikacioni jua ofron, ose hapni menynë e shfletuesit (⋮) dhe zgjidhni “Instalo aplikacionin” ose “Shto në ekranin kryesor”.",
+    "installIphone": "iPhone/iPad (Safari): prekni “Ndaj” (Share) dhe më pas “Shto në ekranin kryesor” (Add to Home Screen).",
+    "installNote": "Nëse lidhja hapet brenda një aplikacioni tjetër (për shembull, atij të email-it), hapeni më parë në Chrome ose Safari.",
     "seeLinks": "Shikoni të gjitha lidhjet tuaja të qasjes",
     "summaryTitle": "Përmbledhja e porosisë",
     "summaryTotal": "Totali i paguar",
@@ -440,5 +445,11 @@ export default {
     "promotion": {
       "timerLabel": "Oferta përfundon pas"
     }
+  },
+  "appCheckout": {
+    "back": "Kthehuni tek aplikacioni",
+    "changed": "Çmimi ose disponueshmëria e këtij produkti ka ndryshuar. Nga llogaria juaj nuk është zbritur asnjë shumë. Kthehuni tek aplikacioni dhe provoni përsëri.",
+    "endedTitle": "Kjo pagesë nuk është më në dispozicion",
+    "pendingText": "Zakonisht duhen vetëm pak sekonda. Do të ktheheni tek aplikacioni sapo të konfirmohet pagesa."
   }
 };

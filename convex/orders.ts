@@ -3,12 +3,19 @@ import { platformFields } from '../shared/platform.js';
 import { internalQuery, query, type Doc, type QueryCtx } from './lib/functions';
 import { v } from 'convex/values';
 import { requireAdmin } from './lib/permissions';
-import { liveDeliveries, hasDelivery } from './lib/deliveries';
+import { accessOrders, liveDeliveries, hasDelivery, ownedProductIds } from './lib/deliveries';
 import { emailKey } from './lib/buyer_email';
 import { marketName, offerName } from './lib/sale';
-import { RETURNED_STATUSES, buyerOrders } from './lib/buyer_orders';
 import { paymentAmounts } from '../shared/profitability.js';
 import { emailTimeline } from './lib/email_timeline';
+
+// The buyer an HTTP lookup names: the offer and the email as orders keep it (ignoring case and
+// spaces). Null for an unknown or malformed offer id, which the lookups answer as nothing bought.
+export function lookupBuyer(ctx: QueryCtx, offerId: string, email: string) {
+  const id = ctx.db.normalizeId('offers', offerId);
+  const key = emailKey(email);
+  return id && key ? { id, key } : null;
+}
 
 // Whether the offer has an order with granted access whose buyer email matches (ignoring case and spaces), in
 // any of its stores. With `productId`, only an order that includes that product counts: an app
@@ -18,17 +25,11 @@ import { emailTimeline } from './lib/email_timeline';
 export const hasPaidOrder = internalQuery({
   args: { offerId: v.string(), email: v.string(), productId: v.optional(v.string()) },
   handler: async (ctx, { offerId, email, productId }): Promise<boolean> => {
-    const id = ctx.db.normalizeId('offers', offerId);
-    const key = emailKey(email);
-    if (!id || !key) return false;
-    const orders = await buyerOrders(ctx, id, key, ['paid']);
-    const product = productId === undefined ? null : ctx.db.normalizeId('products', productId);
-    const matches = (order: Doc<'orders'>) => productId === undefined || order.items.some(item => item.productId === product);
-    if (orders.some(matches)) return true;
-    for (const order of await buyerOrders(ctx, id, key, [...RETURNED_STATUSES])) {
-      if (matches(order) && hasDelivery(await ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', order._id)).first())) return true;
-    }
-    return false;
+    const buyer = lookupBuyer(ctx, offerId, email);
+    if (!buyer) return false;
+    if (productId === undefined) return (await accessOrders(ctx, buyer.id, buyer.key)).length > 0;
+    const product = ctx.db.normalizeId('products', productId);
+    return product !== null && (await ownedProductIds(ctx, buyer.id, buyer.key)).includes(product);
   },
 });
 
@@ -53,6 +54,7 @@ export const recentSales = query({
         amount: paymentAmounts(order, transaction).usd,
         currency: 'USD',
         isPostPurchase: Boolean(order.parentOrderId),
+        ...(order.fromApp ? { fromApp: true } : {}),
         buyer: order.buyer ?? null,
         ...platformFields(order),
         country: order.country ?? null,
@@ -89,6 +91,7 @@ export const list = query({
         activity: paymentActivity(transaction),
         storeName: await offerName(ctx, store),
         isPostPurchase: Boolean(order.parentOrderId),
+        ...(order.fromApp ? { fromApp: true } : {}),
         downsell: Boolean(order.downsell),
         finalDownsell: Boolean(order.finalDownsell),
         buyer: order.buyer ?? null,

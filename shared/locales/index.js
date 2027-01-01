@@ -24,6 +24,7 @@
 //   offerEmail      the two emails to who did not take that offer, and the page that stops them.
 //   sections        texts the checkout of an offer starts with and its seller may rewrite: the
 //                   headings of the post-purchase offer; and the label of the checkout's timer.
+//   appCheckout     the payment page of a purchase made from the offer's app, and its return.
 import fr from './fr.js';
 import ja from './ja.js';
 import ca from './ca.js';

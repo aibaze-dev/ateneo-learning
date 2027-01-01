@@ -57,6 +57,11 @@ export default {
     downloading: 'Baixando…',
     webBadge: 'Portal web',
     openSite: 'Acessar site',
+    installTitle: 'Instale o app no seu celular',
+    installText: 'Assim você abre pela tela inicial, como qualquer outro app.',
+    installAndroid: 'Android (Chrome): toque em “Instalar” quando o app oferecer, ou abra o menu do navegador (⋮) e escolha “Instalar app” ou “Adicionar à tela inicial”.',
+    installIphone: 'iPhone/iPad (Safari): toque em “Compartilhar” e depois em “Adicionar à Tela de Início”.',
+    installNote: 'Se o link abrir dentro de outro app (o de e-mail, por exemplo), abra primeiro no Chrome ou no Safari.',
     seeLinks: 'Ver todos os seus acessos',
     summaryTitle: 'Resumo do pedido',
     summaryTotal: 'Total pago',
@@ -418,5 +423,11 @@ export default {
     promotion: {
       timerLabel: 'A oferta termina em',
     },
+  },
+  appCheckout: {
+    back: 'Voltar para o app',
+    changed: 'O preço ou a disponibilidade deste produto mudou. Nada foi cobrado. Volte para o app para tentar novamente.',
+    endedTitle: 'Este pagamento não está mais disponível',
+    pendingText: 'Isso costuma levar alguns segundos. Você voltará para o app assim que o pagamento for confirmado.',
   },
 };

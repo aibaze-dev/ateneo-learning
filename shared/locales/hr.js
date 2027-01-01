@@ -70,6 +70,11 @@ export default {
     "downloading": "Preuzimanje…",
     "webBadge": "Web-portal",
     "openSite": "Posjetite stranicu",
+    "installTitle": "Instalirajte aplikaciju na mobitel",
+    "installText": "Otvarat ćete je s početnog zaslona, kao i svaku drugu aplikaciju.",
+    "installAndroid": "Android (Chrome): dodirnite „Instaliraj” kada vam aplikacija to ponudi ili otvorite izbornik preglednika (⋮) i odaberite „Instaliraj aplikaciju” ili „Dodaj na početni zaslon”.",
+    "installIphone": "iPhone/iPad (Safari): dodirnite „Dijeli”, a zatim „Dodaj na početni zaslon”.",
+    "installNote": "Ako se poveznica otvori unutar druge aplikacije (na primjer, aplikacije za e-poštu), najprije je otvorite u Chromeu ili Safariju.",
     "seeLinks": "Pogledajte sve pristupne poveznice",
     "summaryTitle": "Sažetak narudžbe",
     "summaryTotal": "Ukupno plaćeno",
@@ -440,5 +445,11 @@ export default {
     "promotion": {
       "timerLabel": "Ponuda istječe za"
     }
+  },
+  "appCheckout": {
+    "back": "Natrag u aplikaciju",
+    "changed": "Cijena ili dostupnost ovog proizvoda promijenila se. Ništa vam nije naplaćeno. Vratite se u aplikaciju i pokušajte ponovno.",
+    "endedTitle": "Ovo plaćanje više nije dostupno",
+    "pendingText": "To obično traje nekoliko sekundi. Vratit ćete se u aplikaciju čim plaćanje bude potvrđeno."
   }
 };

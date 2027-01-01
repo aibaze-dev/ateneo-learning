@@ -53,8 +53,9 @@ export function productTextChanges(initial, edited) {
 }
 
 // The files or app a buyer receives in this market. The editor only keeps their labels
-// and kinds in its preview, never their URLs.
+// and kinds in its preview, never their URLs. An app's link says it is one (`app`), which a
+// link of an e-book never does: shared/app-install.js reads it.
 export function storeProductDeliverables(product, language) {
-  if (product.type === 'app') return product.appUrl ? [{ title: storeProductName(product, language), url: product.appUrl, kind: 'link' }] : [];
+  if (product.type === 'app') return product.appUrl ? [{ title: storeProductName(product, language), url: product.appUrl, kind: 'link', app: true }] : [];
   return product.files?.find(entry => entry.language === (language || 'en'))?.deliverables ?? [];
 }

@@ -5,9 +5,10 @@ export type EmailCredit = NonNullable<Doc<'transactions'>['emailCredit']>;
 
 // Only commercial visits validated against a sent email by email_returns.click
 // reach this index. Neither the ad nor the URL of a checkout is evidence of a click.
+// A purchase from the offer's app was brought by the app: no email is credited for it.
 export async function emailOrigin(ctx: QueryCtx, order: Doc<'orders'>, paidAt: number): Promise<EmailCredit | undefined> {
   const { storeId, buyerEmailKey, parentOrderId } = order;
-  if (!buyerEmailKey) return;
+  if (!buyerEmailKey || order.fromApp) return;
   const flow = parentOrderId ? 'post' : 'cart';
   const since = paidAt - ATTRIBUTION_WINDOW_MS;
   const click = await ctx.db.query('emailClicks').withIndex('by_recipient_clicked', q =>

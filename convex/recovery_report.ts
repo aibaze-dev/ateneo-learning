@@ -3,7 +3,7 @@ import { ConvexError, v } from 'convex/values';
 import { query, type Doc, type QueryCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { emailFlow } from './schema';
-import { openPostPurchase, unlockedStage } from './lib/post_purchase';
+import { openPostPurchase, postOfferAttempts, unlockedStage } from './lib/post_purchase';
 import { buildPostPurchaseView } from './lib/sale_view';
 import { postPurchaseStage } from '../shared/post-purchase.js';
 import { emailTimeline } from './lib/email_timeline';
@@ -23,7 +23,8 @@ function sequenceId(row: Commercial) {
 
 async function paymentFact(ctx: QueryCtx, payment: Doc<'transactions'>, flow: Flow) {
   const order = await ctx.db.get(payment.orderId);
-  if (!order || order.storeId !== payment.storeId || Boolean(order.parentOrderId) !== (flow === 'post')) return null;
+  // A purchase from the app belongs to neither flow: it is no payment of the post-purchase offer.
+  if (!order || order.fromApp || order.storeId !== payment.storeId || Boolean(order.parentOrderId) !== (flow === 'post')) return null;
   const fact = { type: 'payment', id: payment._id, at: payment.paidAt };
   if (payment.livemode === false) return { ...fact, test: true };
   if (payment.status === 'needs_review' || payment.reviewReason) return { ...fact, review: true };
@@ -128,13 +129,13 @@ export const detail = query({
     const sale = flow === 'post' ? await openPostPurchase(ctx, order) : null;
     const view = sale && await buildPostPurchaseView(ctx, sale);
     const stage = sale && unlockedStage(order, sale.postPurchase);
-    const latest = flow === 'post' && await ctx.db.query('orders')
-      .withIndex('by_parent', q => q.eq('parentOrderId', orderId)).order('desc').first();
+    const attempts = flow === 'post' ? postOfferAttempts(await ctx.db.query('orders')
+      .withIndex('by_parent', q => q.eq('parentOrderId', orderId)).order('desc').collect()) : [];
     const transaction = flow === 'cart' ? await ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', orderId)).first() : null;
     return {
       activity: transaction ? paymentActivity(transaction) : undefined,
       postOffer: view && stage ? { name: view.name, currency: view.currency, stage, price: postPurchaseStage(view, stage).price } : null,
-      postAttemptStatus: latest ? latest.status : undefined,
+      postAttemptStatus: attempts[0]?.status,
       orderId, startedAt, email: order.buyer?.email, name: order.buyer?.name, status: order.status,
       currency: order.currency, total: order.total, items: order.items.map(({ name, role, price }) => ({ name, role, price })),
       attribution: order.attribution, postViewedAt: order.postViewedAt, postSpunAt: order.postSpunAt,

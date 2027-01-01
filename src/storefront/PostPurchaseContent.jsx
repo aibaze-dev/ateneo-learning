@@ -7,8 +7,10 @@ import './purchase-pages.css';
 import './thank-you.css';
 import './post-purchase.css';
 import { useState } from 'react';
-import { ArrowDown, ArrowRight, BookOpen, LifeBuoy, Check, MessageCircle, Download, ExternalLink, Gift, Globe, LoaderCircle, MailWarning, PlusCircle, Receipt, Star } from 'lucide-react';
+import { ArrowDown, ArrowRight, BookOpen, LifeBuoy, Check, MessageCircle, Download, ExternalLink, Gift, Globe, LoaderCircle, MailWarning, PlusCircle, Receipt, Smartphone, Star } from 'lucide-react';
 import { groupDeliveries } from '../../shared/delivery-groups.js';
+import { installSteps, mainIsApp } from '../../shared/app-install.js';
+import { detectPlatform } from './device-type.js';
 import { downloadFile, isDownloadable } from '../../shared/download.js';
 import { presentationColors, purchaseTheme } from '../../shared/purchase-theme.js';
 import { paidTotal, buyerAmount as money } from '../../shared/currencies.js';
@@ -102,9 +104,24 @@ function DeliveryItem({ link, group, preview, labels, order }) {
   </li>;
 }
 
+// How to put the app on the phone's home screen, under the main product of a paid purchase:
+// the steps of the buyer's own phone, or of both on a computer.
+function InstallGuide({ labels }) {
+  return <aside className="install-guide" aria-labelledby="install-guide-title">
+    <span className="install-guide-icon" aria-hidden="true"><Smartphone /></span>
+    <div>
+      <h3 id="install-guide-title">{labels.installTitle}</h3>
+      <p>{labels.installText}</p>
+      <ul>{installSteps(labels, detectPlatform().operatingSystem).map((step, index) => <li key={index}>{step}</li>)}</ul>
+      <p className="install-guide-note">{labels.installNote}</p>
+    </div>
+  </aside>;
+}
+
 // The buyer's library: main product, free bonuses, then added products, as rows of one card.
-// In the preview they are examples and cannot be opened.
-export function DeliveryLinks({ deliveries, preview = false, labels = postLabels() }) {
+// In the preview they are examples and cannot be opened. `install` adds the help to install the
+// main product when it is an app.
+export function DeliveryLinks({ deliveries, preview = false, labels = postLabels(), install = false }) {
   const groups = groupDeliveries(deliveries);
   let order = 0;
   return <section id="accesos" className="thanks-card thanks-library" aria-labelledby="thanks-library-title">
@@ -122,6 +139,7 @@ export function DeliveryLinks({ deliveries, preview = false, labels = postLabels
         return <section key={key} className={`thanks-group is-${key}`} aria-label={title || labels.linksTitle} style={{ '--i': order }}>
           {title && <h3 className="thanks-group-title"><span><look.Icon aria-hidden="true" /></span>{title}<small>{links.length}</small></h3>}
           <ul className="thanks-rows">{links.map((link, index) => <DeliveryItem key={index} link={link} group={group} preview={preview} labels={labels} order={order++} />)}</ul>
+          {key === 'main' && install && mainIsApp(links) && <InstallGuide labels={labels} />}
         </section>;
       })}
   </section>;
@@ -252,7 +270,7 @@ export function PurchaseResult({ status = 'paid', presentation = {}, storeName, 
     <div className="purchase-container offer-layout">
       <div className="offer-layout-main">{offer}</div>
       <div className="offer-layout-side">
-        <DeliveryLinks deliveries={deliveries} preview={preview} labels={copy} />
+        <DeliveryLinks deliveries={deliveries} preview={preview} labels={copy} install />
         <OrderSummary order={order} labels={copy} />
         {support}{emailed && spam}
       </div>
@@ -263,7 +281,7 @@ export function PurchaseResult({ status = 'paid', presentation = {}, storeName, 
   return <PurchaseLanding preview={preview} presentation={presentation} storeName={storeName} hero={hero} className={`is-paid ${entrance}`}>
     <div className="thanks-body"><div className="purchase-container">
       <div className={`thanks-grid${order?.items?.length ? '' : ' is-single'}`}>
-        <DeliveryLinks deliveries={deliveries} preview={preview} labels={copy} />
+        <DeliveryLinks deliveries={deliveries} preview={preview} labels={copy} install />
         <OrderSummary order={order} labels={copy} />
       </div>
       {support}{emailed && spam}

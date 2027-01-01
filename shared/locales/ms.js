@@ -70,6 +70,11 @@ export default {
     "downloading": "Sedang memuat turun…",
     "webBadge": "Portal web",
     "openSite": "Lawati laman web",
+    "installTitle": "Pasang aplikasi pada telefon anda",
+    "installText": "Anda boleh membukanya dari skrin utama, seperti aplikasi lain.",
+    "installAndroid": "Android (Chrome): ketik “Pasang” apabila aplikasi menawarkannya, atau buka menu pelayar (⋮) dan pilih “Pasang apl” atau “Tambahkan pada skrin utama”.",
+    "installIphone": "iPhone/iPad (Safari): ketik “Kongsi”, kemudian “Tambah ke Skrin Utama”.",
+    "installNote": "Jika pautan dibuka di dalam aplikasi lain (contohnya aplikasi e-mel), buka dahulu dalam Chrome atau Safari.",
     "seeLinks": "Lihat semua pautan akses anda",
     "summaryTitle": "Ringkasan pesanan",
     "summaryTotal": "Jumlah dibayar",
@@ -440,5 +445,11 @@ export default {
     "promotion": {
       "timerLabel": "Tawaran tamat dalam"
     }
+  },
+  "appCheckout": {
+    "back": "Kembali ke aplikasi",
+    "changed": "Harga atau ketersediaan produk ini telah berubah. Tiada wang ditolak daripada akaun anda. Kembali ke aplikasi untuk mencuba lagi.",
+    "endedTitle": "Pembayaran ini tidak lagi tersedia",
+    "pendingText": "Proses ini biasanya mengambil masa beberapa saat. Anda akan kembali ke aplikasi sebaik sahaja pembayaran disahkan."
   }
 };

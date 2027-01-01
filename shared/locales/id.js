@@ -70,6 +70,11 @@ export default {
     "downloading": "Mengunduh…",
     "webBadge": "Portal web",
     "openSite": "Kunjungi situs",
+    "installTitle": "Instal aplikasi di ponsel Anda",
+    "installText": "Anda dapat membukanya dari layar utama, seperti aplikasi lainnya.",
+    "installAndroid": "Android (Chrome): ketuk “Instal” saat aplikasi menawarkannya, atau buka menu browser (⋮) lalu pilih “Instal aplikasi” atau “Tambahkan ke layar utama”.",
+    "installIphone": "iPhone/iPad (Safari): ketuk “Bagikan”, lalu “Tambah ke Layar Utama”.",
+    "installNote": "Jika link terbuka di dalam aplikasi lain (misalnya aplikasi email), buka dulu di Chrome atau Safari.",
     "seeLinks": "Lihat semua link akses Anda",
     "summaryTitle": "Ringkasan pesanan",
     "summaryTotal": "Total dibayar",
@@ -440,5 +445,11 @@ export default {
     "promotion": {
       "timerLabel": "Penawaran berakhir dalam"
     }
+  },
+  "appCheckout": {
+    "back": "Kembali ke aplikasi",
+    "changed": "Harga atau ketersediaan produk ini telah berubah. Saldo Anda tidak dipotong. Kembali ke aplikasi untuk mencoba lagi.",
+    "endedTitle": "Pembayaran ini sudah tidak tersedia",
+    "pendingText": "Biasanya hanya perlu beberapa detik. Anda akan kembali ke aplikasi setelah pembayaran dikonfirmasi."
   }
 };

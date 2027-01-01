@@ -22,6 +22,11 @@ export const WHEEL_COPY = section('wheel');
 export const wheelCopy = language => WHEEL_COPY[language] ?? WHEEL_COPY.en;
 export const OFFER_EMAIL_COPY = section('offerEmail');
 export const offerEmailCopy = language => OFFER_EMAIL_COPY[language] ?? OFFER_EMAIL_COPY.en;
+// The payment page of a purchase made from the offer's app (src/storefront/AppCheckout.jsx), and
+// where it returns from Stripe. Everything else that page says is the checkout's and the
+// purchase page's own.
+export const APP_CHECKOUT_COPY = section('appCheckout');
+export const appCheckoutCopy = language => APP_CHECKOUT_COPY[language] ?? APP_CHECKOUT_COPY.en;
 export const POST_OPTION_FIELDS = { showCover: 'Mostrar portada de la oferta', showDiscount: 'Mostrar etiqueta de ahorro', showTrust: 'Mostrar sellos de confianza', showPaymentNote: 'Mostrar aclaración de cobro separado' };
 const postDelays = POST_STEPS.map(step => step.label).join(', ');
 export const POST_FINAL_DELAY = POST_STEPS.find(step => step.unlockFinal).label;

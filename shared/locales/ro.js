@@ -70,6 +70,11 @@ export default {
     "downloading": "Se descarcă…",
     "webBadge": "Portal web",
     "openSite": "Vizitați site-ul",
+    "installTitle": "Instalați aplicația pe telefon",
+    "installText": "O veți deschide de pe ecranul principal, ca pe orice altă aplicație.",
+    "installAndroid": "Android (Chrome): atingeți „Instalați” când aplicația vă propune acest lucru sau deschideți meniul browserului (⋮) și alegeți „Instalează aplicația” sau „Adaugă pe ecranul de pornire”.",
+    "installIphone": "iPhone/iPad (Safari): atingeți „Partajează”, apoi „Adaugă la ecranul principal”.",
+    "installNote": "Dacă linkul se deschide în altă aplicație (de exemplu, în cea de e-mail), deschideți-l mai întâi în Chrome sau Safari.",
     "seeLinks": "Vedeți toate linkurile de acces",
     "summaryTitle": "Rezumatul comenzii",
     "summaryTotal": "Total plătit",
@@ -440,5 +445,11 @@ export default {
     "promotion": {
       "timerLabel": "Oferta expiră în"
     }
+  },
+  "appCheckout": {
+    "back": "Înapoi la aplicație",
+    "changed": "Prețul sau disponibilitatea acestui produs s-a schimbat. Nu vi s-a debitat nicio sumă. Reveniți în aplicație și încercați din nou.",
+    "endedTitle": "Această plată nu mai este disponibilă",
+    "pendingText": "De obicei durează câteva secunde. Veți reveni în aplicație imediat ce plata va fi confirmată."
   }
 };

@@ -70,6 +70,11 @@ export default {
     "downloading": "Laddar ner…",
     "webBadge": "Webbportal",
     "openSite": "Till webbplatsen",
+    "installTitle": "Installera appen på din mobil",
+    "installText": "Då öppnar du den från hemskärmen, precis som vilken app som helst.",
+    "installAndroid": "Android (Chrome): tryck på ”Installera” när appen erbjuder det, eller öppna webbläsarens meny (⋮) och välj ”Installera appen” eller ”Lägg till på startskärmen”.",
+    "installIphone": "iPhone/iPad (Safari): tryck på ”Dela” och sedan ”Lägg till på hemskärmen”.",
+    "installNote": "Om länken öppnas inuti en annan app (till exempel din mejlapp) öppnar du den först i Chrome eller Safari.",
     "seeLinks": "Se alla dina åtkomstlänkar",
     "summaryTitle": "Orderöversikt",
     "summaryTotal": "Totalt betalt",
@@ -440,5 +445,11 @@ export default {
     "promotion": {
       "timerLabel": "Erbjudandet slutar om"
     }
+  },
+  "appCheckout": {
+    "back": "Tillbaka till appen",
+    "changed": "Priset eller tillgängligheten för den här produkten har ändrats. Inga pengar har dragits från ditt konto. Gå tillbaka till appen och försök igen.",
+    "endedTitle": "Den här betalningen är inte längre tillgänglig",
+    "pendingText": "Det tar oftast bara några sekunder. Du kommer tillbaka till appen så snart betalningen har bekräftats."
   }
 };

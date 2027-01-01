@@ -23,10 +23,17 @@ export function unlockedStage(order: Unlocked, postPurchase: Sale['postPurchase'
   return postPurchase.downsellPercent && stageUnlocked(order, 'downsell') ? 'downsell' : 'offer';
 }
 
+// The orders placed after a purchase that are attempts at its post-purchase offer: all but the
+// ones bought from the offer's app. Code that means "the offer's attempts" asks here; code that
+// means "everything bought afterwards" reads the children as they are.
+export function postOfferAttempts(children: Doc<'orders'>[]) {
+  return children.filter(child => !child.fromApp);
+}
+
 // A second receipt for the same offer must not resell an add-on already bought.
 // This check never grants access to another receipt or its deliveries.
 export async function tookPostPurchase(ctx: QueryCtx, order: Doc<'orders'>, children: Doc<'orders'>[], productId?: Sale['postPurchase']['productId']) {
-  if (hasBought(children)) return true;
+  if (hasBought(postOfferAttempts(children))) return true;
   if (!order.buyerEmailKey) return false;
   const bought = await buyerOrders(ctx, order.offerId, order.buyerEmailKey, [...BOUGHT_STATUSES]);
   const additional = bought.filter(other => other.parentOrderId);

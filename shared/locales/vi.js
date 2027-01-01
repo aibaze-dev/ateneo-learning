@@ -70,6 +70,11 @@ export default {
     "downloading": "Đang tải xuống…",
     "webBadge": "Cổng web",
     "openSite": "Truy cập trang web",
+    "installTitle": "Cài ứng dụng vào điện thoại của bạn",
+    "installText": "Bạn sẽ mở ứng dụng từ màn hình chính, như mọi ứng dụng khác.",
+    "installAndroid": "Android (Chrome): nhấn “Cài đặt” khi ứng dụng đề xuất, hoặc mở menu trình duyệt (⋮) rồi chọn “Cài đặt ứng dụng” hoặc “Thêm vào màn hình chính”.",
+    "installIphone": "iPhone/iPad (Safari): nhấn “Chia sẻ”, rồi chọn “Thêm vào Màn hình chính”.",
+    "installNote": "Nếu liên kết mở bên trong một ứng dụng khác (ví dụ ứng dụng email), hãy mở liên kết đó trong Chrome hoặc Safari trước.",
     "seeLinks": "Xem tất cả liên kết truy cập",
     "summaryTitle": "Tóm tắt đơn hàng",
     "summaryTotal": "Tổng tiền đã thanh toán",
@@ -440,5 +445,11 @@ export default {
     "promotion": {
       "timerLabel": "Ưu đãi kết thúc sau"
     }
+  },
+  "appCheckout": {
+    "back": "Quay lại ứng dụng",
+    "changed": "Giá hoặc tình trạng còn bán của sản phẩm này đã thay đổi. Tài khoản của bạn chưa bị trừ tiền. Hãy quay lại ứng dụng để thử lại.",
+    "endedTitle": "Khoản thanh toán này không còn khả dụng",
+    "pendingText": "Quá trình này thường chỉ mất vài giây. Bạn sẽ quay lại ứng dụng ngay khi thanh toán được xác nhận."
   }
 };

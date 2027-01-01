@@ -70,6 +70,11 @@ export default {
     "downloading": "Stahování…",
     "webBadge": "Webový portál",
     "openSite": "Přejít na web",
+    "installTitle": "Nainstalujte si aplikaci do telefonu",
+    "installText": "Otevřete ji z plochy jako kteroukoli jinou aplikaci.",
+    "installAndroid": "Android (Chrome): klepněte na „Nainstalovat“, až vám to aplikace nabídne, nebo otevřete nabídku prohlížeče (⋮) a zvolte „Nainstalovat aplikaci“ nebo „Přidat na plochu“.",
+    "installIphone": "iPhone/iPad (Safari): klepněte na „Sdílet“ a potom na „Přidat na plochu“.",
+    "installNote": "Pokud se odkaz otevře v jiné aplikaci (například v e-mailové), otevřete ho nejdřív v Chromu nebo Safari.",
     "seeLinks": "Zobrazit všechny přístupové odkazy",
     "summaryTitle": "Souhrn objednávky",
     "summaryTotal": "Zaplaceno celkem",
@@ -440,5 +445,11 @@ export default {
     "promotion": {
       "timerLabel": "Nabídka končí za"
     }
+  },
+  "appCheckout": {
+    "back": "Zpět do aplikace",
+    "changed": "Cena nebo dostupnost tohoto produktu se změnila. Z účtu vám nebyla stržena žádná částka. Vraťte se do aplikace a zkuste to znovu.",
+    "endedTitle": "Tato platba už není k dispozici",
+    "pendingText": "Obvykle to trvá jen několik sekund. Po potvrzení platby se vrátíte do aplikace."
   }
 };

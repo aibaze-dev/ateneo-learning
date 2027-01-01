@@ -11,6 +11,7 @@ import { RECOVERY_CAMPAIGN } from '../../shared/recovery.js';
 import { FROM_EMAIL, POST_PURCHASE_PATH, UNSUBSCRIBE_PATH } from '../../shared/post-purchase.js';
 import { legalLinks, offerEmailCopy, wheelCopy, postLabels, purchaseText, recoveryCopy, RECOVERY_COPY, supportChatCopy, supportReplyCopy, SUPPORT_REPLY_COPY } from '../../shared/purchase-copy.js';
 import { groupDeliveries } from '../../shared/delivery-groups.js';
+import { installSteps, mainIsApp } from '../../shared/app-install.js';
 import { isDownloadable } from '../../shared/download.js';
 import { formatMoney, paidTotal, buyerAmount } from '../../shared/currencies.js';
 import { STORE_LANGUAGE_CODES, joinsLetters } from '../../shared/languages.js';
@@ -28,7 +29,7 @@ import { isHexColor } from '../../shared/limits.js';
 // rounded corners degrade to solid colors in Outlook.
 
 type Message = Omit<EmailMessage, 'from'>;
-type Delivery = { productName: string; title: string; url: string; kind?: 'file' | 'link'; coverUrl?: string; role?: string };
+type Delivery = { productName: string; title: string; url: string; kind?: 'file' | 'link'; app?: true; coverUrl?: string; role?: string };
 type Presentation = { language?: string; accentColor?: string; colors?: Record<string, string>; brandName?: string; termsUrl?: string; privacyUrl?: string; refundUrl?: string; statementDescriptor?: string };
 type Labels = Record<string, string>;
 
@@ -38,6 +39,8 @@ export type EmailContext = {
   presentation?: Presentation; supportUrl?: string;
   currency: string; total: number; items: { name: string; role?: string; price: number }[]; deliveries: Delivery[];
   charged: { amount: number; currency: string } | null; reviewReason: NonNullable<Doc<'transactions'>['reviewReason']>; paymentIntentId: string;
+  // The order was bought from the offer's app, not on a page of the store.
+  fromApp?: boolean;
 };
 export type SupportReply = { to: string; reply: string; question: string; storeName: string; language?: string; presentation?: Presentation; supportUrl?: string };
 type Unsubscribe = { page: string; post: string };
@@ -289,6 +292,20 @@ function library(groups: DeliveryGroup[], labels: Labels, c: Palette) {
   }).join('');
 }
 
+// «Install the app on your phone», under the library of a purchase whose main product is an app.
+// An email cannot know which phone opens it: it carries the steps of both.
+function installGuide(labels: Labels, c: Palette) {
+  const steps = installSteps(labels).map(step => `<tr><td width="18" valign="top" style="width:18px;font-family:${FONT};font-size:14px;line-height:1.55;font-weight:800;color:${c.action}">&#8226;</td>
+<td style="padding-bottom:6px;font-family:${FONT};font-size:14px;line-height:1.55;color:${c.ink}">${escapeHtml(step)}</td></tr>`).join('');
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:separate;margin-top:20px"><tr><td bgcolor="${c.soft}" style="padding:18px 20px;border:1px solid ${c.line};border-radius:16px">
+<p style="margin:0;font-family:${FONT};font-size:16px;line-height:1.3;font-weight:800;color:${c.ink}">&#128242;&nbsp; ${escapeHtml(labels.installTitle)}</p>
+<p style="margin:4px 0 12px;font-family:${FONT};font-size:14px;line-height:1.55;color:${c.muted}">${escapeHtml(labels.installText)}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse">${steps}</table>
+<p style="margin:6px 0 0;font-family:${FONT};font-size:13px;line-height:1.5;color:${c.muted}">${escapeHtml(labels.installNote)}</p>
+</td></tr></table>`;
+}
+const installText = (labels: Labels) => ['', labels.installTitle.toUpperCase(), labels.installText, ...installSteps(labels).map(step => `- ${step}`), labels.installNote];
+
 // The order is in the currency the buyer paid in: the receipt reads like their card statement.
 const itemPrice = (data: EmailContext, item: EmailContext['items'][number]) => buyerAmount(item.price, data.currency);
 
@@ -322,6 +339,7 @@ export function deliveryEmail(data: EmailContext): Message {
   const links = data.deliveries.filter(link => safeUrl(link.url))
     .map(link => ({ ...link, kind: link.kind ?? (isDownloadable(link) ? 'file' as const : 'link' as const), url: emailFileUrl(link.url) }));
   const groups = groupDeliveries(links) as DeliveryGroup[];
+  const install = mainIsApp(links);
   const main = groups[0]?.links[0];
   const mainName = main?.productName ?? data.items[0]?.name ?? '';
   const help = data.supportUrl && safeUrl(data.supportUrl) ? data.supportUrl : '';
@@ -337,7 +355,7 @@ export function deliveryEmail(data: EmailContext): Message {
 ${labels.linksEyebrow ? `<span style="display:inline-block;padding:4px 12px;border-radius:6px;background:${c.kicker};font-family:${FONT};font-size:11px;line-height:16px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;color:${c.action}">${escapeHtml(labels.linksEyebrow)}</span>` : ''}
 <h2 style="margin:12px 0 0;font-family:${FONT};font-size:28px;line-height:1.15;font-weight:850;letter-spacing:-.6px;color:${c.ink}">${escapeHtml(labels.linksTitle)}</h2>
 ${labels.linksSubtitle ? `<p style="margin:8px 0 0;font-family:${FONT};font-size:15px;line-height:1.6;color:${c.muted}">${escapeHtml(labels.linksSubtitle)}</p>` : ''}
-${library(groups, labels, c)}
+${library(groups, labels, c)}${install ? installGuide(labels, c) : ''}
 </td></tr>
 <tr><td>${data.items.length ? receipt(data, labels, c) : ''}</td></tr>
 ${help ? `<tr><td>${support(help, labels, c)}</td></tr>` : ''}`,
@@ -352,6 +370,7 @@ ${help ? `<tr><td>${support(help, labels, c)}</td></tr>` : ''}`,
       ...(titles[group.key] ? ['', `${titles[group.key]}:`] : ['']),
       ...group.links.map(link => `- ${link.productName}${link.title && link.title !== link.productName ? ` · ${link.title}` : ''}${group.key === 'bonus' ? ` (${labels.free})` : ''}${isDownloadable(link) ? '' : ` [${labels.webBadge}]`}: ${link.url}`),
     ]),
+    ...(install ? installText(labels) : []),
     '', labels.summaryTitle.toUpperCase(),
     ...byRole(data.items).map(item => [item.name, item.price > 0 ? itemPrice(data, item) : labels.free].filter(Boolean).join(': ')),
     `${labels.summaryTotal}: ${paidTotal(data)}`, '',
@@ -598,7 +617,9 @@ export function reviewEmail(data: EmailContext): Message {
   const reason = {
     cart: `Stripe cobró ${charged} por una versión del carrito distinta a la registrada. Verificá qué productos se pagaron.`,
     amount: `Stripe cobró ${charged}, pero la orden era de ${expected}.`,
-    duplicate: `Stripe cobró ${charged} por una oferta post-compra que este comprador ya había pagado en otra orden.`,
+    duplicate: data.fromApp
+      ? `Stripe cobró ${charged} por una compra desde la app de un producto que este comprador ya tenía o ya había pagado en otra orden.`
+      : `Stripe cobró ${charged} por una oferta post-compra que este comprador ya había pagado en otra orden.`,
     late: `Stripe cobró ${charged} por una orden que ya figuraba vencida o rechazada.`,
   };
   const lines = [

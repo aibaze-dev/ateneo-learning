@@ -93,7 +93,7 @@ export const readPurchases = internalQuery({
       return {
         day, paidAt: transaction.paidAt, usd, currency: transaction.currency,
         items: detail ? itemBreakdown(order, usd) : null,
-        postPurchase: Boolean(order.parentOrderId), ...platformFields(order), attribution: order.attribution,
+        postPurchase: Boolean(order.parentOrderId), ...(order.fromApp ? { fromApp: true } : {}), ...platformFields(order), attribution: order.attribution,
       };
     }));
     return { ...result, page: dates.filter(row => row !== null) };
@@ -263,7 +263,7 @@ export const offerBalance = action({
     const markets = [];
     // Reuse the payments already read for the balance. Spend has no daily dates.
     const days = new Map<string, ReturnType<typeof income>>();
-    const recent: (Pick<Doc<'orders'>, 'deviceType' | 'operatingSystem' | 'browser'> & { storeId: Id<'stores'>; language: string; paidAt: number; usd: number | null; postPurchase: boolean })[] = [];
+    const recent: (Pick<Doc<'orders'>, 'deviceType' | 'operatingSystem' | 'browser'> & { storeId: Id<'stores'>; language: string; paidAt: number; usd: number | null; postPurchase: boolean; fromApp?: boolean })[] = [];
     for (const { offerId: owner, storeId, language, from, spend, updatedAt, clicks, impressions, imported, noCampaigns } of inputs.stores) {
       const net = income();
       for await (const page of purchasePages(ctx, { storeId, from: day ?? from, to, before })) {
@@ -274,10 +274,10 @@ export const offerBalance = action({
             if (!row.postPurchase) target.purchases++;
           }
           days.set(row.day, paidOn);
-          const { paidAt, usd, postPurchase } = row;
+          const { paidAt, usd, postPurchase, fromApp } = row;
           // Todo Ateneo already streams the latest payments through orders:recentSales.
           if (offerId && (recent.length < 20 || paidAt > recent[19].paidAt)) {
-            recent.push({ storeId, language, paidAt, usd, postPurchase, ...platformFields(row) });
+            recent.push({ storeId, language, paidAt, usd, postPurchase, ...(fromApp ? { fromApp } : {}), ...platformFields(row) });
             recent.sort((a, b) => b.paidAt - a.paidAt);
             recent.splice(20);
           }
@@ -358,7 +358,9 @@ export const offerDetail = action({
           const { items, usd } = row;
           if (!items) continue;
           if (items.parent) {
-            parents.add(items.parent);
+            // Income after the purchase either way. A purchase from the app is not the
+            // post-purchase offer taken, so it stays out of that rate.
+            if (!row.fromApp) parents.add(items.parent);
             addRevenue(post, { usd });
           } else {
             principals.add(items.orderId);

@@ -12,7 +12,7 @@ import { queueEmail } from './emails';
 import { schedulePostPaymentHelp, schedulePostPurchaseEmails } from './post_purchase_emails';
 import { POST_PURCHASE_PATH } from '../shared/post-purchase.js';
 import { eligible, CONSENT_VERSION, oneClickEnabled, quote as quickQuote } from './quick_checkout';
-import { REUSE_WINDOW_MS, currentPostPurchase, postOrderStage, tookPostPurchase } from './lib/post_purchase';
+import { REUSE_WINDOW_MS, currentPostPurchase, postOfferAttempts, postOrderStage, tookPostPurchase } from './lib/post_purchase';
 import { scheduleRecovery } from './recovery';
 import { queueSaleAlert } from './discord';
 import { fail } from './lib/validation';
@@ -20,6 +20,7 @@ import { liveSale, type Sale } from './lib/sale';
 import { buyerFields, emailKey } from './lib/buyer_email';
 import { emailOrigin } from './lib/email_origin';
 import { BOUGHT_STATUSES, buyerOrders, hasBought } from './lib/buyer_orders';
+import { takenProducts } from './lib/deliveries';
 import { queueMetaPurchase } from './meta';
 import { pixelIds } from '../shared/pixels.js';
 import { activeCapiPixels, capiPixels, checkoutContext } from './lib/meta';
@@ -66,7 +67,7 @@ const country = v.optional(v.string());
 const uuidPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const cardRetryKey = v.optional(v.string());
 const quick = v.optional(v.object({ visit: v.string(), displayed: quickQuote }));
-type OpenOrder = {
+export type OpenOrder = {
   cardVisit?: string; customer?: string;
   upsellProductIds?: Id<'products'>[];
   linked?: { sessionId: string; revision?: string; restored: boolean; hideSaveOption?: boolean };
@@ -103,7 +104,7 @@ async function reservePlainSession(ctx: MutationCtx, transaction: Doc<'transacti
   return idempotencyKey(ctx, transaction, true);
 }
 
-async function reopen(ctx: MutationCtx, order: Doc<'orders'>, subdomain: string, retry?: boolean, retryKey?: string): Promise<OpenOrder> {
+export async function reopen(ctx: MutationCtx, order: Doc<'orders'>, subdomain: string, retry?: boolean, retryKey?: string): Promise<OpenOrder> {
   const transaction = await ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', order._id)).first();
   if (!transaction || order.status !== 'pending') fail('Esta compra ya fue procesada. Recargá la página para empezar otra.');
   if (order.returnEmailId && sessionEnded(transaction.stripeSessionExpiresAt)) {
@@ -128,7 +129,7 @@ async function reopen(ctx: MutationCtx, order: Doc<'orders'>, subdomain: string,
   return { cardVisit, linked, upsellProductIds, paymentLocale: transaction.paymentLocale ?? stripeLanguage(order.storeLanguage), orderId: order._id, transactionId: transaction._id, currency: order.currency, total: order.total, subdomain, lineItems: lineItems(order.items), idempotencyKey: session.key, expiresAt: session.expiresAt, attribution: order.attribution };
 }
 
-function sameCharge(order: Doc<'orders'>, charge: Awaited<ReturnType<typeof chargeFor>>) {
+export function sameCharge(order: Doc<'orders'>, charge: Awaited<ReturnType<typeof chargeFor>>) {
   return order.currency === charge.currency && order.total === charge.total && order.items.length === charge.items.length &&
     order.items.every(({ productId, role, price }, i) => {
       const item = charge.items[i];
@@ -136,16 +137,27 @@ function sameCharge(order: Doc<'orders'>, charge: Awaited<ReturnType<typeof char
     });
 }
 
+// The first of these orders that can still be paid as it is: pending, with the same charge, and
+// on a Stripe session with time left for the buyer to finish paying.
+export async function liveAttempt(ctx: QueryCtx, orders: Doc<'orders'>[], charge: Awaited<ReturnType<typeof chargeFor>>) {
+  for (const order of orders) {
+    if (order.status !== 'pending' || !sameCharge(order, charge)) continue;
+    const transaction = await ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', order._id)).first();
+    if (transaction?.stripeSessionExpiresAt && transaction.stripeSessionExpiresAt > Date.now() + 2 * 60_000) return order;
+  }
+  return undefined;
+}
+
 // Creates the order and its pending transaction once per attempt. A retry of the same
 // attempt returns the order already created, so it can never produce a second one.
-async function openOrder(ctx: MutationCtx, input: Pick<Doc<'orders'>, 'deviceType' | 'operatingSystem' | 'browser'> & {
+export async function openOrder(ctx: MutationCtx, input: Pick<Doc<'orders'>, 'deviceType' | 'operatingSystem' | 'browser'> & {
   cardVisit?: string; cardRetryKey?: string; quickCheckout?: boolean; landingBriefId?: Id<'landingBriefs'>; restoredFromOrderId?: Id<'orders'>; returnEmailId?: Id<'recoveryEmails'>; buyer?: Doc<'orders'>['buyer'];
-  store: Sale; attemptId: string; currency?: string; ip?: string; country?: string; parentOrderId?: Id<'orders'>; downsell?: boolean; finalDownsell?: boolean; origin?: Doc<'orders'>['origin']; quizSessionId?: Id<'quizSessions'>; attribution?: Doc<'orders'>['attribution']; retry?: boolean; build: () => Promise<Snapshot>;
+  store: Sale; attemptId: string; currency?: string; ip?: string; country?: string; parentOrderId?: Id<'orders'>; fromApp?: boolean; downsell?: boolean; finalDownsell?: boolean; origin?: Doc<'orders'>['origin']; quizSessionId?: Id<'quizSessions'>; attribution?: Doc<'orders'>['attribution']; retry?: boolean; build: () => Promise<Snapshot>;
 }): Promise<OpenOrder> {
   checkAttempt(input.attemptId);
   const existing = await ctx.db.query('orders').withIndex('by_attempt', q => q.eq('attemptId', input.attemptId)).first();
   if (existing) {
-    if (Boolean(existing.quickCheckout) !== Boolean(input.quickCheckout) || existing.returnEmailId !== input.returnEmailId || Boolean(existing.finalDownsell) !== Boolean(input.finalDownsell) || Boolean(existing.downsell) !== Boolean(input.downsell) || existing.storeId !== input.store._id || existing.parentOrderId !== input.parentOrderId || existing.quizSessionId !== input.quizSessionId || (existing.origin ?? 'direct') !== (input.origin ?? 'direct')) {
+    if (Boolean(existing.quickCheckout) !== Boolean(input.quickCheckout) || existing.returnEmailId !== input.returnEmailId || Boolean(existing.finalDownsell) !== Boolean(input.finalDownsell) || Boolean(existing.downsell) !== Boolean(input.downsell) || existing.storeId !== input.store._id || existing.parentOrderId !== input.parentOrderId || Boolean(existing.fromApp) !== Boolean(input.fromApp) || existing.quizSessionId !== input.quizSessionId || (existing.origin ?? 'direct') !== (input.origin ?? 'direct')) {
       fail('Esta compra ya fue procesada. Recargá la página para empezar otra.');
     }
     if (input.returnEmailId && (existing.status === 'expired' || existing.status === 'failed')) {
@@ -177,6 +189,7 @@ async function openOrder(ctx: MutationCtx, input: Pick<Doc<'orders'>, 'deviceTyp
     offerId: input.store.offerId,
     storeLanguage: input.store.language,
     parentOrderId: input.parentOrderId,
+    ...(input.fromApp ? { fromApp: true } : {}),
     attemptId: input.attemptId,
     quickCheckout: input.quickCheckout,
     ...platformFields(input),
@@ -199,7 +212,9 @@ async function openOrder(ctx: MutationCtx, input: Pick<Doc<'orders'>, 'deviceTyp
   });
   const paymentLocale = stripeLanguage(input.store.language);
   const expiresAt = sessionExpiresAt();
-  const checkoutPixels = pixelIds(input.store.tracking);
+  // A purchase from the app reports to no pixel. The lists are kept empty, never left out: a
+  // payment without them counts for every pixel of the offer (lib/meta.ts purchasePixels).
+  const checkoutPixels = input.fromApp ? [] : pixelIds(input.store.tracking);
   const transactionId = await ctx.db.insert('transactions', {
     storeId: input.store._id,
     cardVisit: input.cardVisit, cardRetryKey: input.cardVisit ? input.cardRetryKey : undefined,
@@ -278,12 +293,8 @@ export const createPostPurchaseOrder = internalMutation({
     if (args.quick && (args.fromEmail || args.quick.displayed.stage !== stage ||
         !await eligible(ctx, { parentSessionId: args.parentSessionId, ...args.quick }))) fail('La oferta cambió.');
     // A session that already ran out cannot be paid: that step starts a new order instead.
-    let open: Doc<'orders'> | undefined;
-    for (const child of children) {
-      if (Boolean(child.quickCheckout) !== Boolean(args.quick) || child.status !== 'pending' || postOrderStage(child) !== stage || !sameCharge(child, charge)) continue;
-      const transaction = await ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', child._id)).first();
-      if (transaction?.stripeSessionExpiresAt && transaction.stripeSessionExpiresAt > Date.now() + 2 * 60_000) { open = child; break; }
-    }
+    const open = await liveAttempt(ctx, postOfferAttempts(children).filter(child =>
+      Boolean(child.quickCheckout) === Boolean(args.quick) && postOrderStage(child) === stage), charge);
     const order = open ? await reopen(ctx, open, store.subdomain ?? '', args.retry) : await openOrder(ctx, {
       // The offer is charged in the currency the buyer just paid in.
       quickCheckout: args.quick ? true : undefined,
@@ -306,7 +317,8 @@ export const attachSession = internalMutation({
     if (transaction.stripeCheckoutSessionId) return transaction.stripeCheckoutSessionId === sessionId;
     const order = await ctx.db.get(transaction.orderId);
     if (order && order.checkoutStartedAt === undefined) await ctx.db.patch(order._id, { checkoutStartedAt: Date.now() });
-    if (order?.parentOrderId) {
+    // Only an attempt at the post-purchase offer is a payment of that offer under way.
+    if (order?.parentOrderId && !order.fromApp) {
       const parent = await ctx.db.get(order.parentOrderId);
       if (parent && parent.postPaymentStartedAt === undefined) await ctx.db.patch(parent._id, { postPaymentStartedAt: Date.now() });
     }
@@ -331,14 +343,16 @@ export const continueWithoutSaving = internalMutation({
   },
 });
 
-function stripeSettings() {
+export function stripeSettings() {
   const secretKey = process.env.STRIPE_SECRET_KEY;
   const siteUrl = process.env.SITE_URL;
   if (!secretKey || !siteUrl) throw new ConvexError('Los pagos todavía no están habilitados en este sitio.');
   return { secretKey, site: new URL(siteUrl) };
 }
 
-async function openSession(ctx: { runMutation: (ref: any, args: any) => Promise<any> }, order: OpenOrder, route: 'subdomain' | 'path', elements = false, browser?: NonNullable<Doc<'transactions'>['metaContext']>['browser'], emailOnly = false): Promise<StartedSession> {
+// `sitePath`: the session returns to that path of the main site, not to the store's own
+// post-purchase page. `instantOnly`: it takes card and Link alone (lib/stripe.ts).
+export async function openSession(ctx: { runMutation: (ref: any, args: any) => Promise<any> }, order: OpenOrder, route: 'subdomain' | 'path', elements = false, browser?: NonNullable<Doc<'transactions'>['metaContext']>['browser'], emailOnly = false, options: { sitePath?: string; instantOnly?: boolean } = {}): Promise<StartedSession> {
   const { secretKey, site } = stripeSettings();
   if (order.linked) {
     const { sessionId, revision } = order.linked;
@@ -369,7 +383,8 @@ async function openSession(ctx: { runMutation: (ref: any, args: any) => Promise<
     lineItems: order.lineItems,
     // Always the campaign stored on the order: a retry must send Stripe the same parameters.
     metadata: attributionMetadata(order.attribution),
-    returnUrl: `${base}/${POST_PURCHASE_PATH}?session_id={CHECKOUT_SESSION_ID}`,
+    returnUrl: `${options.sitePath ? site.origin + options.sitePath : `${base}/${POST_PURCHASE_PATH}`}?session_id={CHECKOUT_SESSION_ID}`,
+    instantOnly: options.instantOnly,
   });
   if (session === CARD_SAVE_REJECTED) {
     const plain = await ctx.runMutation(internal.checkout.continueWithoutSaving, {
@@ -378,7 +393,7 @@ async function openSession(ctx: { runMutation: (ref: any, args: any) => Promise<
     if (!plain) fail('No se pudo recuperar esta compra.');
     return openSession(ctx, {
       ...order, cardVisit: undefined, idempotencyKey: plain.key, expiresAt: plain.expiresAt,
-    }, route, elements, browser, emailOnly);
+    }, route, elements, browser, emailOnly, options);
   }
   if (!session) throw new ConvexError('No se pudo iniciar el pago. Volvé a intentar en unos minutos.');
   // Stripe forgets idempotency keys after about a day; a late retry then gets a different
@@ -423,7 +438,7 @@ export const checkPostPurchase = mutation({
     const tx = await ctx.db.query('transactions').withIndex('by_session', q => q.eq('stripeCheckoutSessionId', sessionId)).first();
     if (!tx || tx.status !== 'pending' || sessionEnded(tx.stripeSessionExpiresAt)) return false;
     const order = await ctx.db.get(tx.orderId);
-    if (!order?.parentOrderId || order.quickCheckout || order.status !== 'pending') return false;
+    if (!order?.parentOrderId || order.fromApp || order.quickCheckout || order.status !== 'pending') return false;
     const parent = await ctx.db.query('transactions').withIndex('by_session', q => q.eq('stripeCheckoutSessionId', parentSessionId)).first();
     return parent?.status === 'paid' && parent.orderId === order.parentOrderId && await currentPostCharge(ctx, order);
   },
@@ -439,7 +454,8 @@ export const redirectCart = internalQuery({
     if (!tx || tx.status !== 'pending' || tx.pendingCart || tx.stripePaymentIntentId ||
         !tx.stripeSessionExpiresAt || sessionEnded(tx.stripeSessionExpiresAt)) return null;
     const order = await ctx.db.get(tx.orderId);
-    if (!order || order.quickCheckout || order.status !== 'pending' || order.currency !== tx.currency || order.total !== tx.amount) return null;
+    // A purchase from the app is paid on its own page, with its pass: never resumed from here.
+    if (!order || order.fromApp || order.quickCheckout || order.status !== 'pending' || order.currency !== tx.currency || order.total !== tx.amount) return null;
     if (order.parentOrderId) {
       const parent = await ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', order.parentOrderId!)).first();
       if (parent?.status !== 'paid' || parent.stripeCheckoutSessionId !== proof) return null;
@@ -720,6 +736,8 @@ async function deferredRefund(ctx: MutationCtx, paymentIntentId: string | undefi
 
 // A post-purchase offer can be bought once. Two tabs can still end up paying two separate
 // orders for it, so the second one is held for review (and refunded) instead of delivered.
+// An extra bought from the app is not that offer: it is held when the buyer already has it or
+// another charge for it is in review, the same two checks its pass went through.
 async function offerAlreadyBought(ctx: QueryCtx, order: Doc<'orders'> | null) {
   if (!order?.parentOrderId) return false;
   const siblings = await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', order.parentOrderId)).collect();
@@ -727,6 +745,10 @@ async function offerAlreadyBought(ctx: QueryCtx, order: Doc<'orders'> | null) {
   const parent = await ctx.db.get(order.parentOrderId);
   if (!parent) return hasBought(others);
   const productId = order.items.find(item => item.role === 'post_purchase')?.productId;
+  if (order.fromApp && !productId) {
+    const taken = parent.buyerEmailKey ? await takenProducts(ctx, order.offerId, parent.buyerEmailKey) : null;
+    return order.items.some(item => taken?.owned.has(item.productId) || taken?.inReview.has(item.productId));
+  }
   return tookPostPurchase(ctx, parent, others, productId);
 }
 
@@ -810,6 +832,8 @@ async function applyPayment(ctx: MutationCtx, transaction: Doc<'transactions'>, 
 
 async function scheduleAbandonedPayment(ctx: MutationCtx, orderId: Id<'orders'>) {
   const order = await ctx.db.get(orderId);
+  // A purchase from the app that was left unpaid is followed by no email.
+  if (order?.fromApp) return;
   if (order?.parentOrderId) await schedulePostPaymentHelp(ctx, orderId);
   else if (order) await scheduleRecovery(ctx, order);
 }

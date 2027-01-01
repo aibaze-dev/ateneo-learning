@@ -101,6 +101,22 @@ Los compradores no tienen cuenta: se representan con los datos de su compra.
 - **Los links no van en las respuestas públicas.** Se muestran con el `session_id` de Stripe de la compra (el navegador recuerda el último, como atajo), solo mientras el servidor tiene el pago confirmado, y también por email si el envío está configurado. No hay biblioteca de comprador.
 - Limitación conocida: una vez entregado un link externo, que se pueda compartir depende de los permisos del servicio de destino.
 
+### Venta desde las apps
+
+- **Cada app externa vive en un subdominio y es el producto principal de su oferta.** Quien ya la compró puede comprar desde adentro de la app otros productos de esa misma oferta, de a uno y en distintos momentos. Una app no vende productos de otra oferta.
+- **Las secciones premium son productos de tipo app**, cada una con su propio link; los descargables son e-books. No hay tipos ni lugares nuevos. La app sabe qué producto es cada sección y controla el acceso a su contenido; Ateneo no conoce la estructura de la app ni guarda su estado.
+- **Sin interruptor por producto.** Desde la app se vende lo que el mercado del comprador ya vende aparte: los extras con precio y la post-compra habilitada, al precio que ese comprador tiene desbloqueado. Bonos y principal no se venden. Motivo: una sola fuente de lo que se vende.
+- **El pago es una página completa de Ateneo con vuelta automática a la app**, no un modal ni un script que la app carga. Motivo: en el dominio de Ateneo las billeteras y la verificación del banco funcionan como en el checkout, sin registrar un dominio por app. Un modal se puede montar más adelante sobre la misma página.
+- **Una sola clave para todas las apps**: la del deployment (`ORDER_LOOKUP_API_KEY`), que sirve para consultar accesos y para pedir un pago en cualquier oferta. No hay clave por oferta. Lo que habilita la venta desde una app es esa clave y que el principal de la oferta sea una app con su link. Motivo: un único dueño y una única cuenta; una clave por oferta era complejidad sin uso.
+- **Se paga con tarjeta o Link.** Solo medios que confirman al instante; Stripe decide si muestra Link.
+- **Ateneo es la fuente de verdad de los accesos.** La app le pregunta qué productos tiene cada comprador y ningún aviso de vuelta del pago concede acceso. Entrar a la app exige el producto principal: un adicional solo no alcanza.
+- **La identidad es el email de compra.** Sin cuentas de comprador ni autenticación nueva.
+- **La compra original es la principal pagada más reciente.** De ella salen el mercado, el idioma, la moneda y los descuentos desbloqueados. Con la principal reembolsada entera o perdida en una disputa no se puede comprar desde la app, aunque se conserve el acceso.
+- **Se cobra en la moneda de la compra original, sin caer a USD.** Si ese día no se puede cobrar en esa moneda, no se vende.
+- **Cuenta como ingreso de post-compra, no como post-compra aceptada.** La tasa de aceptación mide solo la oferta de la página de compra. Comprar desde la app el producto de post-compra sí hace que se deje de ofrecer.
+- **Sin Meta Pixel, emails de abandono, ruleta ni tarjeta guardada.** La compra principal sigue midiendo como siempre. La entrega es la de cualquier compra: al email de la compra original y en el idioma de su mercado.
+- **La vuelta es siempre al link del producto principal.** La app nunca le pasa a Ateneo una dirección de vuelta, y el navegador no decide el importe, el email ni el producto.
+
 ### Panel y acceso
 
 - **Avisos pendientes.** La campanita incluye todas las alertas y disputas de Stripe, el estado del límite preventivo, los errores de recuperación y los análisis fallidos. El número sigue contando solo soporte abierto. Radar y los casos resueltos usan un indicador neutro. Una disputa perdida solo se presenta como aceptada por Ateneo si Stripe confirmó el cierre solicitado por Ateneo. Los análisis exitosos se ven en el editor.

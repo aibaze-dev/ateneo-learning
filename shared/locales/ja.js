@@ -70,6 +70,11 @@ export default {
     "downloading": "ダウンロード中…",
     "webBadge": "Webポータル",
     "openSite": "サイトへ移動",
+    "installTitle": "アプリをスマートフォンにインストール",
+    "installText": "ホーム画面から、ほかのアプリと同じように開けます。",
+    "installAndroid": "Android（Chrome）：アプリに「インストール」と表示されたらタップします。または、ブラウザのメニュー（⋮）を開き、「アプリをインストール」または「ホーム画面に追加」を選びます。",
+    "installIphone": "iPhone/iPad（Safari）：「共有」をタップし、「ホーム画面に追加」を選びます。",
+    "installNote": "リンクがほかのアプリ（メールアプリなど）の中で開いた場合は、先にChromeまたはSafariで開いてください。",
     "seeLinks": "すべてのアクセスリンクを見る",
     "summaryTitle": "ご注文内容",
     "summaryTotal": "お支払い合計",
@@ -440,5 +445,11 @@ export default {
     "promotion": {
       "timerLabel": "セール終了まで"
     }
+  },
+  "appCheckout": {
+    "back": "アプリに戻る",
+    "changed": "この商品の価格または販売状況が変更されました。請求は発生していません。アプリに戻って、もう一度お試しください。",
+    "endedTitle": "このお支払いはご利用いただけなくなりました",
+    "pendingText": "通常は数秒で完了します。お支払いが確認され次第、アプリに戻ります。"
   }
 };

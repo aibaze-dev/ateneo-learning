@@ -70,6 +70,11 @@ export default {
     "downloading": "Downloader…",
     "webBadge": "Webportal",
     "openSite": "Gå til hjemmesiden",
+    "installTitle": "Installer appen på din telefon",
+    "installText": "Så åbner du den fra startskærmen ligesom enhver anden app.",
+    "installAndroid": "Android (Chrome): tryk på “Installer”, når appen tilbyder det, eller åbn browserens menu (⋮), og vælg “Installer app” eller “Føj til startskærm”.",
+    "installIphone": "iPhone/iPad (Safari): tryk på “Del” og derefter “Føj til hjemmeskærm”.",
+    "installNote": "Hvis linket åbner inde i en anden app (for eksempel din mailapp), skal du først åbne det i Chrome eller Safari.",
     "seeLinks": "Se alle dine adgangslinks",
     "summaryTitle": "Ordreoversigt",
     "summaryTotal": "Betalt i alt",
@@ -440,5 +445,11 @@ export default {
     "promotion": {
       "timerLabel": "Tilbuddet udløber om"
     }
+  },
+  "appCheckout": {
+    "back": "Tilbage til appen",
+    "changed": "Prisen eller tilgængeligheden for dette produkt er ændret. Der er ikke trukket penge fra din konto. Gå tilbage til appen, og prøv igen.",
+    "endedTitle": "Denne betaling er ikke længere tilgængelig",
+    "pendingText": "Det tager normalt kun et par sekunder. Du kommer tilbage til appen, så snart betalingen er bekræftet."
   }
 };

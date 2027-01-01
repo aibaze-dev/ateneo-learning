@@ -23,6 +23,8 @@ export const storageKeys = {
   exitIntent: store => `exit-intent:v2:${store}:checkout`,
   postOffer: sessionId => `post-offer:${sessionId}`,
   postOfferDeadline: sessionId => `post-offer-deadline:${sessionId}`,
+  // How the payment page of a purchase from an app looked, for the page Stripe returns to.
+  appCheckoutLook: sessionId => `app-checkout-look:${sessionId}`,
   // Written to both.
   purchaseCelebrated: sessionId => `purchase-celebrated:${sessionId}`,
 };

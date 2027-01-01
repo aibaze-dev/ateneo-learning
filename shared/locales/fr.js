@@ -70,6 +70,11 @@ export default {
     "downloading": "Téléchargement…",
     "webBadge": "Portail web",
     "openSite": "Accéder au site",
+    "installTitle": "Installez l’application sur votre téléphone",
+    "installText": "Vous l’ouvrirez depuis l’écran d’accueil, comme n’importe quelle application.",
+    "installAndroid": "Android (Chrome) : touchez « Installer » lorsque l’application le propose, ou ouvrez le menu du navigateur (⋮) et choisissez « Installer l’application » ou « Ajouter à l’écran d’accueil ».",
+    "installIphone": "iPhone/iPad (Safari) : touchez « Partager », puis « Sur l’écran d’accueil ».",
+    "installNote": "Si le lien s’ouvre dans une autre application (votre messagerie, par exemple), ouvrez-le d’abord dans Chrome ou Safari.",
     "seeLinks": "Voir tous vos liens d’accès",
     "summaryTitle": "Récapitulatif de la commande",
     "summaryTotal": "Total payé",
@@ -440,5 +445,11 @@ export default {
     "promotion": {
       "timerLabel": "Fin de l’offre dans"
     }
+  },
+  "appCheckout": {
+    "back": "Retour à l’application",
+    "changed": "Le prix ou la disponibilité de ce produit a changé. Aucun montant n’a été débité. Retournez dans l’application pour réessayer.",
+    "endedTitle": "Ce paiement n’est plus disponible",
+    "pendingText": "Cela prend généralement quelques secondes. Vous reviendrez dans l’application dès que votre paiement sera confirmé."
   }
 };

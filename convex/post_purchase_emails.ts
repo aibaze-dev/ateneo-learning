@@ -2,7 +2,7 @@ import { v } from 'convex/values';
 import { internal } from './_generated/api';
 import { internalAction, internalMutation, mutation, query, type Doc, type MutationCtx, type QueryCtx } from './lib/functions';
 import { emailKey } from './lib/buyer_email';
-import { openPostPurchase, postAvailability, unlockedStage } from './lib/post_purchase';
+import { openPostPurchase, postAvailability, postOfferAttempts, unlockedStage } from './lib/post_purchase';
 import { BOUGHT_STATUSES, buyerOrders } from './lib/buyer_orders';
 import { publicStoreName } from './lib/sale';
 import { buildPostPurchaseView } from './lib/sale_view';
@@ -29,7 +29,8 @@ type Email = Doc<'postPurchaseEmails'>;
 const HELP = POST_HELP_STEP.step;
 const schedule = (order: Order): NonNullable<Order['postSchedule']> => plannedEmails('post', order);
 const emails = (ctx: QueryCtx, order: Order) => ctx.db.query('postPurchaseEmails').withIndex('by_order', q => q.eq('orderId', order._id)).collect();
-const children = (ctx: QueryCtx, order: Order) => ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', order._id)).collect();
+// These emails only follow the attempts at the offer, not everything bought after the purchase.
+const children = async (ctx: QueryCtx, order: Order) => postOfferAttempts(await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', order._id)).collect());
 const payment = (ctx: QueryCtx, order: Order) => ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', order._id)).first();
 const started = (order: Order) => order.checkoutStartedAt ?? order._creationTime;
 const failed = (child: Order) => child.status === 'expired' || child.status === 'failed';
@@ -53,6 +54,8 @@ async function promotion(ctx: QueryCtx, order: Order, attempts: Order[]) {
 // A paid child also resolves a previously deferred reminder.
 export async function schedulePostPurchaseEmails(ctx: MutationCtx, orderId: Order['_id']) {
   const order = await ctx.db.get(orderId);
+  // A purchase from the app neither starts these emails nor moves the ones under way.
+  if (order?.fromApp) return;
   if (order?.parentOrderId) {
     const parent = await ctx.db.get(order.parentOrderId);
     if (parent?.postSchedule?.some(job => job.step === HELP && job.dueAt <= Date.now())) {

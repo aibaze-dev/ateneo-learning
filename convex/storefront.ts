@@ -9,7 +9,7 @@ import { presencePage } from './schema';
 import { mutation, query, type Doc, type QueryCtx } from './lib/functions';
 import { buildSaleView, buildPostPurchaseView, mainOffer } from './lib/sale_view';
 import { hasDelivery, liveDeliveries, paidDeliveries, productDeliverables } from './lib/deliveries';
-import { tookPostPurchase, unlockedStage } from './lib/post_purchase';
+import { postOfferAttempts, tookPostPurchase, unlockedStage } from './lib/post_purchase';
 import { liveSale, publicStoreName, resolveSale, type Sale } from './lib/sale';
 import { requireAdmin } from './lib/permissions';
 import { storeProductCover, storeProductName } from '../shared/product-copy.js';
@@ -112,7 +112,7 @@ export const getDelivery = query({
       for (const child of children) deliveries.push(...await paidDeliveries(ctx, child));
       if (paid && sale?.postPurchase.enabled && !await tookPostPurchase(ctx, order, children, sale.postPurchase.productId)) {
         const view = await buildPostPurchaseView(ctx, sale, content ?? undefined);
-        const resumePayment = order.postPaymentStartedAt !== undefined || children.some(child =>
+        const resumePayment = order.postPaymentStartedAt !== undefined || postOfferAttempts(children).some(child =>
           child.checkoutStartedAt !== undefined || child.status === 'failed' || child.status === 'expired');
         postPurchaseOffer = view && { ...view, stage: unlockedStage(order, sale.postPurchase), resumePayment,
           ...(resumePayment && order.buyer ? { buyer: order.buyer } : {}) };
@@ -125,7 +125,8 @@ export const getDelivery = query({
       isPostPurchase: Boolean(order.parentOrderId),
       storeName: await publicStoreName(ctx, sale ?? store, content?.footer?.brandName, order.items),
       subdomain: store?.subdomain ?? '',
-      metaPixelIds: pixelIds(offer?.tracking),
+      // A purchase from the app is measured by no pixel, on this page either.
+      metaPixelIds: order.fromApp ? [] : pixelIds(offer?.tracking),
       ...(paid ? {
         purchaseEventId: await purchaseEventId(transaction._id),
         purchasePixelIds: purchasePixels(pixelIds(offer?.tracking), transaction),

@@ -57,6 +57,11 @@ export default {
     downloading: 'Downloading…',
     webBadge: 'Web portal',
     openSite: 'Visit site',
+    installTitle: 'Install the app on your phone',
+    installText: 'Open it from your home screen, like any other app.',
+    installAndroid: 'Android (Chrome): tap “Install” when the app offers it, or open the browser menu (⋮) and choose “Install app” or “Add to Home screen”.',
+    installIphone: 'iPhone/iPad (Safari): tap “Share”, then “Add to Home Screen”.',
+    installNote: 'If the link opens inside another app (your email app, for example), open it in Chrome or Safari first.',
     seeLinks: 'See all your access links',
     summaryTitle: 'Order summary',
     summaryTotal: 'Total paid',
@@ -418,5 +423,11 @@ export default {
     promotion: {
       timerLabel: 'Offer ends in',
     },
+  },
+  appCheckout: {
+    back: 'Back to the app',
+    changed: 'The price or availability of this product has changed. You haven’t been charged. Go back to the app to try again.',
+    endedTitle: 'This payment is no longer available',
+    pendingText: 'This usually takes a few seconds. You’ll go back to the app as soon as your payment is confirmed.',
   },
 };

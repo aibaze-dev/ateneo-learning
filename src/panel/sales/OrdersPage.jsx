@@ -4,7 +4,7 @@ import { useQuery } from 'convex/react';
 import { api } from '@/lib/api.js';
 import { landingUrls } from '@/lib/site.js';
 import { purchasePagePath } from '@/storefront/store-paths.js';
-import { EMAIL_ERRORS, EMAIL_LABELS, formatPlatform, formatCountry, formatDate, formatMoney } from '@/lib/format.js';
+import { EMAIL_ERRORS, EMAIL_LABELS, FROM_APP_LABEL, formatPlatform, formatCountry, formatDate, formatMoney } from '@/lib/format.js';
 import OrderStatusBadge from '@/components/OrderStatusBadge.jsx';
 import CopyLinkButton from '@/components/CopyLinkButton.jsx';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -17,6 +17,9 @@ import { PRODUCT_ROLE } from '../products/product-roles.js';
 
 const STATUS_FILTERS = { paid: 'Pagadas', pending: 'Pendientes', activity: 'Con actividad de pago', refunded: 'Reembolsadas', lost: 'Disputas perdidas', all: 'Todas' };
 const REVIEW_REASONS = { cart: ' por una selección de productos distinta a la registrada', amount: ' y no coincide con la orden', duplicate: ' por una oferta post-compra que ya estaba pagada', late: ' por una orden vencida o rechazada' };
+// A purchase from the app is not an attempt of the post-purchase offer: its duplicate is of a product.
+const APP_DUPLICATE = ' por un producto que este comprador ya tenía o ya había pagado';
+const reviewReason = order => (order.fromApp && order.reviewReason === 'duplicate' ? APP_DUPLICATE : REVIEW_REASONS[order.reviewReason] ?? '');
 
 // What the copy button puts on the clipboard: one line per deliverable, «product -> link». A product
 // with several deliverables adds the title of each one, so the lines can be told apart.
@@ -56,12 +59,12 @@ export default function OrdersPage({ orderId } = {}) {
         <TableHeader className="max-md:sr-only"><TableRow><TableHead>Pedido</TableHead><TableHead>Cobro</TableHead><TableHead>Actividad de pago</TableHead><TableHead>Comprador</TableHead><TableHead>Detalle</TableHead></TableRow></TableHeader>
         <TableBody className="max-md:block">{visibleOrders.map(order => <TableRow key={order._id} className="max-md:grid max-md:p-2">
           <TableCell className="min-w-44"><p className="mb-1 font-medium">{formatDate(order.createdAt)}</p>
-            {order.storeName || '—'}{order.isPostPurchase && <span className="block text-xs text-muted-foreground">Oferta post-compra</span>}{order.downsell && <span className="block text-xs text-muted-foreground">{order.finalDownsell ? 'Con último descuento' : 'Con descuento de downsell'}</span>}{campaignLabel(order.attribution) && <span className="block text-xs break-words text-muted-foreground">Campaña: {campaignLabel(order.attribution)}</span>}</TableCell>
+            {order.storeName || '—'}{(order.fromApp || order.isPostPurchase) && <span className="block text-xs text-muted-foreground">{order.fromApp ? FROM_APP_LABEL : 'Oferta post-compra'}</span>}{order.downsell && <span className="block text-xs text-muted-foreground">{order.finalDownsell ? 'Con último descuento' : 'Con descuento de downsell'}</span>}{campaignLabel(order.attribution) && <span className="block text-xs break-words text-muted-foreground">Campaña: {campaignLabel(order.attribution)}</span>}</TableCell>
           <TableCell className="min-w-32 space-y-2"><p className="font-semibold">{formatMoney(order.total, order.currency)}</p>
             <OrderStatusBadge status={order.status} />
             {order.refundedAmount > 0 && <p className="text-xs">Devuelto · {formatMoney(order.refundedAmount, order.charged?.currency ?? order.currency)}</p>}
             {order.disputeLoss > 0 && <p className="text-xs">Pérdida por disputa · {formatMoney(order.disputeLoss, order.currency)}</p>}
-            {order.status === 'needs_review' && order.charged && <p className="mt-2 text-xs leading-5 text-muted-foreground">Stripe cobró {formatMoney(order.charged.amount, order.charged.currency)}{REVIEW_REASONS[order.reviewReason] ?? ''}. Revisá el pago {order.stripePaymentIntentId} en Stripe: reembolsalo o entregá a mano.</p>}</TableCell>
+            {order.status === 'needs_review' && order.charged && <p className="mt-2 text-xs leading-5 text-muted-foreground">Stripe cobró {formatMoney(order.charged.amount, order.charged.currency)}{reviewReason(order)}. Revisá el pago {order.stripePaymentIntentId} en Stripe: reembolsalo o entregá a mano.</p>}</TableCell>
           <TableCell className="min-w-56 md:w-1/4">
             <p className="mb-2 text-xs font-medium text-muted-foreground md:hidden">Actividad de pago</p>
             <PaymentActivity order={order} />

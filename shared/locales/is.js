@@ -70,6 +70,11 @@ export default {
     "downloading": "Sæki…",
     "webBadge": "Vefgátt",
     "openSite": "Opna vefsvæði",
+    "installTitle": "Settu forritið upp í símanum",
+    "installText": "Þá opnarðu það af heimaskjánum eins og hvert annað forrit.",
+    "installAndroid": "Android (Chrome): ýttu á „Setja upp“ þegar forritið býður það, eða opnaðu valmynd vafrans (⋮) og veldu „Setja upp forrit“ eða „Bæta við heimaskjá“.",
+    "installIphone": "iPhone/iPad (Safari): ýttu á „Deila“ (Share) og síðan „Bæta við heimaskjá“ (Add to Home Screen).",
+    "installNote": "Ef hlekkurinn opnast inni í öðru forriti (til dæmis tölvupóstforritinu) skaltu fyrst opna hann í Chrome eða Safari.",
     "seeLinks": "Sjá alla aðgangshlekkina þína",
     "summaryTitle": "Yfirlit pöntunar",
     "summaryTotal": "Samtals greitt",
@@ -440,5 +445,11 @@ export default {
     "promotion": {
       "timerLabel": "Tilboði lýkur eftir"
     }
+  },
+  "appCheckout": {
+    "back": "Aftur í appið",
+    "changed": "Verð eða framboð þessarar vöru hefur breyst. Ekkert var skuldfært. Farðu aftur í appið og reyndu aftur.",
+    "endedTitle": "Þessi greiðsla er ekki lengur í boði",
+    "pendingText": "Þetta tekur yfirleitt aðeins nokkrar sekúndur. Þú ferð aftur í appið um leið og greiðslan hefur verið staðfest."
   }
 };

@@ -70,6 +70,11 @@ export default {
     "downloading": "Prenašanje…",
     "webBadge": "Spletni portal",
     "openSite": "Obiščite spletno mesto",
+    "installTitle": "Namestite aplikacijo na telefon",
+    "installText": "Odprli jo boste z začetnega zaslona, tako kot vsako drugo aplikacijo.",
+    "installAndroid": "Android (Chrome): tapnite »Namesti«, ko vam aplikacija to ponudi, ali odprite meni brskalnika (⋮) in izberite »Namesti aplikacijo« ali »Dodaj na začetni zaslon«.",
+    "installIphone": "iPhone/iPad (Safari): tapnite »Deli« (Share) in nato »Dodaj na začetni zaslon« (Add to Home Screen).",
+    "installNote": "Če se povezava odpre v drugi aplikaciji (na primer v aplikaciji za e-pošto), jo najprej odprite v brskalniku Chrome ali Safari.",
     "seeLinks": "Oglejte si vse povezave za dostop",
     "summaryTitle": "Povzetek naročila",
     "summaryTotal": "Skupaj plačano",
@@ -440,5 +445,11 @@ export default {
     "promotion": {
       "timerLabel": "Ponudba poteče čez"
     }
+  },
+  "appCheckout": {
+    "back": "Nazaj v aplikacijo",
+    "changed": "Cena ali razpoložljivost tega izdelka se je spremenila. Nič vam ni bilo zaračunano. Vrnite se v aplikacijo in poskusite znova.",
+    "endedTitle": "To plačilo ni več na voljo",
+    "pendingText": "To običajno traja nekaj sekund. Ko bo plačilo potrjeno, se boste vrnili v aplikacijo."
   }
 };

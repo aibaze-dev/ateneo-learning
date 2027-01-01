@@ -70,6 +70,11 @@ export default {
     "downloading": "다운로드 중…",
     "webBadge": "웹 포털",
     "openSite": "사이트 방문",
+    "installTitle": "휴대폰에 앱을 설치하세요",
+    "installText": "다른 앱처럼 홈 화면에서 바로 열 수 있습니다.",
+    "installAndroid": "Android(Chrome): 앱에서 ‘설치’ 안내가 나오면 누르거나, 브라우저 메뉴(⋮)를 열고 ‘앱 설치’ 또는 ‘홈 화면에 추가’를 선택하세요.",
+    "installIphone": "iPhone/iPad(Safari): ‘공유’를 누른 다음 ‘홈 화면에 추가’를 선택하세요.",
+    "installNote": "링크가 다른 앱(예: 메일 앱) 안에서 열리면 먼저 Chrome이나 Safari에서 열어 주세요.",
     "seeLinks": "이용 링크 모두 보기",
     "summaryTitle": "주문 요약",
     "summaryTotal": "총 결제 금액",
@@ -440,5 +445,11 @@ export default {
     "promotion": {
       "timerLabel": "혜택 종료까지"
     }
+  },
+  "appCheckout": {
+    "back": "앱으로 돌아가기",
+    "changed": "이 상품의 가격 또는 판매 상태가 변경되었습니다. 결제된 금액은 없습니다. 앱으로 돌아가 다시 시도해 주세요.",
+    "endedTitle": "더 이상 진행할 수 없는 결제입니다",
+    "pendingText": "보통 몇 초면 완료됩니다. 결제가 확인되는 대로 앱으로 돌아갑니다."
   }
 };

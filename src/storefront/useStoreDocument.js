@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect } from 'react';
 import { useParams } from 'react-router-dom';
+import { APP_CHECKOUT_PATH } from '../../shared/app-checkout.js';
 import { POST_PURCHASE_PATH } from '../../shared/post-purchase.js';
 import { CHECKOUT_PATH } from './store-paths.js';
 import { storeLocale } from '../../shared/languages.js';
@@ -14,11 +15,12 @@ export function useStoreDocument({ language, title } = {}) {
 
 // The matched suffix excludes /l/<market> and works on the store subdomain too.
 // Apply to the document so dialogs rendered in portals inherit the same policy.
-const localizedSteps = new Set(['quiz', CHECKOUT_PATH, 'oferta', POST_PURCHASE_PATH, 'gracias']);
+const localizedSteps = new Set(['quiz', CHECKOUT_PATH, 'oferta', POST_PURCHASE_PATH, 'gracias', APP_CHECKOUT_PATH]);
 
-export function useStoreTranslation() {
+// `page` names a page that is not under a store's address: the payment page of the apps.
+export function useStoreTranslation(page) {
   const { '*': path = '' } = useParams();
-  const disabled = localizedSteps.has(path.split('/')[0].toLowerCase());
+  const disabled = localizedSteps.has((page ?? path).split('/')[0].toLowerCase());
   useLayoutEffect(() => {
     if (!disabled) return;
     const html = document.documentElement;

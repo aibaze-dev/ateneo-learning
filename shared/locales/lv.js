@@ -70,6 +70,11 @@ export default {
     "downloading": "Notiek lejupielāde…",
     "webBadge": "Tīmekļa portāls",
     "openSite": "Atvērt vietni",
+    "installTitle": "Instalējiet lietotni tālrunī",
+    "installText": "To varēsiet atvērt no sākuma ekrāna tāpat kā jebkuru citu lietotni.",
+    "installAndroid": "Android (Chrome): pieskarieties “Instalēt”, kad lietotne to piedāvā, vai atveriet pārlūka izvēlni (⋮) un izvēlieties “Instalēt lietotni” vai “Pievienot sākuma ekrānam”.",
+    "installIphone": "iPhone/iPad (Safari): pieskarieties “Kopīgot” (Share) un pēc tam “Pievienot sākuma ekrānam” (Add to Home Screen).",
+    "installNote": "Ja saite atveras citā lietotnē (piemēram, e-pasta lietotnē), vispirms atveriet to pārlūkā Chrome vai Safari.",
     "seeLinks": "Skatīt visas piekļuves saites",
     "summaryTitle": "Pasūtījuma kopsavilkums",
     "summaryTotal": "Kopā samaksāts",
@@ -440,5 +445,11 @@ export default {
     "promotion": {
       "timerLabel": "Piedāvājums beigsies pēc"
     }
+  },
+  "appCheckout": {
+    "back": "Atpakaļ uz lietotni",
+    "changed": "Šī produkta cena vai pieejamība ir mainījusies. Nauda no jūsu konta nav norakstīta. Atgriezieties lietotnē un mēģiniet vēlreiz.",
+    "endedTitle": "Šis maksājums vairs nav pieejams",
+    "pendingText": "Parasti tas aizņem dažas sekundes. Tiklīdz maksājums būs apstiprināts, atgriezīsieties lietotnē."
   }
 };

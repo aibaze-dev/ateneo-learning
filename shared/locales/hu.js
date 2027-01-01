@@ -70,6 +70,11 @@ export default {
     "downloading": "Letöltés…",
     "webBadge": "Webes portál",
     "openSite": "Webhely megnyitása",
+    "installTitle": "Telepítse az alkalmazást a telefonjára",
+    "installText": "Így a kezdőképernyőről nyithatja meg, mint bármely más alkalmazást.",
+    "installAndroid": "Android (Chrome): koppintson a „Telepítés” gombra, amikor az alkalmazás felajánlja, vagy nyissa meg a böngésző menüjét (⋮), és válassza az „Alkalmazás telepítése” vagy a „Hozzáadás a kezdőképernyőhöz” lehetőséget.",
+    "installIphone": "iPhone/iPad (Safari): koppintson a „Megosztás” gombra, majd a „Főképernyőhöz adás” lehetőségre.",
+    "installNote": "Ha a link egy másik alkalmazáson belül nyílik meg (például a levelezőalkalmazásban), először nyissa meg Chrome-ban vagy Safariban.",
     "seeLinks": "Összes hozzáférési link megtekintése",
     "summaryTitle": "Rendelés összesítése",
     "summaryTotal": "Kifizetett összeg",
@@ -440,5 +445,11 @@ export default {
     "promotion": {
       "timerLabel": "Az ajánlatból hátravan"
     }
+  },
+  "appCheckout": {
+    "back": "Vissza az alkalmazásba",
+    "changed": "A termék ára vagy elérhetősége megváltozott. Nem vontunk le pénzt a számlájáról. Térjen vissza az alkalmazásba, és próbálja meg újra.",
+    "endedTitle": "Ez a fizetés már nem érhető el",
+    "pendingText": "Ez általában néhány másodpercig tart. A fizetés megerősítése után visszairányítjuk az alkalmazásba."
   }
 };

@@ -335,7 +335,7 @@ export const notices = query({
       const refund = item.chargeId && item.status.startsWith('warning_')
         ? await reservation(ctx, item.live, item.chargeId) : null;
       const refundedByAteneo = refund?.caseId === item._id && refund.state === 'succeeded' ? refund.amount : undefined;
-      return { ...item, refundedByAteneo, storeId: order?.storeId, parentOrderId: order?.parentOrderId };
+      return { ...item, refundedByAteneo, storeId: order?.storeId, parentOrderId: order?.parentOrderId, fromApp: order?.fromApp };
     })) };
   },
 });

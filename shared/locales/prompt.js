@@ -22,6 +22,7 @@ const SECTION_NOTES = {
   wheel: 'ruleta de descuento de la oferta post-compra',
   offerEmail: 'emails de las 24 y 48 h a quien no tomó la oferta post-compra, y la página para darse de baja',
   sections: 'títulos con los que nace la oferta post-compra y etiqueta del contador del checkout',
+  appCheckout: 'página de pago de una compra hecha desde la app de la oferta, y su retorno',
 };
 const count = value => typeof value === 'string' ? 1 : value && typeof value === 'object' ? Object.values(value).reduce((total, item) => total + count(item), 0) : 0;
 // Every section a language has to write, with how many texts it holds.

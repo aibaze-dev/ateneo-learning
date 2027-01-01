@@ -438,6 +438,10 @@ export default defineSchema({
     // The store's offer: an app sold in several markets finds its buyer in any of them.
     offerId: v.id('offers'),
     parentOrderId: v.optional(v.id('orders')),
+    // Bought later from the offer's app (app_checkout.ts), on its own: a child of the first
+    // purchase that is not an attempt at its post-purchase offer. Its `attemptId` is the pass
+    // that opens its payment page.
+    fromApp: v.optional(v.boolean()),
     attemptId: v.string(),
     quickCheckout: v.optional(v.boolean()),
     origin: v.optional(saleOrigin),

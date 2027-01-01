@@ -79,6 +79,7 @@ export const context = internalQuery({
       deliveries: await liveDeliveries(ctx, order, transaction.deliveries),
       charged: transaction.charged ?? null,
       reviewReason: transaction.reviewReason ?? 'amount',
+      ...(order.fromApp ? { fromApp: true } : {}),
       paymentIntentId: transaction.stripePaymentIntentId ?? '',
     };
   },

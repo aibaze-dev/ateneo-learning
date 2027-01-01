@@ -70,6 +70,11 @@ export default {
     "downloading": "Download in corso…",
     "webBadge": "Portale web",
     "openSite": "Visita il sito",
+    "installTitle": "Installa l’app sul tuo telefono",
+    "installText": "La aprirai dalla schermata Home, come qualsiasi altra app.",
+    "installAndroid": "Android (Chrome): tocca «Installa» quando l’app te lo propone, oppure apri il menu del browser (⋮) e scegli «Installa app» o «Aggiungi a schermata Home».",
+    "installIphone": "iPhone/iPad (Safari): tocca «Condividi» e poi «Aggiungi alla schermata Home».",
+    "installNote": "Se il link si apre dentro un’altra app (per esempio quella della posta), aprilo prima in Chrome o in Safari.",
     "seeLinks": "Vedi tutti i tuoi link di accesso",
     "summaryTitle": "Riepilogo dell’ordine",
     "summaryTotal": "Totale pagato",
@@ -440,5 +445,11 @@ export default {
     "promotion": {
       "timerLabel": "L’offerta termina tra"
     }
+  },
+  "appCheckout": {
+    "back": "Torna all’app",
+    "changed": "Il prezzo o la disponibilità di questo prodotto sono cambiati. Non ti è stato addebitato alcun importo. Torna all’app per riprovare.",
+    "endedTitle": "Questo pagamento non è più disponibile",
+    "pendingText": "Di solito bastano pochi secondi. Tornerai all’app non appena il pagamento sarà confermato."
   }
 };

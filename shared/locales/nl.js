@@ -70,6 +70,11 @@ export default {
     "downloading": "Bezig met downloaden…",
     "webBadge": "Webportaal",
     "openSite": "Naar de website",
+    "installTitle": "Installeer de app op uw telefoon",
+    "installText": "Zo opent u de app vanaf uw beginscherm, net als elke andere app.",
+    "installAndroid": "Android (Chrome): tik op ‘Installeren’ wanneer de app dat aanbiedt, of open het browsermenu (⋮) en kies ‘App installeren’ of ‘Toevoegen aan startscherm’.",
+    "installIphone": "iPhone/iPad (Safari): tik op ‘Deel’ en daarna op ‘Zet op beginscherm’.",
+    "installNote": "Opent de link in een andere app (bijvoorbeeld uw mail-app)? Open de link dan eerst in Chrome of Safari.",
     "seeLinks": "Bekijk al uw toegangslinks",
     "summaryTitle": "Besteloverzicht",
     "summaryTotal": "Totaal betaald",
@@ -440,5 +445,11 @@ export default {
     "promotion": {
       "timerLabel": "Aanbieding eindigt over"
     }
+  },
+  "appCheckout": {
+    "back": "Terug naar de app",
+    "changed": "De prijs of beschikbaarheid van dit product is gewijzigd. Er is geen bedrag afgeschreven. Ga terug naar de app en probeer het opnieuw.",
+    "endedTitle": "Deze betaling is niet meer beschikbaar",
+    "pendingText": "Dit duurt meestal maar een paar seconden. Zodra uw betaling is bevestigd, gaat u terug naar de app."
   }
 };

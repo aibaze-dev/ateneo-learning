@@ -3,6 +3,8 @@ import { Suspense, useLayoutEffect } from 'react';
 import { BrowserRouter, Link, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { loadPanelLanguages } from './lib/lazy-locale.js';
 import Storefront from './storefront/Storefront.jsx';
+import AppCheckoutRoute from './storefront/AppCheckoutRoute.jsx';
+import { APP_CHECKOUT_PATH, APP_RETURN_PATH } from '../shared/app-checkout.js';
 import { resolveSubdomain } from './lib/site.js';
 import { Button } from './components/ui/button';
 import { InternalThemeProvider } from './components/InternalTheme.jsx';
@@ -32,10 +34,12 @@ function NotFound() {
 }
 
 // The panel and the access page are written in Spanish. A page of a store names its own
-// language once the store answers (storefront/useStoreDocument.js).
+// language once the store answers (storefront/useStoreDocument.js), and so does the page where
+// a buyer pays what an offer's app sells them, once it knows the market of that purchase.
+const buyerPage = new RegExp(`^/(?:l/[^/]+|${APP_CHECKOUT_PATH})(?=/|$)`);
 function DocumentLanguage({ subdomain }) {
   const { pathname } = useLocation();
-  const storefront = Boolean(subdomain) || /^\/l\/[^/]+(?=\/|$)/.test(pathname);
+  const storefront = Boolean(subdomain) || buyerPage.test(pathname);
   useLayoutEffect(() => { if (!storefront) document.documentElement.lang = 'es'; }, [storefront]);
   return null;
 }
@@ -51,6 +55,9 @@ export default function App() {
         <Route path="/" element={<AccessPage />} />
         <Route path="/panel/*" element={<Panel />} />
         <Route path="/l/:subdomain/*" element={<PathStorefront />} />
+        {/* On the main site and outside every store: no visit, no recording and no pixel. */}
+        <Route path={`/${APP_CHECKOUT_PATH}`} element={<AppCheckoutRoute />} />
+        <Route path={`/${APP_RETURN_PATH}`} element={<AppCheckoutRoute returning />} />
         <Route path="*" element={<NotFound />} />
       </Routes></Suspense>}
   </BrowserRouter></InternalThemeProvider>;

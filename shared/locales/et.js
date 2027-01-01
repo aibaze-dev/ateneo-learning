@@ -70,6 +70,11 @@ export default {
     "downloading": "Allalaadimine…",
     "webBadge": "Veebiportaal",
     "openSite": "Ava veebileht",
+    "installTitle": "Installige rakendus oma telefoni",
+    "installText": "Nii saate selle avada avakuvalt nagu iga teise rakenduse.",
+    "installAndroid": "Android (Chrome): puudutage nuppu „Installi“, kui rakendus seda pakub, või avage brauseri menüü (⋮) ja valige „Installi rakendus“ või „Lisa avakuvale“.",
+    "installIphone": "iPhone/iPad (Safari): puudutage nuppu „Jaga“ (Share) ja seejärel valikut „Lisa avakuvale“ (Add to Home Screen).",
+    "installNote": "Kui link avaneb mõne teise rakenduse sees (näiteks e-posti rakenduses), avage see esmalt Chrome’is või Safaris.",
     "seeLinks": "Vaata kõiki juurdepääsulinke",
     "summaryTitle": "Tellimuse kokkuvõte",
     "summaryTotal": "Kokku makstud",
@@ -440,5 +445,11 @@ export default {
     "promotion": {
       "timerLabel": "Pakkumise lõpuni"
     }
+  },
+  "appCheckout": {
+    "back": "Tagasi rakendusse",
+    "changed": "Selle toote hind või saadavus on muutunud. Teie kontolt ei ole raha maha võetud. Minge tagasi rakendusse ja proovige uuesti.",
+    "endedTitle": "See makse ei ole enam saadaval",
+    "pendingText": "Tavaliselt võtab see mõne sekundi. Kui makse on kinnitatud, suunatakse teid tagasi rakendusse."
   }
 };

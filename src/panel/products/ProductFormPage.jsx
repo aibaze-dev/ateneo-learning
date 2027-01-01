@@ -15,6 +15,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { STORE_LANGUAGES, findLanguage } from '../../../shared/languages.js';
 import { productTextChanges, storeProductCopy } from '../../../shared/product-copy.js';
 import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
+import { CopyField } from '@/components/CopyLinkButton.jsx';
 import { CoverArt, SectionHeading } from './ProductParts.jsx';
 import { ViewContentButton } from './DeliverableViewer.jsx';
 import { offerLanguages } from './ProductsPage.jsx';
@@ -287,6 +288,7 @@ function ProductForm({ offerId, productId }) {
             </div>
             <Switch id="featured" aria-describedby="featured-hint" checked={form.featured} onCheckedChange={featured => set({ featured })} disabled={busy} />
           </div>}
+          {productId && <CopyField label="ID del producto" value={productId} what="id" of="este producto" hint="Con este ID, la app de la oferta sabe si un comprador tiene este producto." />}
         </section>
 
         <section ref={languageSection} className="product-panel scroll-mt-28" aria-labelledby="section-languages">
@@ -320,7 +322,7 @@ function ProductForm({ offerId, productId }) {
 
         {app && <section className="product-panel" aria-labelledby="section-delivery">
           <SectionHeading id="section-delivery" icon={Link2} title="Link de la app" description="Lo que recibe el comprador después del pago, en el email de entrega y en la página de gracias. Es el mismo en todos los idiomas. No se muestra en la landing." />
-          <Field label="Link de la app" hint={`La app decide quién entra: consulta POST /api/orders/paid-exists con el ID de la oferta (${offerId}) y el email del comprador. Vale para quien compró en cualquier mercado de la oferta.`}>{props => <Input {...props} type="url" value={form.appUrl} placeholder="https://…" onChange={event => set({ appUrl: event.target.value })} maxLength={2000} required disabled={busy} />}</Field>
+          <Field label="Link de la app" hint="La app decide quién entra: le pregunta a Ateneo qué productos tiene el comprador, con su email. Cada sección premium de la app es otro producto de tipo app, con su propio link. La clave se genera en la configuración de la oferta.">{props => <Input {...props} type="url" value={form.appUrl} placeholder="https://…" onChange={event => set({ appUrl: event.target.value })} maxLength={2000} required disabled={busy} />}</Field>
           {/^https?:\/\//.test(form.appUrl.trim()) && <Button asChild variant="outline" className="self-start"><a href={form.appUrl.trim()} target="_blank" rel="noopener noreferrer">Abrir<ArrowUpRight aria-hidden="true" /><span className="sr-only"> la app en otra pestaña</span></a></Button>}
         </section>}
       </div>

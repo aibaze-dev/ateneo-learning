@@ -70,6 +70,11 @@ export default {
     "downloading": "Ladataan…",
     "webBadge": "Verkkoportaali",
     "openSite": "Siirry sivustolle",
+    "installTitle": "Asenna sovellus puhelimeesi",
+    "installText": "Avaat sen aloitusnäytöltä kuten minkä tahansa sovelluksen.",
+    "installAndroid": "Android (Chrome): napauta ”Asenna”, kun sovellus ehdottaa sitä, tai avaa selaimen valikko (⋮) ja valitse ”Asenna sovellus” tai ”Lisää aloitusnäytölle”.",
+    "installIphone": "iPhone/iPad (Safari): napauta ”Jaa” ja sitten ”Lisää Koti-valikkoon”.",
+    "installNote": "Jos linkki avautuu toisen sovelluksen sisällä (esimerkiksi sähköpostisovelluksessa), avaa se ensin Chromessa tai Safarissa.",
     "seeLinks": "Katso kaikki pääsylinkkisi",
     "summaryTitle": "Tilauksen yhteenveto",
     "summaryTotal": "Maksettu yhteensä",
@@ -440,5 +445,11 @@ export default {
     "promotion": {
       "timerLabel": "Tarjousaikaa jäljellä"
     }
+  },
+  "appCheckout": {
+    "back": "Takaisin sovellukseen",
+    "changed": "Tuotteen hinta tai saatavuus on muuttunut. Sinulta ei ole veloitettu mitään. Palaa sovellukseen ja yritä uudelleen.",
+    "endedTitle": "Tämä maksu ei ole enää käytettävissä",
+    "pendingText": "Tämä kestää yleensä muutaman sekunnin. Palaat sovellukseen heti, kun maksu on vahvistettu."
   }
 };

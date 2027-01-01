@@ -13,6 +13,7 @@ import { UploadContext, VideoField, useMediaUpload } from '../media/ImageField.j
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
 import { MarketFields, marketArgs } from './MarketFields.jsx';
+import { AppSaleCard } from './AppSaleCard.jsx';
 import { usePanelContext } from '../PanelContext.jsx';
 import { POST_EMAIL_DESCRIPTION, POST_FINAL_DELAY } from '../../../shared/purchase-copy.js';
 import { MAX_DISCOUNT_PERCENT } from '../../../shared/limits.js';
@@ -157,6 +158,8 @@ export default function OfferFormPage({ section = 'settings' }) {
         <Button type="button" variant="outline" disabled={busy || form.metaPixelIds.length >= MAX_PIXELS} onClick={() => set({ metaPixelIds: [...form.metaPixelIds, ''] })}><Plus aria-hidden="true" />Agregar pixel</Button>
       </CardContent>
     </Card>}
+
+    {offerId && section === 'settings' && <AppSaleCard offer={existing} products={products} />}
 
     {offerId && section === 'settings' && <Card>
       <CardHeader><CardTitle>Eliminar la oferta</CardTitle><CardDescription>Se eliminan sus productos, su landing, su quiz, su checkout y sus traducciones. No se puede deshacer.</CardDescription></CardHeader>

@@ -70,6 +70,11 @@ export default {
     "downloading": "S’està descarregant…",
     "webBadge": "Portal web",
     "openSite": "Visitar el lloc web",
+    "installTitle": "Instal·leu l’aplicació al mòbil",
+    "installText": "Així l’obrireu des de la pantalla d’inici, com qualsevol altra aplicació.",
+    "installAndroid": "Android (Chrome): toqueu «Instal·la» quan l’aplicació us ho ofereixi, o obriu el menú del navegador (⋮) i trieu «Instal·la l’aplicació» o «Afegeix a la pantalla d’inici».",
+    "installIphone": "iPhone/iPad (Safari): toqueu «Compartir» i després «Afegir a la pantalla d’inici».",
+    "installNote": "Si l’enllaç s’obre dins d’una altra aplicació (per exemple, la del correu), obriu-lo primer a Chrome o a Safari.",
     "seeLinks": "Veure tots els vostres enllaços d’accés",
     "summaryTitle": "Resum de la comanda",
     "summaryTotal": "Total pagat",
@@ -440,5 +445,11 @@ export default {
     "promotion": {
       "timerLabel": "L’oferta acaba d’aquí a"
     }
+  },
+  "appCheckout": {
+    "back": "Tornar a l’aplicació",
+    "changed": "El preu o la disponibilitat d’aquest producte ha canviat. No se us ha cobrat res. Torneu a l’aplicació per tornar-ho a provar.",
+    "endedTitle": "Aquest pagament ja no està disponible",
+    "pendingText": "Normalment triga uns segons. Tornareu a l’aplicació així que s’hagi confirmat el pagament."
   }
 };

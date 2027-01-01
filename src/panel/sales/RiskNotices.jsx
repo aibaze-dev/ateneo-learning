@@ -3,7 +3,7 @@ import { useMutation } from 'convex/react';
 import { useNavigate } from 'react-router-dom';
 import { DropdownMenu } from 'radix-ui';
 import { api } from '@/lib/api.js';
-import { formatDate, formatMoney } from '@/lib/format.js';
+import { FROM_APP_LABEL, formatDate, formatMoney } from '@/lib/format.js';
 import { orderPath } from '@/lib/panel-routes.js';
 import { needsReview, riskNotice } from './risk-notice.js';
 
@@ -60,7 +60,7 @@ export function RiskNotices({ data }) {
               {(review || !item.orderId) && <span className="block break-all">{item.objectId}</span>}
               {formatDate(item.updatedAt)}
             </span>
-            {item.orderId && <span className="block text-primary">{item.parentOrderId ? 'Ver poscompra' : 'Ver pedido'} · …{item.orderId.slice(-8)}</span>}
+            {item.orderId && <span className="block text-primary">{item.fromApp ? `Ver pedido · ${FROM_APP_LABEL}` : item.parentOrderId ? 'Ver poscompra' : 'Ver pedido'} · …{item.orderId.slice(-8)}</span>}
           </span>
         </DropdownMenu.Item>
         {item.parentOrderId && <DropdownMenu.Item className="workspace-store-item text-primary" onSelect={() => open(item, item.parentOrderId)}>

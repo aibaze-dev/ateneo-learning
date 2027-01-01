@@ -131,6 +131,9 @@ export async function createEmbeddedCheckoutSession(secretKey: string, input: {
   metadata?: Record<string, string>;
   // Unix seconds. Stripe accepts 30 minutes to 24 hours after creation.
   expiresAt: number;
+  // Only what confirms at once: cards (their wallets included) and Link, which Stripe shows
+  // when it sees fit. Nothing that confirms days later.
+  instantOnly?: boolean;
 }) {
   const body = new URLSearchParams({
     mode: 'payment',
@@ -151,12 +154,13 @@ export async function createEmbeddedCheckoutSession(secretKey: string, input: {
     if (!input.elements) throw new Error('Elements session required');
     if (input.customer) {
       body.set('customer', input.customer);
-      body.set('allowed_payment_method_types[0]', 'card');
     } else {
       body.set('customer_creation', 'always');
       body.set('saved_payment_method_options[payment_method_save]', 'enabled');
     }
   }
+  if (input.customer || input.instantOnly) body.set('allowed_payment_method_types[0]', 'card');
+  if (input.instantOnly && !input.customer) body.set('allowed_payment_method_types[1]', 'link');
   if (!input.customer && input.customerEmail) body.set('customer_email', input.customerEmail);
   for (const [name, value] of Object.entries(input.metadata ?? {})) {
     body.set(`metadata[${name}]`, value);

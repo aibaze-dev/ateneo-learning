@@ -1,0 +1,21 @@
+/* The payment page of a purchase made from an offer's app (AppCheckout.jsx). It sits in the shell
+   of the purchase pages (purchase-pages.css) and pays with the checkout's form (checkout.css):
+   only its own parts are here, in the tokens of purchaseTheme(). */
+.app-checkout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.app-checkout-product { display: flex; align-items: flex-start; gap: 14px; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); box-shadow: 0 2px 4px color-mix(in srgb, var(--foreground) 5%, transparent); }
+.purchase-pages.purchase-landing .app-checkout-product h2 { font-size: 18px; line-height: 1.3; font-weight: 800; letter-spacing: -.02em; text-wrap: pretty; }
+.app-checkout-description { margin-top: 4px; font-size: 14px; line-height: 1.5; }
+.app-checkout-product .checkout-product-price { margin-top: 8px; }
+/* The address of the first purchase: shown, never asked for. */
+.app-checkout-email { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; padding: 12px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--purchase-cream); font-size: 14px; }
+.purchase-pages .app-checkout-email strong { color: var(--page-ink); font-weight: 800; }
+/* The form's own heading, at the size the checkout gives it. */
+.purchase-pages.purchase-landing .app-checkout form h2 { font-size: 19px; line-height: 1.25; font-weight: 800; letter-spacing: -.02em; }
+.app-checkout-loading { display: grid; justify-items: start; gap: 12px; min-height: 136px; padding: 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); font-size: 14px; }
+.app-checkout-note { font-size: 13px; line-height: 1.5; text-align: center; }
+.app-checkout .purchase-notice .purchase-open { white-space: normal; }
+@media (width >= 40rem) {
+  .app-checkout { gap: 20px; }
+  .app-checkout-product { padding: 20px; }
+  .purchase-pages.purchase-landing .app-checkout-product h2 { font-size: 20px; }
+}

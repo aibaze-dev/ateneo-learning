@@ -9,6 +9,7 @@ import { authComponent, createAuth } from './auth';
 import { httpAction } from './lib/functions';
 import { paymentDeclined } from '../shared/checkout-session.js';
 import { timingSafeEqual } from './lib/stripe';
+import { issuePass } from './app_checkout';
 import { FILE_ROUTE, MEDIA_ROUTE, storageUrl } from './lib/email_media';
 import { MEDIA } from '../shared/media.js';
 import { UNSUBSCRIBE_API_PATH } from './lib/email_templates';
@@ -238,23 +239,61 @@ http.route({
 });
 
 // Server-to-server check: does this offer have a paid order for this buyer email, in any store? Answers only
-// { exists: boolean }. It reveals whether an address is a customer, so it needs the shared key
-// (ORDER_LOOKUP_API_KEY) as a bearer token; the email travels in the body, never in the URL.
+// { exists: boolean }. It reveals whether an address is a customer, so it needs a key as a bearer
+// token (keyRefusal); the email travels in the body, never in the URL.
 http.route({
   path: '/api/orders/paid-exists',
   method: 'POST',
   handler: httpAction(async (ctx, request) => {
-    const key = process.env.ORDER_LOOKUP_API_KEY;
-    if (!key) return json({ error: 'not_configured' }, 503);
-    const token = /^Bearer (.+)$/.exec(request.headers.get('authorization') ?? '')?.[1] ?? '';
-    if (!timingSafeEqual(token, key)) return json({ error: 'unauthorized' }, 401);
-    let body: { offerId?: unknown; email?: unknown; productId?: unknown } | null;
-    try { body = await request.json(); } catch { body = null; }
-    const { offerId, email, productId } = body ?? {};
-    if (typeof offerId !== 'string' || typeof email !== 'string' || !offerId || !email || email.length > 320 || (productId !== undefined && typeof productId !== 'string')) {
-      return json({ error: 'invalid_request' }, 400);
+    const refusal = keyRefusal(request);
+    if (refusal) return refusal;
+    const body = await jsonBody(request);
+    const buyer = lookupArgs(body);
+    const { productId } = body;
+    if (!buyer || (productId !== undefined && typeof productId !== 'string')) return json({ error: 'invalid_request' }, 400);
+    return json({ exists: await ctx.runQuery(internal.orders.hasPaidOrder, { ...buyer, ...(productId !== undefined ? { productId } : {}) }) });
+  }),
+});
+
+// The same question for the whole offer in one request, for an app that sells its sections apart:
+// every product that buyer has access to, and the ones they can buy from the app today with what
+// each would cost them (app_checkout.ts). Same key, same body and same refusals. Only product
+// ids and those prices leave: no order or buyer data.
+http.route({
+  path: '/api/orders/owned-products',
+  method: 'POST',
+  handler: httpAction(async (ctx, request) => {
+    const refusal = keyRefusal(request);
+    if (refusal) return refusal;
+    const body = await jsonBody(request);
+    const buyer = lookupArgs(body);
+    if (!buyer) return json({ error: 'invalid_request' }, 400);
+    return json(await ctx.runQuery(internal.app_checkout.buyerProducts, buyer));
+  }),
+});
+
+// A pass for that buyer to pay one more product of the offer: the address of the payment page,
+// for the app to send them to. It opens an order and a Stripe session. Someone who already has
+// the product is told so instead.
+const REFUSAL_STATUS = { not_configured: 503, not_eligible: 403, not_available: 409, pending_review: 409, currency_unavailable: 409 };
+http.route({
+  path: '/api/apps/checkout',
+  method: 'POST',
+  handler: httpAction(async (ctx, request) => {
+    const refusal = keyRefusal(request);
+    if (refusal) return refusal;
+    const body = await jsonBody(request);
+    const buyer = lookupArgs(body);
+    const { productId } = body;
+    if (!buyer || typeof productId !== 'string' || !productId) return json({ error: 'invalid_request' }, 400);
+    try {
+      const issued = await issuePass(ctx, { ...buyer, productId });
+      return 'refusal' in issued ? json({ error: issued.refusal }, REFUSAL_STATUS[issued.refusal]) : json(issued);
+    } catch (error) {
+      // Only the kind of failure is logged: an error can carry the arguments, and with them the pass.
+      console.error('App checkout pass failed', error instanceof Error ? error.name : 'unknown');
+      return json({ error: 'unavailable' }, 500);
     }
-    return json({ exists: await ctx.runQuery(internal.orders.hasPaidOrder, { offerId, email, ...(productId !== undefined ? { productId } : {}) }) });
   }),
 });
 
@@ -301,6 +340,29 @@ function uploadAllowed(request: Request) {
   const expected = process.env.UPLOAD_TOKEN;
   const token = /^Bearer (.+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
   return Boolean(expected && token && timingSafeEqual(token, expected));
+}
+
+// The one check of every route an app's backend calls: the deployment's key
+// (ORDER_LOOKUP_API_KEY) as a bearer token, good for any offer. Answers the refusal, or null for
+// the good key: 503 without a key configured, 401 for any other token.
+function keyRefusal(request: Request) {
+  const key = process.env.ORDER_LOOKUP_API_KEY;
+  if (!key) return json({ error: 'not_configured' }, 503);
+  const token = /^Bearer (.+)$/.exec(request.headers.get('authorization') ?? '')?.[1] ?? '';
+  return timingSafeEqual(token, key) ? null : json({ error: 'unauthorized' }, 401);
+}
+
+// The body of those routes, read once the key is good. Anything that is not a JSON object reads
+// as an empty one, which no route takes as a valid request.
+async function jsonBody(request: Request): Promise<Record<string, unknown>> {
+  let body: unknown = null;
+  try { body = await request.json(); } catch { /* not JSON: refused by the route */ }
+  return body && typeof body === 'object' ? body as Record<string, unknown> : {};
+}
+
+// The offer and the buyer's email a lookup names, or null when the body lacks either.
+function lookupArgs({ offerId, email }: Record<string, unknown>) {
+  return typeof offerId === 'string' && typeof email === 'string' && offerId && email && email.length <= 320 ? { offerId, email } : null;
 }
 
 function json(body: unknown, status = 200) {

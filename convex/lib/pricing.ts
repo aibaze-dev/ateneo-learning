@@ -70,6 +70,13 @@ export function buildInitialOrder(store: Store, products: Map<string, Product>, 
   ], products, store.language);
 }
 
+// One extra on its own, at the store's price: what the offer's app sells after the purchase.
+export function buildExtraOrder(store: Store, products: Map<string, Product>, productId: string) {
+  const extra = store.offer.upsells.find(upsell => upsell.productId === productId);
+  if (!extra) fail('Este extra no se vende en este mercado.');
+  return snapshot([{ productId, role: 'upsell', price: extra.price }], products, store.language);
+}
+
 // The main product with its bonuses, without extras, at the store's downsell discount.
 export function buildDownsellOrder(store: Store, products: Map<string, Product>, final = false) {
   if (!store.downsell?.enabled) fail('Esta oferta ya no está disponible.');

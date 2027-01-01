@@ -70,6 +70,11 @@ export default {
     "downloading": "Wird heruntergeladen…",
     "webBadge": "Webportal",
     "openSite": "Website öffnen",
+    "installTitle": "App auf dem Smartphone installieren",
+    "installText": "So öffnen Sie sie vom Startbildschirm aus, wie jede andere App.",
+    "installAndroid": "Android (Chrome): Tippen Sie auf „Installieren“, wenn die App es anbietet, oder öffnen Sie das Browsermenü (⋮) und wählen Sie „App installieren“ oder „Zum Startbildschirm hinzufügen“.",
+    "installIphone": "iPhone/iPad (Safari): Tippen Sie auf „Teilen“ und dann auf „Zum Home-Bildschirm“.",
+    "installNote": "Wird der Link in einer anderen App geöffnet (zum Beispiel in Ihrer E-Mail-App), öffnen Sie ihn zuerst in Chrome oder Safari.",
     "seeLinks": "Alle Zugangslinks ansehen",
     "summaryTitle": "Bestellübersicht",
     "summaryTotal": "Insgesamt bezahlt",
@@ -440,5 +445,11 @@ export default {
     "promotion": {
       "timerLabel": "Angebot endet in"
     }
+  },
+  "appCheckout": {
+    "back": "Zurück zur App",
+    "changed": "Der Preis oder die Verfügbarkeit dieses Produkts hat sich geändert. Es wurde kein Betrag abgebucht. Kehren Sie zur App zurück und versuchen Sie es erneut.",
+    "endedTitle": "Diese Zahlung ist nicht mehr verfügbar",
+    "pendingText": "Das dauert in der Regel nur wenige Sekunden. Sobald Ihre Zahlung bestätigt ist, gelangen Sie zurück zur App."
   }
 };
