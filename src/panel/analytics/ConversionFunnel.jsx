@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { formatNumber, formatRate } from '@/lib/format.js';
 
-export default function ConversionFunnel({ metrics, missingLanding, missingCheckout, history }) {
+export default function ConversionFunnel({ metrics, missingLanding, missingCheckout, history, belowGoal }) {
   const gradient = useId();
   const steps = [
     { label: 'Landing', count: metrics.landingPeople, partial: missingLanding, rate: metrics.landingRate, hint: 'Personas únicas que vieron la landing o el quiz.' },
@@ -16,7 +16,7 @@ export default function ConversionFunnel({ metrics, missingLanding, missingCheck
   return <section className="min-w-0 space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-1">
       <h3 className="text-base font-semibold">Embudo de conversión</h3>
-      {metrics.conversion != null && <span className="rounded-md bg-chart-1/10 px-2 py-1 text-xs font-semibold text-chart-1">
+      {metrics.conversion != null && <span className={`rounded-md px-2 py-1 text-xs font-semibold ${belowGoal ? 'bg-destructive/10 text-destructive' : 'bg-chart-1/10 text-chart-1'}`}>
         {formatRate(metrics.conversion)} de landing a compra
       </span>}
     </div>

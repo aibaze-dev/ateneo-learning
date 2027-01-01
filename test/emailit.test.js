@@ -245,8 +245,9 @@ it('reuses a verdict for 30 days without rewriting the original decision when it
 });
 
 it('pauses only the provider on 402 until the next month in UTC', async () => {
+  // convex-test keeps creation times increasing, even if the clock moves back.
+  vi.useFakeTimers({ now: Date.UTC(2026, 11, 31, 22) });
   const { create, pass, mail, t } = await setup();
-  vi.setSystemTime(Date.UTC(2026, 11, 31, 22));
   const requests = mockEmailit(email => requests.length === 1 ? new Response(null, { status: 402 }) : Response.json(reply('safe', {}, email)));
   await create();
   await pass(40 * minute);

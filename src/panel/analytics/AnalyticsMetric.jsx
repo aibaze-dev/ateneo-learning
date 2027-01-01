@@ -2,7 +2,7 @@ import { Info } from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { Button } from '@/components/ui/button';
 
-export default function Metric({ label, value, formula, children, featured = false }) {
+export default function Metric({ label, value, formula, children, featured = false, hint }) {
   return <div className={featured ? 'min-w-0 rounded-xl bg-muted px-4 pb-4 pt-2' : 'min-w-0 border-t pb-2 pt-1'}>
     <dt className="flex items-center justify-between gap-1 text-sm font-medium">
       {label}
@@ -18,5 +18,6 @@ export default function Metric({ label, value, formula, children, featured = fal
       </Popover.Root>
     </dt>
     <dd className="break-words text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">{value}</dd>
+    {hint && <dd className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">{hint}</dd>}
   </div>;
 }
