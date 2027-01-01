@@ -185,7 +185,7 @@ describe('sale alerts on Discord', () => {
     if (!discordEnabled) return;
     const order = await t.run(async ctx => (await ctx.db.query('orders').collect())[0]);
     expect(discord.messages[0].content).toMatch(/^🔥 NUEVA VENTA 🔥 - Campaña inversión 🇺🇸 - USD\s36\.00$/);
-    expect(discord.messages[0].embeds[0].fields.map(field => field.name)).toEqual(['Mercado', 'Cobrado']);
+    expect(discord.messages[0].embeds[0].fields.map(field => field.name)).toEqual(['Mercado', 'Cobrado', 'Origen']);
     const payload = JSON.stringify(discord.messages[0]);
     for (const item of order.items) expect(payload).not.toContain(item.name);
     expect(payload).not.toContain('buyer@example.com');
@@ -234,6 +234,7 @@ describe('sale alerts on Discord', () => {
     await settle(t);
     const titles = ['♻️ Venta atribuida por email (carrito · 6 h)', '♻️ Venta asistida por email (post-compra · 12 h)'];
     expect(discord.messages.map(message => message.content.split(' - ')[0])).toEqual(['🔥 NUEVA VENTA 🔥', '🔥 NUEVA VENTA 🔥']);
+    expect(discord.messages.map(message => message.embeds[0].fields.find(field => field.name === 'Origen')?.value)).toEqual(['Checkout principal', 'Post-compra']);
     expect(discord.messages.map(message => message.embeds[0].fields.find(field => field.name === 'Recuperación')?.value)).toEqual(titles);
   });
 

@@ -47,12 +47,13 @@ Todo se hace en el panel, en la oferta de la app.
 La clave va **solo en el backend** de la app, como variable de entorno de Convex. Nunca en una variable `VITE_`, en el código, en el repositorio ni en el navegador.
 
 ```sh
-npx convex env set ATENEO_URL "https://ateneolearning.store"
-npx convex env set ATENEO_OFFER_ID "<id de la oferta>"
-npx convex env set ATENEO_APP_KEY "<ORDER_LOOKUP_API_KEY de ese Ateneo>"
+npx convex env set OFFER_ID "<id de la oferta>"
+npx convex env set ORDER_LOOKUP_API_KEY "<ORDER_LOOKUP_API_KEY de ese Ateneo>"
+# Opcional: solo para probar contra otro Ateneo, por ejemplo el de desarrollo.
+npx convex env set ATENEO_URL "https://<deployment-de-desarrollo>.convex.site"
 ```
 
-`ATENEO_URL` es la dirección del Ateneo contra el que corre la app, sin barra final. Para probar contra desarrollo es la dirección `.convex.site` de ese deployment, con la oferta, los ids y la clave de ese entorno: los ids y la clave no se comparten entre desarrollo y producción.
+`OFFER_ID` es el id de la oferta y `ORDER_LOOKUP_API_KEY` lleva el mismo nombre y el mismo valor que la variable de Ateneo. `ATENEO_URL` es opcional: la dirección del Ateneo contra el que corre la app, sin barra final. Si falta, la app usa `https://ateneolearning.store`. Para probar contra desarrollo es la dirección `.convex.site` de ese deployment, con la oferta, los ids y la clave de ese entorno: los ids y la clave no se comparten entre desarrollo y producción.
 
 ## 2. Accesos
 
@@ -240,10 +241,10 @@ export type Purchase =
   | { result: 'refused'; reason: string };
 
 async function ateneo(path: string, body: Record<string, string>) {
-  const base = process.env.ATENEO_URL;
-  const offerId = process.env.ATENEO_OFFER_ID;
-  const key = process.env.ATENEO_APP_KEY;
-  if (!base || !offerId || !key) throw new Error('Faltan las variables de Ateneo.');
+  const base = process.env.ATENEO_URL || 'https://ateneolearning.store';
+  const offerId = process.env.OFFER_ID;
+  const key = process.env.ORDER_LOOKUP_API_KEY;
+  if (!offerId || !key) throw new Error('Faltan las variables de Ateneo.');
   const response = await fetch(`${base}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
@@ -556,7 +557,7 @@ Una compra reembolsada que ya había dado acceso lo conserva: no programes la ap
 
 **En el backend de la app**
 
-- [ ] `ATENEO_URL`, `ATENEO_OFFER_ID` y `ATENEO_APP_KEY` son variables de Convex, no `VITE_`.
+- [ ] `OFFER_ID` y `ORDER_LOOKUP_API_KEY` son variables de Convex, no `VITE_`. `ATENEO_URL` es opcional: sin ella la app usa `https://ateneolearning.store`.
 - [ ] Una sola petición a `owned-products` resuelve los accesos.
 - [ ] Toda función que devuelve contenido premium comprueba el principal y el producto de esa sección.
 - [ ] El pase se pide solo al hacer clic, y su `url` no se guarda ni se registra.

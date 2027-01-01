@@ -1,10 +1,23 @@
 import { describe, it, expect, vi } from 'vitest';
 import { api } from './api';
-import { advance, rows, sendWebhook, stripeEvent } from './helpers';
+import { advance, mockDiscord, rows, sendWebhook, stripeEvent } from './helpers';
 import { repriced } from './campaign-fixture';
 import { appEnv, appOffer, APP_URL, SITE, KEY, CHECKOUT, STATUS, EMAIL } from './app-checkout-fixture';
 
 appEnv();
+
+it('distinguishes the main downsell from a discounted purchase in the app on Discord', async () => {
+  const app = await appOffer();
+  const hook = 'https://discord.example/webhook';
+  vi.stubEnv('DISCORD_SALE_BOT_URL', hook);
+  const discord = mockDiscord(hook);
+  vi.useFakeTimers();
+  const sessionId = await app.buy([], { downsell: true });
+  await app.t.mutation(api.post_purchase.spin, { sessionId });
+  await app.buyFromApp(app.ids.post);
+  await app.t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(discord.messages.map(message => message.embeds[0].fields.find(field => field.name === 'Origen')?.value)).toEqual(['Downsell', 'App']);
+});
 
 // What the app is answered about each product of the fixture: `url` is a pass, `owned` that the
 // buyer already has it, anything else the refusal.

@@ -542,6 +542,7 @@ describe('an order of a buyer elsewhere', () => {
       { name: 'Mercado', value: '🇪🇸 Español', inline: true },
       { name: 'País del comprador', value: '🇲🇽 México', inline: true },
       { name: 'Cobrado', value: expect.stringMatching(/^MXN\s555\.00$/), inline: true },
+      { name: 'Origen', value: 'Checkout principal', inline: true },
       { name: 'Dispositivo', value: 'iPhone · Safari', inline: true },
     ]);
     expect((await admin.query(api.orders.list, {}))[0]).toMatchObject({ status: 'paid', currency: 'MXN', total: 55500 });

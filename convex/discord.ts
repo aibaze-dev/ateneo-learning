@@ -22,6 +22,7 @@ type Sale = Pick<Doc<'orders'>, 'country' | 'deviceType' | 'operatingSystem' | '
   test: boolean;
   credit?: Pick<EmailCredit, 'flow' | 'kind' | 'step'>;
   offerName: string;
+  saleSource: string;
   language: string;
   base?: { amount: number; currency: string };
 };
@@ -39,6 +40,7 @@ export const sale = internalQuery({
       test: transaction.livemode === false,
       ...(credit ? { credit: { flow: credit.flow, kind: credit.kind, step: credit.step } } : {}),
       offerName: (await ctx.db.get(order.offerId))?.name ?? '',
+      saleSource: order.fromApp ? 'App' : order.parentOrderId ? 'Post-compra' : order.downsell ? 'Downsell' : 'Checkout principal',
       language: order.storeLanguage ?? (await ctx.db.get(order.storeId))?.language ?? '',
       country: order.country,
       ...platformFields(order),
@@ -82,6 +84,7 @@ export function saleMessage(sale: Omit<Sale, 'status'>) {
   if (marketName) fields.push({ name: 'Mercado', value: marketName, inline: true });
   if (country) fields.push({ name: 'País del comprador', value: `${flag} ${formatCountry(country)}`, inline: true });
   fields.push({ name: 'Cobrado', value: paid, inline: true });
+  fields.push({ name: 'Origen', value: sale.saleSource, inline: true });
   const device = sale.operatingSystem || sale.browser ? formatPlatform(sale) : sale.deviceType && platformLabels.devices[sale.deviceType];
   if (device) fields.push({ name: 'Dispositivo', value: device, inline: true });
   if (sale.credit && !sale.test) fields.push({ name: 'Recuperación', value: recoveryLabel(sale.credit), inline: false });
